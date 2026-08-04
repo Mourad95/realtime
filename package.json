@@ -13,8 +13,8 @@
     "build": "tsc",
     "start": "node dist/main.js",
     "dev": "tsc --watch",
-    "test": "vitest run",
-    "lint": "eslint ."
+    "pretest": "pnpm run build",
+    "test": "vitest run"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.28",
@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "^11.1.28",
-    "@types/node": "^26.1.2",
+    "@types/node": "^24.13.3",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   }

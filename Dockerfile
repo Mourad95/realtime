@@ -18,9 +18,13 @@ RUN pnpm install --frozen-lockfile --prod
 
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY package.json ./
+# node:24-slim fournit déjà un utilisateur non privilégié 'node' (uid/gid
+# 1000) — durcissement attendu pour le socle du futur backend, pas de raison
+# de tourner root en conteneur pour un simple process HTTP + microservice.
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node package.json ./
+USER node
 
 EXPOSE 1340
 CMD ["node", "dist/main.js"]
