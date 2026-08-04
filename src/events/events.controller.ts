@@ -1,0 +1,125 @@
+import { Controller, Sse, Req, MessageEvent, UnauthorizedException } from '@nestjs/common';
+import { Observable, from, merge, interval, EMPTY } from 'rxjs';
+import { map, catchError } from 'rxjs/operators';
+import { verify as verifyJwt } from 'jsonwebtoken';
+import { parseCookie } from 'cookie';
+import { EventsService } from './events.service';
+import { SnapshotClient } from '../snapshot/snapshot.client';
+
+const HEARTBEAT_MS = 30_000;
+
+// Rate-limit de l'endpoint snapshot (hub/api, task 4) : 20 req/min/userId.
+// Sans `retry:` explicite, EventSource reconnecte au défaut du navigateur
+// (~3s), soit 60/3 = 20 reconnexions/min — EXACTEMENT la borne du
+// rate-limit, marge nulle. Un seul onglet qui boucle à la vitesse par
+// défaut se fait donc 429 sur son propre snapshot en se reconnectant.
+// 15s laisse une marge ×5 (4 reconnexions/min max pour un onglet, 20% de la
+// borne) : plusieurs onglets du même utilisateur, ou une rafale de
+// reconnexions transitoire, restent sous la borne. Choisi en cohérence avec
+// HEARTBEAT_MS (30s) — un ordre de grandeur en dessous, pour rester réactif
+// à une vraie coupure sans jamais retomber sur le comportement par défaut
+// du navigateur.
+export const SSE_RETRY_MS = 15_000;
+
+// Nom du cookie JWT — doit rester aligné avec hub/api
+// (config/env.js:181-183, `envConfig.cookie.name`, valeur actuelle "token").
+// Configurable par env pour ne pas nécessiter un redéploiement si hub/api
+// changeait ce nom, mais le défaut reflète la valeur réelle actuellement
+// déployée — jamais une chaîne vide qui condamnerait resolveUserId à
+// toujours échouer.
+const COOKIE_NAME = process.env.COOKIE_NAME ?? 'token';
+
+// Signature volontairement minimale (pas d'import du type `FastifyRequest`,
+// qui exigerait d'ajouter `fastify` en dépendance directe rien que pour le
+// typage — `fastify` n'est aujourd'hui qu'une dépendance transitive de
+// `@nestjs/platform-fastify`, absente de node_modules au niveau racine sous
+// l'isolation stricte de pnpm). La structure suffit à ce que consomme
+// resolveUserId, et un objet littéral suffit dans les tests.
+interface RequestWithCookieHeader {
+  headers: { cookie?: string };
+}
+
+@Controller('api')
+export class EventsController {
+  constructor(
+    private readonly events: EventsService,
+    private readonly snapshot: SnapshotClient,
+  ) {}
+
+  @Sse('events')
+  stream(@Req() req: RequestWithCookieHeader): Observable<MessageEvent> {
+    // resolveUserId lève UnauthorizedException si le cookie est absent ou
+    // invalide — statut ≠ 200, ce qui referme le flux EventSource
+    // définitivement côté navigateur (spec HTML). C'est le comportement
+    // voulu : inutile de boucler sur un cookie mort.
+    return this.buildStream(this.resolveUserId(req));
+  }
+
+  // Séparé de stream() pour rester testable sans requête HTTP réelle : les
+  // tests peuvent exercer buildStream('u1') directement.
+  buildStream(userId: string): Observable<MessageEvent> {
+    // merge et NON concat : live$ est souscrit dès la première milliseconde.
+    // Un concat attendrait la résolution du snapshot et perdrait tout
+    // événement publié pendant l'appel HTTP — la panne exacte que cette
+    // migration doit supprimer. L'ordre snapshot/live devient alors non
+    // déterministe, ce qu'absorbe la garde de monotonie côté client (T7).
+    const live$ = this.events.forUser(userId).pipe(map((e) => ({ type: e.name, data: e.data }) as MessageEvent));
+
+    // catchError même si SnapshotClient (T7) promet de ne jamais rejeter :
+    // dans un merge, UNE source qui erre termine tout le flux de cet
+    // utilisateur. La promesse d'un composant voisin ne doit pas être une
+    // dépendance silencieuse — si T7 régresse un jour, ce flux SSE ne doit
+    // pas tomber avec lui. Deux protections indépendantes valent mieux
+    // qu'une.
+    const snapshot$ = from(this.snapshot.fetch(userId)).pipe(
+      map((s) => ({ type: 'snapshot', data: s }) as MessageEvent),
+      catchError(() => EMPTY),
+    );
+
+    const heartbeat$ = interval(HEARTBEAT_MS).pipe(map(() => ({ type: 'ping', data: '' }) as MessageEvent));
+
+    // `merge` ne préserve aucun ordre entre les trois sources : impossible
+    // de savoir statiquement laquelle émettra en premier (live$ peut
+    // devancer snapshot$ ou l'inverse selon le trafic Redis). `retry` doit
+    // pourtant être sur LE premier événement du flux — la solution robuste
+    // est donc de le poser sur CHAQUE événement plutôt que de tenter de
+    // deviner ou d'imposer quel événement sera le premier : quel que soit
+    // celui qui gagne la course, il porte déjà `retry`.
+    return merge(live$, snapshot$, heartbeat$).pipe(map((event) => ({ ...event, retry: SSE_RETRY_MS })));
+  }
+
+  private resolveUserId(req: RequestWithCookieHeader): string {
+    const cookies = parseCookie(req.headers.cookie ?? '');
+    const token = cookies[COOKIE_NAME];
+    if (!token) {
+      throw new UnauthorizedException();
+    }
+
+    try {
+      // hub/api signe avec jwt.sign(payload, JWT_SECRET) sans option
+      // `algorithm` explicite (api/services/AuthService.js) → HS256 par
+      // défaut. Restreindre `algorithms` ici à ['HS256'] à la vérification
+      // ferme la porte à une attaque par confusion d'algorithme, sans rien
+      // changer pour un token légitime émis par hub/api.
+      //
+      // ⚠️ Les trois backends Sails ont des JWT_SECRET différents : celui-ci
+      // doit être la valeur de hub/api, jamais celle d'api-legacy ou de
+      // webapp-v2.
+      const decoded = verifyJwt(token, process.env.JWT_SECRET as string, { algorithms: ['HS256'] }) as {
+        userId?: string;
+      };
+      if (!decoded.userId) {
+        throw new UnauthorizedException();
+      }
+      return decoded.userId;
+    } catch (err) {
+      if (err instanceof UnauthorizedException) {
+        throw err;
+      }
+      // Statut ≠ 200 ⇒ le navigateur ferme le flux définitivement (spec
+      // HTML). C'est le comportement voulu : inutile de boucler sur un
+      // cookie mort (signature invalide, token expiré, secret absent...).
+      throw new UnauthorizedException();
+    }
+  }
+}

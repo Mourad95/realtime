@@ -6,10 +6,11 @@ Référentiel global : `../../wiki/llms.txt` et `../../wiki/CLAUDE.md`.
 ## Rôle
 
 Service NestJS (adapter **Fastify**, pas Express) qui consomme les canaux Redis
-pub/sub publiés par `hub/api` (Sails) et exposera un flux SSE aux navigateurs.
-C'est la première brique NestJS de la migration de `hub/api` hors de Sails —
-socle du futur backend, pas un prototype. Voir le plan de migration dans
-`hub/api` : `.superpowers/sdd/2026-08-03-sse-channel-migration/`.
+pub/sub publiés par `hub/api` (Sails) et expose `GET /api/events`, le flux SSE
+qui remplace l'ancien canal socket.io. C'est la première brique NestJS de la
+migration de `hub/api` hors de Sails — socle du futur backend, pas un
+prototype. Voir le plan de migration dans `hub/api` :
+`.superpowers/sdd/2026-08-03-sse-channel-migration/`.
 
 ## Toolchain
 
@@ -60,18 +61,54 @@ pnpm dev       # tsc --watch
 - Le conteneur tourne en utilisateur non privilégié `node` (uid 1000, fourni
   par l'image `node:24-slim`) — voir `Dockerfile`, stage `runtime`.
 - `SnapshotClient` (`src/snapshot/snapshot.client.ts`) va chercher, à
-  l'ouverture d'un flux SSE (task 8), l'état courant des conversions actives
-  d'un utilisateur auprès de `GET /api/internal/events-snapshot` (`hub/api`).
+  l'ouverture d'un flux SSE, l'état courant des conversions actives d'un
+  utilisateur auprès de `GET /api/internal/events-snapshot` (`hub/api`).
   `fetch(userId)` **ne rejette jamais** — timeout, réseau, HTTP non-2xx, JSON
   illisible ou corps de forme inattendue retournent tous `{conversions: []}`
-  (mode dégradé délibéré : task 8 fusionne ce flux avec le flux live Redis
-  par un `merge` RxJS, où une source qui erre termine le flux entier). Timeout
-  fixe à 2s (`SNAPSHOT_TIMEOUT_MS`) via `AbortController`, car ce fetch est
-  sur le chemin d'ouverture de chaque connexion SSE. N'envoie **jamais**
+  (mode dégradé délibéré : `EventsController` fusionne ce flux avec le flux
+  live Redis par un `merge` RxJS, où une source qui erre termine le flux
+  entier — protégé en plus par un `catchError` propre au contrôleur, la
+  promesse de ce client n'est pas une dépendance silencieuse). Timeout fixe à
+  2s (`SNAPSHOT_TIMEOUT_MS`) via `AbortController`, car ce fetch est sur le
+  chemin d'ouverture de chaque connexion SSE. N'envoie **jamais**
   `x-forwarded-for` — côté `hub/api`, c'est l'absence de cet en-tête qui
   neutralise le limiteur par IP (120 req/min/IP) pour distinguer le trafic
   interne du trafic nginx ; l'ajouter ferait tomber toute reconnexion de
   masse dans ce seau partagé au lieu du seau dédié 20 req/min/userId.
+- `EventsController` (`src/events/events.controller.ts`, `GET /api/events`) :
+  `merge(live$, snapshot$, heartbeat$)` — **jamais `concat`**, qui attendrait
+  la résolution du snapshot avant de souscrire au live et perdrait tout
+  événement publié pendant l'appel HTTP. `retry` (15s,
+  `SSE_RETRY_MS`) est posé sur CHAQUE événement du flux (pas seulement le
+  premier — `merge` ne garantit aucun ordre entre les trois sources) : sans
+  lui, `EventSource` reconnecte au défaut du navigateur (~3s), ce qui
+  atteint exactement la borne 20 req/min/userId du rate-limit de
+  `/api/internal/events-snapshot` et fait perdre le snapshot au client
+  précisément en se reconnectant. `userId` se résout depuis le cookie JWT
+  (`resolveUserId`, nom de cookie `COOKIE_NAME`="token" par défaut, aligné
+  sur `hub/api/config/env.js:181-183` — envConfig.cookie.name ; secret
+  `JWT_SECRET`, **celui de hub/api**, jamais api-legacy ni webapp-v2) ; un
+  cookie absent ou invalide lève `UnauthorizedException` (statut ≠ 200 ⇒
+  `EventSource` ferme le flux définitivement, par design, plutôt que de
+  boucler sur un cookie mort). `stream(@Req())` ne fait que résoudre le
+  `userId` puis déléguer à `buildStream(userId)`, gardée testable sans
+  requête HTTP réelle.
+  ⚠️ `app.inject()` (light-my-request) est **inutilisable** pour tester une
+  route `@Sse()` dans cette version de NestJS/Fastify : `SseStream` (Nest
+  core) appelle inconditionnellement `req.socket.setKeepAlive(true)`, absent
+  du socket simulé — le crash qui en résulte produit un 500 générique
+  masquant le vrai comportement. Les tests d'intégration de ce contrôleur
+  utilisent une vraie socket TCP (`app.listen(0)` + `fetch()`).
+- En-têtes de réponse `Cache-Control: no-cache, no-store` et
+  `X-Accel-Buffering: no` sur `/api/events` : NestJS les pose déjà sans
+  configuration sur toute réponse `@Sse()` réussie (`SseStream.commitHeaders()`
+  écrit sur la réponse Node brute, contournant tout le pipeline Fastify, hook
+  `onSend` inclus). Un hook `onSend` explicite (`registerSseHeaders`,
+  `src/main.ts`) reste nécessaire pour la réponse d'échec d'authentification
+  (un corps JSON classique, qui lui passe par le pipeline Fastify normal) —
+  ceinture (le hook, pour l'erreur) et bretelles (le défaut NestJS, pour le
+  flux), pas une dépendance silencieuse à la configuration nginx du projet,
+  connue pour diverger du dépôt.
 
 ## Configuration
 
@@ -86,6 +123,8 @@ ligne de commande) :
 | `REDIS_PWD` | — | Mot de passe Redis (vide en local) |
 | `SAILS_INTERNAL_URL` | `http://api:1338` | Base URL interne de `hub/api`, utilisée par `SnapshotClient` (`GET /api/internal/events-snapshot`) |
 | `INTERNAL_SNAPSHOT_SECRET` | — | Secret partagé avec `hub/api` (même valeur), en-tête `x-internal-secret` |
+| `JWT_SECRET` | — | Secret JWT de **hub/api** (jamais api-legacy ni webapp-v2), vérifie le cookie d'auth sur `GET /api/events` |
+| `COOKIE_NAME` | `token` | Nom du cookie JWT, aligné sur `hub/api/config/env.js:181-183` (`envConfig.cookie.name`) |
 
 ## Dette connue
 

@@ -4,6 +4,36 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
 
+interface FastifyLikeInstance {
+  addHook(
+    name: 'onSend',
+    handler: (req: { url: string }, reply: { header(name: string, value: string): void }, payload: unknown, done: (err?: Error) => void) => void,
+  ): void;
+}
+
+// NestJS pose déjà, sans configuration, `Cache-Control` et
+// `X-Accel-Buffering: no` sur toute réponse `@Sse()` (voir
+// node_modules/@nestjs/core/router/sse-stream.js `commitHeaders()`, qui
+// écrit ces en-têtes directement sur la réponse Node brute — ce chemin
+// contourne entièrement le pipeline Fastify, `onSend` inclus). Ce hook est
+// donc redondant pour le flux SSE réussi ; il reste nécessaire pour la
+// réponse d'erreur (cookie absent/invalide → `UnauthorizedException`, un
+// corps JSON classique qui, lui, passe bien par `onSend`) : sans lui, une
+// erreur d'auth sur /api/events pourrait être mise en tampon par un proxy
+// comme n'importe quelle autre réponse JSON. Ceinture (ce hook, pour
+// l'erreur) et bretelles (le défaut NestJS, pour le flux) plutôt qu'une
+// dépendance silencieuse à la configuration nginx du projet, connue pour
+// diverger du dépôt.
+export function registerSseHeaders(app: { getHttpAdapter(): { getInstance(): FastifyLikeInstance } }): void {
+  app.getHttpAdapter().getInstance().addHook('onSend', (req, reply, payload, done) => {
+    if (req.url.startsWith('/api/events')) {
+      reply.header('Cache-Control', 'no-cache, no-store');
+      reply.header('X-Accel-Buffering', 'no');
+    }
+    done();
+  });
+}
+
 export interface BuildAppOptions {
   /**
    * Active la connexion au microservice Redis (Transport.REDIS) au
@@ -35,6 +65,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
     // le service resterait bloqué à chaque redéploiement.
     { forceCloseConnections: true },
   );
+
+  registerSseHeaders(app);
 
   // Les shutdown hooks (onModuleDestroy / onApplicationShutdown, déclenchés
   // par un signal système comme SIGTERM) sont désactivés par défaut par
