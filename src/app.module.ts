@@ -1,4 +1,6 @@
 import { Injectable, Logger, Module, Controller, Get, OnApplicationShutdown } from '@nestjs/common';
+import { EventsService } from './events/events.service';
+import { RedisListenerController } from './events/redis-listener.controller';
 
 @Controller()
 class HealthController {
@@ -22,5 +24,8 @@ export class ShutdownLogger implements OnApplicationShutdown {
   }
 }
 
-@Module({ controllers: [HealthController], providers: [ShutdownLogger] })
+@Module({
+  controllers: [HealthController, RedisListenerController],
+  providers: [ShutdownLogger, EventsService],
+})
 export class AppModule {}
