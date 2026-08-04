@@ -36,13 +36,19 @@ export class SnapshotClient {
   // malformé, délai dépassé) convergent donc vers EMPTY_SNAPSHOT, jamais vers
   // un throw/reject.
   async fetch(userId: string): Promise<Snapshot> {
-    const base = process.env.SAILS_INTERNAL_URL ?? 'http://api:1338';
-    const url = `${base}/api/internal/events-snapshot?userId=${encodeURIComponent(userId)}`;
-
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
 
     try {
+      // encodeURIComponent lève une URIError sur une surrogate UTF-16
+      // esseulée (ex. `'\uD800'`) — improbable pour un ObjectId Mongo, mais
+      // pas impossible si la source amont dérive. La construction de l'URL
+      // reste donc À L'INTÉRIEUR du try : le contrat « ne rejette jamais »
+      // doit tenir même si `userId` n'est pas la chaîne bien formée
+      // attendue, pas seulement pour les pannes réseau/HTTP.
+      const base = process.env.SAILS_INTERNAL_URL ?? 'http://api:1338';
+      const url = `${base}/api/internal/events-snapshot?userId=${encodeURIComponent(userId)}`;
+
       // ⚠️ Ne JAMAIS ajouter x-forwarded-for ici : côté hub/api, le limiteur
       // par IP (120 req/min/IP) n'est neutralisé QUE pour les requêtes sans
       // cet en-tête — c'est ainsi que le trafic interne (ce client) se

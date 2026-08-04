@@ -32,6 +32,23 @@ describe('SnapshotClient', () => {
     expect(await client.fetch('u1')).toEqual({ conversions: [] });
   });
 
+  // Round 1 du fix : encodeURIComponent lève une URIError sur une surrogate
+  // UTF-16 esseulée (`encodeURIComponent('\uD800')` throw « URI malformed »,
+  // vérifié par le relecteur). La construction de l'URL doit rester DANS le
+  // try (voir commentaire au site d'appel) — si elle en sortait, cette
+  // promesse rejetterait au lieu de se résoudre en snapshot vide, brisant le
+  // contrat « ne rejette jamais » que la tâche 8 fusionne dans un `merge`
+  // RxJS (une source qui erre y termine le flux entier). `fetch` n'est même
+  // pas censé être appelé : l'échec survient avant, à la construction de
+  // l'URL.
+  it("résout en snapshot vide sans jamais rejeter si le userId contient une surrogate UTF-16 esseulée", async () => {
+    const client = new SnapshotClient();
+    const spy = vi.spyOn(globalThis, 'fetch');
+
+    await expect(client.fetch('\uD800')).resolves.toEqual({ conversions: [] });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
   it('transmet le secret interne', async () => {
     process.env.INTERNAL_SNAPSHOT_SECRET = 'test-secret';
     const client = new SnapshotClient();
@@ -100,10 +117,20 @@ describe('SnapshotClient', () => {
   });
 
   // Statuts couverts par l'endpoint T4 : 401 (secret absent/faux, fail-closed)
-  // et 429 (rate-limit 120/min/IP ou 20/min/userId).
+  // et 429 (rate-limit 120/min/IP ou 20/min/userId), 500 pour la classe
+  // générale HTTP non-2xx. Le corps est un JSON VALIDE et NON VIDE
+  // (conversions non vide) — un corps vide léverait une SyntaxError au
+  // parsing, absorbée par le `catch` générique, ce qui ferait passer ce test
+  // même sans la garde `!res.ok` qu'il est censé protéger (retour au round 1
+  // du fix, corrigé par le relecteur). Avec un corps valide, si la garde
+  // disparaissait, `client.fetch()` retournerait les conversions du corps —
+  // pas `{conversions: []}` — et ce test deviendrait rouge. Vérifié
+  // manuellement en retirant temporairement le bloc `if (!res.ok)` : les 3
+  // cas échouent alors avec la conversion factice au lieu du tableau vide.
   it.each([401, 429, 500])('retourne un snapshot vide sur une réponse HTTP %i', async (status) => {
     const client = new SnapshotClient();
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('', { status }));
+    const body = JSON.stringify({ conversions: [{ idConversion: 'x', step: 1, appName: 'a' }] });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(body, { status }));
 
     expect(await client.fetch('u1')).toEqual({ conversions: [] });
   });
