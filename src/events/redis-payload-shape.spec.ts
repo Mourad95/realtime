@@ -106,9 +106,17 @@ describe('forme du payload Redis : piège du désérialiseur Nest sur `data`/`pa
     // Finding 4 (fix round 1) : même si l'événement disparaît sans bruit
     // applicatif, /health (qui répondrait 200 quoi qu'il arrive) doit rendre
     // l'anomalie détectable — c'est tout l'intérêt de RejectionStats.
+    // `redis: {status:'connected', healthy:true}` (C2, revue finale) : le
+    // transport Redis lui-même va bien ici — c'est un problème de FORME de
+    // payload, pas de connectivité, donc les deux sondes de /health restent
+    // indépendantes l'une de l'autre.
     const health = await app.inject({ method: 'GET', url: '/health' });
     expect(health.statusCode).toBe(200);
-    expect(health.json()).toEqual({ status: 'ok', rejectedEvents: { 'conversion.step': 1 } });
+    expect(health.json()).toEqual({
+      status: 'ok',
+      redis: { status: 'connected', healthy: true },
+      rejectedEvents: { 'conversion.step': 1 },
+    });
 
     await app.close();
   });

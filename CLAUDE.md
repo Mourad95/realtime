@@ -45,19 +45,33 @@ pnpm dev       # tsc --watch
     littéral fait par une dépendance tierce).
 - `buildApp()` n'ouvre pas de socket HTTP (pas d'`app.listen`) — testable
   avec `app.inject(...)`, la façon Fastify de tester sans réseau.
-- `forceCloseConnections: true` (options Fastify de `NestFactory.create`) **et**
-  `app.enableShutdownHooks()` sont **tous les deux obligatoires**, pas
-  optionnels — ce sont deux moitiés du même mécanisme :
-  `enableShutdownHooks()` déclenche `app.close()` sur un signal système
-  (SIGTERM...), et `forceCloseConnections` fait en sorte que cette fermeture
-  n'attende pas indéfiniment un flux SSE ouvert. Sans `enableShutdownHooks()`
-  (désactivé par défaut par NestJS), un SIGTERM en conteneur (PID 1, aucune
-  disposition de signal par défaut) laisse le process bloqué jusqu'au SIGKILL
-  de fin de grâce de l'orchestrateur — `forceCloseConnections` ne se
-  déclenche alors jamais faute d'être appelé. Verrouillé par
-  `src/shutdown.spec.ts` (process enfant réel + vrai SIGTERM, pas juste la
-  présence de la ligne) et vérifié en conteneur Docker réel (PID 1, `docker
-  stop` < 200 ms au lieu des 10 s de grace period).
+- `forceCloseConnections: true` **et** `app.enableShutdownHooks()` sont
+  **tous les deux obligatoires**, pas optionnels — ce sont deux moitiés du
+  même mécanisme : `enableShutdownHooks()` déclenche `app.close()` sur un
+  signal système (SIGTERM...), et `forceCloseConnections` fait en sorte que
+  cette fermeture n'attende pas indéfiniment un flux SSE ouvert. Sans
+  `enableShutdownHooks()` (désactivé par défaut par NestJS), un SIGTERM en
+  conteneur (PID 1, aucune disposition de signal par défaut) laisse le
+  process bloqué jusqu'au SIGKILL de fin de grâce de l'orchestrateur —
+  `forceCloseConnections` ne se déclenche alors jamais faute d'être appelé.
+  ⚠️ **`forceCloseConnections` DOIT être posé sur le constructeur
+  `FastifyAdapter`** (`new FastifyAdapter({ forceCloseConnections: true })`),
+  **pas** sur le 3ᵉ argument `NestApplicationOptions` de `NestFactory.create()`
+  — ce dernier accepte bien un champ du même nom (typé, documenté) mais
+  `@nestjs/platform-fastify` ne le lit nulle part dans le paquet compilé,
+  seul `ExpressAdapter` le consomme. Posé au mauvais endroit, c'est du code
+  mort qui ne lève ni n'avertit (piège découvert lors de la revue finale de
+  branche, I3, en réparant `src/shutdown.spec.ts` : le test passait déjà
+  AVANT la correction, parce que Fastify retombe sur son propre défaut
+  interne `'idle'` — qui se comporte comme « fermer toutes les connexions »
+  en l'absence de `serverFactory` — masquant que la ligne déclarée n'avait
+  jamais eu d'effet réel). Verrouillé par `src/shutdown.spec.ts` : un vrai
+  flux `/api/events` reste ouvert (cookie JWT valide, jamais consommé
+  jusqu'à sa fin) au moment du SIGTERM, si bien que retirer l'option (ou la
+  reposer au mauvais endroit) fait échouer le test par timeout
+  (`app.close()` ne se résout plus, > 3000 ms mesuré, contre 0-4 ms avec) —
+  pas seulement la présence de la ligne. Vérifié en conteneur Docker réel
+  (PID 1, `docker stop` < 200 ms au lieu des 10 s de grace period).
 - Le conteneur tourne en utilisateur non privilégié `node` (uid 1000, fourni
   par l'image `node:24-slim`) — voir `Dockerfile`, stage `runtime`.
 - `SnapshotClient` (`src/snapshot/snapshot.client.ts`) va chercher, à
@@ -118,6 +132,26 @@ pnpm dev       # tsc --watch
   ceinture (le hook, pour l'erreur) et bretelles (le défaut NestJS, pour le
   flux), pas une dépendance silencieuse à la configuration nginx du projet,
   connue pour diverger du dépôt.
+- **`RedisHealthService`** (`src/redis/redis-health.service.ts`, revue finale
+  de branche C2) : alimenté par `microservice.status` (ServerRedis, main.ts —
+  PAS un client ioredis dédié, pour refléter le VRAI transport). `/health`
+  répond **503** (`{status:'degraded', redis:{status,healthy:false}, ...}`)
+  dès que ce statut quitte `'connected'` — 'unknown' (mode
+  `connectRedis:false`, avant le premier statut réel) compte comme sain,
+  seul un statut RÉELLEMENT observé `'disconnected'`/`'reconnecting'`
+  dégrade. `EventsController.buildStream()` complète (`takeUntil`) chaque
+  flux SSE actif sur la même transition — pas une erreur : une complétion
+  d'Observable `@Sse()` termine la réponse HTTP normalement (200 déjà
+  envoyé), donc `EventSource` la traite comme un arrêt mi-flux et reconnecte
+  seul via le `retry:` déjà reçu, PAS comme un échec de handshake (spec HTML
+  — voir C1 côté hub/front). Chaque reconnexion relance un `snapshot$` frais,
+  indépendant de Redis. `retryAttempts`/`retryDelay` (main.ts,
+  `connectMicroservice`) sont **obligatoires** : sans eux, `ServerRedis`
+  (`createRetryStrategy()`, server-redis.js) abandonne toute reconnexion dès
+  la première coupure — un incident Redis transitoire deviendrait permanent.
+  Testé par simulation de coupure APRÈS démarrage (double ioredis en mémoire,
+  `src/redis-connection-loss.spec.ts`), pas seulement au démarrage
+  (`REDIS_HOST` absent, déjà couvert par `main.spec.ts`).
 
 ## Configuration
 

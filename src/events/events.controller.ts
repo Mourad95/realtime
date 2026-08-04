@@ -1,10 +1,11 @@
 import { Controller, Sse, Req, MessageEvent, UnauthorizedException } from '@nestjs/common';
 import { Observable, defer, from, merge, interval, EMPTY } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
+import { map, catchError, takeUntil } from 'rxjs/operators';
 import { verify as verifyJwt } from 'jsonwebtoken';
 import { parseCookie } from 'cookie';
 import { EventsService } from './events.service';
 import { SnapshotClient } from '../snapshot/snapshot.client';
+import { RedisHealthService } from '../redis/redis-health.service';
 
 // Exporté pour test (fake timers) : voir events.controller.spec.ts, le seul
 // mécanisme qui empêche un intermédiaire (proxy, load balancer) de fermer un
@@ -48,6 +49,7 @@ export class EventsController {
   constructor(
     private readonly events: EventsService,
     private readonly snapshot: SnapshotClient,
+    private readonly redisHealth: RedisHealthService,
   ) {}
 
   @Sse('events')
@@ -109,7 +111,28 @@ export class EventsController {
     // est donc de le poser sur CHAQUE événement plutôt que de tenter de
     // deviner ou d'imposer quel événement sera le premier : quel que soit
     // celui qui gagne la course, il porte déjà `retry`.
-    return merge(live$, snapshot$, heartbeat$).pipe(map((event) => ({ ...event, retry: SSE_RETRY_MS })));
+    //
+    // C2 (revue finale de branche) : `takeUntil(redisHealth.unavailable$)`
+    // COMPLÈTE (pas n'erre) ce flux dès que Redis devient injoignable —
+    // spec §5, « fermer les flux pour forcer reconnexion + resnapshot »,
+    // désignée comme la ligne la plus importante de la table des modes de
+    // panne. Une complétion d'Observable `@Sse()` termine la réponse HTTP
+    // normalement (router-response-controller.js : `complete` → `endStream()`
+    // + `response.end()`), PAS une erreur — donc pas un échec de handshake
+    // au sens de la spec HTML : la connexion était déjà établie (200), le
+    // navigateur applique sa reconnexion automatique standard avec le
+    // `retry:` déjà reçu sur les événements précédents (ou son défaut ~3s si
+    // aucun événement n'a encore été émis). Chaque reconnexion relance
+    // `buildStream()`, donc un nouveau `snapshot$` — indépendant de Redis
+    // (HTTP direct vers hub/api). Pas de tempête de reconnexion à craindre
+    // en pratique : `unavailable$` n'émet qu'UNE fois par vraie transition
+    // de statut (dédupliquée en amont par `distinctUntilChanged()`, voir
+    // RedisHealthService), donc tous les flux actifs se ferment ensemble une
+    // seule fois par incident, pas en boucle pendant qu'il dure.
+    return merge(live$, snapshot$, heartbeat$).pipe(
+      map((event) => ({ ...event, retry: SSE_RETRY_MS })),
+      takeUntil(this.redisHealth.unavailable$),
+    );
   }
 
   private resolveUserId(req: RequestWithCookieHeader): string {

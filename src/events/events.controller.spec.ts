@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { EventsController, SSE_RETRY_MS, HEARTBEAT_MS } from './events.controller';
 import { EventsService } from './events.service';
 import { SnapshotClient, Snapshot } from '../snapshot/snapshot.client';
+import { RedisHealthService } from '../redis/redis-health.service';
 
 // Ces tests construisent EventsController directement et n'exercent que
 // buildStream(userId) — jamais stream()/resolveUserId(), donc aucune
@@ -16,6 +17,16 @@ afterEach(() => {
 
 function fakeSnapshotClient(fetch: () => Promise<Snapshot>): SnapshotClient {
   return { fetch } as unknown as SnapshotClient;
+}
+
+// Instance réelle (pas un mock) : RedisHealthService n'a aucune dépendance
+// externe, et les tests de ce fichier ne portent pas sur C2 (voir le
+// describe dédié en bas de fichier) — seul son état par défaut ('unknown',
+// jamais 'connected') doit ne PAS interférer : `unavailable$` n'émet que sur
+// une transition explicite, jamais à l'état initial (voir
+// redis-health.service.spec.ts).
+function freshRedisHealth(): RedisHealthService {
+  return new RedisHealthService();
 }
 
 describe('EventsController.buildStream', () => {
@@ -31,7 +42,7 @@ describe('EventsController.buildStream', () => {
   it('émet le live même si le snapshot est lent — merge, pas concat — et le snapshot arrive quand même ensuite', async () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 50)));
-    const controller = new EventsController(events, snapshot);
+    const controller = new EventsController(events, snapshot, freshRedisHealth());
 
     const collected = firstValueFrom(controller.buildStream('u1').pipe(take(2), toArray()));
     events.emit({ userId: 'u1', name: 'convertStep', data: { step: 4 } });
@@ -68,7 +79,7 @@ describe('EventsController.buildStream', () => {
   it('un snapshot qui rejette ne coupe pas le flux — le live suivant arrive toujours', async () => {
     const events = new EventsService();
     const snapshot = { fetch: vi.fn(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
-    const controller = new EventsController(events, snapshot);
+    const controller = new EventsController(events, snapshot, freshRedisHealth());
 
     const received: string[] = [];
     let errored: unknown;
@@ -107,7 +118,7 @@ describe('EventsController.buildStream', () => {
   it("un snapshot qui rejette n'émet aucun événement 'snapshot' fantôme", async () => {
     const events = new EventsService();
     const snapshot = { fetch: vi.fn(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
-    const controller = new EventsController(events, snapshot);
+    const controller = new EventsController(events, snapshot, freshRedisHealth());
 
     const received: string[] = [];
     let errored: unknown;
@@ -146,7 +157,7 @@ describe('EventsController.buildStream', () => {
   it("n'appelle SnapshotClient.fetch() qu'à la souscription, pas à l'appel de buildStream()", () => {
     const events = new EventsService();
     const fetchSpy = vi.fn(() => Promise.resolve({ conversions: [] }));
-    const controller = new EventsController(events, fakeSnapshotClient(fetchSpy));
+    const controller = new EventsController(events, fakeSnapshotClient(fetchSpy), freshRedisHealth());
 
     const stream$ = controller.buildStream('u1'); // pas encore souscrit
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -167,7 +178,7 @@ describe('EventsController.buildStream', () => {
   it('pose retry explicitement sur le premier événement émis', async () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 50)));
-    const controller = new EventsController(events, snapshot);
+    const controller = new EventsController(events, snapshot, freshRedisHealth());
 
     const collected = firstValueFrom(controller.buildStream('u1').pipe(take(1), toArray()));
     events.emit({ userId: 'u1', name: 'convertStep', data: { step: 4 } });
@@ -199,7 +210,7 @@ describe('EventsController.buildStream', () => {
   it("n'émet jamais les événements d'un autre utilisateur", async () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 50)));
-    const controller = new EventsController(events, snapshot);
+    const controller = new EventsController(events, snapshot, freshRedisHealth());
 
     const received: string[] = [];
     const sub = controller.buildStream('u1').subscribe((e) => {
@@ -235,7 +246,7 @@ describe('EventsController.buildStream', () => {
       // Ne se résout jamais : isole le heartbeat des deux autres sources
       // (aucun snapshot, aucun live) pour que seul `ping` soit observable.
       const snapshot = fakeSnapshotClient(() => new Promise(() => {}));
-      const controller = new EventsController(events, snapshot);
+      const controller = new EventsController(events, snapshot, freshRedisHealth());
 
       const received: unknown[] = [];
       const sub = controller.buildStream('u1').subscribe((e) => received.push(e));
@@ -247,5 +258,63 @@ describe('EventsController.buildStream', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // C2 (revue finale de branche) : « Redis injoignable » doit fermer les
+  // flux SSE actifs pour forcer une reconnexion + un resnapshot au retour
+  // (spec §5, désignée comme la ligne la plus importante de la table des
+  // modes de panne). Rien ne l'implémentait avant ce fix — voir
+  // RedisHealthService et le `takeUntil` de buildStream().
+  //
+  // Contrefactuel vérifié : en retirant `takeUntil(this.redisHealth.unavailable$)`
+  // du pipe final de buildStream(), ce test échoue avec :
+  //   AssertionError: expected false to be true // Object.is equality
+  // (le flux ne complète jamais malgré la transition 'reconnecting' —
+  // rapporté en détail dans FINAL-fix-report.md).
+  it("se termine (complete) quand Redis devient injoignable, pour forcer une reconnexion côté navigateur", async () => {
+    const events = new EventsService();
+    const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 10)));
+    const redisHealth = freshRedisHealth();
+    const controller = new EventsController(events, snapshot, redisHealth);
+
+    let completed = false;
+    let errored: unknown;
+    const sub = controller.buildStream('u1').subscribe({
+      complete: () => {
+        completed = true;
+      },
+      error: (e) => {
+        errored = e;
+      },
+    });
+
+    redisHealth.setStatus('connected');
+    expect(completed).toBe(false); // 'connected' ne doit RIEN fermer
+
+    redisHealth.setStatus('reconnecting');
+
+    expect(completed).toBe(true);
+    expect(errored).toBeUndefined(); // complete, pas error — sinon @Sse() écrirait une trame d'erreur
+    sub.unsubscribe();
+  });
+
+  // Un incident Redis prolongé fait osciller 'reconnecting' à chaque
+  // tentative (toutes les REDIS_RETRY_DELAY_MS) — sans dédoublonnage, CHAQUE
+  // tentative fermerait à nouveau un flux DÉJÀ fermé (pas de tempête
+  // observable ici puisque `complete()` est idempotent, mais verrouille
+  // l'intention : `unavailable$` ne doit produire qu'UNE notification par
+  // vraie transition, cf. RedisHealthService).
+  it("ne redéclenche pas une fermeture supplémentaire tant que le statut reste dans le même état non-connecté", () => {
+    const events = new EventsService();
+    const snapshot = fakeSnapshotClient(() => new Promise(() => {}));
+    const redisHealth = freshRedisHealth();
+    const controller = new EventsController(events, snapshot, redisHealth);
+
+    let completeCount = 0;
+    const sub = controller.buildStream('u1').subscribe({ complete: () => completeCount++ });
+
+    redisHealth.setStatus('reconnecting');
+    expect(completeCount).toBe(1);
+    sub.unsubscribe();
   });
 });

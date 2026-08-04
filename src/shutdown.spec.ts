@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
 import path from 'node:path';
+import { sign as signJwt } from 'jsonwebtoken';
 
 /**
  * Verrouille le comportement d'arrêt propre, pas juste la présence de la
@@ -17,25 +18,47 @@ import path from 'node:path';
  *     "le process a fini par mourir" ne distingue pas un arrêt propre d'un
  *     SIGTERM par défaut de Node qui aurait tué le process brutalement même
  *     sans `enableShutdownHooks()`.
+ *
+ * ⚠️ Revue finale de branche (I3) : sans flux SSE OUVERT au moment du
+ * SIGTERM, ce test ne verrouillait PAS `forceCloseConnections` — un flux
+ * `@Sse()` qui ne complète jamais est précisément ce que cette option existe
+ * pour couper de force. Sans connexion active, `app.close()` n'a rien à
+ * attendre, avec ou sans l'option (mesuré par le relecteur : 3ms avec, 4ms
+ * sans — indiscernable). On ouvre donc un vrai flux `/api/events` (cookie JWT
+ * valide, jamais fermé côté client) AVANT le SIGTERM, pour que `app.close()`
+ * ait réellement quelque chose à forcer.
  */
 describe('graceful shutdown', () => {
   let child: ChildProcessWithoutNullStreams | undefined;
+  let openStreamAbort: AbortController | undefined;
 
   afterEach(() => {
+    openStreamAbort?.abort();
+    openStreamAbort = undefined;
     if (child && child.exitCode === null && !child.killed) {
       child.kill('SIGKILL');
     }
     child = undefined;
   });
 
-  it('ferme proprement sur SIGTERM après enableShutdownHooks() + forceCloseConnections', async () => {
+  it('ferme proprement sur SIGTERM après enableShutdownHooks() + forceCloseConnections, MÊME avec un flux SSE ouvert', async () => {
     const port = 18391;
     const fixture = path.resolve(__dirname, '../test/fixtures/shutdown-server.cjs');
+    // 'test-secret' : chaîne locale de test, sans lien avec un secret réel —
+    // même convention que le reste de la suite (events.controller.*.spec.ts).
+    const jwtSecret = 'test-secret';
 
     child = spawn(process.execPath, [fixture], {
-      // JWT_SECRET : buildApp() l'exige depuis le fix round 1 — chaîne
-      // locale de test, sans lien avec un secret réel.
-      env: { ...process.env, PORT: String(port), REDIS_HOST: '', JWT_SECRET: 'test-secret' },
+      env: {
+        ...process.env,
+        PORT: String(port),
+        REDIS_HOST: '',
+        JWT_SECRET: jwtSecret,
+        // Rien n'écoute sur ce port : SnapshotClient échoue vite (connexion
+        // refusée) et dégrade sur {conversions: []} — pas de hub/api requis
+        // pour ce test, même convention que events.controller.e2e.spec.ts.
+        SAILS_INTERNAL_URL: 'http://127.0.0.1:1',
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
@@ -49,6 +72,23 @@ describe('graceful shutdown', () => {
     });
 
     await waitForHealth(port, 5000);
+
+    // Flux SSE réellement ouvert, cookie d'auth valide, jamais consommé
+    // jusqu'à sa fin (il ne se termine jamais côté serveur : heartbeat$ ne
+    // complète pas) — c'est la connexion active que forceCloseConnections
+    // doit couper de force pour permettre un arrêt propre.
+    openStreamAbort = new AbortController();
+    const token = signJwt({ userId: 'shutdown-test-user' }, jwtSecret, { algorithm: 'HS256' });
+    const streamRes = await fetch(`http://127.0.0.1:${port}/api/events`, {
+      headers: { cookie: `token=${token}` },
+      signal: openStreamAbort.signal,
+    });
+    expect(streamRes.status).toBe(200);
+    // Confirme que le flux transporte bien des octets (pas juste un 200 vide)
+    // avant de le laisser ouvert sans jamais le lire jusqu'au bout.
+    const reader = streamRes.body!.getReader();
+    const { value } = await reader.read();
+    expect(value).toBeDefined();
 
     const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
       (resolve, reject) => {

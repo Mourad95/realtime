@@ -1,8 +1,26 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
+import { RedisHealthService, RedisConnectionStatus } from './redis/redis-health.service';
+
+// Sans ces deux réglages, `ServerRedis` (NestJS, voir
+// node_modules/@nestjs/microservices/server/server-redis.js,
+// `createRetryStrategy()`) renvoie `undefined` dès la PREMIÈRE coupure quand
+// `retryAttempts` est absent/0 — ioredis interprète un retryStrategy qui
+// renvoie autre chose qu'un nombre comme "abandonner définitivement", pas
+// "retenter plus tard". Sans ce réglage, un incident Redis transitoire
+// deviendrait PERMANENT (le microservice ne réessaierait jamais, redémarrage
+// manuel requis) — l'exact inverse de ce que corrige la revue finale (C2) :
+// rendre une coupure Redis observable ET actionnable suppose que le service
+// se rétablisse tout seul quand Redis revient, pas seulement qu'il le
+// signale. `retryAttempts` très large plutôt qu'`Infinity` : le typage de la
+// librairie attend un nombre fini, et 100 000 tentatives à 5 s d'intervalle
+// couvre ~5,7 jours — en pratique "tant que le process tourne".
+export const REDIS_RETRY_ATTEMPTS = 100_000;
+export const REDIS_RETRY_DELAY_MS = 5_000;
 
 interface FastifyLikeInstance {
   addHook(
@@ -80,12 +98,47 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
     );
   }
 
+  // Mineur (revue finale de branche) : ce garde vivait plus bas, APRÈS
+  // `NestFactory.create()` + `app.enableShutdownHooks()` — un `buildApp()`
+  // qui rejetait sur REDIS_HOST manquant laissait donc une application Nest
+  // à moitié construite, avec des listeners de signal système déjà posés
+  // (`enableShutdownHooks()`), sans jamais être fermée (`app` n'existe pas
+  // encore côté appelant au moment du throw, donc `app.close()` est
+  // impossible à invoquer). Remonté ici, avant toute allocation de
+  // ressource, sur le même principe que le garde JWT_SECRET juste au-dessus :
+  // rien n'est construit tant que la configuration n'est pas valide, donc
+  // rien à nettoyer si elle ne l'est pas. Verrouillé par
+  // `main.spec.ts` : compte les listeners `SIGTERM` avant/après un
+  // `buildApp()` qui rejette sur REDIS_HOST absent.
+  if (connectRedis && !process.env.REDIS_HOST) {
+    throw new Error(
+      'REDIS_HOST est requis pour démarrer hub/events (microservice Redis). ' +
+        'Positionner REDIS_HOST (voir .env.example), ou appeler ' +
+        'buildApp({ connectRedis: false }) explicitement — réservé aux tests qui ' +
+        "n'exercent pas le canal Redis.",
+    );
+  }
+
+  // ⚠️ Revue finale de branche (I3) : `forceCloseConnections` DOIT être posé
+  // sur le constructeur `FastifyAdapter`, PAS sur le 3ᵉ argument
+  // `NestApplicationOptions` de `NestFactory.create()`. Ce dernier accepte
+  // bien un champ `forceCloseConnections` (typé, documenté) mais
+  // `@nestjs/platform-fastify` ne le lit **nulle part** — vérifié par
+  // recherche exhaustive dans le paquet compilé : ce n'est câblé qu'à
+  // `ExpressAdapter`. Passé au mauvais endroit, ce réglage est du code mort
+  // qui ne lève ni n'avertit. Vérifié empiriquement (contrefactuel manuel,
+  // connexion SSE ouverte + `app.close()` chronométré) : posé sur
+  // `NestFactory.create()`, `close()` semble fonctionner — mais UNIQUEMENT
+  // parce que Fastify retombe sur son propre défaut interne (`'idle'`, qui
+  // se comporte comme "fermer tout" en l'absence de `serverFactory`) et NON
+  // grâce à cette ligne. Posé sur le constructeur `FastifyAdapter`, retirer
+  // l'option fait réellement échouer `src/shutdown.spec.ts` (hang mesuré :
+  // `app.close()` ne se résout plus, > 3000 ms, contre 0-4 ms avec) — la
+  // preuve que ce fix corrige un défaut réel, pas seulement un test créant
+  // l'illusion d'une garantie.
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
-    // Sans cette option, les flux SSE ouverts empêchent l'arrêt du process :
-    // le service resterait bloqué à chaque redéploiement.
-    { forceCloseConnections: true },
+    new FastifyAdapter({ forceCloseConnections: true }),
   );
 
   registerSseHeaders(app);
@@ -100,23 +153,34 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
   app.enableShutdownHooks();
 
   if (connectRedis) {
-    if (!process.env.REDIS_HOST) {
-      throw new Error(
-        'REDIS_HOST est requis pour démarrer hub/events (microservice Redis). ' +
-          'Positionner REDIS_HOST (voir .env.example), ou appeler ' +
-          'buildApp({ connectRedis: false }) explicitement — réservé aux tests qui ' +
-          "n'exercent pas le canal Redis.",
-      );
-    }
-
-    app.connectMicroservice({
+    // REDIS_HOST est garanti présent ici (garde remonté plus haut, avant
+    // toute allocation de ressource).
+    const microservice = app.connectMicroservice({
       transport: Transport.REDIS,
       options: {
         host: process.env.REDIS_HOST,
         port: Number(process.env.REDIS_PORT ?? 6379),
         password: process.env.REDIS_PWD,
+        retryAttempts: REDIS_RETRY_ATTEMPTS,
+        retryDelay: REDIS_RETRY_DELAY_MS,
       },
     });
+
+    // C2 (revue finale de branche) : `microservice.status` (ServerRedis,
+    // voir server-redis.js) est le VRAI statut du transport qui reçoit
+    // conversion.step / credits.updated — c'est lui qui alimente `/health`
+    // (app.module.ts) et le déclencheur de fermeture des flux SSE actifs
+    // (EventsController.buildStream, `RedisHealthService.unavailable$`).
+    // Souscrit AVANT `startAllMicroservices()` : `status` est un
+    // ReplaySubject(1) côté NestJS, donc aucun événement n'est perdu même si
+    // la connexion aboutit avant que cette ligne ne s'exécute.
+    const redisHealth = app.get(RedisHealthService);
+    // `INestMicroservice.status` est typé `Observable<string>` côté Nest
+    // (interface publique volontairement large, un microservice pouvant
+    // utiliser n'importe quel transport) — le cast est sûr ici : ServerRedis
+    // (server-redis.js, RedisStatus) n'émet jamais que 'connected' |
+    // 'disconnected' | 'reconnecting' sur ce transport précis.
+    microservice.status.subscribe((status: string) => redisHealth.setStatus(status as RedisConnectionStatus));
 
     await app.startAllMicroservices();
   }
@@ -125,9 +189,24 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
   return app;
 }
 
-async function bootstrap() {
-  const app = await buildApp();
-  await app.listen(Number(process.env.PORT ?? 1340), '0.0.0.0');
+// Exporté pour test (main.spec.ts) : mineur revue finale — un échec de
+// démarrage doit être détectable sans dépendre d'une trace Node non capturée.
+export async function bootstrap() {
+  // Mineur (revue finale de branche) : un échec de démarrage remontait en
+  // rejet de promesse non capturé (`void bootstrap()` ci-dessous) — visible
+  // uniquement comme une trace Node générique. Sans CI et avec déploiement
+  // manuel sur cet hôte (cf. runbook hub/api), cette trace est le SEUL
+  // signal d'un démarrage raté : `logger.fatal` + `exit(1)` la rend
+  // explicite dans les logs et donne un code de sortie non nul exploitable
+  // par un orchestrateur (Docker restart policy, supervision manuelle).
+  const logger = new Logger('bootstrap');
+  try {
+    const app = await buildApp();
+    await app.listen(Number(process.env.PORT ?? 1340), '0.0.0.0');
+  } catch (err) {
+    logger.fatal(`Échec du démarrage de hub/events: ${(err as Error).message}`, (err as Error).stack);
+    process.exit(1);
+  }
 }
 
 if (require.main === module) {
