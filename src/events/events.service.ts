@@ -12,11 +12,6 @@ export interface DomainEvent {
 export class EventsService {
   private readonly subject = new Subject<DomainEvent>();
 
-  // Observable public : le flux complet, non filtré par utilisateur. Exposé
-  // pour un usage futur (ex. diagnostics) sans jamais exposer le Subject
-  // lui-même (voir l'invariant sur emit()/forUser() ci-dessous).
-  readonly stream$: Observable<DomainEvent> = this.subject.asObservable();
-
   // ⚠️ Invariant : ne JAMAIS appeler subject.error() ni subject.complete().
   // Subject.next() teste `if (!this._closed)` avant de délivrer : un Subject
   // fermé devient muet pour TOUS les abonnés, définitivement et sans rien

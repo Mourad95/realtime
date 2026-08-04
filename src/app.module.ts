@@ -1,12 +1,21 @@
 import { Injectable, Logger, Module, Controller, Get, OnApplicationShutdown } from '@nestjs/common';
 import { EventsService } from './events/events.service';
 import { RedisListenerController } from './events/redis-listener.controller';
+import { RejectionStats } from './events/rejection-stats.service';
 
 @Controller()
 class HealthController {
+  constructor(private readonly rejections: RejectionStats) {}
+
   @Get('health')
   health() {
-    return { status: 'ok' };
+    // rejectedEvents rend visible, sur la même sonde que le reste de la
+    // santé du service, un canal Redis dont tous les messages seraient
+    // rejetés en boucle (payload malformé, ou incompatibilité de forme —
+    // voir redis-payload-shape.spec.ts) — sans ça, /health resterait à 200
+    // pendant que le service ne diffuse plus rien (voir RejectionStats et
+    // RedisListenerController pour le détail).
+    return { status: 'ok', rejectedEvents: this.rejections.snapshot() };
   }
 }
 
@@ -26,6 +35,6 @@ export class ShutdownLogger implements OnApplicationShutdown {
 
 @Module({
   controllers: [HealthController, RedisListenerController],
-  providers: [ShutdownLogger, EventsService],
+  providers: [ShutdownLogger, EventsService, RejectionStats],
 })
 export class AppModule {}

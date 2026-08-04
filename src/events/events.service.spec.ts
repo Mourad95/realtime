@@ -14,6 +14,28 @@ describe('EventsService', () => {
     expect(await received).toEqual({ userId: 'u1', name: 'convertStep', data: { step: 4 } });
   });
 
+  // Symétrique du test précédent : sur ce bus partagé, une fuite exposerait
+  // les événements d'un utilisateur à un autre — deux abonnés simultanés
+  // doivent chacun ne recevoir que les leurs, et le flux du second doit
+  // rester strictement vide tant qu'aucun événement ne lui est adressé.
+  it('deux abonnés simultanés ne reçoivent chacun que leurs propres événements', () => {
+    const svc = new EventsService();
+    const receivedU1: Array<{ userId: string; name: string; data: Record<string, unknown> }> = [];
+    const receivedU2: Array<{ userId: string; name: string; data: Record<string, unknown> }> = [];
+
+    svc.forUser('u1').subscribe((e) => receivedU1.push(e));
+    svc.forUser('u2').subscribe((e) => receivedU2.push(e));
+
+    svc.emit({ userId: 'u1', name: 'convertStep', data: { step: 1 } });
+    svc.emit({ userId: 'u1', name: 'convertStep', data: { step: 2 } });
+
+    expect(receivedU1).toEqual([
+      { userId: 'u1', name: 'convertStep', data: { step: 1 } },
+      { userId: 'u1', name: 'convertStep', data: { step: 2 } },
+    ]);
+    expect(receivedU2).toEqual([]); // aucune fuite vers un utilisateur non concerné
+  });
+
   it('survit à un abonné qui lève dans son handler', async () => {
     const svc = new EventsService();
     const received: Array<{ userId: string; name: string; data: Record<string, unknown> }> = [];

@@ -1,12 +1,16 @@
 import { Controller, Logger } from '@nestjs/common';
 import { EventPattern, Payload } from '@nestjs/microservices';
 import { EventsService } from './events.service';
+import { RejectionStats } from './rejection-stats.service';
 
 @Controller()
 export class RedisListenerController {
   private readonly logger = new Logger(RedisListenerController.name);
 
-  constructor(private readonly events: EventsService) {}
+  constructor(
+    private readonly events: EventsService,
+    private readonly rejections: RejectionStats,
+  ) {}
 
   @EventPattern('conversion.step')
   onConvertStep(@Payload() payload: unknown) {
@@ -21,15 +25,31 @@ export class RedisListenerController {
   // Payload venu du réseau : jamais fait confiance sans vérification. Un
   // message malformé (pas un objet, userId absent/vide) est journalisé et
   // ignoré — jamais propagé jusqu'au Subject partagé (voir l'invariant dans
-  // events.service.ts). Sans ce garde-fou, un payload sans userId produirait
-  // un événement fantôme adressé à `undefined`, livré à personne — ou pire,
-  // à tout abonné dont le filtre comparerait `undefined === undefined`.
+  // events.service.ts). Sans ce garde-fou : un payload non-objet (`null`,
+  // une chaîne) ferait jeter la destructuration (`TypeError`) au premier
+  // abonné du canal ; un payload sans userId produirait un événement fantôme
+  // (`{ userId: undefined, ... }`) qui pollue le bus partagé par toutes les
+  // connexions sans jamais être délivré à personne (`forUser(userId: string)`
+  // exclut `undefined` dès la signature).
   private handle(channel: string, name: 'convertStep' | 'updateUserCredits', payload: unknown): void {
     try {
       const { userId, ...data } = this.assertValidPayload(payload);
       this.events.emit({ userId, name, data });
     } catch (err) {
-      this.logger.warn(`Message ignoré sur le canal "${channel}": ${(err as Error).message}`);
+      const count = this.rejections.record(channel);
+
+      const message = `Message ignoré sur le canal "${channel}" (rejet n°${count}): ${(err as Error).message}`;
+      // Le premier rejet sur un canal est journalisé en `warn`, avec le
+      // détail complet, pour rester visible sans configuration particulière.
+      // Les suivants passent en `debug` pour ne pas noyer les logs en cas
+      // d'incompatibilité systémique (N messages/s) — RejectionStats (exposé
+      // par /health, voir app.module.ts) reste la source de vérité sur
+      // l'ampleur réelle, sans dépendre du niveau de log configuré.
+      if (count === 1) {
+        this.logger.warn(message);
+      } else {
+        this.logger.debug(message);
+      }
     }
   }
 
