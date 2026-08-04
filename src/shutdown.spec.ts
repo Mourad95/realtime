@@ -33,7 +33,9 @@ describe('graceful shutdown', () => {
     const fixture = path.resolve(__dirname, '../test/fixtures/shutdown-server.cjs');
 
     child = spawn(process.execPath, [fixture], {
-      env: { ...process.env, PORT: String(port), REDIS_HOST: '' },
+      // JWT_SECRET : buildApp() l'exige depuis le fix round 1 — chaîne
+      // locale de test, sans lien avec un secret réel.
+      env: { ...process.env, PORT: String(port), REDIS_HOST: '', JWT_SECRET: 'test-secret' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

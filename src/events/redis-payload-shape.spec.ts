@@ -50,11 +50,15 @@ async function flushAsyncChain(): Promise<void> {
 describe('forme du payload Redis : piège du désérialiseur Nest sur `data`/`pattern`', () => {
   const previousRedisHost = process.env.REDIS_HOST;
   const previousRedisPort = process.env.REDIS_PORT;
+  const previousJwtSecret = process.env.JWT_SECRET;
 
   beforeEach(() => {
     FakeIoRedis.instances = [];
     process.env.REDIS_HOST = '127.0.0.1';
     process.env.REDIS_PORT = '6379';
+    // buildApp() exige JWT_SECRET depuis le fix round 1 — chaîne locale de
+    // test, sans lien avec un secret réel.
+    process.env.JWT_SECRET = 'test-secret';
   });
 
   afterEach(() => {
@@ -63,6 +67,9 @@ describe('forme du payload Redis : piège du désérialiseur Nest sur `data`/`pa
 
     if (previousRedisPort === undefined) delete process.env.REDIS_PORT;
     else process.env.REDIS_PORT = previousRedisPort;
+
+    if (previousJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousJwtSecret;
   });
 
   it('témoin positif : un payload normal (sans data ni pattern) traverse le vrai transport et atteint le bus', async () => {

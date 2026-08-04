@@ -52,11 +52,33 @@ export interface BuildAppOptions {
 
 /**
  * Construit l'application NestJS (HTTP Fastify + microservice Redis) sans
- * démarrer d'écoute réseau HTTP — utilisé tel quel par les tests
- * (`app.inject(...)`) et par `bootstrap()` en production.
+ * démarrer d'écoute réseau HTTP — utilisé tel quel par les tests (via une
+ * vraie socket TCP, `app.listen(0)` + `fetch()` : `app.inject()` casse
+ * toute route `@Sse()` dans cette version de NestJS/Fastify, voir
+ * `registerSseHeaders` ci-dessus et `main.spec.ts`) et par `bootstrap()` en
+ * production.
  */
 export async function buildApp(options: BuildAppOptions = {}): Promise<NestFastifyApplication> {
   const { connectRedis = true } = options;
+
+  // Contrairement à REDIS_HOST (requis seulement si connectRedis), ce garde
+  // est INCONDITIONNEL : GET /api/events est câblé dans AppModule quel que
+  // soit connectRedis, et resolveUserId() lit process.env.JWT_SECRET sans
+  // aucune autre protection. Sans ce garde, un déploiement où JWT_SECRET est
+  // absent démarrerait silencieusement avec /health à 200 tout en renvoyant
+  // 401 sur CHAQUE connexion à /api/events (jwt.verify(token, undefined, ...)
+  // lève, rattrapé par le catch générique de resolveUserId) — indétectable
+  // sans lire les logs applicatifs, alors qu'aucun ne les distingue d'un
+  // cookie légitimement absent. Même raisonnement que REDIS_HOST ci-dessus :
+  // un service qui répond 200 sur /health tout en étant cassé sur son unique
+  // chemin fonctionnel serait indétectable en prod.
+  if (!process.env.JWT_SECRET) {
+    throw new Error(
+      'JWT_SECRET est requis pour démarrer hub/events (authentification de GET /api/events). ' +
+        'Positionner JWT_SECRET (voir .env.example, même valeur que hub/api — jamais celle ' +
+        "d'api-legacy ni de webapp-v2).",
+    );
+  }
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,

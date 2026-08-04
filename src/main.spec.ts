@@ -1,5 +1,22 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildApp, registerSseHeaders } from './main';
+
+// buildApp() exige JWT_SECRET depuis le fix round 1 (finding "JWT_SECRET
+// absent : 401 silencieux") — sans ce fixture, TOUS les appels buildApp() de
+// ce fichier échoueraient avant même d'atteindre le comportement qu'ils
+// testent. 'test-secret' est une chaîne locale sans lien avec un secret réel
+// (même convention que snapshot.client.spec.ts / events.controller.spec.ts).
+const previousJwtSecret = { value: undefined as string | undefined };
+
+beforeEach(() => {
+  previousJwtSecret.value = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'test-secret';
+});
+
+afterEach(() => {
+  if (previousJwtSecret.value === undefined) delete process.env.JWT_SECRET;
+  else process.env.JWT_SECRET = previousJwtSecret.value;
+});
 
 describe('bootstrap', () => {
   it('expose /health', async () => {
@@ -25,6 +42,19 @@ describe('bootstrap', () => {
         process.env.REDIS_HOST = previous;
       }
     }
+  });
+
+  // Fix round 1, finding Important : sans ce garde, un déploiement où
+  // JWT_SECRET est absent démarre silencieusement (/health à 200) tout en
+  // renvoyant 401 sur CHAQUE connexion à /api/events, indiscernable d'un
+  // cookie légitimement absent — même défaut que celui que REDIS_HOST évite
+  // déjà ci-dessus, sur l'unique chemin fonctionnel de ce service.
+  // Inconditionnel (contrairement à REDIS_HOST) : /api/events est câblé dans
+  // AppModule quel que soit `connectRedis`, donc vérifié avec
+  // `connectRedis: false` ici pour isoler la propriété du chemin Redis.
+  it('refuse de démarrer sans JWT_SECRET, même avec connectRedis: false', async () => {
+    delete process.env.JWT_SECRET;
+    await expect(buildApp({ connectRedis: false })).rejects.toThrow(/JWT_SECRET/);
   });
 });
 

@@ -92,7 +92,16 @@ pnpm dev       # tsc --watch
   `EventSource` ferme le flux définitivement, par design, plutôt que de
   boucler sur un cookie mort). `stream(@Req())` ne fait que résoudre le
   `userId` puis déléguer à `buildStream(userId)`, gardée testable sans
-  requête HTTP réelle.
+  requête HTTP réelle. `buildApp()` (`src/main.ts`) refuse de démarrer sans
+  `JWT_SECRET` (même raisonnement que `REDIS_HOST` : un service qui répond
+  200 sur `/health` tout en renvoyant 401 sur CHAQUE connexion à
+  `/api/events`, sans aucun log distinguant ce cas d'un cookie légitimement
+  absent, serait indétectable en prod). `heartbeat$` émet `{type:'ping',
+  data:'ping'}` — **jamais `data: ''`** : la spec HTML n'envoie l'événement
+  au script client que si le buffer de données est non vide au moment de la
+  ligne blanche (`SseStream._transform`, `@nestjs/core`) ; un payload vide
+  fait toujours transiter des octets (suffisant pour tenir nginx) mais ne
+  déclenche jamais `addEventListener('ping', ...)` côté navigateur.
   ⚠️ `app.inject()` (light-my-request) est **inutilisable** pour tester une
   route `@Sse()` dans cette version de NestJS/Fastify : `SseStream` (Nest
   core) appelle inconditionnellement `req.socket.setKeepAlive(true)`, absent
@@ -123,7 +132,7 @@ ligne de commande) :
 | `REDIS_PWD` | — | Mot de passe Redis (vide en local) |
 | `SAILS_INTERNAL_URL` | `http://api:1338` | Base URL interne de `hub/api`, utilisée par `SnapshotClient` (`GET /api/internal/events-snapshot`) |
 | `INTERNAL_SNAPSHOT_SECRET` | — | Secret partagé avec `hub/api` (même valeur), en-tête `x-internal-secret` |
-| `JWT_SECRET` | — | Secret JWT de **hub/api** (jamais api-legacy ni webapp-v2), vérifie le cookie d'auth sur `GET /api/events` |
+| `JWT_SECRET` | **requis** | Secret JWT de **hub/api** (jamais api-legacy ni webapp-v2), vérifie le cookie d'auth sur `GET /api/events` — `buildApp()` refuse de démarrer sans lui (même garde que `REDIS_HOST`) |
 | `COOKIE_NAME` | `token` | Nom du cookie JWT, aligné sur `hub/api/config/env.js:181-183` (`envConfig.cookie.name`) |
 
 ## Dette connue

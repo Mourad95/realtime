@@ -14,11 +14,15 @@ const FakeIoRedis: { instances: Array<{ options: Record<string, unknown> }> } = 
 describe('microservice Redis (connectMicroservice + startAllMicroservices)', () => {
   const previousRedisHost = process.env.REDIS_HOST;
   const previousRedisPort = process.env.REDIS_PORT;
+  const previousJwtSecret = process.env.JWT_SECRET;
 
   beforeEach(() => {
     FakeIoRedis.instances = [];
     process.env.REDIS_HOST = '127.0.0.1';
     process.env.REDIS_PORT = '6379';
+    // buildApp() exige JWT_SECRET depuis le fix round 1 — chaîne locale de
+    // test, sans lien avec un secret réel (même convention qu'ailleurs).
+    process.env.JWT_SECRET = 'test-secret';
   });
 
   afterEach(() => {
@@ -27,6 +31,9 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
 
     if (previousRedisPort === undefined) delete process.env.REDIS_PORT;
     else process.env.REDIS_PORT = previousRedisPort;
+
+    if (previousJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousJwtSecret;
   });
 
   it('démarre réellement le microservice Redis (pas seulement la branche HTTP)', async () => {

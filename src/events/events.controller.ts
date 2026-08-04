@@ -1,12 +1,16 @@
 import { Controller, Sse, Req, MessageEvent, UnauthorizedException } from '@nestjs/common';
-import { Observable, from, merge, interval, EMPTY } from 'rxjs';
+import { Observable, defer, from, merge, interval, EMPTY } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { verify as verifyJwt } from 'jsonwebtoken';
 import { parseCookie } from 'cookie';
 import { EventsService } from './events.service';
 import { SnapshotClient } from '../snapshot/snapshot.client';
 
-const HEARTBEAT_MS = 30_000;
+// Exporté pour test (fake timers) : voir events.controller.spec.ts, le seul
+// mécanisme qui empêche un intermédiaire (proxy, load balancer) de fermer un
+// flux SSE resté inactif — non négligeable dans une migration dont la
+// prémisse est précisément des connexions qui meurent en silence.
+export const HEARTBEAT_MS = 30_000;
 
 // Rate-limit de l'endpoint snapshot (hub/api, task 4) : 20 req/min/userId.
 // Sans `retry:` explicite, EventSource reconnecte au défaut du navigateur
@@ -71,12 +75,32 @@ export class EventsController {
     // dépendance silencieuse — si T7 régresse un jour, ce flux SSE ne doit
     // pas tomber avec lui. Deux protections indépendantes valent mieux
     // qu'une.
-    const snapshot$ = from(this.snapshot.fetch(userId)).pipe(
+    //
+    // defer() est requis, pas cosmétique : `this.snapshot.fetch(userId)`
+    // sans lui s'exécuterait immédiatement à l'APPEL de buildStream(), pas à
+    // la souscription — le Promise existerait déjà, non observé, avant que
+    // `catchError` ne soit en place pour l'attraper. Un rejet survenu dans
+    // cette fenêtre deviendrait un unhandledRejection Node invisible pour ce
+    // pipe, exactement la dépendance implicite que catchError vise à
+    // éliminer (fix round 1, finding "minor" — dérive de la propriété 2).
+    const snapshot$ = defer(() => from(this.snapshot.fetch(userId))).pipe(
       map((s) => ({ type: 'snapshot', data: s }) as MessageEvent),
       catchError(() => EMPTY),
     );
 
-    const heartbeat$ = interval(HEARTBEAT_MS).pipe(map(() => ({ type: 'ping', data: '' }) as MessageEvent));
+    // Payload non vide ('ping', pas '') : la spec HTML n'envoie l'événement
+    // au script client (`addEventListener('ping', ...)`) que si le buffer de
+    // données au moment de la ligne vide est non vide — voir
+    // `SseStream._transform` (@nestjs/core/router/sse-stream.js) :
+    // `data += message.data ? toDataString(message.data) : ''`. Avec `''`
+    // (falsy), la trame produite (`event: ping\nretry: ...\n\n`, sans ligne
+    // `data:`) ne déclenche JAMAIS aucun listener côté navigateur, alors que
+    // les octets traversent bien la connexion (suffisant pour tenir nginx,
+    // pas pour un watchdog front qui écoute 'ping'). Fix round 1, finding
+    // Important : ce heartbeat est le seul mécanisme qui empêche un
+    // intermédiaire de fermer un flux inactif — sa surface observable ne
+    // peut pas être silencieusement perdue.
+    const heartbeat$ = interval(HEARTBEAT_MS).pipe(map(() => ({ type: 'ping', data: 'ping' }) as MessageEvent));
 
     // `merge` ne préserve aucun ordre entre les trois sources : impossible
     // de savoir statiquement laquelle émettra en premier (live$ peut
