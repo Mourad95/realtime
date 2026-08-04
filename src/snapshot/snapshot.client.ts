@@ -1,0 +1,89 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+export interface SnapshotConversion {
+  idConversion: string;
+  step: number;
+  appName: string;
+}
+
+export interface Snapshot {
+  conversions: SnapshotConversion[];
+}
+
+const EMPTY_SNAPSHOT: Snapshot = { conversions: [] };
+
+// Ce délai borne le chemin d'ouverture de CHAQUE flux SSE (la tâche 8 fait
+// `fetch()` avant de relayer le live) : une API interne lente ne doit pas
+// retarder la connexion d'un client, elle doit dégrader. 2s reste généreux
+// pour un aller-retour intra-Docker vers une requête Mongo bornée à 10
+// documents (`Conversion.find().limit(10)`, hub/api task 4) — largement en
+// dessous des 5s tolérées ailleurs dans hub/api pour des appels externes
+// réels (Slack, Stripe : services/slackNotifications.js, stripeClient.js),
+// alors que ce chemin-ci est interne et sur le chemin critique de chaque
+// connexion.
+export const SNAPSHOT_TIMEOUT_MS = 2000;
+
+@Injectable()
+export class SnapshotClient {
+  private readonly logger = new Logger(SnapshotClient.name);
+
+  // Contrat impératif (task-7-brief) : cette méthode ne rejette JAMAIS. La
+  // tâche 8 fusionne ce flux avec le flux live Redis par un `merge` RxJS, où
+  // une source qui erre termine le flux entier — un snapshot manquant doit
+  // dégrader (flux ouvert sans état initial, les événements suivants
+  // arriveront via Redis) plutôt que d'empêcher l'ouverture du flux SSE. Tous
+  // les chemins d'échec (réseau, statut HTTP non-2xx, JSON illisible, corps
+  // malformé, délai dépassé) convergent donc vers EMPTY_SNAPSHOT, jamais vers
+  // un throw/reject.
+  async fetch(userId: string): Promise<Snapshot> {
+    const base = process.env.SAILS_INTERNAL_URL ?? 'http://api:1338';
+    const url = `${base}/api/internal/events-snapshot?userId=${encodeURIComponent(userId)}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SNAPSHOT_TIMEOUT_MS);
+
+    try {
+      // ⚠️ Ne JAMAIS ajouter x-forwarded-for ici : côté hub/api, le limiteur
+      // par IP (120 req/min/IP) n'est neutralisé QUE pour les requêtes sans
+      // cet en-tête — c'est ainsi que le trafic interne (ce client) se
+      // distingue du trafic nginx. L'ajouter ferait tomber toutes les
+      // reconnexions de ce service dans un seau de rate-limit partagé au
+      // lieu du seau dédié 20 req/min/userId, et une reconnexion de masse
+      // (redéploiement) partirait en 429.
+      const res = await fetch(url, {
+        headers: { 'x-internal-secret': process.env.INTERNAL_SNAPSHOT_SECRET ?? '' },
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        this.logger.warn(`snapshot HTTP ${res.status} userId=${userId}`);
+        return EMPTY_SNAPSHOT;
+      }
+
+      const body: unknown = await res.json();
+      if (!isSnapshot(body)) {
+        this.logger.warn(`snapshot malformé (forme inattendue) userId=${userId}`);
+        return EMPTY_SNAPSHOT;
+      }
+
+      return body;
+    } catch (err) {
+      this.logger.warn(`snapshot injoignable userId=${userId}: ${(err as Error).message}`);
+      return EMPTY_SNAPSHOT;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+// Le corps vient du réseau : jamais fait confiance sans vérification, même
+// principe que RedisListenerController.assertValidPayload
+// (src/events/redis-listener.controller.ts). Si le contrat de l'endpoint T4
+// dérive un jour (champ renommé, forme changée), ce client doit dégrader
+// comme pour n'importe quelle autre panne — pas faire planter le
+// consommateur aval (T8) sur un `.map()` d'`undefined`.
+function isSnapshot(value: unknown): value is Snapshot {
+  return (
+    typeof value === 'object' && value !== null && Array.isArray((value as { conversions?: unknown }).conversions)
+  );
+}

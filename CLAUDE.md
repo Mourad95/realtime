@@ -59,6 +59,19 @@ pnpm dev       # tsc --watch
   stop` < 200 ms au lieu des 10 s de grace period).
 - Le conteneur tourne en utilisateur non privilégié `node` (uid 1000, fourni
   par l'image `node:24-slim`) — voir `Dockerfile`, stage `runtime`.
+- `SnapshotClient` (`src/snapshot/snapshot.client.ts`) va chercher, à
+  l'ouverture d'un flux SSE (task 8), l'état courant des conversions actives
+  d'un utilisateur auprès de `GET /api/internal/events-snapshot` (`hub/api`).
+  `fetch(userId)` **ne rejette jamais** — timeout, réseau, HTTP non-2xx, JSON
+  illisible ou corps de forme inattendue retournent tous `{conversions: []}`
+  (mode dégradé délibéré : task 8 fusionne ce flux avec le flux live Redis
+  par un `merge` RxJS, où une source qui erre termine le flux entier). Timeout
+  fixe à 2s (`SNAPSHOT_TIMEOUT_MS`) via `AbortController`, car ce fetch est
+  sur le chemin d'ouverture de chaque connexion SSE. N'envoie **jamais**
+  `x-forwarded-for` — côté `hub/api`, c'est l'absence de cet en-tête qui
+  neutralise le limiteur par IP (120 req/min/IP) pour distinguer le trafic
+  interne du trafic nginx ; l'ajouter ferait tomber toute reconnexion de
+  masse dans ce seau partagé au lieu du seau dédié 20 req/min/userId.
 
 ## Configuration
 
@@ -71,6 +84,8 @@ ligne de commande) :
 | `REDIS_HOST` | — | Hôte Redis pub/sub (mêmes canaux que `hub/api`) |
 | `REDIS_PORT` | `6379` | Port Redis |
 | `REDIS_PWD` | — | Mot de passe Redis (vide en local) |
+| `SAILS_INTERNAL_URL` | `http://api:1338` | Base URL interne de `hub/api`, utilisée par `SnapshotClient` (`GET /api/internal/events-snapshot`) |
+| `INTERNAL_SNAPSHOT_SECRET` | — | Secret partagé avec `hub/api` (même valeur), en-tête `x-internal-secret` |
 
 ## Dette connue
 
