@@ -30,6 +30,48 @@ describe('RedisListenerController', () => {
     expect(received).toEqual([{ userId: 'u1', name: 'updateUserCredits', data: { id: 'credits-1', credits: 42 } }]);
   });
 
+  // Les phases Modal (séparation, AMT) sont le seul signal RÉEL disponible
+  // pendant la transcription — jusqu'ici elles s'arrêtaient à l'observabilité
+  // de hub/api, sans jamais atteindre le navigateur, qui extrapolait donc une
+  // durée estimée et plafonnait sa barre.
+  it('déverse conversion.phase dans le bus, sous un nom distinct de convertStep', () => {
+    const svc = new EventsService();
+    const controller = new RedisListenerController(svc, new RejectionStats());
+    const received = collect(svc, 'u1');
+
+    controller.onConversionPhase({
+      userId: 'u1',
+      idConversion: 'c1',
+      phase: 'amt',
+      phaseState: 'started',
+      appName: 'pianoconvert',
+    });
+
+    // Le nom doit rester `conversionPhase` : émettre sous `convertStep` ferait
+    // écraser l'étape courante côté front, donc reculer la barre.
+    expect(received).toEqual([
+      {
+        userId: 'u1',
+        name: 'conversionPhase',
+        data: {
+          idConversion: 'c1',
+          phase: 'amt',
+          phaseState: 'started',
+          appName: 'pianoconvert',
+        },
+      },
+    ]);
+  });
+
+  it('ignore une phase malformée sans émettre ni jeter', () => {
+    const svc = new EventsService();
+    const controller = new RedisListenerController(svc, new RejectionStats());
+    const emitSpy = vi.spyOn(svc, 'emit');
+
+    expect(() => controller.onConversionPhase({ phase: 'amt' })).not.toThrow();
+    expect(emitSpy).not.toHaveBeenCalled();
+  });
+
   // Un message Redis illisible (userId absent, payload non-objet) ne doit
   // jamais atteindre le bus : la destructuration d'un payload `null`/non-objet
   // jetterait un TypeError, et un `userId` absent ou invalide pollueurait le
