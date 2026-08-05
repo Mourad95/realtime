@@ -1,4 +1,4 @@
-# Conventions agents — hub/events
+# Conventions agents — hub/realtime
 
 Conventions **locales** à ce service. Priment sur le système par défaut.
 Référentiel global : `../../wiki/llms.txt` et `../../wiki/CLAUDE.md`.
@@ -187,4 +187,4 @@ ligne de commande) :
 ## Citation de code
 
 Chemin relatif depuis `ltm/` + plage de lignes :
-`hub/events/src/main.ts:1-20`. Pas de `/Users/dim/...`.
+`hub/realtime/src/main.ts:1-20`. Pas de `/Users/dim/...`.

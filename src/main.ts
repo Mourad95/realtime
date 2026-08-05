@@ -92,7 +92,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
   // chemin fonctionnel serait indétectable en prod.
   if (!process.env.JWT_SECRET) {
     throw new Error(
-      'JWT_SECRET est requis pour démarrer hub/events (authentification de GET /api/events). ' +
+      'JWT_SECRET est requis pour démarrer hub/realtime (authentification de GET /api/events). ' +
         'Positionner JWT_SECRET (voir .env.example, même valeur que hub/api — jamais celle ' +
         "d'api-legacy ni de webapp-v2).",
     );
@@ -112,7 +112,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
   // `buildApp()` qui rejette sur REDIS_HOST absent.
   if (connectRedis && !process.env.REDIS_HOST) {
     throw new Error(
-      'REDIS_HOST est requis pour démarrer hub/events (microservice Redis). ' +
+      'REDIS_HOST est requis pour démarrer hub/realtime (microservice Redis). ' +
         'Positionner REDIS_HOST (voir .env.example), ou appeler ' +
         'buildApp({ connectRedis: false }) explicitement — réservé aux tests qui ' +
         "n'exercent pas le canal Redis.",
@@ -204,7 +204,7 @@ export async function bootstrap() {
     const app = await buildApp();
     await app.listen(Number(process.env.PORT ?? 1340), '0.0.0.0');
   } catch (err) {
-    logger.fatal(`Échec du démarrage de hub/events: ${(err as Error).message}`, (err as Error).stack);
+    logger.fatal(`Échec du démarrage de hub/realtime: ${(err as Error).message}`, (err as Error).stack);
     process.exit(1);
   }
 }

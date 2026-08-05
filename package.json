@@ -1,5 +1,5 @@
 {
-  "name": "hub-events",
+  "name": "hub-realtime",
   "version": "0.1.0",
   "description": "Service NestJS (Fastify) consommant les canaux Redis pub/sub de hub/api et exposant un flux SSE aux navigateurs",
   "private": true,
