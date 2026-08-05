@@ -210,6 +210,20 @@ que `/health` renvoie bien `redis.status = connected`. Sans ce second contrôle,
 un service démarré mais déconnecté de Redis passerait pour sain tout en étant
 muet.
 
+⚠️ **Le checkout serveur doit appartenir à `deploy`**, l'utilisateur du
+déploiement — comme `/home/LTM-HUB-API`. Un clone fait en `root` fait échouer le
+pipeline dès la première commande git :
+
+```
+fatal: detected dubious ownership in repository at '/home/realtime'
+```
+
+C'est la protection Git contre CVE-2022-24765, et elle est légitime : la parade
+n'est pas d'ajouter un `safe.directory`, qui masquerait la vraie anomalie, mais
+`chown -R deploy:deploy /home/realtime`. `deploy` dispose de sa propre clé Azure
+(`~/.ssh/azure_repos_ltmhub`) et appartient au groupe docker ; aucun sudo n'est
+requis. Le piège s'est produit à la mise en place du 05/08.
+
 ## Citation de code
 
 Chemin relatif depuis `ltm/` + plage de lignes :
