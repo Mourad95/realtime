@@ -22,6 +22,18 @@ export class RedisListenerController {
     this.handle('credits.updated', 'updateUserCredits', payload);
   }
 
+  // Progression À L'INTÉRIEUR d'une étape (phases Modal : séparation, AMT).
+  //
+  // Canal distinct de `conversion.step`, et non un champ de plus sur ce
+  // dernier : côté front le reducer écrase l'étape courante
+  // (`state.activeStep = action.payload`), si bien que transporter une phase
+  // sur ce canal obligerait à republier une étape — et un jalon arrivant après
+  // `midiToxml` ferait reculer la barre de 74 % à 22 %.
+  @EventPattern('conversion.phase')
+  onConversionPhase(@Payload() payload: unknown) {
+    this.handle('conversion.phase', 'conversionPhase', payload);
+  }
+
   // Payload venu du réseau : jamais fait confiance sans vérification. Un
   // message malformé (pas un objet, userId absent/vide) est journalisé et
   // ignoré — jamais propagé jusqu'au Subject partagé (voir l'invariant dans
@@ -31,7 +43,11 @@ export class RedisListenerController {
   // (`{ userId: undefined, ... }`) qui pollue le bus partagé par toutes les
   // connexions sans jamais être délivré à personne (`forUser(userId: string)`
   // exclut `undefined` dès la signature).
-  private handle(channel: string, name: 'convertStep' | 'updateUserCredits', payload: unknown): void {
+  private handle(
+    channel: string,
+    name: 'convertStep' | 'updateUserCredits' | 'conversionPhase',
+    payload: unknown,
+  ): void {
     try {
       const { userId, ...data } = this.assertValidPayload(payload);
       this.events.emit({ userId, name, data });

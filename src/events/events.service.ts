@@ -4,7 +4,11 @@ import { filter } from 'rxjs/operators';
 
 export interface DomainEvent {
   userId: string;
-  name: 'convertStep' | 'updateUserCredits';
+  // `conversionPhase` transporte la progression À L'INTÉRIEUR d'une étape
+  // (phases Modal : séparation, AMT). Distinct de `convertStep`, qui nomme
+  // l'étape elle-même : le front écrase l'étape courante à chaque réception,
+  // une phase publiée sur ce canal ferait donc reculer la barre.
+  name: 'convertStep' | 'updateUserCredits' | 'conversionPhase';
   data: Record<string, unknown>;
 }
 
