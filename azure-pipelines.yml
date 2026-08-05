@@ -1,0 +1,165 @@
+# =============================================================================
+# hub/realtime — Pipeline CI/CD
+# =============================================================================
+# Canal temps réel (SSE) : relaie le pub/sub Redis de hub/api vers le navigateur.
+#
+# - Variable group : ltm-hub-common (NODE_VERSION)
+# - CI : install, build (tsc), tests (vitest) — aucun deploy si échec
+# - Déploiement : PRÉPRODUCTION UNIQUEMENT (décision du 2026-08-04). Le canal
+#   n'est pas en service en production ; le jour de la bascule, ajouter un stage
+#   DeployProd sur `scw-ssh-prod`, calqué sur celui de LTM-HUB-API.
+#
+# Pourquoi un pipeline propre plutôt qu'un accrochage au déploiement de l'API :
+# un push ici doit déployer ici. Le pipeline de LTM-HUB-API nomme ses services
+# (`up -d --no-deps api`) et ne touche jamais `realtime` ; l'inverse est vrai
+# aussi, ce qui évite qu'une panne de build d'un service bloque l'autre.
+#
+# ⚠️ Ce service ne génère PAS de `.env` : le compose lui fait charger celui de
+# LTM-HUB-API (`env_file: .env`), ce qui garantit par construction que
+# JWT_SECRET et INTERNAL_SNAPSHOT_SECRET sont identiques des deux côtés. Rien
+# à provisionner ici — et surtout rien à recopier, une recopie divergerait.
+# =============================================================================
+
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: ltm-hub-common
+  - name: pnpm_config_cache
+    value: $(Pipeline.Workspace)/.pnpm-store
+
+stages:
+  # ─────────────────────────────────────────────────────────────────────────
+  # Stage CI — aucun déploiement si les tests ne passent pas
+  # ─────────────────────────────────────────────────────────────────────────
+  - stage: CI
+    displayName: "CI (build, tests)"
+    jobs:
+      - job: ci
+        displayName: "CI (build, tests)"
+        steps:
+          - checkout: self
+
+          - task: UseNode@1
+            displayName: "Install Node.js"
+            inputs:
+              version: $(NODE_VERSION)
+
+          - script: |
+              echo "##vso[task.setvariable variable=PNPM_LOCK_HASH]$(sha256sum pnpm-lock.yaml | cut -d' ' -f1)"
+            displayName: "Set cache key from pnpm-lock.yaml hash"
+
+          - task: Cache@2
+            displayName: "Cache pnpm store"
+            inputs:
+              key: 'pnpm-realtime | "$(Agent.OS)" | $(PNPM_LOCK_HASH)'
+              restoreKeys: |
+                pnpm-realtime | "$(Agent.OS)"
+              path: $(pnpm_config_cache)
+
+          - script: |
+              PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]")
+              corepack enable
+              corepack prepare pnpm@${PNPM_VERSION} --activate
+            displayName: "Setup pnpm (version depuis package.json)"
+            # corepack télécharge pnpm depuis registry.npmjs.org : un flake
+            # réseau y a déjà rendu la CI de l'API rouge sans rapport avec le
+            # code (2026-06-12). Même parade ici.
+            retryCountOnTaskFailure: 2
+
+          - script: |
+              pnpm config set store-dir $(pnpm_config_cache)
+              pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+            displayName: "Install dependencies"
+            retryCountOnTaskFailure: 1
+
+          # `pnpm test` déclenche `pretest: build` (tsc) : compilation et tests
+          # sont donc couverts par cette seule étape. NestJS repose sur les
+          # décorateurs, qui exigent un vrai build — contrairement à hub/api qui
+          # tourne en type-stripping natif sans étape de compilation.
+          - script: pnpm test
+            displayName: "Build + tests (vitest)"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Stage PRÉPROD — branche main uniquement
+  # ─────────────────────────────────────────────────────────────────────────
+  - stage: DeployPreprod
+    displayName: "Deploy PRE-PROD realtime"
+    dependsOn: CI
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: deploy_preprod
+        displayName: "PRE-PROD Deploy realtime"
+        environment: preprod
+        timeoutInMinutes: 15
+        cancelTimeoutInMinutes: 2
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: SSH@0
+                  displayName: "PRE-PROD Deploy realtime"
+                  inputs:
+                    sshEndpoint: scw-ssh-dev
+                    runOptions: inline
+                    failOnStdErr: false
+                    inline: |
+                      set -e
+
+                      echo "▶️ Mise à jour du checkout /home/realtime"
+                      cd /home/realtime
+                      git fetch --prune origin
+                      git reset --hard origin/main
+                      echo "HEAD déployé : $(git log --oneline -1)"
+
+                      # Le compose vit dans LTM-HUB-API : c'est lui qui décrit le
+                      # service `realtime` (contexte de build `../realtime`) et
+                      # lui fait partager le `.env` de l'API.
+                      cd /home/LTM-HUB-API
+
+                      # --no-deps : ne touche NI redis NI api. Couper redis
+                      # ferait abandonner ioredis après 10 essais côté API
+                      # (incident du 25/07) ; ce service n'a aucune raison de
+                      # provoquer ça.
+                      echo "▶️ Build + recréation du conteneur realtime"
+                      if ! docker compose up -d --build --force-recreate --no-deps realtime; then
+                        echo "::error::Échec du déploiement de realtime"
+                        docker logs --tail 50 ltm-hub-realtime || true
+                        exit 1
+                      fi
+
+                      echo "▶️ Attente du healthcheck (start_period 20 s)"
+                      for i in $(seq 1 12); do
+                        STATUS=$(docker inspect -f '{{.State.Health.Status}}' ltm-hub-realtime 2>/dev/null || echo "absent")
+                        if [ "$STATUS" = "healthy" ]; then
+                          echo "✅ realtime healthy"
+                          break
+                        fi
+                        if [ "$i" = "12" ]; then
+                          echo "::error::realtime n'est pas healthy après 60 s (statut : $STATUS)"
+                          docker logs --tail 50 ltm-hub-realtime || true
+                          exit 1
+                        fi
+                        sleep 5
+                      done
+
+                      # Contrôle applicatif : le healthcheck Docker ne dit que
+                      # « le port répond ». On vérifie que Redis est réellement
+                      # connecté — sans lui, le service est up mais muet, ce qui
+                      # est précisément la panne qu'on ne veut pas silencieuse.
+                      echo "▶️ Vérification de la connexion Redis"
+                      HEALTH=$(docker exec ltm-hub-realtime node -e "require('http').get('http://127.0.0.1:1340/health', r => { let d=''; r.on('data',c=>d+=c); r.on('end',()=>process.stdout.write(d)); }).on('error', () => process.exit(1))")
+                      echo "$HEALTH"
+                      if ! echo "$HEALTH" | grep -q '"status":"connected"'; then
+                        echo "::error::realtime est démarré mais Redis n'est pas connecté"
+                        exit 1
+                      fi
+
+                      echo "--- PRE-PROD realtime OK ---"

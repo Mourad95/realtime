@@ -180,9 +180,35 @@ ligne de commande) :
   install TS6 juste pour le lint a été jugé trop fragile pour ce scaffold ;
   script `lint` retiré plutôt que laissé cassé. À rétablir dès que
   typescript-eslint annonce TS7 en peer — revérifier le ticket ci-dessus.
-- **`Dockerfile` non testé en CI** (buildé et fait tourner manuellement en
-  session, voir `task-5-report.md` du plan de migration pour les logs) — pas
-  de pipeline qui le construit à chaque commit pour l'instant.
+- **`Dockerfile` non buildé dans le stage CI.** Depuis le 2026-08-05,
+  `azure-pipelines.yml` le construit **au déploiement**, sur l'hôte : un
+  Dockerfile cassé fait donc échouer le déploiement, pas la CI. Le risque reste
+  borné — `docker compose up -d --build` s'arrête avant de recréer quoi que ce
+  soit si le build échoue, donc le conteneur en place continue de servir. Un
+  build en CI le détecterait plus tôt, au prix d'une CI plus longue ; arbitrage
+  volontaire, à revoir si le Dockerfile bouge souvent.
+
+## Déploiement
+
+`azure-pipelines.yml` : CI (install, build tsc, vitest) puis déploiement
+**préproduction uniquement** — le canal n'est pas en service en production
+(décision du 2026-08-04). Déclenché par un push sur `main`.
+
+Le déploiement met à jour `/home/realtime` (`git reset --hard origin/main`),
+puis lance `docker compose up -d --build --force-recreate --no-deps realtime`
+depuis `/home/LTM-HUB-API` — c'est ce dépôt-là qui porte le `docker-compose.yml`
+décrivant ce service. `--no-deps` est essentiel : couper `redis` ferait
+abandonner ioredis côté API après 10 essais (incident du 25/07).
+
+⚠️ Ce service ne génère **pas** de `.env` : le compose lui fait charger celui de
+LTM-HUB-API, ce qui garantit par construction que `JWT_SECRET` et
+`INTERNAL_SNAPSHOT_SECRET` sont identiques des deux côtés. Ne jamais recopier
+ces valeurs ici — une copie finirait par diverger.
+
+Le pipeline vérifie deux choses après recréation : le healthcheck Docker, puis
+que `/health` renvoie bien `redis.status = connected`. Sans ce second contrôle,
+un service démarré mais déconnecté de Redis passerait pour sain tout en étant
+muet.
 
 ## Citation de code
 
