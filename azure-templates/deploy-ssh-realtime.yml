@@ -1,0 +1,83 @@
+# =============================================================================
+# Template : étape SSH de déploiement du canal temps réel (SSE).
+#
+# Extrait du pipeline le jour où la production est devenue une cible : preprod
+# et prod exécutent le MÊME script, à l'hôte et à la branche près. Dupliquer
+# soixante lignes de bash aurait garanti qu'elles divergent — c'est le choix
+# déjà fait par LTM-HUB-API (`azure-templates/deploy-ssh-api.yml`).
+#
+# ⚠️ Ce service ne génère PAS de `.env` : le compose de LTM-HUB-API lui fait
+# charger le sien (`env_file: .env`), ce qui garantit par construction que
+# JWT_SECRET et INTERNAL_SNAPSHOT_SECRET sont identiques des deux côtés. Rien à
+# provisionner ici — mais `INTERNAL_SNAPSHOT_SECRET` doit exister dans le
+# variable group de l'API pour l'environnement visé (`ltm-hub-api-preprod` /
+# `ltm-hub-api-prod`), sinon le snapshot de reconnexion est refusé.
+# =============================================================================
+parameters:
+  - name: sshEndpoint
+    type: string
+  - name: branch
+    type: string
+  - name: displayName
+    type: string
+    default: "Deploy realtime"
+
+steps:
+  - task: SSH@0
+    displayName: ${{ parameters.displayName }}
+    inputs:
+      sshEndpoint: ${{ parameters.sshEndpoint }}
+      runOptions: inline
+      failOnStdErr: false
+      inline: |
+        set -e
+
+        echo "▶️ Mise à jour du checkout /home/realtime (${{ parameters.branch }})"
+        cd /home/realtime
+        git fetch --prune origin
+        git reset --hard origin/${{ parameters.branch }}
+        echo "HEAD déployé : $(git log --oneline -1)"
+
+        # Le compose vit dans LTM-HUB-API : c'est lui qui décrit le service
+        # `realtime` (contexte de build `../realtime`) et lui fait partager le
+        # `.env` de l'API.
+        cd /home/LTM-HUB-API
+
+        # --no-deps : ne touche NI redis NI api. Couper redis ferait abandonner
+        # ioredis après 10 essais côté API (incident du 25/07) ; ce service n'a
+        # aucune raison de provoquer ça.
+        echo "▶️ Build + recréation du conteneur realtime"
+        if ! docker compose up -d --build --force-recreate --no-deps realtime; then
+          echo "::error::Échec du déploiement de realtime"
+          docker logs --tail 50 ltm-hub-realtime || true
+          exit 1
+        fi
+
+        echo "▶️ Attente du healthcheck (start_period 20 s)"
+        for i in $(seq 1 12); do
+          STATUS=$(docker inspect -f '{{.State.Health.Status}}' ltm-hub-realtime 2>/dev/null || echo "absent")
+          if [ "$STATUS" = "healthy" ]; then
+            echo "✅ realtime healthy"
+            break
+          fi
+          if [ "$i" = "12" ]; then
+            echo "::error::realtime n'est pas healthy après 60 s (statut : $STATUS)"
+            docker logs --tail 50 ltm-hub-realtime || true
+            exit 1
+          fi
+          sleep 5
+        done
+
+        # Contrôle applicatif : le healthcheck Docker ne dit que « le port
+        # répond ». On vérifie que Redis est réellement connecté — sans lui, le
+        # service est up mais muet, ce qui est précisément la panne qu'on ne
+        # veut pas silencieuse.
+        echo "▶️ Vérification de la connexion Redis"
+        HEALTH=$(docker exec ltm-hub-realtime node -e "require('http').get('http://127.0.0.1:1340/health', r => { let d=''; r.on('data',c=>d+=c); r.on('end',()=>process.stdout.write(d)); }).on('error', () => process.exit(1))")
+        echo "$HEALTH"
+        if ! echo "$HEALTH" | grep -q '"status":"connected"'; then
+          echo "::error::realtime est démarré mais Redis n'est pas connecté"
+          exit 1
+        fi
+
+        echo "--- ${{ parameters.displayName }} OK ---"

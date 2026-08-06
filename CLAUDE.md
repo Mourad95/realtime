@@ -191,14 +191,30 @@ ligne de commande) :
 ## Déploiement
 
 `azure-pipelines.yml` : CI (install, build tsc, vitest) puis déploiement
-**préproduction uniquement** — le canal n'est pas en service en production
-(décision du 2026-08-04). Déclenché par un push sur `main`.
+**`develop` → préprod, `main` → prod**, comme LTM-HUB-API et LTM-HUB-FRONT
+(convention adoptée le 2026-08-06 ; jusque-là le canal ne visait que la préprod,
+et c'est `main` qui l'y déployait). L'étape SSH est partagée par les deux
+environnements — `azure-templates/deploy-ssh-realtime.yml`, paramétré par hôte
+et par branche : soixante lignes de bash dupliquées auraient fini par diverger.
 
-Le déploiement met à jour `/home/realtime` (`git reset --hard origin/main`),
+Le déploiement met à jour `/home/realtime` (`git reset --hard origin/<branche>`),
 puis lance `docker compose up -d --build --force-recreate --no-deps realtime`
 depuis `/home/LTM-HUB-API` — c'est ce dépôt-là qui porte le `docker-compose.yml`
 décrivant ce service. `--no-deps` est essentiel : couper `redis` ferait
 abandonner ioredis côté API après 10 essais (incident du 25/07).
+
+⚠️ **La production demande deux préparations manuelles**, qu'aucun pipeline ne
+peut faire à la place :
+
+1. le clone `/home/realtime` (l'étape SSH le suppose existant), **possédé par
+   `deploy`** — voir l'avertissement plus bas sur `dubious ownership` ;
+2. le `location /api/events` de nginx, sans lequel le flux est mis en tampon et
+   le navigateur ne reçoit rien avant la fin — config dans
+   `../../wiki/02-architecture/canal-temps-reel.md`.
+
+Et un ordre à respecter : **realtime → api → front**. `hub/api` et `hub/front`
+ont retiré socket.io de leur code ; les déployer en production avant que ce
+service ne soit en ligne couperait toute progression temps réel.
 
 ⚠️ Ce service ne génère **pas** de `.env` : le compose lui fait charger celui de
 LTM-HUB-API, ce qui garantit par construction que `JWT_SECRET` et
