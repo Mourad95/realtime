@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'node:module';
 import { sign as signJwt } from 'jsonwebtoken';
-import { buildApp } from './main';
+import { buildApp, REDIS_RETRY_ATTEMPTS, REDIS_RETRY_DELAY_MS } from './main';
 
 // Même double ioredis que redis-microservice.spec.ts / redis-payload-shape.spec.ts
 // (voir ces fichiers pour l'explication complète du require() patché au
@@ -10,9 +10,15 @@ import { buildApp } from './main';
 // écouteurs posés par ServerRedis (registerReconnectListener,
 // registerErrorListener, registerEndListener — server-redis.js).
 const require = createRequire(import.meta.url);
-const FakeIoRedis: {
-  instances: Array<{ options: Record<string, unknown>; emit: (event: string, ...args: unknown[]) => boolean }>;
-} = require('../test/fixtures/fake-ioredis.cjs');
+type FakeClient = {
+  // `options` est ce que ServerRedis a réellement passé au constructeur
+  // ioredis (getClientOptions, server-redis.js) — capturé par le double dans
+  // son constructeur. C'est la seule surface qui permette de vérifier qu'un
+  // réglage déclaré dans main.ts atteint bien le client.
+  options: Record<string, unknown>;
+  emit: (event: string, ...args: unknown[]) => boolean;
+};
+const FakeIoRedis: { instances: FakeClient[] } = require('../test/fixtures/fake-ioredis.cjs');
 
 /**
  * C2 (revue finale de branche) : « Redis injoignable » était le mode de
@@ -124,4 +130,125 @@ describe('C2 — Redis injoignable après un démarrage réussi', () => {
 
     await app.close();
   }, 10_000);
+
+  // Le pendant manquant des deux tests ci-dessus. Ils prouvent que le service
+  // DÉGRADE ; aucun ne prouvait qu'il se RÉTABLIT. Or tout le réglage
+  // retryAttempts/retryDelay de main.ts n'existe que pour ça : sans lui,
+  // ServerRedis abandonne dès la première coupure et un incident transitoire
+  // devient permanent. La moitié la plus coûteuse de l'invariant n'était pas
+  // verrouillée.
+  //
+  // Contrefactuel vérifié : remplacer `isHealthy()` (redis-health.service.ts)
+  // par un verrou anti-flapping —
+  //   private degraded = false;
+  //   setStatus(s) { this.status = s; if (s !== 'connected') this.degraded = true; ... }
+  //   isHealthy() { return !this.degraded; }
+  // — fait échouer CE test seul, avec `expected 503 to be 200`. Tous les
+  // autres tests de la suite restent verts, y compris celui juste au-dessus.
+  // C'est aussi une mutation plausible ("éviter le flapping de /health"),
+  // pas un homme de paille : `unavailable$` déduplique déjà en amont.
+  it("/health revient à 200 quand Redis se rétablit ('reconnecting' puis 'ready')", async () => {
+    const app = await buildApp({ connectRedis: true });
+
+    const subClient = FakeIoRedis.instances[0];
+    expect(subClient).toBeDefined();
+
+    subClient.emit('reconnecting', 1000);
+    const degraded = await app.inject({ method: 'GET', url: '/health' });
+    expect(degraded.statusCode).toBe(503);
+
+    // 'ready' est ce que ServerRedis écoute pour repasser à 'connected'
+    // (registerReadyListener, server-redis.js) — c'est l'événement qu'ioredis
+    // émet à la reconnexion réussie, pas 'connect'.
+    subClient.emit('ready');
+
+    const restored = await app.inject({ method: 'GET', url: '/health' });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json()).toMatchObject({ status: 'ok', redis: { status: 'connected', healthy: true } });
+
+    await app.close();
+  });
+
+  // main.ts consacre quinze lignes de commentaire à expliquer que sans
+  // `retryAttempts`, ServerRedis.createRetryStrategy() renvoie `undefined` —
+  // ce qu'ioredis interprète comme « abandonner définitivement », pas
+  // « retenter plus tard ». Rien ne le vérifiait. On n'assert pas la présence
+  // des options mais le COMPORTEMENT de la stratégie que ioredis appellera.
+  //
+  // Contrefactuel vérifié : retirer `retryAttempts: REDIS_RETRY_ATTEMPTS` de
+  // connectMicroservice() (main.ts) → createRetryStrategy prend sa branche
+  // `if (!getOptionsProp(this.options, 'retryAttempts'))` (server-redis.js) et
+  // retourne `undefined` dès la 1re tentative → `expected undefined to be 5000`.
+  //
+  // ⚠️ Limite assumée, écrite plutôt que masquée : retirer `retryDelay` NE
+  // fait PAS échouer les trois assertions comportementales, parce que
+  // `getOptionsProp(this.options, 'retryDelay', 5000)` retombe sur exactement
+  // la même valeur par défaut. Seul le `toMatchObject` ci-dessous l'attrape,
+  // et c'est une assertion de présence. L'alternative — changer
+  // REDIS_RETRY_DELAY_MS pour une valeur ≠ 5000 afin de rendre le test
+  // discriminant — reviendrait à modifier le comportement de production pour
+  // arranger un test.
+  it('transmet retryAttempts/retryDelay à ioredis, et la stratégie ne renonce pas à la première coupure', async () => {
+    const app = await buildApp({ connectRedis: true });
+
+    const { options } = FakeIoRedis.instances[0];
+    expect(options).toMatchObject({
+      retryAttempts: REDIS_RETRY_ATTEMPTS,
+      retryDelay: REDIS_RETRY_DELAY_MS,
+    });
+
+    const retryStrategy = options.retryStrategy as (times: number) => number | undefined;
+    expect(typeof retryStrategy).toBe('function');
+    // 1re coupure : doit retenter, pas abandonner.
+    expect(retryStrategy(1)).toBe(REDIS_RETRY_DELAY_MS);
+    // Borne incluse.
+    expect(retryStrategy(REDIS_RETRY_ATTEMPTS)).toBe(REDIS_RETRY_DELAY_MS);
+    // Au-delà : abandon, et c'est voulu — voir le commentaire de main.ts sur
+    // le choix d'une borne finie (état terminal distinguable).
+    expect(retryStrategy(REDIS_RETRY_ATTEMPTS + 1)).toBeUndefined();
+
+    await app.close();
+  });
+
+  // Le corollaire du test précédent : l'abandon (tentatives épuisées, ou
+  // fermeture du client) DOIT rester détectable, sinon la borne finie choisie
+  // dans main.ts n'achète rien. ioredis émet 'end' quand retryStrategy cesse
+  // de renvoyer un nombre ; ServerRedis le traduit en 'disconnected'
+  // (registerEndListener). Aucun test n'exerçait ce listener : le statut
+  // 'disconnected' n'était couvert qu'au niveau unitaire du service de santé,
+  // sans preuve que l'événement du vrai transport y aboutisse.
+  //
+  // Contrefactuel vérifié — et le premier essai a été REJETÉ, ce qui vaut
+  // d'être écrit : réduire `isHealthy()` à `return this.status !==
+  // 'reconnecting'` fait bien échouer ce test, mais fait AUSSI échouer
+  // `redis-health.service.spec.ts > devient dégradé sur 'disconnected'`
+  // (2 failed | 65 passed mesuré). Cette mutation était donc déjà attrapée :
+  // elle ne prouve rien sur l'apport de ce test-ci.
+  //
+  // Le contrefactuel retenu cible ce que ce test est SEUL à couvrir, le
+  // câblage transport → santé : filtrer le statut dans la souscription de
+  // main.ts —
+  //   microservice.status.subscribe((s) => { if (s !== 'disconnected') redisHealth.setStatus(...) })
+  // — laisse toute la suite verte et ne casse que ce test, avec
+  // `expected 200 to be 503` (1 failed | 66 passed mesuré). C'est la preuve
+  // recherchée : l'événement 'end' du VRAI transport aboutit bien à /health,
+  // ce qu'aucun test unitaire du service de santé ne peut établir.
+  //
+  // ⚠️ Asserter AVANT app.close() : close() pose `isManuallyClosed = true`
+  // puis quit(), et le double émet 'end' — un arrêt propre ne doit pas être
+  // confondu avec une panne, c'est précisément ce que garde ServerRedis.
+  it("expose 'disconnected' sur /health quand le client Redis abandonne (événement 'end')", async () => {
+    const app = await buildApp({ connectRedis: true });
+
+    FakeIoRedis.instances[0].emit('end');
+
+    const res = await app.inject({ method: 'GET', url: '/health' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({
+      status: 'degraded',
+      redis: { status: 'disconnected', healthy: false },
+    });
+
+    await app.close();
+  });
 });
