@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { take, toArray } from 'rxjs/operators';
 import { firstValueFrom } from 'rxjs';
-import { EventsController, SSE_RETRY_MS, HEARTBEAT_MS } from './events.controller';
+import { EventsController, SSE_RETRY_MS, HEARTBEAT_MS, SSE_EVENT_ID } from './events.controller';
 import { EventsService } from './events.service';
 import { SnapshotClient, Snapshot } from '../snapshot/snapshot.client';
 import { RedisHealthService } from '../redis/redis-health.service';
@@ -254,7 +254,7 @@ describe('EventsController.buildStream', () => {
 
       vi.advanceTimersByTime(HEARTBEAT_MS);
 
-      expect(received).toEqual([{ type: 'ping', data: 'ping', retry: SSE_RETRY_MS }]);
+      expect(received).toEqual([{ type: 'ping', data: 'ping', retry: SSE_RETRY_MS, id: SSE_EVENT_ID }]);
       sub.unsubscribe();
     } finally {
       vi.useRealTimers();

@@ -127,7 +127,7 @@ describe('forme du payload Redis : piège du désérialiseur Nest sur `data`/`pa
       redis: { status: 'connected', healthy: true },
       rejectedEvents: { 'conversion.step': 1 },
       snapshot: { ok: 0, failed: {} },
-      sseStreams: { opened: 0, active: 0 },
+      sseStreams: { opened: 0, active: 0, resumeAttempts: 0 },
     });
 
     await app.close();

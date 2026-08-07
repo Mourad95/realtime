@@ -12,7 +12,7 @@ describe('SseStreamStats', () => {
 
     // `opened` ne redescend jamais : c'est ce qui permet de distinguer
     // « aucun client depuis le démarrage » de « les clients sont partis ».
-    expect(stats.snapshot()).toEqual({ opened: 3, active: 2 });
+    expect(stats.snapshot()).toEqual({ opened: 3, active: 2, resumeAttempts: 0 });
   });
 
   // La jauge est maintenue indépendamment du cumul, pas dérivée de lui. Une
@@ -24,6 +24,6 @@ describe('SseStreamStats', () => {
 
     stats.closed();
 
-    expect(stats.snapshot()).toEqual({ opened: 0, active: 0 });
+    expect(stats.snapshot()).toEqual({ opened: 0, active: 0, resumeAttempts: 0 });
   });
 });

@@ -9,6 +9,14 @@ export interface SnapshotConversion {
 
 export interface Snapshot {
   conversions: SnapshotConversion[];
+  /**
+   * Solde de crédits au moment de la lecture, et son horodatage (côté
+   * hub/api). Les deux vont ensemble ou pas du tout : le client en aval
+   * départage snapshot et live en comparant `creditsAt` à l'horodatage de
+   * l'événement `credits.updated`, donc un solde sans date est inexploitable.
+   */
+  credits?: number;
+  creditsAt?: number;
 }
 
 const EMPTY_SNAPSHOT: Snapshot = { conversions: [] };
@@ -101,7 +109,7 @@ export class SnapshotClient {
       }
 
       this.stats.recordSuccess();
-      return body;
+      return normalizeSnapshot(body);
     } catch (err) {
       this.stats.recordFailure(classifyFailure(err, controller.signal));
       this.logger.warn(`snapshot injoignable userId=${userId}: ${(err as Error).message}`);
@@ -122,4 +130,25 @@ function isSnapshot(value: unknown): value is Snapshot {
   return (
     typeof value === 'object' && value !== null && Array.isArray((value as { conversions?: unknown }).conversions)
   );
+}
+
+/**
+ * Ne laisse sortir que ce que le contrat déclare, au lieu de relayer le corps
+ * verbatim.
+ *
+ * L'enjeu est concret pour `credits`/`creditsAt` : le consommateur front s'en
+ * sert pour départager un snapshot et un événement live par comparaison
+ * d'horodatages. Un `creditsAt` non numérique (`"abc"`, `null`) rendrait toute
+ * comparaison fausse et DÉSACTIVERAIT silencieusement, définitivement, la
+ * resynchronisation du solde pour cet onglet — un mode de panne muet, tout
+ * comme celui que ce fichier prend déjà soin d'éviter côté forme.
+ *
+ * Les deux champs sont donc solidaires : si l'un manque ou n'est pas un nombre
+ * fini, aucun des deux ne sort. Un solde sans date ne vaut pas mieux que pas
+ * de solde du tout — il ne peut pas être ordonné.
+ */
+function normalizeSnapshot(body: Snapshot): Snapshot {
+  const { conversions, credits, creditsAt } = body;
+  const hasUsableCredits = Number.isFinite(credits) && Number.isFinite(creditsAt);
+  return hasUsableCredits ? { conversions, credits, creditsAt } : { conversions };
 }

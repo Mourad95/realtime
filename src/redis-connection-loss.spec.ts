@@ -309,7 +309,7 @@ describe('sseStreams — la jauge de flux actifs ne fuit sur aucun chemin de fer
 
     const reader = res.body!.getReader();
     await reader.read();
-    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 1 });
+    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 1, resumeAttempts: 0 });
 
     FakeIoRedis.instances[0].emit('reconnecting', 1000);
 
@@ -321,7 +321,7 @@ describe('sseStreams — la jauge de flux actifs ne fuit sur aucun chemin de fer
     }
     expect(done).toBe(true);
 
-    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 0 });
+    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 0, resumeAttempts: 0 });
 
     await app.close();
   }, 10_000);
@@ -341,7 +341,7 @@ describe('sseStreams — la jauge de flux actifs ne fuit sur aucun chemin de fer
 
     const reader = res.body!.getReader();
     await reader.read();
-    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 1 });
+    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 1, resumeAttempts: 0 });
 
     abortController.abort();
 

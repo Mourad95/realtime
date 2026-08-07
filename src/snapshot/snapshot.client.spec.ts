@@ -185,6 +185,59 @@ describe('SnapshotClient', () => {
 // incompatibles : http_401 = secrets divergents entre conteneurs, http_429 =
 // un utilisateur qui reconnecte trop vite, timeout/network = hub/api qui
 // décroche.
+// Le contrat de sortie du client, et non plus le corps de hub/api relayé
+// verbatim. `credits` et `creditsAt` sont SOLIDAIRES : le consommateur front
+// s'en sert pour départager snapshot et live par comparaison d'horodatages, et
+// un solde sans date valide désactiverait silencieusement, définitivement, la
+// resynchronisation pour cet onglet.
+describe('SnapshotClient — normalisation du contrat', () => {
+  it('laisse passer credits et creditsAt quand les deux sont des nombres', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: 42, creditsAt: 1700 }), { status: 200 }),
+    );
+
+    // Contrefactuel vérifié : oublier de recopier `credits` dans
+    // normalizeSnapshot → `expected undefined to be 42`.
+    expect(await client.fetch('u1')).toEqual({ conversions: [], credits: 42, creditsAt: 1700 });
+  });
+
+  // Contrefactuel vérifié : rétablir `return body` → `credits` sort à "42"
+  // (chaîne) et la comparaison de fraîcheur côté front devient toujours fausse.
+  it('écarte un solde non numérique plutôt que de le relayer', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: '42', creditsAt: 1700 }), { status: 200 }),
+    );
+
+    expect(await client.fetch('u1')).toEqual({ conversions: [] });
+  });
+
+  // Contrefactuel vérifié : valider `credits` indépendamment de `creditsAt` →
+  // un solde non ordonnable sort et peut écraser une valeur plus fraîche.
+  it('écarte un solde sans horodatage : il ne pourrait pas être ordonné', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [{ idConversion: 'c1', step: 1, appName: 'a' }], credits: 42 }), {
+        status: 200,
+      }),
+    );
+
+    expect(await client.fetch('u1')).toEqual({
+      conversions: [{ idConversion: 'c1', step: 1, appName: 'a' }],
+    });
+  });
+
+  it('ne relaie aucun champ hors contrat', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], champInattendu: 'x' }), { status: 200 }),
+    );
+
+    expect(await client.fetch('u1')).toEqual({ conversions: [] });
+  });
+});
+
 describe('SnapshotStats — classification des échecs', () => {
   it('compte un succès', async () => {
     const stats = new SnapshotStats();

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { sign as signJwt } from 'jsonwebtoken';
 import { UnauthorizedException } from '@nestjs/common';
-import { EventsController, SSE_RETRY_MS } from './events.controller';
+import { EventsController, SSE_RETRY_MS, SSE_EVENT_ID } from './events.controller';
 import { EventsService } from './events.service';
 import { SnapshotClient, Snapshot } from '../snapshot/snapshot.client';
 import { RedisHealthService } from '../redis/redis-health.service';
@@ -107,7 +107,7 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
     events.emit({ userId: 'u1', name: 'convertStep', data: { step: 2 } });
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(received).toEqual([{ type: 'convertStep', data: { step: 2 }, retry: SSE_RETRY_MS }]);
+    expect(received).toEqual([{ type: 'convertStep', data: { step: 2 }, retry: SSE_RETRY_MS, id: SSE_EVENT_ID }]);
     sub.unsubscribe();
   });
 
