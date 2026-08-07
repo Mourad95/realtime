@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SnapshotClient, SNAPSHOT_TIMEOUT_MS } from './snapshot.client';
+import { SnapshotStats } from './snapshot-stats.service';
 
 // Sauvegarde/restauration des variables d'env consommées par le client, même
 // convention que src/redis-microservice.spec.ts — jamais de valeur en dur
@@ -26,7 +27,7 @@ afterEach(() => {
 
 describe('SnapshotClient', () => {
   it('retourne un snapshot vide si Sails est injoignable', async () => {
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('ECONNREFUSED'));
 
     expect(await client.fetch('u1')).toEqual({ conversions: [] });
@@ -42,7 +43,7 @@ describe('SnapshotClient', () => {
   // pas censé être appelé : l'échec survient avant, à la construction de
   // l'URL.
   it("résout en snapshot vide sans jamais rejeter si le userId contient une surrogate UTF-16 esseulée", async () => {
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     const spy = vi.spyOn(globalThis, 'fetch');
 
     await expect(client.fetch('\uD800')).resolves.toEqual({ conversions: [] });
@@ -51,7 +52,7 @@ describe('SnapshotClient', () => {
 
   it('transmet le secret interne', async () => {
     process.env.INTERNAL_SNAPSHOT_SECRET = 'test-secret';
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ conversions: [] }), { status: 200 }),
     );
@@ -68,7 +69,7 @@ describe('SnapshotClient', () => {
   // ferait tomber toute reconnexion de masse dans un seau de rate-limit
   // partagé (120 req/min/IP), au lieu du seau dédié 20 req/min/userId.
   it("n'envoie jamais x-forwarded-for", async () => {
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ conversions: [] }), { status: 200 }),
     );
@@ -82,7 +83,7 @@ describe('SnapshotClient', () => {
 
   it('construit l\'URL depuis SAILS_INTERNAL_URL avec le userId encodé', async () => {
     process.env.SAILS_INTERNAL_URL = 'http://api-test:1338';
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ conversions: [] }), { status: 200 }),
     );
@@ -96,7 +97,7 @@ describe('SnapshotClient', () => {
 
   it('retombe sur http://api:1338 si SAILS_INTERNAL_URL est absent', async () => {
     delete process.env.SAILS_INTERNAL_URL;
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ conversions: [] }), { status: 200 }),
     );
@@ -107,7 +108,7 @@ describe('SnapshotClient', () => {
   });
 
   it('retourne le snapshot reçu quand la réponse est 200 avec un corps valide', async () => {
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     const conversions = [{ idConversion: 'c1', step: 2, appName: 'pianoconvert' }];
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ conversions }), { status: 200 }),
@@ -128,7 +129,7 @@ describe('SnapshotClient', () => {
   // manuellement en retirant temporairement le bloc `if (!res.ok)` : les 3
   // cas échouent alors avec la conversion factice au lieu du tableau vide.
   it.each([401, 429, 500])('retourne un snapshot vide sur une réponse HTTP %i', async (status) => {
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     const body = JSON.stringify({ conversions: [{ idConversion: 'x', step: 1, appName: 'a' }] });
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(body, { status }));
 
@@ -136,7 +137,7 @@ describe('SnapshotClient', () => {
   });
 
   it('retourne un snapshot vide si le corps 200 est un JSON illisible', async () => {
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('not json', { status: 200 }));
 
     expect(await client.fetch('u1')).toEqual({ conversions: [] });
@@ -147,7 +148,7 @@ describe('SnapshotClient', () => {
   // un contrat d'endpoint qui dérive un jour ne doit pas faire planter le
   // consommateur aval (T8), il doit dégrader comme n'importe quelle autre panne.
   it('retourne un snapshot vide si le corps 200 ne porte pas conversions[]', async () => {
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ oops: true }), { status: 200 }),
     );
@@ -157,7 +158,7 @@ describe('SnapshotClient', () => {
 
   it('abandonne au-delà du délai imparti et retourne un snapshot vide', async () => {
     vi.useFakeTimers();
-    const client = new SnapshotClient();
+    const client = new SnapshotClient(new SnapshotStats());
 
     vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
       return new Promise((_resolve, reject) => {
@@ -172,5 +173,171 @@ describe('SnapshotClient', () => {
     await vi.advanceTimersByTimeAsync(SNAPSHOT_TIMEOUT_MS + 10);
 
     expect(await pending).toEqual({ conversions: [] });
+  });
+});
+
+// Le mode dégradé du snapshot était SILENCIEUX pour l'exploitant : chaque
+// échec produit bien un `warn`, mais sans dénominateur « 10 échecs sur 24 h »
+// ne se distingue pas d'une panne franche. Mesuré en production le
+// 2026-08-06 : 10 échecs pour 759 ouvertures, soit 1,3 %.
+//
+// Les causes sont comptées SÉPARÉMENT parce qu'elles appellent trois runbooks
+// incompatibles : http_401 = secrets divergents entre conteneurs, http_429 =
+// un utilisateur qui reconnecte trop vite, timeout/network = hub/api qui
+// décroche.
+// Le contrat de sortie du client, et non plus le corps de hub/api relayé
+// verbatim. `credits` et `creditsAt` sont SOLIDAIRES : le consommateur front
+// s'en sert pour départager snapshot et live par comparaison d'horodatages, et
+// un solde sans date valide désactiverait silencieusement, définitivement, la
+// resynchronisation pour cet onglet.
+describe('SnapshotClient — normalisation du contrat', () => {
+  it('laisse passer credits et creditsAt quand les deux sont des nombres', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: 42, creditsAt: 1700 }), { status: 200 }),
+    );
+
+    // Contrefactuel vérifié : oublier de recopier `credits` dans
+    // normalizeSnapshot → `expected undefined to be 42`.
+    expect(await client.fetch('u1')).toEqual({ conversions: [], credits: 42, creditsAt: 1700 });
+  });
+
+  // Contrefactuel vérifié : rétablir `return body` → `credits` sort à "42"
+  // (chaîne) et la comparaison de fraîcheur côté front devient toujours fausse.
+  it('écarte un solde non numérique plutôt que de le relayer', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: '42', creditsAt: 1700 }), { status: 200 }),
+    );
+
+    expect(await client.fetch('u1')).toEqual({ conversions: [] });
+  });
+
+  // Contrefactuel vérifié : valider `credits` indépendamment de `creditsAt` →
+  // un solde non ordonnable sort et peut écraser une valeur plus fraîche.
+  it('écarte un solde sans horodatage : il ne pourrait pas être ordonné', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [{ idConversion: 'c1', step: 1, appName: 'a' }], credits: 42 }), {
+        status: 200,
+      }),
+    );
+
+    expect(await client.fetch('u1')).toEqual({
+      conversions: [{ idConversion: 'c1', step: 1, appName: 'a' }],
+    });
+  });
+
+  it('ne relaie aucun champ hors contrat', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], champInattendu: 'x' }), { status: 200 }),
+    );
+
+    expect(await client.fetch('u1')).toEqual({ conversions: [] });
+  });
+});
+
+describe('SnapshotStats — classification des échecs', () => {
+  it('compte un succès', async () => {
+    const stats = new SnapshotStats();
+    const client = new SnapshotClient(stats);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [] }), { status: 200 }),
+    );
+
+    await client.fetch('u1');
+
+    // Contrefactuel vérifié : retirer `this.stats.recordSuccess()` →
+    // `expected { ok: 0, failed: {} } to deeply equal { ok: 1, failed: {} }`.
+    expect(stats.snapshot()).toEqual({ ok: 1, failed: {} });
+  });
+
+  // Contrefactuel vérifié : retirer `recordFailure(\`http_${res.status}\`)` →
+  // `expected {} to deeply equal { http_429: 1 }`.
+  it.each([401, 429, 500])('classe un statut HTTP %s sous sa propre clé', async (statusCode) => {
+    const stats = new SnapshotStats();
+    const client = new SnapshotClient(stats);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('', { status: statusCode }));
+
+    await client.fetch('u1');
+
+    expect(stats.snapshot()).toEqual({ ok: 0, failed: { [`http_${statusCode}`]: 1 } });
+  });
+
+  // Contrefactuel vérifié : retirer la branche `err instanceof SyntaxError` de
+  // classifyFailure → l'échec est compté en `network`, ce qui enverrait
+  // l'exploitant chercher une panne réseau pour un contrat d'API cassé.
+  it("distingue un corps illisible d'une panne réseau", async () => {
+    const stats = new SnapshotStats();
+    const client = new SnapshotClient(stats);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('pas du json', { status: 200 }));
+
+    await client.fetch('u1');
+
+    expect(stats.snapshot()).toEqual({ ok: 0, failed: { invalid_json: 1 } });
+  });
+
+  it('compte une forme de corps inattendue à part', async () => {
+    const stats = new SnapshotStats();
+    const client = new SnapshotClient(stats);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ oops: true }), { status: 200 }),
+    );
+
+    await client.fetch('u1');
+
+    expect(stats.snapshot()).toEqual({ ok: 0, failed: { malformed: 1 } });
+  });
+
+  it('compte un userId malformé à part', async () => {
+    const stats = new SnapshotStats();
+    const client = new SnapshotClient(stats);
+
+    await client.fetch('\uD800');
+
+    expect(stats.snapshot()).toEqual({ ok: 0, failed: { invalid_user_id: 1 } });
+  });
+
+  it('compte une panne réseau sous network', async () => {
+    const stats = new SnapshotStats();
+    const client = new SnapshotClient(stats);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+    await client.fetch('u1');
+
+    expect(stats.snapshot()).toEqual({ ok: 0, failed: { network: 1 } });
+  });
+
+  // LE test qui justifie `signal.aborted` plutôt que `err.name`. Vérifié par
+  // exécution sur Node v24.15.0 : un fetch vers un port fermé rejette avec un
+  // `TypeError` alors que `signal.aborted` vaut false — se fier au nom
+  // d'erreur sur-déclarerait des timeouts et ferait chercher une lenteur de
+  // hub/api là où il y a une panne de connexion.
+  //
+  // Contrefactuel vérifié : remplacer `signal.aborted` par
+  // `(err as Error)?.name === 'AbortError'` → ce test passe encore, mais le
+  // test `network` ci-dessus tombe si le rejet porte ce nom. L'ordre compte
+  // aussi : `aborted` testé en premier attrape un délai dépassé pendant
+  // `res.json()`.
+  it('compte un dépassement de délai sous timeout, pas sous network', async () => {
+    vi.useFakeTimers();
+    const stats = new SnapshotStats();
+    const client = new SnapshotClient(stats);
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      return new Promise((_resolve, reject) => {
+        const signal = (init as RequestInit | undefined)?.signal;
+        signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        });
+      });
+    });
+
+    const pending = client.fetch('u1');
+    await vi.advanceTimersByTimeAsync(SNAPSHOT_TIMEOUT_MS + 10);
+    await pending;
+
+    expect(stats.snapshot()).toEqual({ ok: 0, failed: { timeout: 1 } });
   });
 });

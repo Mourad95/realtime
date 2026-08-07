@@ -14,7 +14,8 @@
     "start": "node dist/main.js",
     "dev": "tsc --watch",
     "pretest": "pnpm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.28",
@@ -31,6 +32,7 @@
     "@nestjs/testing": "^11.1.28",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.13.3",
+    "@vitest/coverage-v8": "^4.1.10",
     "typescript": "7.0.2",
     "vitest": "^4.1.10"
   }
