@@ -26,8 +26,16 @@ export const HEARTBEAT_MS = 30_000;
 // du navigateur.
 export const SSE_RETRY_MS = 15_000;
 
-// Nom du cookie JWT — doit rester aligné avec hub/api
-// (config/env.js:181-183, `envConfig.cookie.name`, valeur actuelle "token").
+// Nom du cookie JWT — doit rester aligné avec hub/api, `config/env.js`
+// § `config.cookie.name` (valeur actuelle "token").
+//
+// Cité par SYMBOLE et non par plage de lignes : une plage qui traverse une
+// frontière de dépôt est invérifiable par construction — la CI de ce service
+// n'a jamais `hub/api` sous la main, et le check `wiki-citations` ne scanne
+// que `wiki/`. Celle qui figurait ici (`:181-183`) pointait de fait la
+// validation des endpoints Modal, et nommait un symbole (`envConfig`) qui
+// n'existe nulle part dans hub/api.
+//
 // Configurable par env pour ne pas nécessiter un redéploiement si hub/api
 // changeait ce nom, mais le défaut reflète la valeur réelle actuellement
 // déployée — jamais une chaîne vide qui condamnerait resolveUserId à

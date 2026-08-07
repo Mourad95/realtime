@@ -43,8 +43,11 @@ pnpm dev       # tsc --watch
     `ioredis` en mémoire (voir `test/fixtures/`, require patché au niveau
     `Module._load` — `vi.mock` ne suffit pas pour un `require()` CJS
     littéral fait par une dépendance tierce).
-- `buildApp()` n'ouvre pas de socket HTTP (pas d'`app.listen`) — testable
-  avec `app.inject(...)`, la façon Fastify de tester sans réseau.
+- `buildApp()` n'ouvre pas de socket HTTP (pas d'`app.listen`). `/health` se
+  teste avec `app.inject(...)`, la façon Fastify de tester sans réseau ;
+  `GET /api/events` **exige une vraie socket TCP** (`app.listen(0)` +
+  `fetch()`), `app.inject()` étant inutilisable sur une route `@Sse()` — voir
+  le détail plus bas.
 - `forceCloseConnections: true` **et** `app.enableShutdownHooks()` sont
   **tous les deux obligatoires**, pas optionnels — ce sont deux moitiés du
   même mécanisme : `enableShutdownHooks()` déclenche `app.close()` sur un
@@ -100,7 +103,7 @@ pnpm dev       # tsc --watch
   `/api/internal/events-snapshot` et fait perdre le snapshot au client
   précisément en se reconnectant. `userId` se résout depuis le cookie JWT
   (`resolveUserId`, nom de cookie `COOKIE_NAME`="token" par défaut, aligné
-  sur `hub/api/config/env.js:181-183` — envConfig.cookie.name ; secret
+  sur `hub/api`, `config/env.js` § `config.cookie.name` ; secret
   `JWT_SECRET`, **celui de hub/api**, jamais api-legacy ni webapp-v2) ; un
   cookie absent ou invalide lève `UnauthorizedException` (statut ≠ 200 ⇒
   `EventSource` ferme le flux définitivement, par design, plutôt que de
@@ -167,7 +170,7 @@ ligne de commande) :
 | `SAILS_INTERNAL_URL` | `http://api:1338` | Base URL interne de `hub/api`, utilisée par `SnapshotClient` (`GET /api/internal/events-snapshot`) |
 | `INTERNAL_SNAPSHOT_SECRET` | — | Secret partagé avec `hub/api` (même valeur), en-tête `x-internal-secret` |
 | `JWT_SECRET` | **requis** | Secret JWT de **hub/api** (jamais api-legacy ni webapp-v2), vérifie le cookie d'auth sur `GET /api/events` — `buildApp()` refuse de démarrer sans lui (même garde que `REDIS_HOST`) |
-| `COOKIE_NAME` | `token` | Nom du cookie JWT, aligné sur `hub/api/config/env.js:181-183` (`envConfig.cookie.name`) |
+| `COOKIE_NAME` | `token` | Nom du cookie JWT, aligné sur `hub/api`, `config/env.js` § `config.cookie.name` |
 
 ## Dette connue
 
@@ -244,3 +247,22 @@ requis. Le piège s'est produit à la mise en place du 05/08.
 
 Chemin relatif depuis `ltm/` + plage de lignes :
 `hub/realtime/src/main.ts:1-20`. Pas de `/Users/dim/...`.
+
+**À l'intérieur de ce dépôt**, les plages de lignes restent la règle : elles
+sont vérifiables ici, par un test ou un check.
+
+⚠️ **Jamais de plage de lignes en travers d'une frontière de dépôt.** Citer le
+fichier **et le symbole** : `hub/api`, `config/env.js` § `config.cookie.name`.
+Un symbole survit à un refactor, un numéro de ligne non — et rien ici ne peut
+attraper la dérive : la CI de ce service n'a jamais `hub/api` sous la main, et
+`make wiki-citations` ne scanne que `wiki/` (en pure syntaxe : fichier
+existant, plage dans les bornes, sémantique jamais vérifiée). Cas réel : cinq
+fichiers de ce dépôt ont cité `hub/api/config/env.js:181-183` pour le nom du
+cookie pendant des mois. Ces lignes portaient la validation des endpoints
+Modal, et le symbole nommé (`envConfig`) n'a jamais existé dans hub/api.
+
+⚠️ **Aucun décompte dans la prose** (« 15 sites d'émission »). Un chiffre
+périme au premier appelant ajouté ; l'invariant, lui, tient et se teste —
+« toute publication passe par `hub/api/services/realtimeEvents.js`, seul point
+d'émission autorisé ». Donner l'invariant, plus la commande qui produit le
+chiffre du jour si quelqu'un en a besoin.

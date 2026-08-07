@@ -114,5 +114,5 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   // donc non re-testable dynamiquement via process.env dans CE fichier une
   // fois le module chargé — voir la justification du nom "token" dans le
   // commentaire au-dessus de COOKIE_NAME (events.controller.ts), aligné sur
-  // hub/api/config/env.js:181-183 (`envConfig.cookie.name`).
+  // hub/api, `config/env.js` § `config.cookie.name`.
 });

@@ -37,9 +37,13 @@ async function flushAsyncChain(): Promise<void> {
  * la vraie cause est en amont, dans le désérialiseur.
  *
  * Aujourd'hui, aucun des payloads publiés par hub/api (conversion.step,
- * credits.updated, 16 sites d'émission au total) ne porte de clé `data` ni
- * `pattern` au premier niveau — vérifié manuellement lors de la revue de
- * cette tâche. Mais si un jour un payload Sails ajoute un champ `data` (ou
+ * credits.updated, conversion.phase) ne porte de clé `data` ni `pattern` au
+ * premier niveau — vérifié manuellement lors de la revue de cette tâche.
+ * Pas de décompte des sites d'émission ici : le nombre périme au premier
+ * appelant ajouté, alors que l'invariant tient — toute publication passe par
+ * `hub/api/services/realtimeEvents.js`, seul point d'émission autorisé. Pour
+ * réinventorier les appelants : `grep -rn 'publishConvertStep\|publishCreditsUpdate\|publishConversionPhase'`
+ * sur `hub/api/{api,services,config}`. Mais si un jour un payload Sails ajoute un champ `data` (ou
  * `pattern`) au premier niveau, l'événement correspondant disparaîtra
  * SILENCIEUSEMENT : plus de userId → rejet → un simple `logger.warn`, jamais
  * une erreur bruyante, jamais un événement sur le bus.

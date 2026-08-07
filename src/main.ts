@@ -16,9 +16,22 @@ import { RedisHealthService, RedisConnectionStatus } from './redis/redis-health.
 // manuel requis) — l'exact inverse de ce que corrige la revue finale (C2) :
 // rendre une coupure Redis observable ET actionnable suppose que le service
 // se rétablisse tout seul quand Redis revient, pas seulement qu'il le
-// signale. `retryAttempts` très large plutôt qu'`Infinity` : le typage de la
-// librairie attend un nombre fini, et 100 000 tentatives à 5 s d'intervalle
-// couvre ~5,7 jours — en pratique "tant que le process tourne".
+// signale.
+//
+// `retryAttempts` très large plutôt qu'`Infinity` — et PAS pour la raison
+// que ce commentaire a longtemps donnée. Il affirmait que « le typage de la
+// librairie attend un nombre fini » : c'est faux, `retryAttempts?: number`
+// (microservice-configuration.interface.d.ts) et `Infinity` est un `number`
+// valide en TypeScript comme à l'exécution (`times > Infinity` est
+// simplement toujours faux). La vraie raison est un choix d'observabilité :
+// une borne FINIE préserve un état terminal distinguable. Une fois les
+// tentatives épuisées, ServerRedis passe à 'disconnected' — donc /health à
+// 503 et fermeture des flux actifs — là où `Infinity` masquerait un service
+// définitivement muet derrière un 'reconnecting' éternel, indiscernable
+// d'une coupure de trois secondes. 100 000 tentatives à 5 s couvrent
+// ~5,7 jours d'indisponibilité CONSÉCUTIVE (ioredis remet son compteur à
+// zéro sur 'ready'), soit "tant que le process tourne" en pratique, sans
+// renoncer au signal.
 export const REDIS_RETRY_ATTEMPTS = 100_000;
 export const REDIS_RETRY_DELAY_MS = 5_000;
 
