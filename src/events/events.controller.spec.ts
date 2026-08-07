@@ -5,6 +5,7 @@ import { EventsController, SSE_RETRY_MS, HEARTBEAT_MS } from './events.controlle
 import { EventsService } from './events.service';
 import { SnapshotClient, Snapshot } from '../snapshot/snapshot.client';
 import { RedisHealthService } from '../redis/redis-health.service';
+import { SseStreamStats } from './sse-stream-stats.service';
 
 // Ces tests construisent EventsController directement et n'exercent que
 // buildStream(userId) — jamais stream()/resolveUserId(), donc aucune
@@ -42,7 +43,7 @@ describe('EventsController.buildStream', () => {
   it('émet le live même si le snapshot est lent — merge, pas concat — et le snapshot arrive quand même ensuite', async () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 50)));
-    const controller = new EventsController(events, snapshot, freshRedisHealth());
+    const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
     const collected = firstValueFrom(controller.buildStream('u1').pipe(take(2), toArray()));
     events.emit({ userId: 'u1', name: 'convertStep', data: { step: 4 } });
@@ -79,7 +80,7 @@ describe('EventsController.buildStream', () => {
   it('un snapshot qui rejette ne coupe pas le flux — le live suivant arrive toujours', async () => {
     const events = new EventsService();
     const snapshot = { fetch: vi.fn(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
-    const controller = new EventsController(events, snapshot, freshRedisHealth());
+    const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
     const received: string[] = [];
     let errored: unknown;
@@ -118,7 +119,7 @@ describe('EventsController.buildStream', () => {
   it("un snapshot qui rejette n'émet aucun événement 'snapshot' fantôme", async () => {
     const events = new EventsService();
     const snapshot = { fetch: vi.fn(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
-    const controller = new EventsController(events, snapshot, freshRedisHealth());
+    const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
     const received: string[] = [];
     let errored: unknown;
@@ -157,7 +158,7 @@ describe('EventsController.buildStream', () => {
   it("n'appelle SnapshotClient.fetch() qu'à la souscription, pas à l'appel de buildStream()", () => {
     const events = new EventsService();
     const fetchSpy = vi.fn(() => Promise.resolve({ conversions: [] }));
-    const controller = new EventsController(events, fakeSnapshotClient(fetchSpy), freshRedisHealth());
+    const controller = new EventsController(events, fakeSnapshotClient(fetchSpy), freshRedisHealth(), new SseStreamStats());
 
     const stream$ = controller.buildStream('u1'); // pas encore souscrit
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -178,7 +179,7 @@ describe('EventsController.buildStream', () => {
   it('pose retry explicitement sur le premier événement émis', async () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 50)));
-    const controller = new EventsController(events, snapshot, freshRedisHealth());
+    const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
     const collected = firstValueFrom(controller.buildStream('u1').pipe(take(1), toArray()));
     events.emit({ userId: 'u1', name: 'convertStep', data: { step: 4 } });
@@ -210,7 +211,7 @@ describe('EventsController.buildStream', () => {
   it("n'émet jamais les événements d'un autre utilisateur", async () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 50)));
-    const controller = new EventsController(events, snapshot, freshRedisHealth());
+    const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
     const received: string[] = [];
     const sub = controller.buildStream('u1').subscribe((e) => {
@@ -246,7 +247,7 @@ describe('EventsController.buildStream', () => {
       // Ne se résout jamais : isole le heartbeat des deux autres sources
       // (aucun snapshot, aucun live) pour que seul `ping` soit observable.
       const snapshot = fakeSnapshotClient(() => new Promise(() => {}));
-      const controller = new EventsController(events, snapshot, freshRedisHealth());
+      const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
       const received: unknown[] = [];
       const sub = controller.buildStream('u1').subscribe((e) => received.push(e));
@@ -275,7 +276,7 @@ describe('EventsController.buildStream', () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise((r) => setTimeout(() => r({ conversions: [] }), 10)));
     const redisHealth = freshRedisHealth();
-    const controller = new EventsController(events, snapshot, redisHealth);
+    const controller = new EventsController(events, snapshot, redisHealth, new SseStreamStats());
 
     let completed = false;
     let errored: unknown;
@@ -308,7 +309,7 @@ describe('EventsController.buildStream', () => {
     const events = new EventsService();
     const snapshot = fakeSnapshotClient(() => new Promise(() => {}));
     const redisHealth = freshRedisHealth();
-    const controller = new EventsController(events, snapshot, redisHealth);
+    const controller = new EventsController(events, snapshot, redisHealth, new SseStreamStats());
 
     let completeCount = 0;
     const sub = controller.buildStream('u1').subscribe({ complete: () => completeCount++ });

@@ -4,6 +4,8 @@ import { EventsController } from './events/events.controller';
 import { RedisListenerController } from './events/redis-listener.controller';
 import { RejectionStats } from './events/rejection-stats.service';
 import { SnapshotClient } from './snapshot/snapshot.client';
+import { SnapshotStats } from './snapshot/snapshot-stats.service';
+import { SseStreamStats } from './events/sse-stream-stats.service';
 import { RedisHealthService } from './redis/redis-health.service';
 
 // Structural, pas `import type { FastifyReply } from 'fastify'` : même
@@ -16,9 +18,13 @@ interface ReplyLike {
 
 @Controller()
 class HealthController {
+  // ⚠️ Quatre paramètres, soit le plafond projet. Une 5ᵉ sonde impose un
+  // provider agrégateur (`HealthProbes`), pas un 5ᵉ paramètre.
   constructor(
     private readonly rejections: RejectionStats,
     private readonly redisHealth: RedisHealthService,
+    private readonly snapshotStats: SnapshotStats,
+    private readonly streamStats: SseStreamStats,
   ) {}
 
   @Get('health')
@@ -41,7 +47,30 @@ class HealthController {
     // boucle (payload malformé, incompatibilité de forme — voir
     // redis-payload-shape.spec.ts) : un mode de panne distinct de la
     // connectivité, que `redis.healthy` seul ne couvrirait pas.
-    return { status: redis.healthy ? 'ok' : 'degraded', redis, rejectedEvents: this.rejections.snapshot() };
+    // `snapshot` et `sseStreams` sont PUREMENT INFORMATIFS : ils ne font
+    // jamais basculer le code HTTP, contrairement à `redis`. Trois raisons,
+    // vérifiées plutôt que supposées :
+    //  — la doc Docker établit que les politiques de redémarrage réagissent à
+    //    la SORTIE du conteneur, pas au HEALTHCHECK : un 503 ici n'achèterait
+    //    aucune remédiation automatique ;
+    //  — le pipeline de déploiement contrôle /health après recréation, or le
+    //    pic d'échecs de snapshot survient précisément au redéploiement
+    //    (reconnexion de masse → hub/api sous charge). Un seuil transformerait
+    //    un symptôme de charge transitoire en échec de déploiement
+    //    auto-infligé ;
+    //  — « snapshot dégradé » n'est pas « Redis mort » : le canal live
+    //    continue, le premier conversion.step suivant recale la barre.
+    //    Conflater les deux détruirait le sens du 503 existant.
+    // Ce qui les rend actionnables sans seuil : SnapshotClient logue déjà
+    // chaque échec ; ce qui manquait était le dénominateur. Baseline mesurée
+    // en production le 2026-08-06 : 10 échecs / 759 ouvertures = 1,3 % sur 23 h.
+    return {
+      status: redis.healthy ? 'ok' : 'degraded',
+      redis,
+      rejectedEvents: this.rejections.snapshot(),
+      snapshot: this.snapshotStats.snapshot(),
+      sseStreams: this.streamStats.snapshot(),
+    };
   }
 }
 
@@ -61,6 +90,14 @@ export class ShutdownLogger implements OnApplicationShutdown {
 
 @Module({
   controllers: [HealthController, RedisListenerController, EventsController],
-  providers: [ShutdownLogger, EventsService, RejectionStats, SnapshotClient, RedisHealthService],
+  providers: [
+    ShutdownLogger,
+    EventsService,
+    RejectionStats,
+    SnapshotClient,
+    SnapshotStats,
+    SseStreamStats,
+    RedisHealthService,
+  ],
 })
 export class AppModule {}

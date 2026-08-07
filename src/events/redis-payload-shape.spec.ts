@@ -114,12 +114,20 @@ describe('forme du payload Redis : piège du désérialiseur Nest sur `data`/`pa
     // transport Redis lui-même va bien ici — c'est un problème de FORME de
     // payload, pas de connectivité, donc les deux sondes de /health restent
     // indépendantes l'une de l'autre.
+    // Égalité STRICTE conservée volontairement : ce test est le seul qui
+    // verrouille la forme complète du corps de /health, donc l'ajout d'une
+    // sonde doit passer par ici plutôt que de se glisser sans revue.
+    // `snapshot` et `sseStreams` sont à zéro parce qu'aucun flux n'est ouvert
+    // dans ce test — ce qui est en soi une assertion utile : un compteur qui
+    // s'incrémenterait ici signalerait une fuite.
     const health = await app.inject({ method: 'GET', url: '/health' });
     expect(health.statusCode).toBe(200);
     expect(health.json()).toEqual({
       status: 'ok',
       redis: { status: 'connected', healthy: true },
       rejectedEvents: { 'conversion.step': 1 },
+      snapshot: { ok: 0, failed: {} },
+      sseStreams: { opened: 0, active: 0 },
     });
 
     await app.close();

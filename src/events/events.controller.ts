@@ -1,11 +1,12 @@
 import { Controller, Sse, Req, MessageEvent, UnauthorizedException } from '@nestjs/common';
 import { Observable, defer, from, merge, interval, EMPTY } from 'rxjs';
-import { map, catchError, takeUntil } from 'rxjs/operators';
+import { map, catchError, takeUntil, finalize } from 'rxjs/operators';
 import { verify as verifyJwt } from 'jsonwebtoken';
 import { parseCookie } from 'cookie';
 import { EventsService } from './events.service';
 import { SnapshotClient } from '../snapshot/snapshot.client';
 import { RedisHealthService } from '../redis/redis-health.service';
+import { SseStreamStats } from './sse-stream-stats.service';
 
 // Exporté pour test (fake timers) : voir events.controller.spec.ts, le seul
 // mécanisme qui empêche un intermédiaire (proxy, load balancer) de fermer un
@@ -58,6 +59,7 @@ export class EventsController {
     private readonly events: EventsService,
     private readonly snapshot: SnapshotClient,
     private readonly redisHealth: RedisHealthService,
+    private readonly streams: SseStreamStats,
   ) {}
 
   @Sse('events')
@@ -72,6 +74,30 @@ export class EventsController {
   // Séparé de stream() pour rester testable sans requête HTTP réelle : les
   // tests peuvent exercer buildStream('u1') directement.
   buildStream(userId: string): Observable<MessageEvent> {
+    // `defer` : le compteur s'incrémente à la SOUSCRIPTION, pas à l'appel. Un
+    // `buildStream()` construit sans être souscrit (tests unitaires) ne compte
+    // donc pas, et un 401 non plus — `resolveUserId` lève avant d'arriver ici,
+    // ce qui est correct : un refus d'authentification n'est pas un flux
+    // ouvert.
+    //
+    // `finalize` est posé À L'EXTÉRIEUR du `defer` pour couvrir aussi le cas
+    // où la factory jetterait après l'incrément. Il s'exécute sur les trois
+    // sorties possibles, vérifiées dans le paquet compilé
+    // (@nestjs/core/router/router-response-controller.js, méthode `sse()`) :
+    //  — déconnexion du client : `onClose` appelle `subscription.unsubscribe()` ;
+    //  — complétion via `takeUntil(unavailable$)` : le handler `complete` du
+    //    subscribe déclenche le teardown RxJS ;
+    //  — socket fermée avant résolution du handler : Nest souscrit puis
+    //    désouscrit immédiatement, donc +1/−1, équilibré.
+    // Le drapeau `settled` de Nest garantit qu'un seul de ces chemins mène au
+    // teardown — pas de double décrément.
+    return defer(() => {
+      this.streams.opened();
+      return this.buildMergedStream(userId);
+    }).pipe(finalize(() => this.streams.closed()));
+  }
+
+  private buildMergedStream(userId: string): Observable<MessageEvent> {
     // merge et NON concat : live$ est souscrit dès la première milliseconde.
     // Un concat attendrait la résolution du snapshot et perdrait tout
     // événement publié pendant l'appel HTTP — la panne exacte que cette

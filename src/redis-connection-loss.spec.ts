@@ -252,3 +252,110 @@ describe('C2 — Redis injoignable après un démarrage réussi', () => {
     await app.close();
   });
 });
+
+// Un compteur de flux actifs qui fuit est pire que pas de compteur : il
+// affiche des clients qui n'existent plus, exactement le mensonge que cette
+// sonde existe pour éviter. Les deux chemins de fermeture sont donc exercés
+// séparément, sur une VRAIE socket TCP (app.inject() est inutilisable sur une
+// route @Sse(), mais reste employé ici pour lire /health).
+describe('sseStreams — la jauge de flux actifs ne fuit sur aucun chemin de fermeture', () => {
+  const previousEnv: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const key of ['REDIS_HOST', 'REDIS_PORT', 'JWT_SECRET', 'SAILS_INTERNAL_URL']) {
+      previousEnv[key] = process.env[key];
+    }
+    FakeIoRedis.instances = [];
+    process.env.REDIS_HOST = '127.0.0.1';
+    process.env.REDIS_PORT = '6379';
+    process.env.JWT_SECRET = 'test-secret';
+    process.env.SAILS_INTERNAL_URL = 'http://127.0.0.1:1';
+  });
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  async function openStream(app: Awaited<ReturnType<typeof buildApp>>, signal?: AbortSignal) {
+    await app.listen(0, '127.0.0.1');
+    const address = app.getHttpServer().address();
+    const port = typeof address === 'object' && address ? address.port : address;
+    const token = signJwt({ userId: 'u1' }, 'test-secret', { algorithm: 'HS256' });
+    const res = await fetch(`http://127.0.0.1:${port}/api/events`, {
+      headers: { cookie: `token=${token}` },
+      signal,
+    });
+    expect(res.status).toBe(200);
+    return res;
+  }
+
+  async function readHealth(app: Awaited<ReturnType<typeof buildApp>>) {
+    const res = await app.inject({ method: 'GET', url: '/health' });
+    return res.json() as { sseStreams: { opened: number; active: number } };
+  }
+
+  // Chemin `complete` : le flux est fermé par le SERVEUR
+  // (takeUntil(unavailable$) sur incident Redis).
+  //
+  // Contrefactuel vérifié : retirer `finalize(() => this.streams.closed())` de
+  // buildStream() → `expected { opened: 1, active: 1 } to deeply equal
+  // { opened: 1, active: 0 }`.
+  it('décrémente quand le serveur ferme le flux (Redis injoignable)', async () => {
+    const app = await buildApp({ connectRedis: true });
+    const res = await openStream(app);
+
+    const reader = res.body!.getReader();
+    await reader.read();
+    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 1 });
+
+    FakeIoRedis.instances[0].emit('reconnecting', 1000);
+
+    let done = false;
+    for (let attempt = 0; attempt < 20 && !done; attempt++) {
+      // eslint-disable-next-line no-await-in-loop
+      const chunk = await reader.read();
+      done = chunk.done;
+    }
+    expect(done).toBe(true);
+
+    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 0 });
+
+    await app.close();
+  }, 10_000);
+
+  // Chemin `onClose` : le CLIENT s'en va. C'est le chemin DOMINANT en
+  // production — chaque fermeture d'onglet, chaque navigation. Sans ce test,
+  // un compteur pourrait fuir sur le seul chemin qui se produit vraiment,
+  // tout en paraissant correct sur celui qui ne survient qu'en incident.
+  //
+  // Même contrefactuel, autre chemin de code côté Nest
+  // (router-response-controller.js : `onClose` → `subscription.unsubscribe()`,
+  // et non le handler `complete`).
+  it('décrémente quand le client ferme la connexion', async () => {
+    const app = await buildApp({ connectRedis: true });
+    const abortController = new AbortController();
+    const res = await openStream(app, abortController.signal);
+
+    const reader = res.body!.getReader();
+    await reader.read();
+    expect((await readHealth(app)).sseStreams).toEqual({ opened: 1, active: 1 });
+
+    abortController.abort();
+
+    // La fermeture côté serveur est asynchrone (événement 'close' de la
+    // socket) : on sonde plutôt que de supposer un délai.
+    let active = 1;
+    for (let attempt = 0; attempt < 40 && active !== 0; attempt++) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // eslint-disable-next-line no-await-in-loop
+      active = (await readHealth(app)).sseStreams.active;
+    }
+    expect(active).toBe(0);
+
+    await app.close();
+  }, 10_000);
+});

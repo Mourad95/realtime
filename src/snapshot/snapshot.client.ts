@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { SnapshotStats } from './snapshot-stats.service';
 
 export interface SnapshotConversion {
   idConversion: string;
@@ -23,9 +24,34 @@ const EMPTY_SNAPSHOT: Snapshot = { conversions: [] };
 // connexion.
 export const SNAPSHOT_TIMEOUT_MS = 2000;
 
+/**
+ * Classe la cause d'un échec, pour que `/health` distingue trois runbooks
+ * incompatibles que le compteur agrégé confondrait : `http_401` = les
+ * INTERNAL_SNAPSHOT_SECRET ont divergé entre les deux conteneurs ; `http_429` =
+ * un utilisateur reconnecte plus de 20 fois par minute ; `timeout`/`network`/
+ * `http_5xx` = hub/api décroche.
+ *
+ * ⚠️ `signal.aborted` est testé EN PREMIER, et de préférence à
+ * `err.name === 'AbortError'` : c'est notre propre état, pas le nom d'erreur
+ * d'une dépendance. Vérifié par exécution sur Node v24.15.0 — un `fetch` vers
+ * un port fermé rejette avec un `TypeError` alors que `signal.aborted` vaut
+ * `false`, tandis qu'une connexion qui pend puis est abandonnée donne un
+ * `DOMException` avec `aborted === true`. Se fier au nom d'erreur
+ * sur-déclarerait des timeouts. Tester `aborted` en premier compte aussi
+ * correctement un délai dépassé pendant `res.json()`.
+ */
+function classifyFailure(err: unknown, signal: AbortSignal): string {
+  if (signal.aborted) return 'timeout';
+  if (err instanceof SyntaxError) return 'invalid_json';
+  if (err instanceof URIError) return 'invalid_user_id';
+  return 'network';
+}
+
 @Injectable()
 export class SnapshotClient {
   private readonly logger = new Logger(SnapshotClient.name);
+
+  constructor(private readonly stats: SnapshotStats) {}
 
   // Contrat impératif (task-7-brief) : cette méthode ne rejette JAMAIS. La
   // tâche 8 fusionne ce flux avec le flux live Redis par un `merge` RxJS, où
@@ -62,18 +88,22 @@ export class SnapshotClient {
       });
 
       if (!res.ok) {
+        this.stats.recordFailure(`http_${res.status}`);
         this.logger.warn(`snapshot HTTP ${res.status} userId=${userId}`);
         return EMPTY_SNAPSHOT;
       }
 
       const body: unknown = await res.json();
       if (!isSnapshot(body)) {
+        this.stats.recordFailure('malformed');
         this.logger.warn(`snapshot malformé (forme inattendue) userId=${userId}`);
         return EMPTY_SNAPSHOT;
       }
 
+      this.stats.recordSuccess();
       return body;
     } catch (err) {
+      this.stats.recordFailure(classifyFailure(err, controller.signal));
       this.logger.warn(`snapshot injoignable userId=${userId}: ${(err as Error).message}`);
       return EMPTY_SNAPSHOT;
     } finally {
