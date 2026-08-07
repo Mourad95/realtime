@@ -92,4 +92,83 @@ describe('EventsController — bout en bout, via une vraie connexion TCP', () =>
     abortController.abort();
     await app.close();
   }, 10_000);
+
+  // ⚠️ Ce test est INDISPENSABLE et ne fait pas doublon avec son équivalent
+  // unitaire (events.controller.spec.ts). Le test unitaire n'observe que
+  // l'objet JS émis par l'Observable : il resterait vert même si `SseStream`
+  // ignorait une chaîne vide et auto-générait quand même un identifiant. Seule
+  // la trame réellement écrite sur la socket prouve la neutralisation.
+  //
+  // Contrefactuel vérifié : retirer `id: SSE_EVENT_ID` du map final de
+  // buildStream() → NestJS auto-génère (writeMessage, sse-stream.js) et la
+  // trame porte `id: 1` → l'assertion `not.toMatch(/^id: \d/m)` échoue.
+  // Mesuré sur la trame réelle avant correction :
+  //   "event: snapshot\nid: 1\nretry: 15000\ndata: {\"conversions\":[]}\n\n"
+  it("n'émet aucun identifiant d'événement exploitable — la reprise passe par le snapshot, pas par Last-Event-ID", async () => {
+    process.env.JWT_SECRET = 'test-secret';
+    process.env.SAILS_INTERNAL_URL = 'http://127.0.0.1:1';
+
+    const app = await buildApp({ connectRedis: false });
+    await app.listen(0, '127.0.0.1');
+    const address = app.getHttpServer().address();
+    const port = typeof address === 'object' && address ? address.port : address;
+
+    const token = signJwt({ userId: 'u1' }, 'test-secret');
+    const abortController = new AbortController();
+
+    const res = await fetch(`http://127.0.0.1:${port}/api/events`, {
+      headers: { cookie: `token=${token}` },
+      signal: abortController.signal,
+    });
+
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (!buffer.includes('\n\n')) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+    }
+
+    // La ligne `id:` est présente mais VIDE — c'est elle qui remet à zéro la
+    // *last event ID string* côté navigateur, et donc qui fait cesser l'envoi
+    // de l'en-tête Last-Event-ID.
+    expect(buffer).toContain('\nid: \n');
+    expect(buffer).not.toMatch(/^id: \d/m);
+
+    abortController.abort();
+    await app.close();
+  }, 10_000);
+
+  // Le compteur qui rend la décision ci-dessus falsifiable en production.
+  //
+  // Contrefactuel vérifié : retirer l'appel `this.streams.resumeAttempted()`
+  // de stream() → `expected 0 to be 1`.
+  it('compte une connexion portant Last-Event-ID sans la traiter différemment', async () => {
+    process.env.JWT_SECRET = 'test-secret';
+    process.env.SAILS_INTERNAL_URL = 'http://127.0.0.1:1';
+
+    const app = await buildApp({ connectRedis: false });
+    await app.listen(0, '127.0.0.1');
+    const address = app.getHttpServer().address();
+    const port = typeof address === 'object' && address ? address.port : address;
+
+    const token = signJwt({ userId: 'u1' }, 'test-secret');
+    const abortController = new AbortController();
+
+    const res = await fetch(`http://127.0.0.1:${port}/api/events`, {
+      headers: { cookie: `token=${token}`, 'last-event-id': '42' },
+      signal: abortController.signal,
+    });
+
+    // Le flux s'ouvre normalement : aucun traitement spécial, l'en-tête est
+    // seulement observé.
+    expect(res.status).toBe(200);
+
+    const health = await app.inject({ method: 'GET', url: '/health' });
+    expect((health.json() as { sseStreams: { resumeAttempts: number } }).sseStreams.resumeAttempts).toBe(1);
+
+    abortController.abort();
+    await app.close();
+  }, 10_000);
 });

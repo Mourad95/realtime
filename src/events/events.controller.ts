@@ -1,11 +1,12 @@
 import { Controller, Sse, Req, MessageEvent, UnauthorizedException } from '@nestjs/common';
 import { Observable, defer, from, merge, interval, EMPTY } from 'rxjs';
-import { map, catchError, takeUntil } from 'rxjs/operators';
+import { map, catchError, takeUntil, finalize } from 'rxjs/operators';
 import { verify as verifyJwt } from 'jsonwebtoken';
 import { parseCookie } from 'cookie';
 import { EventsService } from './events.service';
 import { SnapshotClient } from '../snapshot/snapshot.client';
 import { RedisHealthService } from '../redis/redis-health.service';
+import { SseStreamStats } from './sse-stream-stats.service';
 
 // Exporté pour test (fake timers) : voir events.controller.spec.ts, le seul
 // mécanisme qui empêche un intermédiaire (proxy, load balancer) de fermer un
@@ -26,8 +27,44 @@ export const HEARTBEAT_MS = 30_000;
 // du navigateur.
 export const SSE_RETRY_MS = 15_000;
 
-// Nom du cookie JWT — doit rester aligné avec hub/api
-// (config/env.js:181-183, `envConfig.cookie.name`, valeur actuelle "token").
+// Identifiant d'événement VOLONTAIREMENT vide, posé sur chaque trame.
+//
+// Ce service n'honore pas `Last-Event-ID` et n'a pas vocation à le faire : il
+// transporte un domaine convergent d'ÉTAT, pas un journal. Mongo fait autorité
+// et le snapshot rejoue l'état courant à chaque connexion. Rejouer des deltas
+// serait même nuisible pour `conversion.phase`, dont le front horodate la
+// réception (`startedAt: Date.now()`) — un jalon vieux de quatre minutes
+// remettrait le chronomètre à zéro. Et un simple rechargement de page perd de
+// toute façon la *last event ID string*.
+//
+// Sans cette ligne, NestJS auto-génère pourtant un identifiant : `writeMessage`
+// (@nestjs/core/router/sse-stream.js) incrémente un compteur dès que `id` est
+// `undefined` ou `null`. Vérifié sur la trame réelle avant correction :
+//   "event: snapshot\nid: 1\nretry: 15000\ndata: {...}"
+// Ce compteur repart à 1 à CHAQUE connexion. Le serveur promettait donc une
+// reprise qu'il n'implémente pas, et le navigateur renvoyait consciencieusement
+// un `Last-Event-ID` que personne ne lit — le pire des deux mondes.
+//
+// La chaîne vide est un cas explicitement prévu par la spec HTML : la valeur
+// d'un champ `id` vide REMET À ZÉRO la *last event ID string*, donc plus aucun
+// en-tête `Last-Event-ID` n'est envoyé à la reconnexion. Fail-safe : un moteur
+// qui n'appliquerait pas cette remise à zéro conserverait au pire une valeur
+// que le serveur ignore déjà — soit exactement le statu quo.
+//
+// À poser sur CHAQUE événement, pas seulement le premier : un seul événement
+// sans `id` relancerait l'auto-génération.
+export const SSE_EVENT_ID = '';
+
+// Nom du cookie JWT — doit rester aligné avec hub/api, `config/env.js`
+// § `config.cookie.name` (valeur actuelle "token").
+//
+// Cité par SYMBOLE et non par plage de lignes : une plage qui traverse une
+// frontière de dépôt est invérifiable par construction — la CI de ce service
+// n'a jamais `hub/api` sous la main, et le check `wiki-citations` ne scanne
+// que `wiki/`. Celle qui figurait ici (`:181-183`) pointait de fait la
+// validation des endpoints Modal, et nommait un symbole (`envConfig`) qui
+// n'existe nulle part dans hub/api.
+//
 // Configurable par env pour ne pas nécessiter un redéploiement si hub/api
 // changeait ce nom, mais le défaut reflète la valeur réelle actuellement
 // déployée — jamais une chaîne vide qui condamnerait resolveUserId à
@@ -41,7 +78,7 @@ const COOKIE_NAME = process.env.COOKIE_NAME ?? 'token';
 // l'isolation stricte de pnpm). La structure suffit à ce que consomme
 // resolveUserId, et un objet littéral suffit dans les tests.
 interface RequestWithCookieHeader {
-  headers: { cookie?: string };
+  headers: { cookie?: string; 'last-event-id'?: string };
 }
 
 @Controller('api')
@@ -50,6 +87,7 @@ export class EventsController {
     private readonly events: EventsService,
     private readonly snapshot: SnapshotClient,
     private readonly redisHealth: RedisHealthService,
+    private readonly streams: SseStreamStats,
   ) {}
 
   @Sse('events')
@@ -58,12 +96,43 @@ export class EventsController {
     // invalide — statut ≠ 200, ce qui referme le flux EventSource
     // définitivement côté navigateur (spec HTML). C'est le comportement
     // voulu : inutile de boucler sur un cookie mort.
+    // Observé mais JAMAIS honoré : il n'y a pas de reprise (voir
+    // SSE_EVENT_ID). Compter ces tentatives est le seul moyen de vérifier,
+    // après déploiement, que les navigateurs ont bien cessé d'envoyer
+    // l'en-tête — le compteur doit tendre vers ~0.
+    if (req.headers['last-event-id']) {
+      this.streams.resumeAttempted();
+    }
     return this.buildStream(this.resolveUserId(req));
   }
 
   // Séparé de stream() pour rester testable sans requête HTTP réelle : les
   // tests peuvent exercer buildStream('u1') directement.
   buildStream(userId: string): Observable<MessageEvent> {
+    // `defer` : le compteur s'incrémente à la SOUSCRIPTION, pas à l'appel. Un
+    // `buildStream()` construit sans être souscrit (tests unitaires) ne compte
+    // donc pas, et un 401 non plus — `resolveUserId` lève avant d'arriver ici,
+    // ce qui est correct : un refus d'authentification n'est pas un flux
+    // ouvert.
+    //
+    // `finalize` est posé À L'EXTÉRIEUR du `defer` pour couvrir aussi le cas
+    // où la factory jetterait après l'incrément. Il s'exécute sur les trois
+    // sorties possibles, vérifiées dans le paquet compilé
+    // (@nestjs/core/router/router-response-controller.js, méthode `sse()`) :
+    //  — déconnexion du client : `onClose` appelle `subscription.unsubscribe()` ;
+    //  — complétion via `takeUntil(unavailable$)` : le handler `complete` du
+    //    subscribe déclenche le teardown RxJS ;
+    //  — socket fermée avant résolution du handler : Nest souscrit puis
+    //    désouscrit immédiatement, donc +1/−1, équilibré.
+    // Le drapeau `settled` de Nest garantit qu'un seul de ces chemins mène au
+    // teardown — pas de double décrément.
+    return defer(() => {
+      this.streams.opened();
+      return this.buildMergedStream(userId);
+    }).pipe(finalize(() => this.streams.closed()));
+  }
+
+  private buildMergedStream(userId: string): Observable<MessageEvent> {
     // merge et NON concat : live$ est souscrit dès la première milliseconde.
     // Un concat attendrait la résolution du snapshot et perdrait tout
     // événement publié pendant l'appel HTTP — la panne exacte que cette
@@ -130,7 +199,7 @@ export class EventsController {
     // RedisHealthService), donc tous les flux actifs se ferment ensemble une
     // seule fois par incident, pas en boucle pendant qu'il dure.
     return merge(live$, snapshot$, heartbeat$).pipe(
-      map((event) => ({ ...event, retry: SSE_RETRY_MS })),
+      map((event) => ({ ...event, retry: SSE_RETRY_MS, id: SSE_EVENT_ID })),
       takeUntil(this.redisHealth.unavailable$),
     );
   }

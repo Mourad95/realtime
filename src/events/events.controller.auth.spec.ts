@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { sign as signJwt } from 'jsonwebtoken';
 import { UnauthorizedException } from '@nestjs/common';
-import { EventsController, SSE_RETRY_MS } from './events.controller';
+import { EventsController, SSE_RETRY_MS, SSE_EVENT_ID } from './events.controller';
 import { EventsService } from './events.service';
 import { SnapshotClient, Snapshot } from '../snapshot/snapshot.client';
 import { RedisHealthService } from '../redis/redis-health.service';
+import { SseStreamStats } from './sse-stream-stats.service';
 
 // Tests de resolveUserId()/stream() — la résolution du userId depuis le
 // cookie JWT. Voir events.controller.spec.ts pour buildStream() (merge,
@@ -42,7 +43,7 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   // `AssertionError: expected error to be instance of UnauthorizedException`.
   // Détail complet de la vérification : task-8-report.md.
   it('rejette avec UnauthorizedException si aucun cookie n\'est présent', () => {
-    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth());
+    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth(), new SseStreamStats());
 
     expect(() => controller.stream({ headers: {} })).toThrow(UnauthorizedException);
   });
@@ -52,7 +53,7 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   // isole bien le bon nom de cookie (COOKIE_NAME = 'token') au milieu
   // d'autres cookies, pas seulement l'absence totale de header.
   it("rejette avec UnauthorizedException si le cookie d'auth est absent du header (autres cookies présents)", () => {
-    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth());
+    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth(), new SseStreamStats());
 
     expect(() => controller.stream({ headers: { cookie: 'other=1; another=2' } })).toThrow(UnauthorizedException);
   });
@@ -74,7 +75,7 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   //    en 500 générique côté HTTP, pas en 401).
   it('rejette avec UnauthorizedException si le JWT est signé avec un secret différent', () => {
     const forged = signJwt({ userId: 'u1' }, 'un-autre-secret');
-    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth());
+    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth(), new SseStreamStats());
 
     expect(() => controller.stream({ headers: { cookie: `token=${forged}` } })).toThrow(UnauthorizedException);
   });
@@ -85,7 +86,7 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   // (un token valide sans champ userId ne lève plus).
   it('rejette avec UnauthorizedException si le JWT valide ne porte pas de champ userId', () => {
     const token = signJwt({ notUserId: 'u1' }, 'test-secret');
-    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth());
+    const controller = new EventsController(new EventsService(), fakeSnapshotClient(() => Promise.resolve({ conversions: [] })), freshRedisHealth(), new SseStreamStats());
 
     expect(() => controller.stream({ headers: { cookie: `token=${token}` } })).toThrow(UnauthorizedException);
   });
@@ -98,7 +99,7 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   it("résout le userId depuis le cookie 'token' (nom aligné sur hub/api config/env.js) et délègue à buildStream", async () => {
     const token = signJwt({ userId: 'u1' }, 'test-secret');
     const events = new EventsService();
-    const controller = new EventsController(events, fakeSnapshotClient(() => new Promise(() => {})), freshRedisHealth());
+    const controller = new EventsController(events, fakeSnapshotClient(() => new Promise(() => {})), freshRedisHealth(), new SseStreamStats());
 
     const received: unknown[] = [];
     const sub = controller.stream({ headers: { cookie: `token=${token}` } }).subscribe((e) => received.push(e));
@@ -106,7 +107,7 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
     events.emit({ userId: 'u1', name: 'convertStep', data: { step: 2 } });
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(received).toEqual([{ type: 'convertStep', data: { step: 2 }, retry: SSE_RETRY_MS }]);
+    expect(received).toEqual([{ type: 'convertStep', data: { step: 2 }, retry: SSE_RETRY_MS, id: SSE_EVENT_ID }]);
     sub.unsubscribe();
   });
 
@@ -114,5 +115,5 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   // donc non re-testable dynamiquement via process.env dans CE fichier une
   // fois le module chargé — voir la justification du nom "token" dans le
   // commentaire au-dessus de COOKIE_NAME (events.controller.ts), aligné sur
-  // hub/api/config/env.js:181-183 (`envConfig.cookie.name`).
+  // hub/api, `config/env.js` § `config.cookie.name`.
 });
