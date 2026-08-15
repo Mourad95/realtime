@@ -60,9 +60,23 @@ pnpm dev       # tsc --watch
   ⚠️ **`forceCloseConnections` DOIT être posé sur le constructeur
   `FastifyAdapter`** (`new FastifyAdapter({ forceCloseConnections: true })`),
   **pas** sur le 3ᵉ argument `NestApplicationOptions` de `NestFactory.create()`
-  — ce dernier accepte bien un champ du même nom (typé, documenté) mais
-  `@nestjs/platform-fastify` ne le lit nulle part dans le paquet compilé,
-  seul `ExpressAdapter` le consomme. Posé au mauvais endroit, c'est du code
+  — alors même que la **documentation officielle de NestJS**
+  (`faq/keep-alive-connections`) montre l'inverse. C'est une option de
+  **Fastify**, pas de NestJS. Chaîne vérifiée dans les paquets installés
+  (NestJS 11.1.28, Fastify 5.10.0, le 2026-08-07) :
+  `NestApplication.close()` → `httpAdapter.close()` → `FastifyAdapter.close()`
+  → `this.instance.close()` → `fastify.close()`, **qui lit l'option**. Le seul
+  chemin qui l'amène jusque-là est le spread des options du constructeur dans
+  `fastify({...instanceOrOptions})` (`fastify-adapter.js`). Dans `@nestjs/*`,
+  le nom n'apparaît QUE dans un fichier de typage
+  (`common/interfaces/nest-application-options.interface.d.ts`) — jamais dans
+  du code exécutable, donc rien ne le transmet depuis `NestFactory.create()`.
+  ⚠️ Une version antérieure de ce paragraphe affirmait que « seul
+  `ExpressAdapter` le consomme » : c'est faux, et c'était invérifiable ici —
+  `@nestjs/platform-express` n'est pas installé dans ce service, si bien que
+  le grep censé l'avoir prouvé portait sur un répertoire inexistant. Un vide
+  de recherche n'est pas une preuve.
+  Posé au mauvais endroit, c'est du code
   mort qui ne lève ni n'avertit (piège découvert lors de la revue finale de
   branche, I3, en réparant `src/shutdown.spec.ts` : le test passait déjà
   AVANT la correction, parce que Fastify retombe sur son propre défaut

@@ -132,14 +132,34 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
     );
   }
 
-  // ⚠️ Revue finale de branche (I3) : `forceCloseConnections` DOIT être posé
-  // sur le constructeur `FastifyAdapter`, PAS sur le 3ᵉ argument
-  // `NestApplicationOptions` de `NestFactory.create()`. Ce dernier accepte
-  // bien un champ `forceCloseConnections` (typé, documenté) mais
-  // `@nestjs/platform-fastify` ne le lit **nulle part** — vérifié par
-  // recherche exhaustive dans le paquet compilé : ce n'est câblé qu'à
-  // `ExpressAdapter`. Passé au mauvais endroit, ce réglage est du code mort
-  // qui ne lève ni n'avertit. Vérifié empiriquement (contrefactuel manuel,
+  // ⚠️ `forceCloseConnections` DOIT être posé sur le constructeur
+  // `FastifyAdapter`, PAS sur le 3ᵉ argument `NestApplicationOptions` de
+  // `NestFactory.create()` — alors même que la documentation officielle de
+  // NestJS (faq/keep-alive-connections) montre l'inverse. Chaîne vérifiée de
+  // bout en bout dans les paquets installés (2026-08-07) :
+  //
+  //   NestApplication.close()        (core/nest-application.js)
+  //     └─> httpAdapter.close()
+  //           └─> FastifyAdapter.close() -> this.instance.close()
+  //                 (platform-fastify/adapters/fastify-adapter.js)
+  //                 └─> fastify.close() LIT `forceCloseConnections`
+  //                       (fastify/fastify.js, options destructurées puis
+  //                        testées au moment du close)
+  //
+  // Autrement dit, c'est une option de FASTIFY, pas de NestJS. Le seul chemin
+  // qui l'y amène est le spread des options du constructeur dans `fastify({
+  // ...instanceOrOptions })` (fastify-adapter.js). Dans `@nestjs/*`, le nom
+  // n'apparaît QUE dans un fichier de typage
+  // (common/interfaces/nest-application-options.interface.d.ts) — jamais dans
+  // du code exécutable, donc rien ne le transmet depuis `NestFactory.create()`.
+  //
+  // Correction d'une version antérieure de ce commentaire, qui affirmait « ce
+  // n'est câblé qu'à `ExpressAdapter` » : c'est invérifiable ici
+  // (`@nestjs/platform-express` n'est pas installé dans ce service) et
+  // probablement faux, puisque l'option est consommée par Fastify lui-même.
+  //
+  // Passé au mauvais endroit, ce réglage est du code mort qui ne lève ni
+  // n'avertit. Vérifié empiriquement (contrefactuel manuel,
   // connexion SSE ouverte + `app.close()` chronométré) : posé sur
   // `NestFactory.create()`, `close()` semble fonctionner — mais UNIQUEMENT
   // parce que Fastify retombe sur son propre défaut interne (`'idle'`, qui
