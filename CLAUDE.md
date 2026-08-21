@@ -36,59 +36,42 @@ pnpm dev       # tsc --watch
     `buildApp()` **jette une erreur explicite** plutôt que de démarrer
     silencieusement sans rien consommer (un service qui répond 200 sur
     `/health` sans écouter aucun canal serait indétectable en prod).
-  - `connectRedis: false` — réservé aux tests qui veulent vérifier le
-    comportement HTTP (santé, arrêt propre) sans dépendre d'un Redis
-    joignable (`src/main.spec.ts`). Le chemin `connectRedis: true` est
-    exercé séparément par `src/redis-microservice.spec.ts`, avec un double
-    `ioredis` en mémoire (voir `test/fixtures/`, require patché au niveau
-    `Module._load` — `vi.mock` ne suffit pas pour un `require()` CJS
-    littéral fait par une dépendance tierce).
-- `buildApp()` n'ouvre pas de socket HTTP (pas d'`app.listen`). `/health` se
-  teste avec `app.inject(...)`, la façon Fastify de tester sans réseau ;
-  `GET /api/events` **exige une vraie socket TCP** (`app.listen(0)` +
-  `fetch()`), `app.inject()` étant inutilisable sur une route `@Sse()` — voir
-  le détail plus bas.
-- `forceCloseConnections: true` **et** `app.enableShutdownHooks()` sont
-  **tous les deux obligatoires**, pas optionnels — ce sont deux moitiés du
-  même mécanisme : `enableShutdownHooks()` déclenche `app.close()` sur un
-  signal système (SIGTERM...), et `forceCloseConnections` fait en sorte que
-  cette fermeture n'attende pas indéfiniment un flux SSE ouvert. Sans
-  `enableShutdownHooks()` (désactivé par défaut par NestJS), un SIGTERM en
-  conteneur (PID 1, aucune disposition de signal par défaut) laisse le
-  process bloqué jusqu'au SIGKILL de fin de grâce de l'orchestrateur —
-  `forceCloseConnections` ne se déclenche alors jamais faute d'être appelé.
-  ⚠️ **`forceCloseConnections` DOIT être posé sur le constructeur
-  `FastifyAdapter`** (`new FastifyAdapter({ forceCloseConnections: true })`),
-  **pas** sur le 3ᵉ argument `NestApplicationOptions` de `NestFactory.create()`
-  — alors même que la **documentation officielle de NestJS**
-  (`faq/keep-alive-connections`) montre l'inverse. C'est une option de
-  **Fastify**, pas de NestJS. Chaîne vérifiée dans les paquets installés
-  (NestJS 11.1.28, Fastify 5.10.0, le 2026-08-07) :
-  `NestApplication.close()` → `httpAdapter.close()` → `FastifyAdapter.close()`
-  → `this.instance.close()` → `fastify.close()`, **qui lit l'option**. Le seul
-  chemin qui l'amène jusque-là est le spread des options du constructeur dans
-  `fastify({...instanceOrOptions})` (`fastify-adapter.js`). Dans `@nestjs/*`,
-  le nom n'apparaît QUE dans un fichier de typage
-  (`common/interfaces/nest-application-options.interface.d.ts`) — jamais dans
-  du code exécutable, donc rien ne le transmet depuis `NestFactory.create()`.
-  ⚠️ Une version antérieure de ce paragraphe affirmait que « seul
-  `ExpressAdapter` le consomme » : c'est faux, et c'était invérifiable ici —
-  `@nestjs/platform-express` n'est pas installé dans ce service, si bien que
-  le grep censé l'avoir prouvé portait sur un répertoire inexistant. Un vide
-  de recherche n'est pas une preuve.
-  Posé au mauvais endroit, c'est du code
-  mort qui ne lève ni n'avertit (piège découvert lors de la revue finale de
-  branche, I3, en réparant `src/shutdown.spec.ts` : le test passait déjà
-  AVANT la correction, parce que Fastify retombe sur son propre défaut
-  interne `'idle'` — qui se comporte comme « fermer toutes les connexions »
-  en l'absence de `serverFactory` — masquant que la ligne déclarée n'avait
-  jamais eu d'effet réel). Verrouillé par `src/shutdown.spec.ts` : un vrai
-  flux `/api/events` reste ouvert (cookie JWT valide, jamais consommé
-  jusqu'à sa fin) au moment du SIGTERM, si bien que retirer l'option (ou la
-  reposer au mauvais endroit) fait échouer le test par timeout
-  (`app.close()` ne se résout plus, > 3000 ms mesuré, contre 0-4 ms avec) —
-  pas seulement la présence de la ligne. Vérifié en conteneur Docker réel
-  (PID 1, `docker stop` < 200 ms au lieu des 10 s de grace period).
+  - `connectRedis: false` — réservé aux tests ; les deux régimes et leurs
+    pièges sont dans la rule `tests-socket-reelle`.
+- `forceCloseConnections: true` **et** `app.enableShutdownHooks()` sont **tous
+  les deux obligatoires** — deux moitiés du même mécanisme.
+  `enableShutdownHooks()` (désactivé par défaut par NestJS) déclenche
+  `app.close()` sur SIGTERM ; `forceCloseConnections` empêche cette fermeture
+  d'attendre indéfiniment un flux SSE ouvert. Sans le premier, un SIGTERM en
+  conteneur (PID 1, aucune disposition de signal par défaut) laisse le process
+  bloqué jusqu'au SIGKILL de fin de grâce — le second n'étant jamais appelé.
+  - ⚠️ **Poser `forceCloseConnections` sur le constructeur `FastifyAdapter`**
+    (`new FastifyAdapter({ forceCloseConnections: true })`), **jamais** sur le
+    3ᵉ argument de `NestFactory.create()` — alors même que la **documentation
+    officielle de NestJS** (`faq/keep-alive-connections`) montre l'inverse.
+    C'est une option **Fastify**.
+  - Chaîne vérifiée dans les paquets installés (NestJS 11.1.28, Fastify 5.10.0,
+    le 2026-08-07) : `NestApplication.close()` → `httpAdapter.close()` →
+    `FastifyAdapter.close()` → `this.instance.close()` → `fastify.close()`,
+    **qui lit l'option**. Seul le spread du constructeur l'y amène
+    (`fastify({...instanceOrOptions})`, `fastify-adapter.js`). Dans `@nestjs/*`
+    le nom n'existe que dans un fichier de typage
+    (`nest-application-options.interface.d.ts`), jamais dans du code exécutable.
+  - ⚠️ **Posé au mauvais endroit, c'est du code mort qui ne lève ni n'avertit.**
+    Découvert en réparant `src/shutdown.spec.ts` (revue I3) : le test passait
+    déjà AVANT la correction, Fastify retombant sur son défaut interne
+    `'idle'` — qui ferme toutes les connexions en l'absence de `serverFactory`,
+    masquant que la ligne déclarée n'avait jamais eu d'effet.
+  - Verrouillé par `src/shutdown.spec.ts` : un vrai flux `/api/events` reste
+    ouvert (cookie JWT valide, jamais consommé) au moment du SIGTERM, si bien
+    que retirer l'option — ou la reposer au mauvais endroit — fait échouer le
+    test par timeout (`app.close()` ne se résout plus : > 3000 ms mesuré,
+    contre 0-4 ms avec). Pas seulement la présence de la ligne. Vérifié en
+    conteneur Docker réel : `docker stop` < 200 ms au lieu des 10 s de grâce.
+  - ⚠️ Une version antérieure affirmait que « seul `ExpressAdapter` le
+    consomme » : faux, et invérifiable ici — `@nestjs/platform-express` n'est
+    pas installé, le grep censé le prouver portait sur un répertoire
+    inexistant. **Un vide de recherche n'est pas une preuve.**
 - Le conteneur tourne en utilisateur non privilégié `node` (uid 1000, fourni
   par l'image `node:24-slim`) — voir `Dockerfile`, stage `runtime`.
 - `SnapshotClient` (`src/snapshot/snapshot.client.ts`) va chercher, à
@@ -133,22 +116,14 @@ pnpm dev       # tsc --watch
   ligne blanche (`SseStream._transform`, `@nestjs/core`) ; un payload vide
   fait toujours transiter des octets (suffisant pour tenir nginx) mais ne
   déclenche jamais `addEventListener('ping', ...)` côté navigateur.
-  ⚠️ `app.inject()` (light-my-request) est **inutilisable** pour tester une
-  route `@Sse()` dans cette version de NestJS/Fastify : `SseStream` (Nest
-  core) appelle inconditionnellement `req.socket.setKeepAlive(true)`, absent
-  du socket simulé — le crash qui en résulte produit un 500 générique
-  masquant le vrai comportement. Les tests d'intégration de ce contrôleur
-  utilisent une vraie socket TCP (`app.listen(0)` + `fetch()`).
-- En-têtes de réponse `Cache-Control: no-cache, no-store` et
-  `X-Accel-Buffering: no` sur `/api/events` : NestJS les pose déjà sans
-  configuration sur toute réponse `@Sse()` réussie (`SseStream.commitHeaders()`
-  écrit sur la réponse Node brute, contournant tout le pipeline Fastify, hook
-  `onSend` inclus). Un hook `onSend` explicite (`registerSseHeaders`,
-  `src/main.ts`) reste nécessaire pour la réponse d'échec d'authentification
-  (un corps JSON classique, qui lui passe par le pipeline Fastify normal) —
-  ceinture (le hook, pour l'erreur) et bretelles (le défaut NestJS, pour le
-  flux), pas une dépendance silencieuse à la configuration nginx du projet,
-  connue pour diverger du dépôt.
+- En-têtes `Cache-Control: no-cache, no-store` et `X-Accel-Buffering: no` sur
+  `/api/events` : NestJS les pose déjà sans configuration sur toute réponse
+  `@Sse()` réussie (`SseStream.commitHeaders()` écrit sur la réponse Node
+  brute, court-circuitant le pipeline Fastify, hook `onSend` inclus). Le hook
+  explicite `registerSseHeaders` (`src/main.ts`) reste nécessaire pour la
+  **réponse d'échec d'authentification**, un corps JSON qui passe, lui, par le
+  pipeline normal. Ceinture et bretelles — pas une dépendance silencieuse à la
+  configuration nginx du projet, connue pour diverger du dépôt.
 - **`RedisHealthService`** (`src/redis/redis-health.service.ts`, revue finale
   de branche C2) : alimenté par `microservice.status` (ServerRedis, main.ts —
   PAS un client ioredis dédié, pour refléter le VRAI transport). `/health`
@@ -172,111 +147,56 @@ pnpm dev       # tsc --watch
 
 ## Configuration
 
-Variables d'environnement (voir `.env.example`, jamais de secret en dur ni en
-ligne de commande) :
+Les huit variables sont documentées **dans `.env.example`**, une par une avec
+leur rôle et leur défaut — jamais de secret en dur ni en ligne de commande.
+Les redécrire ici en ferait une seconde source, qui divergerait.
 
-| Var | Défaut | Rôle |
-|---|---|---|
-| `PORT` | `1340` | Port HTTP (1338 = `hub/api`, 3022 = `hub/front`, 3340 = `hub/mcp`) |
-| `REDIS_HOST` | — | Hôte Redis pub/sub (mêmes canaux que `hub/api`) |
-| `REDIS_PORT` | `6379` | Port Redis |
-| `REDIS_PWD` | — | Mot de passe Redis (vide en local) |
-| `SAILS_INTERNAL_URL` | `http://api:1338` | Base URL interne de `hub/api`, utilisée par `SnapshotClient` (`GET /api/internal/events-snapshot`) |
-| `INTERNAL_SNAPSHOT_SECRET` | — | Secret partagé avec `hub/api` (même valeur), en-tête `x-internal-secret` |
-| `JWT_SECRET` | **requis** | Secret JWT de **hub/api** (jamais api-legacy ni webapp-v2), vérifie le cookie d'auth sur `GET /api/events` — `buildApp()` refuse de démarrer sans lui (même garde que `REDIS_HOST`) |
-| `COOKIE_NAME` | `token` | Nom du cookie JWT, aligné sur `hub/api`, `config/env.js` § `config.cookie.name` |
+Deux gardes valent d'être connues avant d'ouvrir ce fichier :
+
+- `buildApp()` **refuse de démarrer** sans `REDIS_HOST` ni `JWT_SECRET`. Un
+  service qui répond 200 sur `/health` sans écouter aucun canal — ou en
+  renvoyant 401 sur chaque connexion — serait indétectable en production.
+- ⚠️ `JWT_SECRET` est celui de **`hub/api`**. Les trois backends Sails
+  (`hub/api`, `api-legacy`, `webapp-v2`) ont des secrets **différents** :
+  ne jamais supposer qu'ils sont interchangeables.
 
 ## Dette connue
 
-- **Pas de `pnpm lint`.** `typescript-eslint@8.66.0` (dernière version au
-  2026-08) refuse explicitement de tourner contre `typescript@7.0.2` (port
-  natif Go) — erreur au chargement, pas juste un warning de peer dependency :
-  « typescript-eslint does not support TS 7.0 », suivi de leur propre lien
-  vers le mode side-by-side TS6 et le ticket de suivi
-  `typescript-eslint/typescript-eslint#10940` (support TS ≥7.1). Un double
-  install TS6 juste pour le lint a été jugé trop fragile pour ce scaffold ;
-  script `lint` retiré plutôt que laissé cassé. À rétablir dès que
-  typescript-eslint annonce TS7 en peer — revérifier le ticket ci-dessus.
-- **`Dockerfile` non buildé dans le stage CI.** Depuis le 2026-08-05,
-  `azure-pipelines.yml` le construit **au déploiement**, sur l'hôte : un
-  Dockerfile cassé fait donc échouer le déploiement, pas la CI. Le risque reste
-  borné — `docker compose up -d --build` s'arrête avant de recréer quoi que ce
-  soit si le build échoue, donc le conteneur en place continue de servir. Un
-  build en CI le détecterait plus tôt, au prix d'une CI plus longue ; arbitrage
-  volontaire, à revoir si le Dockerfile bouge souvent.
+- **Pas de `pnpm lint`.** `typescript-eslint@8.66.0` refuse de tourner contre
+  `typescript@7.0.2` (port natif Go) — erreur au chargement, pas un warning de
+  peer dependency : « typescript-eslint does not support TS 7.0 ». Ticket de
+  suivi `typescript-eslint/typescript-eslint#10940` (support TS ≥ 7.1). Un
+  double install TS6 pour le seul lint a été jugé trop fragile ; le script a
+  été retiré plutôt que laissé cassé. À rétablir dès que TS7 est annoncé en
+  peer — revérifier le ticket.
+- **`Dockerfile` non buildé en CI.** Depuis le 2026-08-05, `azure-pipelines.yml`
+  le construit **au déploiement**, sur l'hôte : un Dockerfile cassé fait échouer
+  le déploiement, pas la CI. Risque borné — `docker compose up -d --build`
+  s'arrête avant de recréer quoi que ce soit, donc le conteneur en place
+  continue de servir. Arbitrage volontaire, à revoir si le Dockerfile bouge
+  souvent.
 
 ## Déploiement
 
-`azure-pipelines.yml` : CI (install, build tsc, vitest) puis déploiement
-**`develop` → préprod, `main` → prod**, comme LTM-HUB-API et LTM-HUB-FRONT
-(convention adoptée le 2026-08-06 ; jusque-là le canal ne visait que la préprod,
-et c'est `main` qui l'y déployait). L'étape SSH est partagée par les deux
-environnements — `azure-templates/deploy-ssh-realtime.yml`, paramétré par hôte
-et par branche : soixante lignes de bash dupliquées auraient fini par diverger.
+La procédure vit dans la skill `deployer-realtime` (pipeline, préparations
+manuelles de la production, `dubious ownership`, vérifications d'après
+recréation). Deux faits restent ici : ils cassent la production même sans
+déployer soi-même.
 
-Le déploiement met à jour `/home/realtime` (`git reset --hard origin/<branche>`),
-puis lance `docker compose up -d --build --force-recreate --no-deps realtime`
-depuis `/home/LTM-HUB-API` — c'est ce dépôt-là qui porte le `docker-compose.yml`
-décrivant ce service. `--no-deps` est essentiel : couper `redis` ferait
-abandonner ioredis côté API après 10 essais (incident du 25/07).
-
-⚠️ **La production demande deux préparations manuelles**, qu'aucun pipeline ne
-peut faire à la place :
-
-1. le clone `/home/realtime` (l'étape SSH le suppose existant), **possédé par
-   `deploy`** — voir l'avertissement plus bas sur `dubious ownership` ;
-2. le `location /api/events` de nginx, sans lequel le flux est mis en tampon et
-   le navigateur ne reçoit rien avant la fin — config dans
-   `../../wiki/02-architecture/canal-temps-reel.md`.
-
-Et un ordre à respecter : **realtime → api → front**. `hub/api` et `hub/front`
-ont retiré socket.io de leur code ; les déployer en production avant que ce
+⚠️ **Ordre obligatoire : `realtime` → `api` → `front`.** `hub/api` et
+`hub/front` ont retiré socket.io de leur code ; les déployer avant que ce
 service ne soit en ligne couperait toute progression temps réel.
 
-⚠️ Ce service ne génère **pas** de `.env` : le compose lui fait charger celui de
-LTM-HUB-API, ce qui garantit par construction que `JWT_SECRET` et
+⚠️ **Ce service ne génère pas de `.env`.** Le compose lui fait charger celui de
+LTM-HUB-API, ce qui garantit **par construction** que `JWT_SECRET` et
 `INTERNAL_SNAPSHOT_SECRET` sont identiques des deux côtés. Ne jamais recopier
 ces valeurs ici — une copie finirait par diverger.
 
-Le pipeline vérifie deux choses après recréation : le healthcheck Docker, puis
-que `/health` renvoie bien `redis.status = connected`. Sans ce second contrôle,
-un service démarré mais déconnecté de Redis passerait pour sain tout en étant
-muet.
+## Où vit le reste
 
-⚠️ **Le checkout serveur doit appartenir à `deploy`**, l'utilisateur du
-déploiement — comme `/home/LTM-HUB-API`. Un clone fait en `root` fait échouer le
-pipeline dès la première commande git :
-
-```
-fatal: detected dubious ownership in repository at '/home/realtime'
-```
-
-C'est la protection Git contre CVE-2022-24765, et elle est légitime : la parade
-n'est pas d'ajouter un `safe.directory`, qui masquerait la vraie anomalie, mais
-`chown -R deploy:deploy /home/realtime`. `deploy` dispose de sa propre clé Azure
-(`~/.ssh/azure_repos_ltmhub`) et appartient au groupe docker ; aucun sudo n'est
-requis. Le piège s'est produit à la mise en place du 05/08.
-
-## Citation de code
-
-Chemin relatif depuis `ltm/` + plage de lignes :
-`hub/realtime/src/main.ts:1-20`. Pas de `/Users/dim/...`.
-
-**À l'intérieur de ce dépôt**, les plages de lignes restent la règle : elles
-sont vérifiables ici, par un test ou un check.
-
-⚠️ **Jamais de plage de lignes en travers d'une frontière de dépôt.** Citer le
-fichier **et le symbole** : `hub/api`, `config/env.js` § `config.cookie.name`.
-Un symbole survit à un refactor, un numéro de ligne non — et rien ici ne peut
-attraper la dérive : la CI de ce service n'a jamais `hub/api` sous la main, et
-`make wiki-citations` ne scanne que `wiki/` (en pure syntaxe : fichier
-existant, plage dans les bornes, sémantique jamais vérifiée). Cas réel : cinq
-fichiers de ce dépôt ont cité `hub/api/config/env.js:181-183` pour le nom du
-cookie pendant des mois. Ces lignes portaient la validation des endpoints
-Modal, et le symbole nommé (`envConfig`) n'a jamais existé dans hub/api.
-
-⚠️ **Aucun décompte dans la prose** (« 15 sites d'émission »). Un chiffre
-périme au premier appelant ajouté ; l'invariant, lui, tient et se teste —
-« toute publication passe par `hub/api/services/realtimeEvents.js`, seul point
-d'émission autorisé ». Donner l'invariant, plus la commande qui produit le
-chiffre du jour si quelqu'un en a besoin.
+Rien n'a été supprimé : ce qui est sorti d'ici se charge automatiquement au bon
+moment, ce qu'un paragraphe ne sait pas faire. Déployer et ses pièges → skill
+`deployer-realtime` (à l'invocation). Les deux régimes de test, `connectRedis`,
+`Module._load` → rule `tests-socket-reelle` (en ouvrant un test ou une fixture).
+Citer du code, ici et vers un autre dépôt → rule `citation-inter-depots` (en
+ouvrant un `.md` ou un `.ts`).
