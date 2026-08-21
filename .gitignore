@@ -7,3 +7,9 @@ coverage/
 .DS_Store
 npm-debug.log*
 pnpm-debug.log*
+
+# Worktrees de session. `EnterWorktree` les crée sous `.claude/worktrees/`, et
+# rien ne les excluait : le 2026-08-21, `t4-elagage` s'est retrouvé commité dans
+# `develop` comme gitlink (mode 160000) sans `.gitmodules`, pointant vers un
+# commit local que personne d'autre ne peut résoudre — un clone frais y casse.
+.claude/worktrees/
