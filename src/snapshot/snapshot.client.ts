@@ -16,6 +16,14 @@ export interface Snapshot {
    * l'événement `credits.updated`, donc un solde sans date est inexploitable.
    */
   credits?: number;
+  /**
+   * Pots offert et acheté. Le badge affiche la SOMME des trois : relayer
+   * `credits` seul laissait un débit sur le pot ACHETÉ invisible à la
+   * reconnexion, ce qui est précisément le cas d'un client qui vient de payer.
+   * Optionnels — un hub/api antérieur au 2026-08-31 ne les envoie pas.
+   */
+  offerCredits?: number;
+  purchasedCredits?: number;
   creditsAt?: number;
 }
 
@@ -148,7 +156,19 @@ function isSnapshot(value: unknown): value is Snapshot {
  * de solde du tout — il ne peut pas être ordonné.
  */
 function normalizeSnapshot(body: Snapshot): Snapshot {
-  const { conversions, credits, creditsAt } = body;
+  const { conversions, credits, offerCredits, purchasedCredits, creditsAt } = body;
   const hasUsableCredits = Number.isFinite(credits) && Number.isFinite(creditsAt);
-  return hasUsableCredits ? { conversions, credits, creditsAt } : { conversions };
+  if (!hasUsableCredits) return { conversions };
+  // Les deux pots additionnels sont relayés CHACUN selon sa propre validité,
+  // et non solidairement avec `credits`/`creditsAt` : leur absence n'empêche
+  // pas d'ordonner le solde d'abonnement, alors qu'un `creditsAt` manquant le
+  // ferait. Un pot non numérique est omis plutôt que relayé — côté front la
+  // valeur alimente une somme, où elle produirait NaN.
+  return {
+    conversions,
+    credits,
+    creditsAt,
+    ...(Number.isFinite(offerCredits) ? { offerCredits } : {}),
+    ...(Number.isFinite(purchasedCredits) ? { purchasedCredits } : {}),
+  };
 }

@@ -191,6 +191,58 @@ describe('SnapshotClient', () => {
 // un solde sans date valide désactiverait silencieusement, définitivement, la
 // resynchronisation pour cet onglet.
 describe('SnapshotClient — normalisation du contrat', () => {
+  it('relaie les pots offert et acheté du snapshot', async () => {
+    // Sans eux, la moitié du correctif SSE était inerte : un débit sur le pot
+    // ACHETÉ restait invisible à chaque reconnexion — le cas d'un client qui
+    // vient justement de payer.
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          conversions: [],
+          credits: 2,
+          offerCredits: 1,
+          purchasedCredits: 3,
+          creditsAt: 1700,
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(await client.fetch('u1')).toEqual({
+      conversions: [],
+      credits: 2,
+      offerCredits: 1,
+      purchasedCredits: 3,
+      creditsAt: 1700,
+    });
+  });
+
+  it('omet un pot non numérique sans perdre le reste du snapshot', async () => {
+    // Côté front la valeur alimente une SOMME : la relayer non numérique la
+    // ferait basculer en NaN, donc un badge vide. Les deux pots additionnels
+    // sont validés chacun pour soi — leur absence n'empêche pas d'ordonner le
+    // solde d'abonnement, contrairement à `creditsAt`.
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          conversions: [],
+          credits: 2,
+          offerCredits: 'beaucoup',
+          purchasedCredits: 3,
+          creditsAt: 1700,
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(await client.fetch('u1')).toEqual({
+      conversions: [],
+      credits: 2,
+      purchasedCredits: 3,
+      creditsAt: 1700,
+    });
+  });
+
   it('laisse passer credits et creditsAt quand les deux sont des nombres', async () => {
     const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
