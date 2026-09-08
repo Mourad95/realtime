@@ -21,7 +21,7 @@
     "@nestjs/common": "^11.1.28",
     "@nestjs/core": "^11.1.28",
     "@nestjs/microservices": "^11.1.28",
-    "@nestjs/platform-fastify": "^11.1.28",
+    "@nestjs/platform-fastify": "^11.2.3",
     "cookie": "^2.0.1",
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
