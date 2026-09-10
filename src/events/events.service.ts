@@ -8,7 +8,16 @@ export interface DomainEvent {
   // (phases Modal : séparation, AMT). Distinct de `convertStep`, qui nomme
   // l'étape elle-même : le front écrase l'étape courante à chaque réception,
   // une phase publiée sur ce canal ferait donc reculer la barre.
-  name: 'convertStep' | 'updateUserCredits' | 'conversionPhase';
+  //
+  // `subscriptionChanged` porte le miroir d'abonnement après toute écriture
+  // (souscription, plan, pause, reprise, annulation, cadeau, licence, MuseHub).
+  // `premiumChanged` porte le seul booléen premium PianoGo.
+  name:
+    | 'convertStep'
+    | 'updateUserCredits'
+    | 'conversionPhase'
+    | 'subscriptionChanged'
+    | 'premiumChanged';
   data: Record<string, unknown>;
 }
 
