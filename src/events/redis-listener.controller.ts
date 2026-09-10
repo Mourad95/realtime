@@ -34,6 +34,24 @@ export class RedisListenerController {
     this.handle('conversion.phase', 'conversionPhase', payload);
   }
 
+  // Miroir d'abonnement après toute écriture. Rien n'annonçait jusqu'ici qu'un
+  // compte VENAIT de s'abonner : `credits.updated` ne bouge que sur un achat
+  // one-shot ou une révocation, et l'affichage « abonné » attendait un
+  // rechargement de page.
+  @EventPattern('subscription.changed')
+  onSubscriptionChanged(@Payload() payload: unknown) {
+    this.handle('subscription.changed', 'subscriptionChanged', payload);
+  }
+
+  // Bascule du booléen premium PianoGo. `hub/api` le publie depuis 2026 et son
+  // commentaire annonce la dépendance — « le relais SSE doit forwarder ce
+  // canal » — mais aucun `@EventPattern` ne le déclarait : l'événement mourait
+  // dans Redis, et le handler du front n'était atteint que par le snapshot.
+  @EventPattern('premium.changed')
+  onPremiumChanged(@Payload() payload: unknown) {
+    this.handle('premium.changed', 'premiumChanged', payload);
+  }
+
   // Payload venu du réseau : jamais fait confiance sans vérification. Un
   // message malformé (pas un objet, userId absent/vide) est journalisé et
   // ignoré — jamais propagé jusqu'au Subject partagé (voir l'invariant dans
@@ -45,7 +63,12 @@ export class RedisListenerController {
   // exclut `undefined` dès la signature).
   private handle(
     channel: string,
-    name: 'convertStep' | 'updateUserCredits' | 'conversionPhase',
+    name:
+      | 'convertStep'
+      | 'updateUserCredits'
+      | 'conversionPhase'
+      | 'subscriptionChanged'
+      | 'premiumChanged',
     payload: unknown,
   ): void {
     try {
