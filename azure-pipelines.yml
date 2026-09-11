@@ -29,13 +29,35 @@
 # =============================================================================
 
 trigger:
+  # Une série de pushes rapides sur la même branche ne déclenche qu'un run au
+  # lieu d'un par commit (ADR-0028).
+  batch: true
   branches:
     include:
       - develop
       - main
+  # Un commit de documentation ne change ni ce qui est buildé ni ce qui est
+  # déployé. Modèle repris de hub/mcp, seul pipeline du parc à filtrer.
+  paths:
+    exclude:
+      - "**/*.md"
+      - docs/**
+      - .gitignore
 
-pool:
-  vmImage: ubuntu-latest
+# Aucun pool par défaut : chaque job déclare le sien selon sa NATURE, pas selon
+# son repo (ADR-0028).
+#
+#   CI       → self-hosted : gros consommateur, aucun secret d'environnement,
+#              aucun artefact expédié (le déploiement rebuild sur l'hôte cible).
+#   Audit    → hosted éphémère : doit tourner à 3 h sans machine allumée.
+#   Deploy   → hosted éphémère : porte les secrets de prod, qui doivent mourir
+#              avec la VM.
+#
+# ⚠️ Le tier self-hosted gratuit n'accorde qu'UN job parallèle pour toute
+# l'organisation, pas un par agent : les CI se sérialisent.
+#
+# ⚠️ La reproductibilité ne vient plus d'une image épinglée mais du
+# provisionnement de l'agent de CI.
 
 variables:
   - group: ltm-hub-common
@@ -48,9 +70,20 @@ stages:
   # ─────────────────────────────────────────────────────────────────────────
   - stage: CI
     displayName: "CI (build, tests)"
+    # Le run planifié ne passe pas par ici : il n'a besoin que de l'audit, servi
+    # par le stage Audit ci-dessous.
+    condition: ne(variables['Build.Reason'], 'Schedule')
     jobs:
       - job: ci
         displayName: "CI (build, tests)"
+        pool:
+          name: ltm-ci
+        # Un agent self-hosted réutilise son répertoire de travail d'un run à
+        # l'autre, contrairement à une VM jetable : sans nettoyage explicite, un
+        # artefact d'un run précédent peut faire passer un run qui aurait dû
+        # échouer.
+        workspace:
+          clean: all
         steps:
           - checkout: self
 
@@ -60,7 +93,11 @@ stages:
               version: $(NODE_VERSION)
 
           - script: |
-              echo "##vso[task.setvariable variable=PNPM_LOCK_HASH]$(sha256sum pnpm-lock.yaml | cut -d' ' -f1)"
+              # `sha256sum` est GNU coreutils, absent de macOS (qui fournit
+              # `shasum`). Le pool de CI étant self-hosted, l'OS de l'agent
+              # n'est plus garanti par une image Microsoft.
+              sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+              echo "##vso[task.setvariable variable=PNPM_LOCK_HASH]$(sha256 pnpm-lock.yaml | cut -d' ' -f1)"
             displayName: "Set cache key from pnpm-lock.yaml hash"
 
           - task: Cache@2
@@ -108,7 +145,22 @@ stages:
         timeoutInMinutes: 15
         cancelTimeoutInMinutes: 2
         pool:
-          vmImage: ubuntu-latest
+          # ADR-0028 amendé le 2026-09-11 : les déploiements passent sur agent
+          # self-hosted, préprod ET production.
+          #
+          # La règle initiale gardait la production sur agent éphémère pour que
+          # les secrets interpolés meurent avec la VM. Elle a été écartée pour
+          # deux raisons : le `.env` de la cible est généré depuis la Library
+          # Azure à chaque déploiement, il n'existe pas en local ; et adosser la
+          # production au quota hosted rendait tout hotfix impossible dès que ce
+          # quota était épuisé — ce qui était le cas le jour de cette décision.
+          #
+          # ⚠️ Reste ouvert : ce que la tâche `SshV0` écrit sur le disque de
+          # l'agent pendant qu'elle résout les macros `$(VAR)`. Sur un agent
+          # durable, un résidu survit au run. À vérifier au premier run réel en
+          # inspectant `_work/_temp` de l'agent — c'est désormais porteur, la
+          # production passant par là.
+          name: ltm-ci
         strategy:
           runOnce:
             deploy:
@@ -138,7 +190,22 @@ stages:
         timeoutInMinutes: 15
         cancelTimeoutInMinutes: 2
         pool:
-          vmImage: ubuntu-latest
+          # ADR-0028 amendé le 2026-09-11 : les déploiements passent sur agent
+          # self-hosted, préprod ET production.
+          #
+          # La règle initiale gardait la production sur agent éphémère pour que
+          # les secrets interpolés meurent avec la VM. Elle a été écartée pour
+          # deux raisons : le `.env` de la cible est généré depuis la Library
+          # Azure à chaque déploiement, il n'existe pas en local ; et adosser la
+          # production au quota hosted rendait tout hotfix impossible dès que ce
+          # quota était épuisé — ce qui était le cas le jour de cette décision.
+          #
+          # ⚠️ Reste ouvert : ce que la tâche `SshV0` écrit sur le disque de
+          # l'agent pendant qu'elle résout les macros `$(VAR)`. Sur un agent
+          # durable, un résidu survit au run. À vérifier au premier run réel en
+          # inspectant `_work/_temp` de l'agent — c'est désormais porteur, la
+          # production passant par là.
+          name: ltm-ci
         strategy:
           runOnce:
             deploy:
