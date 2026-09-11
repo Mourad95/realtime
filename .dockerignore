@@ -22,3 +22,13 @@ Dockerfile*
 .dockerignore
 .claude/
 .superpowers/
+
+# --- Outillage agent / dev : jamais dans le contexte de build --------------
+# Harmonisé avec hub/api le 2026-09-11. Ces dossiers ne sont exclus QUE du
+# contexte Docker : ils restent versionnés et partagés dans l'équipe.
+# `.claude/` peut contenir des worktrees git — sa taille n'est bornée par rien.
+.cursor/
+.githooks/
+.yarn/
+docs/
+skills-lock.json
