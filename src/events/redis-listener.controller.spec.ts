@@ -20,6 +20,51 @@ describe('RedisListenerController', () => {
     expect(received).toEqual([{ userId: 'u1', name: 'convertStep', data: { step: 4, appName: 'saxconvert' } }]);
   });
 
+  it('déverse subscription.changed dans le bus', () => {
+    // Rien n'annonçait qu'un compte VENAIT de s'abonner : `credits.updated` ne
+    // bouge que sur un achat one-shot ou une révocation. L'affichage « abonné »,
+    // le déverrouillage des apps et la disparition du paywall attendaient un
+    // rechargement de page.
+    const svc = new EventsService();
+    const controller = new RedisListenerController(svc, new RejectionStats());
+    const received = collect(svc, 'u1');
+
+    controller.onSubscriptionChanged({
+      userId: 'u1',
+      id: 'u1',
+      subscriptions: [{ subscriptionId: 'sub_1', subscriptionStatus: 'active' }],
+      at: 1757500000000,
+    });
+
+    expect(received).toEqual([
+      {
+        userId: 'u1',
+        name: 'subscriptionChanged',
+        data: {
+          id: 'u1',
+          subscriptions: [{ subscriptionId: 'sub_1', subscriptionStatus: 'active' }],
+          at: 1757500000000,
+        },
+      },
+    ]);
+  });
+
+  it('déverse premium.changed, publié depuis 2026 sans avoir jamais été relayé', () => {
+    // `publishPremiumChanged` existe côté hub/api et son commentaire annonce la
+    // dépendance : « le relais SSE doit forwarder ce canal ». Il ne le faisait
+    // pas — l'événement mourait dans Redis, et le handler `premiumChanged` du
+    // front n'était atteint que par le snapshot de connexion.
+    const svc = new EventsService();
+    const controller = new RedisListenerController(svc, new RejectionStats());
+    const received = collect(svc, 'u1');
+
+    controller.onPremiumChanged({ userId: 'u1', id: 'u1', premiumPianoGo: true });
+
+    expect(received).toEqual([
+      { userId: 'u1', name: 'premiumChanged', data: { id: 'u1', premiumPianoGo: true } },
+    ]);
+  });
+
   it('déverse credits.updated dans le bus, avec userId extrait du payload', () => {
     const svc = new EventsService();
     const controller = new RedisListenerController(svc, new RejectionStats());
