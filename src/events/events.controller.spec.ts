@@ -79,7 +79,7 @@ describe('EventsController.buildStream', () => {
   // capture l'erreur du snapshot au lieu de rester undefined).
   it('un snapshot qui rejette ne coupe pas le flux — le live suivant arrive toujours', async () => {
     const events = new EventsService();
-    const snapshot = { fetch: vi.fn(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
+    const snapshot = { fetch: vi.fn<SnapshotClient['fetch']>(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
     const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
     const received: string[] = [];
@@ -118,7 +118,7 @@ describe('EventsController.buildStream', () => {
   // (un événement 'snapshot' fantôme apparaît malgré l'échec du fetch).
   it("un snapshot qui rejette n'émet aucun événement 'snapshot' fantôme", async () => {
     const events = new EventsService();
-    const snapshot = { fetch: vi.fn(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
+    const snapshot = { fetch: vi.fn<SnapshotClient['fetch']>(() => Promise.reject(new Error('boom'))) } as unknown as SnapshotClient;
     const controller = new EventsController(events, snapshot, freshRedisHealth(), new SseStreamStats());
 
     const received: string[] = [];
@@ -157,7 +157,7 @@ describe('EventsController.buildStream', () => {
   //   AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
   it("n'appelle SnapshotClient.fetch() qu'à la souscription, pas à l'appel de buildStream()", () => {
     const events = new EventsService();
-    const fetchSpy = vi.fn(() => Promise.resolve({ conversions: [] }));
+    const fetchSpy = vi.fn<() => Promise<Snapshot>>(() => Promise.resolve({ conversions: [] }));
     const controller = new EventsController(events, fakeSnapshotClient(fetchSpy), freshRedisHealth(), new SseStreamStats());
 
     const stream$ = controller.buildStream('u1'); // pas encore souscrit

@@ -11,6 +11,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "lint": "oxlint --type-check --deny-warnings",
     "start": "node dist/main.js",
     "dev": "tsc --watch",
     "pretest": "pnpm run build",
@@ -33,6 +34,8 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.13.3",
     "@vitest/coverage-v8": "^4.1.10",
+    "oxlint": "^1.83.0",
+    "oxlint-tsgolint": "^7.0.2001",
     "typescript": "7.0.2",
     "vitest": "^4.1.10"
   }
