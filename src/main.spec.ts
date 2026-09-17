@@ -142,7 +142,7 @@ describe('registerSseHeaders', () => {
     registerSseHeaders(fakeApp as never);
 
     const calls: [string, string][] = [];
-    const done = vi.fn();
+    const done = vi.fn<() => void>();
     onSend?.({ url: '/api/events' }, { header: (n, v) => calls.push([n, v]) }, 'payload', done);
 
     expect(calls).toEqual([
@@ -171,7 +171,7 @@ describe('registerSseHeaders', () => {
     registerSseHeaders(fakeApp as never);
 
     const calls: [string, string][] = [];
-    const done = vi.fn();
+    const done = vi.fn<() => void>();
     onSend?.({ url: '/health' }, { header: (n, v) => calls.push([n, v]) }, 'payload', done);
 
     expect(calls).toEqual([]);

@@ -1,0 +1,61 @@
+#!/bin/sh
+# Garde gitflow LTM — refuse d'AVANCER une branche d'environnement avec des
+# commits écrits directement dessus. Un push qui n'apporte que des merges passe :
+# c'est l'atterrissage d'une PR ou d'une MEP.
+#
+# Armé par le script `prepare` du package.json (core.hooksPath=.githooks), donc
+# actif dès `pnpm install` après un clone ou un pull.
+# Règle : CLAUDE.md, section Git
+#
+# Garde-fou local, contournable par `--no-verify`. Le verrou qui s'applique à
+# tout le monde est la branch policy Azure Repos.
+
+ZERO=0000000000000000000000000000000000000000
+
+while read -r _local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/develop|refs/heads/main|refs/heads/master) ;;
+    *) continue ;;
+  esac
+  branch=${remote_ref#refs/heads/}
+
+  # Suppression de la branche d'environnement : jamais.
+  if [ "$local_sha" = "$ZERO" ]; then
+    printf '\n⛔ Suppression de « %s » refusée : branche d'"'"'environnement.\n\n' "$branch" >&2
+    exit 1
+  fi
+
+  # Création de la branche à distance : rien à comparer, on laisse passer.
+  [ "$remote_sha" = "$ZERO" ] && continue
+
+  # Ce qui compte : les commits posés en ligne droite SUR la branche, c'est-à-dire
+  # sur sa ligne first-parent et hors merges. Ceux qui arrivent par une branche
+  # mergée n'y figurent pas.
+  direct=$(git rev-list --first-parent --no-merges "$remote_sha..$local_sha" 2>/dev/null)
+  [ -z "$direct" ] && continue
+
+  n=$(printf '%s\n' "$direct" | wc -l | tr -d ' ')
+  cat >&2 <<MSG
+
+⛔ Push refusé sur « $branch » : $n commit(s) écrit(s) directement dessus.
+
+$(printf '%s\n' "$direct" | head -10 | while read -r c; do git log -1 --format='    %h %s' "$c"; done)
+
+  develop = préproduction testable, main = production. Le merge EST le
+  déploiement : ces commits redéploieraient l'environnement sans être passés
+  par une revue ni par le CI.
+
+  Un push qui n'apporte que des merges passe — c'est l'atterrissage normal
+  d'une PR ou d'une MEP. Pour rattraper ces commits :
+
+      git switch -c <type>/<sujet>       # feat, fix, hotfix, chore, docs...
+      git push -u origin <type>/<sujet>
+  puis PR Azure DevOps, et remettre « $branch » sur origin/$branch.
+
+  Règle : CLAUDE.md, section Git
+
+MSG
+  exit 1
+done
+
+exit 0

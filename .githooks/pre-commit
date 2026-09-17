@@ -1,0 +1,25 @@
+#!/bin/sh
+# Garde gitflow LTM — refuse un commit sur une branche d'environnement.
+# Un merge est autorisé : c'est ainsi qu'une PR et qu'une MEP atterrissent.
+# Règle : CLAUDE.md, section Git
+
+git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && exit 0
+
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+case "$branch" in
+  develop|main|master)
+    cat >&2 <<MSG
+
+⛔ Commit refusé sur « $branch » — c'est une branche d'environnement.
+
+      git switch -c <type>/<sujet>      # feat, fix, hotfix, chore, docs...
+
+  Les modifications en cours suivent la nouvelle branche, rien n'est perdu.
+  Règle : CLAUDE.md, section Git
+
+MSG
+    exit 1
+    ;;
+esac
+
+exit 0

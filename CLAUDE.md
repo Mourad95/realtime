@@ -1,7 +1,8 @@
 # Conventions agents — hub/realtime
 
-Conventions **locales** à ce service. Priment sur le système par défaut.
-Référentiel global : `../../wiki/llms.txt` et `../../wiki/CLAUDE.md`.
+Conventions **locales** à ce service, lues par Claude Code et, via `AGENTS.md`,
+par Codex. Tout ce qu'elles citent est **dans ce dépôt** ou dans `hub/api`.
+Préférences personnelles : `CLAUDE.local.md` (non versionné).
 
 ## Rôle
 
@@ -9,22 +10,49 @@ Service NestJS (adapter **Fastify**, pas Express) qui consomme les canaux Redis
 pub/sub publiés par `hub/api` (Sails) et expose `GET /api/events`, le flux SSE
 qui remplace l'ancien canal socket.io. C'est la première brique NestJS de la
 migration de `hub/api` hors de Sails — socle du futur backend, pas un
-prototype. Voir le plan de migration dans `hub/api` :
-`.superpowers/sdd/2026-08-03-sse-channel-migration/`.
+prototype. Plan de la migration du canal : `hub/api`,
+`docs/specs/2026-08-03-sse-channel-migration.md`.
 
 ## Toolchain
 
-- **Node ≥ 24.13.1**, **pnpm@10.30.3** (`packageManager` + `engines` fixés dans
+- **Node ≥ 24.13.1**, **pnpm@12.3.4** (`packageManager` + `engines` fixés dans
   `package.json`). Jamais `npm install`.
-- **Vitest**, pas Jest.
+- **TypeScript 7** (compilateur natif), **Vitest** (pas Jest), **oxlint** (pas
+  ESLint : typescript-eslint ne supporte pas TypeScript 7).
 
 ```bash
 pnpm install
-pnpm test      # vitest run
-pnpm build     # tsc -> dist/
-pnpm start     # node dist/main.js
-pnpm dev       # tsc --watch
+pnpm run lint            # oxlint type-aware — seuils, promesses, types des specs compris
+pnpm build               # tsc -> dist/
+pnpm test                # build puis vitest run
+pnpm run test:coverage   # avec seuils de couverture (ce que lance la CI)
+pnpm run test:tooling    # tests des hooks
+pnpm start               # node dist/main.js
 ```
+
+## Garde-fous : l'outil tranche, pas la prose
+
+- **oxlint** (`.oxlintrc.json`, en `error`) : fichier ≤ 400 lignes de code,
+  fonction ≤ 50, complexité ≤ 10, imbrication ≤ 4, paramètres ≤ 4 ; `any`
+  interdit ; promesse non attendue ou passée là où un callback synchrone est
+  attendu interdite. `--type-check` vérifie aussi les **specs**, que `tsc`
+  ignore (tsconfig n'inclut que `src/` hors specs) et que Vitest ne type pas.
+- ⚠️ **Jamais `import type` pour une dépendance injectée.** NestJS lit le type
+  des paramètres de constructeur à l'exécution (`emitDecoratorMetadata`) ; un
+  `import type` l'efface et l'injection échoue au démarrage, sans erreur de
+  compilation. C'est pourquoi `consistent-type-imports` n'est pas activée.
+- Couverture ≥ 80 % (`vitest.config.mts`), et 80 % visés sur les lignes
+  modifiées d'une PR (`azurepipelines-coverage.yml`).
+- Le hook `.claude/hooks/post-edit.mjs` rejoue oxlint sur chaque fichier
+  modifié par l'agent ; la CI rejoue tout.
+
+## Méthode de travail
+
+- **Diff descriptible en une phrase** → le faire directement.
+- **Plusieurs fichiers ou approche incertaine** → plan mode (`Shift+Tab`).
+- **Chantier sur plusieurs PR** → spec autonome dans
+  `docs/specs/AAAA-MM-JJ-<sujet>.md`, exécutée dans une nouvelle session.
+- **Avant de rendre** → `/code-review` sur le diff.
 
 ## Architecture
 
@@ -162,13 +190,6 @@ Deux gardes valent d'être connues avant d'ouvrir ce fichier :
 
 ## Dette connue
 
-- **Pas de `pnpm lint`.** `typescript-eslint@8.66.0` refuse de tourner contre
-  `typescript@7.0.2` (port natif Go) — erreur au chargement, pas un warning de
-  peer dependency : « typescript-eslint does not support TS 7.0 ». Ticket de
-  suivi `typescript-eslint/typescript-eslint#10940` (support TS ≥ 7.1). Un
-  double install TS6 pour le seul lint a été jugé trop fragile ; le script a
-  été retiré plutôt que laissé cassé. À rétablir dès que TS7 est annoncé en
-  peer — revérifier le ticket.
 - **`Dockerfile` non buildé en CI.** Depuis le 2026-08-05, `azure-pipelines.yml`
   le construit **au déploiement**, sur l'hôte : un Dockerfile cassé fait échouer
   le déploiement, pas la CI. Risque borné — `docker compose up -d --build`
@@ -199,4 +220,20 @@ moment, ce qu'un paragraphe ne sait pas faire. Déployer et ses pièges → skil
 `deployer-realtime` (à l'invocation). Les deux régimes de test, `connectRedis`,
 `Module._load` → rule `tests-socket-reelle` (en ouvrant un test ou une fixture).
 Citer du code, ici et vers un autre dépôt → rule `citation-inter-depots` (en
-ouvrant un `.md` ou un `.ts`).
+ouvrant un `.md` ou un `.ts`). Livrer une branche → skill `ship-branch`.
+
+## Git
+
+- **`develop` = préprod, `main` = prod** ; le merge est le déploiement. Ni
+  commit ni push direct : refusés par `.githooks/` (armés par `pnpm install`)
+  et par la branch policy Azure.
+- **Le merge dans `develop` n'appartient pas à la session** : elle pousse sa
+  branche et ouvre la PR ; l'équipe merge.
+- **Une branche par chantier**, `type/sujet-en-kebab-case` ; **commit**
+  `type(scope): sujet`, refusé sinon par `.githooks/commit-msg`.
+- **Correctif de production** : `hotfix/*` depuis `main`, mergé dans `main` et
+  `develop`.
+- PR : `az repos pr create --org https://dev.azure.com/aumarmourad --project
+  LTM-HUB --repository realtime --source-branch <branche> --target-branch
+  develop` si `az` est installé ; sinon
+  `https://dev.azure.com/aumarmourad/LTM-HUB/_git/realtime/pullrequestcreate?sourceRef=<branche>&targetRef=develop`.

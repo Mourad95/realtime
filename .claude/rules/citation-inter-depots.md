@@ -9,11 +9,9 @@ paths:
 Vaut pour la doc **et pour les commentaires du code** : 12 fichiers `.ts` de ce
 dépôt citent `hub/api`, et c'est là que la récidive se produirait.
 
-Chemin relatif depuis `ltm/` + plage de lignes : `hub/realtime/src/main.ts:1-20`.
-Pas de `/Users/dim/...`.
-
-**À l'intérieur de ce dépôt**, les plages de lignes restent la règle : elles sont
-vérifiables ici, par un test ou un check.
+**À l'intérieur de ce dépôt** : chemin relatif à sa racine + plage de lignes,
+`src/main.ts:1-20`. Pas de `/Users/...`. Les plages y restent vérifiables, par
+un test ou un check.
 
 ## ⚠️ Jamais de plage de lignes en travers d'une frontière de dépôt
 
@@ -25,14 +23,8 @@ pour le nom du cookie pendant des mois. Ces lignes portaient la validation des
 endpoints Modal, et le symbole nommé (`envConfig`) n'a jamais existé dans
 `hub/api`.
 
-**Ce qui peut l'attraper, et ce qui ne le peut pas.** La CI de ce service n'a
-jamais `hub/api` sous la main. `make wiki-citations` ne scanne que `wiki/`, et en
-pure syntaxe. Depuis le 2026-08-21, le scout de `ltm-sweep` scanne aussi les
-`CLAUDE.md` de dépôt et peut signaler une citation `repo/path:NN-MM` d'ici —
-mais **en aval et pas au commit**, sans vérifier la sémantique. C'est un filet
-tardif, pas une garde à l'écriture. Il signalera d'ailleurs le contre-exemple
-ci-dessus : il ne distingue pas une citation active d'une citation montrée pour
-être proscrite.
+**Rien ne l'attrape au commit** : la CI de ce service n'a jamais `hub/api` sous
+la main. La seule garde est cette règle.
 
 ## ⚠️ Aucun décompte dans la prose
 
