@@ -13,3 +13,4 @@ pnpm-debug.log*
 # `develop` comme gitlink (mode 160000) sans `.gitmodules`, pointant vers un
 # commit local que personne d'autre ne peut résoudre — un clone frais y casse.
 .claude/worktrees/
+CLAUDE.local.md
