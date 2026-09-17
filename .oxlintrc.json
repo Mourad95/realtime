@@ -69,6 +69,15 @@
         "max-lines-per-function": "off",
         "complexity": "off"
       }
+    },
+    {
+      "files": [
+        "**/*.test.mjs"
+      ],
+      "rules": {
+        "typescript/no-floating-promises": "off",
+        "max-lines-per-function": "off"
+      }
     }
   ]
 }

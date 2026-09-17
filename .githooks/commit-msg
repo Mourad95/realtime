@@ -1,0 +1,30 @@
+#!/bin/sh
+# Conventional Commits — le type du commit est aussi le préfixe de la branche
+# (feat/, fix/, chore/…). Sur l'historique, un tiers des commits ne suivaient pas
+# la forme (« fix », « fix test », un message ouvert par un bloc ``` collé), ce
+# qui rend la relecture et la génération de notes de version impossibles.
+#
+# Armé par le script `prepare` (core.hooksPath=.githooks). Contournable par
+# `--no-verify` : c'est un garde-fou local, pas une politique.
+
+first_line=$(grep -v '^#' "$1" | head -n 1)
+
+case "$first_line" in
+  "Merge "*|"Merged PR "*|"Revert \""*|"fixup! "*|"squash! "*|"amend! "*) exit 0 ;;
+esac
+
+types='feat|fix|hotfix|chore|docs|refactor|perf|ci|test|build|style|revert'
+if printf '%s\n' "$first_line" | grep -Eq "^($types)(\([^()[:space:]]+\))?!?: [^[:space:]]"; then
+  exit 0
+fi
+
+cat >&2 <<MSG
+
+⛔ Message de commit refusé : « $first_line »
+
+  Forme attendue : type(scope): sujet
+    types : feat, fix, hotfix, chore, docs, refactor, perf, ci, test, build, style, revert
+    ex.   : fix(my-account): le bouton « Réactiver » ne faisait rien
+
+MSG
+exit 1

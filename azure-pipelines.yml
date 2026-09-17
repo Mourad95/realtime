@@ -130,6 +130,8 @@ stages:
           # fait pas.
           - script: pnpm run lint
             displayName: "Lint + types (oxlint)"
+          - script: pnpm run test:tooling
+            displayName: "Test tooling (hooks)"
           # NestJS repose sur les décorateurs, qui exigent un vrai build —
           # contrairement à hub/api qui tourne en type-stripping natif.
           - script: pnpm run build

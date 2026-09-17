@@ -16,7 +16,9 @@
     "dev": "tsc --watch",
     "pretest": "pnpm run build",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:tooling": "node --test \".githooks/*.test.mjs\" \".claude/hooks/*.test.mjs\"",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.28",
