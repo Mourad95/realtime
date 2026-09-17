@@ -15,15 +15,17 @@ export default defineConfig({
     setupFiles: ['./test/fixtures/patch-ioredis-require.cjs'],
     coverage: {
       provider: 'v8',
-      // `all: true` est le réglage qui rend la mesure honnête : sans lui, un
-      // fichier source que AUCUN test n'importe est absent du rapport, et la
-      // couverture affichée monte au lieu de descendre. C'est exactement le
-      // mode de panne que cette instrumentation existe pour éviter — un
-      // seuil vert obtenu en ne regardant que ce qui est déjà testé.
-      all: true,
+      // `include` est le réglage qui rend la mesure honnête : un fichier source
+      // que AUCUN test n'importe figure au rapport à 0 %, au lieu d'en être
+      // absent et de faire monter la moyenne. Vitest 4 a retiré l'option
+      // `all: true` qui jouait ce rôle — elle était restée ici, ignorée sans
+      // avertissement ; seul le typage la refusait (vérifié le 2026-09-17 en
+      // ajoutant un fichier non testé : il apparaît à 0 %).
       include: ['src/**/*.ts'],
       exclude: ['src/**/*.spec.ts'],
-      reporter: ['text', 'json-summary'],
+      // cobertura : lu par Azure (onglet Code Coverage, couverture des lignes
+      // modifiées d'une PR — azurepipelines-coverage.yml).
+      reporter: ['text', 'json-summary', 'cobertura'],
       // Seuil projet (~/.claude/CLAUDE.md : « couverture ≥ 80 % sur le code
       // modifié »), désormais MESURÉ et non plus déclaré.
       //

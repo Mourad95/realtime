@@ -34,7 +34,7 @@ Aucun pipeline ne peut les faire à la place.
    appartenir à `deploy` (voir Gotchas).
 2. **Le `location /api/events` de nginx** — sans lui le flux est mis en tampon et
    le navigateur ne reçoit rien avant la fin. Configuration dans
-   `wiki/02-architecture/canal-temps-reel.md`.
+   [`nginx.md`](nginx.md), avec le `deny` de l'endpoint interne.
 
 ## Gotchas
 

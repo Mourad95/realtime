@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import type { Readable } from 'node:stream';
 import path from 'node:path';
 import { sign as signJwt } from 'jsonwebtoken';
 
@@ -29,7 +30,7 @@ import { sign as signJwt } from 'jsonwebtoken';
  * ait réellement quelque chose à forcer.
  */
 describe('graceful shutdown', () => {
-  let child: ChildProcessWithoutNullStreams | undefined;
+  let child: ChildProcessByStdio<null, Readable, Readable> | undefined;
   let openStreamAbort: AbortController | undefined;
 
   afterEach(() => {

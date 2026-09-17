@@ -1,0 +1,8 @@
+# Couverture des lignes modifiées par une PR (Azure Repos). Lu par Azure DevOps,
+# pas par le pipeline. Le statut posté sur la PR est CONSULTATIF tant qu'aucune
+# branch policy ne l'exige (Branch policies → Status checks → « <pipeline>/codecoverage »).
+coverage:
+  status:
+    comments: on
+    diff:
+      target: 80%
