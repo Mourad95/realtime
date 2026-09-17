@@ -124,12 +124,25 @@ stages:
             displayName: "Install dependencies"
             retryCountOnTaskFailure: 1
 
-          # `pnpm test` déclenche `pretest: build` (tsc) : compilation et tests
-          # sont donc couverts par cette seule étape. NestJS repose sur les
-          # décorateurs, qui exigent un vrai build — contrairement à hub/api qui
-          # tourne en type-stripping natif sans étape de compilation.
-          - script: pnpm test
-            displayName: "Build + tests (vitest)"
+          # Lint type-aware (oxlint + tsgo) : seuils de qualité, promesses non
+          # attendues, et vérification de types des specs — que `tsc` ne voit
+          # pas (tsconfig n'inclut que le code de production) et que Vitest ne
+          # fait pas.
+          - script: pnpm run lint
+            displayName: "Lint + types (oxlint)"
+          # NestJS repose sur les décorateurs, qui exigent un vrai build —
+          # contrairement à hub/api qui tourne en type-stripping natif.
+          - script: pnpm run build
+            displayName: "Build (tsc)"
+          # Couverture comprise : c'est ici seulement que les seuils de
+          # vitest.config.mts s'appliquent — `pnpm test` ne les mesurait pas.
+          - script: pnpm run test:coverage
+            displayName: "Tests (vitest, avec couverture)"
+          - task: PublishCodeCoverageResults@2
+            displayName: "Publish code coverage"
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: coverage/cobertura-coverage.xml
 
   # ─────────────────────────────────────────────────────────────────────────
   # Stage PRÉPROD — branche develop
