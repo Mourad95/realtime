@@ -222,6 +222,22 @@ moment, ce qu'un paragraphe ne sait pas faire. Déployer et ses pièges → skil
 Citer du code, ici et vers un autre dépôt → rule `citation-inter-depots` (en
 ouvrant un `.md` ou un `.ts`). Livrer une branche → skill `ship-branch`.
 
+## Coût des sous-agents et du contexte
+
+Mesuré le 2026-09-22 sur une session à 214 $ : sous-agents `general-purpose` en
+Opus effort high pour de la simple extraction, fil principal monté à 488k sans
+compaction. `.claude/settings.json` fixe le modèle des sous-agents à Sonnet
+(`CLAUDE_CODE_SUBAGENT_MODEL`) et déclenche la compaction à 20 % de la fenêtre
+(`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, ~200k sur le 1M).
+
+- Lecture, recherche, extraction → `Explore` (lit des extraits), pas
+  `general-purpose` (charge les fichiers entiers). `model: "opus"` seulement pour
+  un raisonnement que Sonnet ne tient pas.
+- Un sous-agent par morceau **indépendant** ; en dessous de 10 fichiers, lire
+  soi-même.
+- Au-delà d'environ 150k de contexte : `/compact` en cours de tâche, `/clear` au
+  changement de sujet.
+
 ## Git
 
 - **`develop` = préprod, `main` = prod** ; le merge est le déploiement. Ni
