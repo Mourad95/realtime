@@ -243,6 +243,42 @@ describe('SnapshotClient — normalisation du contrat', () => {
     });
   });
 
+  it('relaie spendableByApp avec le solde', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, spendableByApp: { bandconvert: 2, pianogo: 0 } }),
+        { status: 200 },
+      ),
+    );
+    expect(await client.fetch('u1')).toEqual({
+      conversions: [],
+      credits: 2,
+      creditsAt: 1700,
+      spendableByApp: { bandconvert: 2, pianogo: 0 },
+    });
+  });
+
+  it('omet spendableByApp entier si une valeur est non numérique', async () => {
+    // Relayé à moitié, une app manquante se lirait « 0 crédit » côté front.
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, spendableByApp: { bandconvert: 2, pianogo: 'x' } }),
+        { status: 200 },
+      ),
+    );
+    expect(await client.fetch('u1')).toEqual({ conversions: [], credits: 2, creditsAt: 1700 });
+  });
+
+  it('omet spendableByApp hors objet', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, spendableByApp: [2] }), { status: 200 }),
+    );
+    expect(await client.fetch('u1')).toEqual({ conversions: [], credits: 2, creditsAt: 1700 });
+  });
+
   it('laisse passer credits et creditsAt quand les deux sont des nombres', async () => {
     const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
