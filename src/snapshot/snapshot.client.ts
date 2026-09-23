@@ -184,7 +184,8 @@ function normalizeSnapshot(body: Snapshot): Snapshot {
     ...(Number.isFinite(offerCredits) ? { offerCredits } : {}),
     ...(Number.isFinite(purchasedCredits) ? { purchasedCredits } : {}),
     // Validé en bloc : une seule valeur non numérique le rend entièrement
-    // omis, plutôt que relayé à moitié — une app absente se lirait « 0 ».
+    // omis, plutôt que relayé à moitié. Retirer la seule clé fautive
+    // ferait passer pour « inconnue » une app que hub/api a bien décidée.
     ...(isSpendableByApp(spendableByApp) ? { spendableByApp } : {}),
   };
 }
