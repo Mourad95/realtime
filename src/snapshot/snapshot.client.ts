@@ -25,6 +25,19 @@ export interface Snapshot {
   offerCredits?: number;
   purchasedCredits?: number;
   creditsAt?: number;
+  /**
+   * Solde dépensable par app, tel que la porte d'entrée de hub/api le calcule
+   * (`services/credits/readCredits.ts`). `credits.updated` le porte aussi : le
+   * relayer ici évite qu'une reconnexion montre un solde neuf à côté d'un
+   * dépensable périmé. Optionnel — un hub/api antérieur ne l'envoie pas.
+   */
+  spendableByApp?: Record<string, number>;
+}
+
+/** Un objet dont chaque valeur est un nombre fini : le front en affiche une par app. */
+function isSpendableByApp(value: unknown): value is Record<string, number> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return Object.values(value).every((count) => Number.isFinite(count));
 }
 
 const EMPTY_SNAPSHOT: Snapshot = { conversions: [] };
@@ -156,7 +169,7 @@ function isSnapshot(value: unknown): value is Snapshot {
  * de solde du tout — il ne peut pas être ordonné.
  */
 function normalizeSnapshot(body: Snapshot): Snapshot {
-  const { conversions, credits, offerCredits, purchasedCredits, creditsAt } = body;
+  const { conversions, credits, offerCredits, purchasedCredits, creditsAt, spendableByApp } = body;
   const hasUsableCredits = Number.isFinite(credits) && Number.isFinite(creditsAt);
   if (!hasUsableCredits) return { conversions };
   // Les deux pots additionnels sont relayés CHACUN selon sa propre validité,
@@ -170,5 +183,8 @@ function normalizeSnapshot(body: Snapshot): Snapshot {
     creditsAt,
     ...(Number.isFinite(offerCredits) ? { offerCredits } : {}),
     ...(Number.isFinite(purchasedCredits) ? { purchasedCredits } : {}),
+    // Validé en bloc : une seule valeur non numérique le rend entièrement
+    // omis, plutôt que relayé à moitié — une app absente se lirait « 0 ».
+    ...(isSpendableByApp(spendableByApp) ? { spendableByApp } : {}),
   };
 }
