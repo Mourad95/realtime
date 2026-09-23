@@ -32,12 +32,80 @@ export interface Snapshot {
    * dépensable périmé. Optionnel — un hub/api antérieur ne l'envoie pas.
    */
   spendableByApp?: Record<string, number>;
+  /**
+   * Ventilation du solde par app, et pot PianoGo : `credits.updated` les porte,
+   * le snapshot les taisait — une reconnexion montrait un total neuf à côté
+   * d'une part par app périmée. hub/api construit désormais les deux avec la
+   * même fonction (`creditsView`). Optionnels — un hub/api antérieur ne les
+   * envoie pas.
+   */
+  creditsByApp?: Record<string, number>;
+  pianogoCredits?: SnapshotPianogoCredits;
+  /**
+   * Les autres décisions de hub/api (`services/accountDecisions.js`), que
+   * portent aussi `credits.updated` et `subscription.changed` : sans elles, un
+   * onglet qui se reconnecte après une pause ou une reprise garderait des
+   * décisions périmées, ou devrait les déduire des abonnements. Optionnelles —
+   * un hub/api antérieur ne les envoie pas.
+   *  · `refusalByApp` : le code du 402 qu'un lancement recevrait, `null` s'il passerait ;
+   *  · `walletCredits` : les crédits dépensables sur au moins une app ;
+   *  · `plans` : les plans ouverts ou en pause ;
+   *  · `upgradeOffered`, `resumeOffered` : les liens à proposer.
+   */
+  refusalByApp?: Record<string, string | null>;
+  walletCredits?: number;
+  plans?: SnapshotPlan[];
+  upgradeOffered?: boolean;
+  resumeOffered?: boolean;
+}
+
+export interface SnapshotPianogoCredits {
+  balance: number;
+  /** Échéance du prochain versement, en secondes epoch ; `null` sans échéance. */
+  nextGrantAt: number | null;
+}
+
+export interface SnapshotPlan {
+  plan: string;
+  /** L'app d'un Solo ; `null` pour un plan multi-apps. */
+  app: string | null;
+  status: string;
 }
 
 /** Un objet dont chaque valeur est un nombre fini : le front en affiche une par app. */
-function isSpendableByApp(value: unknown): value is Record<string, number> {
+function isCountByApp(value: unknown): value is Record<string, number> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   return Object.values(value).every((count) => Number.isFinite(count));
+}
+
+function isPianogoCredits(value: unknown): value is SnapshotPianogoCredits {
+  return (
+    isPlainObject(value) &&
+    Number.isFinite(value.balance) &&
+    (value.nextGrantAt === null || Number.isFinite(value.nextGrantAt))
+  );
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Un code par app, ou `null` : les codes restent une enum ouverte, seul leur type est vérifié. */
+function isRefusalByApp(value: unknown): value is Record<string, string | null> {
+  return isPlainObject(value) && Object.values(value).every((code) => code === null || typeof code === 'string');
+}
+
+function isPlan(value: unknown): value is SnapshotPlan {
+  return (
+    isPlainObject(value) &&
+    typeof value.plan === 'string' &&
+    (value.app === null || typeof value.app === 'string') &&
+    typeof value.status === 'string'
+  );
+}
+
+function isPlans(value: unknown): value is SnapshotPlan[] {
+  return Array.isArray(value) && value.every(isPlan);
 }
 
 const EMPTY_SNAPSHOT: Snapshot = { conversions: [] };
@@ -186,6 +254,26 @@ function normalizeSnapshot(body: Snapshot): Snapshot {
     // Validé en bloc : une seule valeur non numérique le rend entièrement
     // omis, plutôt que relayé à moitié. Retirer la seule clé fautive
     // ferait passer pour « inconnue » une app que hub/api a bien décidée.
-    ...(isSpendableByApp(spendableByApp) ? { spendableByApp } : {}),
+    ...(isCountByApp(spendableByApp) ? { spendableByApp } : {}),
+    ...normalizeDecisions(body),
+  };
+}
+
+/**
+ * Ventilation, pot PianoGo et décisions.
+ * Même règle pour chacun : validé en bloc, omise si sa forme dérive.
+ * Appelée seulement après la garde `creditsAt` : hub/api ne les envoie qu'avec
+ * le solde, et sans date elles ne s'ordonnent pas face au live.
+ */
+function normalizeDecisions(body: Snapshot): Partial<Snapshot> {
+  const { creditsByApp, pianogoCredits, refusalByApp, walletCredits, plans, upgradeOffered, resumeOffered } = body;
+  return {
+    ...(isCountByApp(creditsByApp) ? { creditsByApp } : {}),
+    ...(isPianogoCredits(pianogoCredits) ? { pianogoCredits } : {}),
+    ...(isRefusalByApp(refusalByApp) ? { refusalByApp } : {}),
+    ...(Number.isFinite(walletCredits) ? { walletCredits } : {}),
+    ...(isPlans(plans) ? { plans } : {}),
+    ...(typeof upgradeOffered === 'boolean' ? { upgradeOffered } : {}),
+    ...(typeof resumeOffered === 'boolean' ? { resumeOffered } : {}),
   };
 }
