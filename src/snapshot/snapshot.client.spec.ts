@@ -243,6 +243,92 @@ describe('SnapshotClient — normalisation du contrat', () => {
     });
   });
 
+  it('relaie spendableByApp avec le solde', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, spendableByApp: { bandconvert: 2, pianogo: 0 } }),
+        { status: 200 },
+      ),
+    );
+    expect(await client.fetch('u1')).toEqual({
+      conversions: [],
+      credits: 2,
+      creditsAt: 1700,
+      spendableByApp: { bandconvert: 2, pianogo: 0 },
+    });
+  });
+
+  it('omet spendableByApp entier si une valeur est non numérique', async () => {
+    // Relayé à moitié, une app manquante se lirait « 0 crédit » côté front.
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, spendableByApp: { bandconvert: 2, pianogo: 'x' } }),
+        { status: 200 },
+      ),
+    );
+    expect(await client.fetch('u1')).toEqual({ conversions: [], credits: 2, creditsAt: 1700 });
+  });
+
+  it('omet spendableByApp hors objet', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, spendableByApp: [2] }), { status: 200 }),
+    );
+    expect(await client.fetch('u1')).toEqual({ conversions: [], credits: 2, creditsAt: 1700 });
+  });
+
+  const DECISIONS = {
+    creditsByApp: { pianoconvert: 0, all: 2 },
+    pianogoCredits: { balance: 4, nextGrantAt: null },
+    refusalByApp: { pianoconvert: 'SUBSCRIPTION_PAUSED', bandconvert: null },
+    walletCredits: 0,
+    plans: [{ plan: 'solo', app: 'pianoconvert', status: 'paused' }],
+    upgradeOffered: false,
+    resumeOffered: true,
+  };
+
+  it('relaie ventilation, pot PianoGo et décisions avec le solde', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, ...DECISIONS }), { status: 200 }),
+    );
+    expect(await client.fetch('u1')).toEqual({ conversions: [], credits: 2, creditsAt: 1700, ...DECISIONS });
+  });
+
+  it('pas de décisions sans solde daté', async () => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], ...DECISIONS }), { status: 200 }),
+    );
+    expect(await client.fetch('u1')).toEqual({ conversions: [] });
+  });
+
+  it.each([
+    ['creditsByApp', { pianoconvert: '2' }],
+    ['pianogoCredits', { balance: '4', nextGrantAt: null }],
+    ['pianogoCredits', { balance: 4 }],
+    ['refusalByApp', { pianoconvert: 402 }],
+    ['refusalByApp', ['SUBSCRIPTION_PAUSED']],
+    ['walletCredits', '3'],
+    ['plans', [{ plan: 'solo', app: 3, status: 'paused' }]],
+    ['plans', { plan: 'solo' }],
+    ['upgradeOffered', 'false'],
+    ['resumeOffered', 1],
+  ])('omet %s de forme inattendue, garde les autres', async (key, value) => {
+    const client = new SnapshotClient(new SnapshotStats());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ conversions: [], credits: 2, creditsAt: 1700, ...DECISIONS, [key]: value }), {
+        status: 200,
+      }),
+    );
+    const snapshot = await client.fetch('u1');
+    expect(snapshot).not.toHaveProperty(key);
+    const others = Object.keys(DECISIONS).filter((name) => name !== key);
+    for (const name of others) expect(snapshot).toHaveProperty(name);
+  });
+
   it('laisse passer credits et creditsAt quand les deux sont des nombres', async () => {
     const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
