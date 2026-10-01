@@ -15,6 +15,8 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
   const previousRedisHost = process.env.REDIS_HOST;
   const previousRedisPort = process.env.REDIS_PORT;
   const previousJwtSecret = process.env.JWT_SECRET;
+  const previousRedisUsername = process.env.REDIS_USERNAME;
+  const previousRedisPwd = process.env.REDIS_PWD;
 
   beforeEach(() => {
     FakeIoRedis.instances = [];
@@ -34,6 +36,12 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
 
     if (previousJwtSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousJwtSecret;
+
+    if (previousRedisUsername === undefined) delete process.env.REDIS_USERNAME;
+    else process.env.REDIS_USERNAME = previousRedisUsername;
+
+    if (previousRedisPwd === undefined) delete process.env.REDIS_PWD;
+    else process.env.REDIS_PWD = previousRedisPwd;
   });
 
   it('démarre réellement le microservice Redis (pas seulement la branche HTTP)', async () => {
@@ -48,6 +56,37 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
     const res = await app.inject({ method: 'GET', url: '/health' });
     expect(res.statusCode).toBe(200);
 
+    await app.close();
+  });
+
+  // ACL Redis (hub/api scripts/redis-acl) : realtime s'authentifie sous son
+  // propre utilisateur ; ioredis n'envoie `AUTH <user> <pass>` que si
+  // `username` est renseigné.
+  it('s\'authentifie sous REDIS_USERNAME quand il est fourni', async () => {
+    process.env.REDIS_USERNAME = 'realtime';
+    process.env.REDIS_PWD = 'test-password';
+
+    const app = await buildApp({ connectRedis: true });
+
+    expect(FakeIoRedis.instances).toHaveLength(2);
+    for (const instance of FakeIoRedis.instances) {
+      expect(instance.options).toMatchObject({ username: 'realtime', password: 'test-password' });
+    }
+    await app.close();
+  });
+
+  // Le compose de hub/api pose REDIS_USERNAME= (vide) tant qu'aucun
+  // utilisateur dédié n'existe : il faut alors rester sur `default`.
+  it.each([undefined, ''])('reste sur l\'utilisateur default si REDIS_USERNAME vaut %j', async (value) => {
+    if (value === undefined) delete process.env.REDIS_USERNAME;
+    else process.env.REDIS_USERNAME = value;
+
+    const app = await buildApp({ connectRedis: true });
+
+    expect(FakeIoRedis.instances).toHaveLength(2);
+    for (const instance of FakeIoRedis.instances) {
+      expect(instance.options.username).toBeUndefined();
+    }
     await app.close();
   });
 });
