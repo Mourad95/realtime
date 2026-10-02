@@ -193,6 +193,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
       options: {
         host: process.env.REDIS_HOST,
         port: Number(process.env.REDIS_PORT ?? 6379),
+        // Utilisateur ACL dédié (hub/api scripts/redis-acl). Vide ou absent :
+        // `AUTH <pass>` au nom de `default`.
+        username: process.env.REDIS_USERNAME || undefined,
         password: process.env.REDIS_PWD,
         retryAttempts: REDIS_RETRY_ATTEMPTS,
         retryDelay: REDIS_RETRY_DELAY_MS,
