@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { buildApp } from './main';
 
 // Import CJS direct (pas 'ioredis') : le patch require() bas niveau (voir
@@ -17,6 +20,8 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
   const previousJwtSecret = process.env.JWT_SECRET;
   const previousRedisUsername = process.env.REDIS_USERNAME;
   const previousRedisPwd = process.env.REDIS_PWD;
+  const previousRedisTls = process.env.REDIS_TLS;
+  const previousRedisTlsCaFile = process.env.REDIS_TLS_CA_FILE;
 
   beforeEach(() => {
     FakeIoRedis.instances = [];
@@ -42,6 +47,12 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
 
     if (previousRedisPwd === undefined) delete process.env.REDIS_PWD;
     else process.env.REDIS_PWD = previousRedisPwd;
+
+    if (previousRedisTls === undefined) delete process.env.REDIS_TLS;
+    else process.env.REDIS_TLS = previousRedisTls;
+
+    if (previousRedisTlsCaFile === undefined) delete process.env.REDIS_TLS_CA_FILE;
+    else process.env.REDIS_TLS_CA_FILE = previousRedisTlsCaFile;
   });
 
   it('démarre réellement le microservice Redis (pas seulement la branche HTTP)', async () => {
@@ -87,6 +98,38 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
     for (const instance of FakeIoRedis.instances) {
       expect(instance.options.username).toBeUndefined();
     }
+    await app.close();
+  });
+
+  it("passe l'AC au transport quand REDIS_TLS=true", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'redis-tls-'));
+    writeFileSync(join(dir, 'ca.pem'), 'fixture-ca');
+    process.env.REDIS_TLS = 'true';
+    process.env.REDIS_TLS_CA_FILE = join(dir, 'ca.pem');
+
+    const app = await buildApp({ connectRedis: true });
+
+    expect(FakeIoRedis.instances).toHaveLength(2);
+    for (const instance of FakeIoRedis.instances) {
+      const tls = instance.options.tls as { ca: Buffer };
+      expect(tls.ca.toString()).toBe('fixture-ca');
+      expect(instance.options).not.toHaveProperty('tls.rejectUnauthorized');
+    }
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('refuse de démarrer avec REDIS_TLS=true sans AC', async () => {
+    process.env.REDIS_TLS = 'true';
+    delete process.env.REDIS_TLS_CA_FILE;
+    await expect(buildApp({ connectRedis: true })).rejects.toThrow('REDIS_TLS_CA_FILE');
+    expect(FakeIoRedis.instances).toHaveLength(0);
+  });
+
+  it('reste en clair sans REDIS_TLS', async () => {
+    delete process.env.REDIS_TLS;
+    const app = await buildApp({ connectRedis: true });
+    expect(FakeIoRedis.instances[0]?.options.tls).toBeUndefined();
     await app.close();
   });
 });

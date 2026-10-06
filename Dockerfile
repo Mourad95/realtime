@@ -65,6 +65,8 @@ ENV NODE_ENV=production
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
+# AC publiques de Redis (lot 3d), lues via REDIS_TLS_CA_FILE=certs/redis-ca-<env>.pem.
+COPY --chown=node:node certs ./certs
 USER node
 
 EXPOSE 1340
