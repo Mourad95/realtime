@@ -5,6 +5,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
 import { RedisHealthService, RedisConnectionStatus } from './redis/redis-health.service';
+import { redisTlsOptions } from './redis/redis-tls';
 
 // Sans ces deux réglages, `ServerRedis` (NestJS, voir
 // node_modules/@nestjs/microservices/server/server-redis.js,
@@ -132,6 +133,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
     );
   }
 
+  // Lu avant toute allocation : un REDIS_TLS=true sans AC rejette comme un REDIS_HOST absent.
+  const redisTls = connectRedis ? redisTlsOptions() : {};
+
   // ⚠️ `forceCloseConnections` DOIT être posé sur le constructeur
   // `FastifyAdapter`, PAS sur le 3ᵉ argument `NestApplicationOptions` de
   // `NestFactory.create()` — alors même que la documentation officielle de
@@ -197,6 +201,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
         // `AUTH <pass>` au nom de `default`.
         username: process.env.REDIS_USERNAME || undefined,
         password: process.env.REDIS_PWD,
+        ...redisTls,
         retryAttempts: REDIS_RETRY_ATTEMPTS,
         retryDelay: REDIS_RETRY_DELAY_MS,
       },
