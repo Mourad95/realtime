@@ -6,10 +6,12 @@
 # soixante lignes de bash aurait garanti qu'elles divergent — c'est le choix
 # déjà fait par LTM-HUB-API (`azure-templates/deploy-ssh-api.yml`).
 #
-# ⚠️ Ce service ne génère PAS de `.env` : le compose de LTM-HUB-API lui fait
-# charger le sien (`env_file: .env`), ce qui garantit par construction que
-# JWT_SECRET et INTERNAL_SNAPSHOT_SECRET sont identiques des deux côtés. Rien à
-# provisionner ici — mais `INTERNAL_SNAPSHOT_SECRET` doit exister dans le
+# ⚠️ Ce service ne génère PAS de `.env` : le compose de LTM-HUB-API interpole
+# dans son bloc `environment:` les seules variables qu'il lit, depuis le `.env`
+# de l'API, ce qui garantit par construction que JWT_SECRET et
+# INTERNAL_SNAPSHOT_SECRET sont identiques des deux côtés. Une variable nouvelle
+# lue par ce service s'ajoute dans ce bloc, sinon elle n'existe pas dans le
+# conteneur. Rien à provisionner ici — mais `INTERNAL_SNAPSHOT_SECRET` doit exister dans le
 # variable group de l'API pour l'environnement visé (`ltm-hub-api-preprod` /
 # `ltm-hub-api-prod`), sinon le snapshot de reconnexion est refusé.
 # =============================================================================
