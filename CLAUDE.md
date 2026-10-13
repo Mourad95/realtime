@@ -208,10 +208,13 @@ déployer soi-même.
 `hub/front` ont retiré socket.io de leur code ; les déployer avant que ce
 service ne soit en ligne couperait toute progression temps réel.
 
-⚠️ **Ce service ne génère pas de `.env`.** Le compose lui fait charger celui de
-LTM-HUB-API, ce qui garantit **par construction** que `JWT_SECRET` et
+⚠️ **Ce service ne génère pas de `.env`.** Le bloc `environment:` du service
+`realtime` (compose de LTM-HUB-API) interpole ses variables depuis le `.env`
+de LTM-HUB-API, ce qui garantit **par construction** que `JWT_SECRET` et
 `INTERNAL_SNAPSHOT_SECRET` sont identiques des deux côtés. Ne jamais recopier
-ces valeurs ici — une copie finirait par diverger.
+ces valeurs ici — une copie finirait par diverger. Le conteneur ne reçoit que
+les variables listées dans ce bloc : une variable nouvelle s'y ajoute, sinon
+elle reste absente.
 
 ## Où vit le reste
 
