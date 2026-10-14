@@ -20,7 +20,9 @@ sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
   (`rejectedEvents`, `snapshot`, `sseStreams`)
   (`hub/realtime/src/app.module.ts:30-74`). Le healthcheck du compose l'appelle
   (`hub/api/docker-compose.yml:215`). Le wiki ne documente aucune location nginx
-  pour `/health` : son exposition publique n'est pas établie, voir « Points ouverts ».
+  pour `/health`. Relevé `nginx -T` prod du 2026-10-14 15:20 UTC (`scw-galaxy-prod`) :
+  seul `location /api/events` est routé vers `127.0.0.1:1340`, donc `/health` n'est
+  pas exposé.
 - **Aucun CORS, helmet, rate limit ni `trustProxy`** dans `src/` (grep
   `process.env`, `helmet`, `cors`, `throttle`, `trustProxy`, 2026-10-14). Le
   service ne lit ni `X-Forwarded-For` ni l'adresse du client.
@@ -28,7 +30,8 @@ sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
   (`events-snapshot`) et nginx le bloque : `location ^~ /api/internal/` posé le
   2026-08-06 en préprod et en prod, 404 servi par nginx relevé en préprod le
   2026-08-07 et en prod (`wiki/02-architecture/canal-temps-reel.md:289-300,322-339`).
-- **nginx** : `location /api/events` (`wiki/02-architecture/canal-temps-reel.md:262-275`).
+- **nginx** (relevé prod du 2026-10-14 15:20 UTC : `location ^~ /api/internal/ { deny all; return 404; }`,
+  `curl` externe sur `/api/internal/events-snapshot` = 404) : `location /api/events` (`wiki/02-architecture/canal-temps-reel.md:262-275`).
   Le relevé `nginx -T` du 2026-10-09 16:51 UTC montre `$proxy_add_x_forwarded_for`
   encore posé (même page, l. 281-287), sans effet ici puisque le service n'en lit rien.
 
@@ -40,10 +43,12 @@ sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
   de `hub/api` (`hub/realtime/src/events/events.controller.ts:207-240`, l. 224).
   Le payload doit porter `userId` ; toute erreur donne `UnauthorizedException`.
   Le contrôleur ne vérifie aucun autre claim (audience, émetteur).
-- **Cookie** : posé par `hub/api`, `httpOnly: true`, `sameSite` `lax` en production
-  (`hub/api/api/services/CookieService.js:17-40`, `hub/api/config/env/production.js:61-67`).
-  `Secure` dépend de `SESSION_COOKIE_SECURE` (`production.js:64`) ; sa valeur en
-  prod n'est pas relevée ici.
+- **Cookie** : posé par `hub/api`, `sameSite` configurable (`CookieService.js:17-40`), `httpOnly: true`, `secure` de `hub/api/config/env.js:186-189` (`COOKIE_SECURE`, sinon
+  `NODE_ENV === "prod"`), posé par `hub/api/api/services/CookieService.js:120-134`.
+  Relevé prod du 2026-10-14 15:19 UTC (lecture, conteneur `ltm-hub-api`) :
+  `NODE_ENV=prod`, `COOKIE_SECURE=true`, donc `Secure`. `SESSION_COOKIE_SECURE` est
+  absente : seul le cookie de session Sails est non `Secure`, session active
+  uniquement sur `/api/user-logout` (`hub/api/config/session.js:85-95`).
 - **Cloisonnement par utilisateur** : `forUser` filtre les événements sur
   `userId` (`hub/realtime/src/events/events.service.ts:34-45`). Un message Redis
   sans `userId` est rejeté et journalisé, jamais diffusé
@@ -113,11 +118,8 @@ DeployPreprod, DeployProd). Le pipeline cite pourtant un « stage Audit »
   (`hub/front/SECURITY.md`) que ce dépôt n'applique pas.
 - **Pas de limite de débit sur `/api/events`** : `limit_conn` nginx en dry-run en
   préprod seulement, prod « à faire » (`wiki/02-architecture/canal-temps-reel.md:289-300`).
-- **Exposition de `/health`** : aucune preuve nginx dans le wiki ; à relever sur
-  l'hôte (`nginx -T`) avant d'affirmer qu'elle est fermée ou ouverte.
 - **Secret de snapshot en HTTP clair** sur le réseau Docker, et `userId` dans les
   journaux warn.
-- **`Secure` du cookie** : valeur de `SESSION_COOKIE_SECURE` en prod à relever.
 - Commentaire périmé : `azure-pipelines.yml:25-28` dit que le compose charge le
   `.env` de `hub/api` (`env_file: .env`), faux depuis la PR 952
   (`azure-templates/deploy-ssh-realtime.yml:9-15` est à jour).
