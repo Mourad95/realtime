@@ -256,3 +256,5 @@ compaction. `.claude/settings.json` fixe le modèle des sous-agents à Sonnet
   LTM-HUB --repository realtime --source-branch <branche> --target-branch
   develop` si `az` est installé ; sinon
   `https://dev.azure.com/aumarmourad/LTM-HUB/_git/realtime/pullrequestcreate?sourceRef=<branche>&targetRef=develop`.
+
+- Sécurité : état et points ouverts dans `docs/securite.md`.

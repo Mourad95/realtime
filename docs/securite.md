@@ -1,0 +1,123 @@
+# Sécurité — hub/realtime
+
+État au 2026-10-14, relevé sur `develop` (`6afe34a`). Source de vérité : le wiki
+(`wiki/02-architecture/canal-temps-reel.md`, `wiki/02-architecture/redis-state-conventions.md`,
+`wiki/06-runbooks/redis-tls.md`, `wiki/09-plans/2026-10-08-remediation-securite-plan.md`).
+Cette page résume ce qui concerne ce dépôt et renvoie au wiki pour le détail.
+Aucune valeur de secret ici : noms seulement.
+
+## Surface exposée
+
+NestJS 11 + Fastify, écoute sur `0.0.0.0:1340` dans le conteneur
+(`hub/realtime/src/main.ts:246`). Le compose de `hub/api` ne publie le port que
+sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
+
+- **`GET /api/events`** (SSE) : seule route utile au navigateur
+  (`hub/realtime/src/events/events.controller.ts:93-107`). Cookie absent ou jeton
+  invalide : 401. Réponse en `Cache-Control: no-cache, no-store`
+  (`hub/realtime/src/main.ts:59-67`).
+- **`GET /health`** : 503 si Redis n'est pas sain, sinon expose des compteurs
+  (`rejectedEvents`, `snapshot`, `sseStreams`)
+  (`hub/realtime/src/app.module.ts:30-74`). Le healthcheck du compose l'appelle
+  (`hub/api/docker-compose.yml:215`). Le wiki ne documente aucune location nginx
+  pour `/health` : son exposition publique n'est pas établie, voir « Points ouverts ».
+- **Aucun CORS, helmet, rate limit ni `trustProxy`** dans `src/` (grep
+  `process.env`, `helmet`, `cors`, `throttle`, `trustProxy`, 2026-10-14). Le
+  service ne lit ni `X-Forwarded-For` ni l'adresse du client.
+- **`/api/internal/`** n'est pas servi par ce service. Il vit dans `hub/api`
+  (`events-snapshot`) et nginx le bloque : `location ^~ /api/internal/` posé le
+  2026-08-06 en préprod et en prod, 404 servi par nginx relevé en préprod le
+  2026-08-07 et en prod (`wiki/02-architecture/canal-temps-reel.md:289-300,322-339`).
+- **nginx** : `location /api/events` (`wiki/02-architecture/canal-temps-reel.md:262-275`).
+  Le relevé `nginx -T` du 2026-10-09 16:51 UTC montre `$proxy_add_x_forwarded_for`
+  encore posé (même page, l. 281-287), sans effet ici puisque le service n'en lit rien.
+
+## Jetons et sessions
+
+- **Authentification** : cookie `token` (nom surchargeable par `COOKIE_NAME`,
+  `hub/realtime/src/events/events.controller.ts:72`), jeton signé par `hub/api`.
+  Vérification par `jsonwebtoken` avec `algorithms: ['HS256']` et le `JWT_SECRET`
+  de `hub/api` (`hub/realtime/src/events/events.controller.ts:207-240`, l. 224).
+  Le payload doit porter `userId` ; toute erreur donne `UnauthorizedException`.
+  Le contrôleur ne vérifie aucun autre claim (audience, émetteur).
+- **Cookie** : posé par `hub/api`, `httpOnly: true`, `sameSite` `lax` en production
+  (`hub/api/api/services/CookieService.js:17-40`, `hub/api/config/env/production.js:61-67`).
+  `Secure` dépend de `SESSION_COOKIE_SECURE` (`production.js:64`) ; sa valeur en
+  prod n'est pas relevée ici.
+- **Cloisonnement par utilisateur** : `forUser` filtre les événements sur
+  `userId` (`hub/realtime/src/events/events.service.ts:34-45`). Un message Redis
+  sans `userId` est rejeté et journalisé, jamais diffusé
+  (`hub/realtime/src/events/redis-listener.controller.ts:95-106`).
+- **Reconnexion** : `Last-Event-ID` n'est jamais honoré ; le flux est complété à
+  la connexion par un snapshot (`events.controller.ts:93-107,135-205`).
+- **Redis indisponible** : les flux sont fermés (`takeUntil(redisHealth.unavailable$)`,
+  `events.controller.ts:135-205`).
+- **`JWT_SECRET` préprod** distinct de la prod depuis le 2026-10-13 : SSE préprod
+  200 avec un jeton du nouveau secret, 401 avec un autre
+  (`wiki/09-plans/2026-10-08-remediation-securite-plan.md:798-815`).
+
+## Secrets
+
+Variables lues par le code (hors specs) : `JWT_SECRET`, `COOKIE_NAME`,
+`REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PWD`, `REDIS_TLS`,
+`REDIS_TLS_CA_FILE`, `SAILS_INTERNAL_URL`, `INTERNAL_SNAPSHOT_SECRET`, `PORT`.
+Le service refuse de démarrer sans `JWT_SECRET` ni `REDIS_HOST`
+(`hub/realtime/src/main.ts:107-134`).
+
+- **Injection** : bloc `environment:` interpolé du compose de `hub/api`
+  (`hub/api/docker-compose.yml:189-205`), plus d'`env_file`. Le conteneur ne reçoit
+  donc plus le `.env` entier de `hub/api` (PR hub/api 951 et realtime 952 en
+  develop, 957 et 958 en prod, conteneur recréé le 2026-10-14 vers 12:08 UTC ;
+  plan l. 790-797). `COOKIE_NAME` n'est pas passé : défaut `token`.
+- **`INTERNAL_SNAPSHOT_SECRET`** : secret partagé avec `hub/api`, envoyé dans
+  `x-internal-secret` (`hub/realtime/src/snapshot/snapshot.client.ts:183`). Côté
+  API, comparaison `timingSafeEqual` (`hub/api/api/controllers/internal/events-snapshot.js:60-72`)
+  et refus 403 si le secret est absent (`:116-124`).
+- Le dépôt ne contient que des AC publiques (`hub/realtime/certs/redis-ca-preprod.pem`,
+  `redis-ca-prod.pem`). `.env.example` ne porte que des noms.
+
+## Redis et réseau interne
+
+- **TLS vérifié** : `REDIS_TLS=true` exige `REDIS_TLS_CA_FILE`, sans repli en
+  clair et sans `rejectUnauthorized: false` (`hub/realtime/src/redis/redis-tls.ts:5-12`,
+  tests `redis-tls.spec.ts:16,21,24`). Port 6380 (`hub/api/docker-compose.yml:189-205`) ;
+  le 6379 en clair est fermé (`wiki/06-runbooks/redis-tls.md:31-32,195`).
+- **Compte ACL dédié `realtime`**, limité à l'abonnement aux 5 canaux
+  `conversion.step`, `conversion.phase`, `credits.updated`, `premium.changed`,
+  `subscription.changed` (`hub/api/scripts/redis-acl/rules.conf:16`), ce que le
+  listener souscrit (`redis-listener.controller.ts:15-52`).
+- **Snapshot** : appel `fetch` vers `SAILS_INTERNAL_URL` (défaut `http://api:1338`)
+  en HTTP clair sur le réseau Docker, délai 2 s, jamais d'exception
+  (`snapshot.client.ts:122,161-200`). Le secret circule donc non chiffré sur ce
+  réseau interne.
+
+## Données
+
+Aucune base, aucun stockage : le service relaie des événements en mémoire. Les
+événements portent des identifiants d'utilisateur et des états de conversion ou
+de crédits (`redis-listener.controller.ts:15-52`). Le `userId` est écrit dans les
+journaux en cas d'échec du snapshot (`snapshot.client.ts:189`).
+
+## Dépendances
+
+Image `node:24.21.0-alpine` épinglée par digest, utilisateur non root `node`
+(`hub/realtime/Dockerfile:70`). Node ≥ 24.13.1, pnpm 12.3.4
+(`hub/realtime/package.json`). **Aucun audit de dépendances** : ni script, ni
+stage, ni schedule dans `hub/realtime/azure-pipelines.yml` (stages CI,
+DeployPreprod, DeployProd). Le pipeline cite pourtant un « stage Audit »
+(`azure-pipelines.yml:52,73-74`) qui n'existe pas.
+
+## Points ouverts
+
+- **Pas d'audit de dépendances** (voir ci-dessus). `hub/front` a une politique
+  (`hub/front/SECURITY.md`) que ce dépôt n'applique pas.
+- **Pas de limite de débit sur `/api/events`** : `limit_conn` nginx en dry-run en
+  préprod seulement, prod « à faire » (`wiki/02-architecture/canal-temps-reel.md:289-300`).
+- **Exposition de `/health`** : aucune preuve nginx dans le wiki ; à relever sur
+  l'hôte (`nginx -T`) avant d'affirmer qu'elle est fermée ou ouverte.
+- **Secret de snapshot en HTTP clair** sur le réseau Docker, et `userId` dans les
+  journaux warn.
+- **`Secure` du cookie** : valeur de `SESSION_COOKIE_SECURE` en prod à relever.
+- Commentaire périmé : `azure-pipelines.yml:25-28` dit que le compose charge le
+  `.env` de `hub/api` (`env_file: .env`), faux depuis la PR 952
+  (`azure-templates/deploy-ssh-realtime.yml:9-15` est à jour).
