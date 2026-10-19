@@ -1,0 +1,4 @@
+# Une app par conteneur, déployée par son propre pipeline. Un paquet partagé
+# n'entre dans `packages/` qu'à sa troisième occurrence, pas avant.
+packages:
+  - apps/*

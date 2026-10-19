@@ -36,9 +36,24 @@ trigger:
     include:
       - develop
       - main
-  # Un commit de documentation ne change ni ce qui est buildé ni ce qui est
-  # déployé. Modèle repris de hub/mcp, seul pipeline du parc à filtrer.
+  # Workspace pnpm : ce pipeline ne déploie que `apps/realtime`. Il se
+  # déclenche sur l'app et sur ce qu'elle partage avec la racine (toolchain,
+  # lockfile, image, outillage testé en CI) ; une autre app aura son propre
+  # pipeline. Un commit de documentation ne change ni ce qui est buildé ni ce
+  # qui est déployé. Modèle repris de hub/mcp.
   paths:
+    include:
+      - apps/realtime/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .oxlintrc.json
+      - Dockerfile
+      - .dockerignore
+      - azure-pipelines.yml
+      - azure-templates/**
+      - .githooks/**
+      - .claude/hooks/**
     exclude:
       - "**/*.md"
       - docs/**
@@ -144,7 +159,7 @@ stages:
             displayName: "Publish code coverage"
             condition: succeededOrFailed()
             inputs:
-              summaryFileLocation: coverage/cobertura-coverage.xml
+              summaryFileLocation: apps/realtime/coverage/cobertura-coverage.xml
 
   # ─────────────────────────────────────────────────────────────────────────
   # Stage PRÉPROD — branche develop

@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const LINTABLE = /^(src|test|\.githooks|\.claude\/hooks)\/.*\.(ts|mts|cts|mjs|cjs)$/;
+const LINTABLE = /^(apps\/[^/]+\/(src|test)|\.githooks|\.claude\/hooks)\/.*\.(ts|mts|cts|mjs|cjs)$/;
 
 export function oxlint(root, rel) {
   const bin = join(root, "node_modules", ".bin", "oxlint");
