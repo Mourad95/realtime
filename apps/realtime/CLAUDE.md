@@ -147,20 +147,11 @@ Deux gardes valent d'être connues avant d'ouvrir ce fichier :
   (`hub/api`, `api-legacy`, `webapp-v2`) ont des secrets **différents** :
   ne jamais supposer qu'ils sont interchangeables.
 
-## Dette connue
-
-- **`Dockerfile` non buildé en CI.** Depuis le 2026-08-05, `azure-pipelines.yml`
-  le construit **au déploiement**, sur l'hôte : un Dockerfile cassé fait échouer
-  le déploiement, pas la CI. Risque borné — `docker compose up -d --build`
-  s'arrête avant de recréer quoi que ce soit, donc le conteneur en place
-  continue de servir. Arbitrage volontaire, à revoir si le Dockerfile bouge
-  souvent.
-
 ## Déploiement
 
-La procédure vit dans la skill `deployer-realtime` (pipeline, préparations
-manuelles de la production, `dubious ownership`, vérifications d'après
-recréation). Deux faits restent ici : ils cassent la production même sans
+La procédure vit dans la skill `deployer-realtime` (image construite et scannée
+en CI, préparation manuelle de nginx, vérifications d'après recréation, retour
+arrière). Deux faits restent ici : ils cassent la production même sans
 déployer soi-même.
 
 ⚠️ **Ordre obligatoire : `realtime` → `api` → `front`.** `hub/api` et

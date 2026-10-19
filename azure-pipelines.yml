@@ -5,16 +5,17 @@
 #
 # - Variable group : ltm-hub-common (NODE_VERSION)
 # - CI : install, build (tsc), tests (vitest) — aucun deploy si échec
+# - Package : image construite (linux/amd64) et scannée par Trivy ; une CVE
+#   HIGH/CRITICAL corrigeable bloque le déploiement. L'archive de l'image est
+#   ce qui part sur l'hôte : ce qui tourne est ce qui a été scanné.
 # - Déploiement : `develop` → préprod, `main` → prod, comme LTM-HUB-API et
 #   LTM-HUB-FRONT. Jusqu'au 2026-08-06 le canal ne visait que la préprod, et
 #   c'est `main` qui l'y déployait ; avec cette convention, un merge dans `main`
 #   aurait déployé la PRÉPROD et rien en production.
 #
-# ⚠️ La production ne se déploiera utilement qu'une fois deux choses faites à la
-#   main sur l'hôte (aucun pipeline ne peut s'en charge) : le clone
-#   `/home/realtime`, que l'étape SSH suppose existant, et le `location
-#   /api/events` de nginx — sans `proxy_buffering off`, le flux est mis en
-#   tampon et le navigateur ne reçoit rien. Config dans
+# ⚠️ Le `location /api/events` de nginx se pose à la main sur l'hôte (aucun
+#   pipeline ne peut s'en charger) — sans `proxy_buffering off`, le flux est mis
+#   en tampon et le navigateur ne reçoit rien. Config dans
 #   `wiki/02-architecture/canal-temps-reel.md`.
 #
 # Pourquoi un pipeline propre plutôt qu'un accrochage au déploiement de l'API :
@@ -62,8 +63,8 @@ trigger:
 # Aucun pool par défaut : chaque job déclare le sien selon sa NATURE, pas selon
 # son repo (ADR-0028).
 #
-#   CI       → self-hosted : gros consommateur, aucun secret d'environnement,
-#              aucun artefact expédié (le déploiement rebuild sur l'hôte cible).
+#   CI       → self-hosted : gros consommateur, aucun secret d'environnement.
+#   Package  → self-hosted avec Docker : l'image part en artefact vers l'hôte.
 #   Audit    → hosted éphémère : doit tourner à 3 h sans machine allumée.
 #   Deploy   → hosted éphémère : porte les secrets de prod, qui doivent mourir
 #              avec la VM.
@@ -74,10 +75,35 @@ trigger:
 # ⚠️ La reproductibilité ne vient plus d'une image épinglée mais du
 # provisionnement de l'agent de CI.
 
+# Le stage Package part sur le Mac de qui a déclenché le run : la demande
+# `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
+# amendement du 2026-10-07 ; même forme que hub/mcp). `n-importe-lequel`
+# (lancement manuel) débloque un run quand ce Mac est éteint.
+parameters:
+  - name: agent
+    displayName: "Mac qui construit l'image"
+    type: string
+    default: lanceur
+    values:
+      - lanceur
+      - n-importe-lequel
+
 variables:
   - group: ltm-hub-common
   - name: pnpm_config_cache
     value: $(Pipeline.Workspace)/.pnpm-store
+  # Azure n'admet pas d'insertion conditionnelle dans `demands` : la condition
+  # se résout ici, à la compilation. `Agent.Name` existe sur tout agent : il ne
+  # filtre rien.
+  - name: demandeAgent
+    ${{ if eq(parameters.agent, 'lanceur') }}:
+      value: LTM_OWNER -equals ${{ variables['Build.RequestedForEmail'] }}
+    ${{ else }}:
+      value: Agent.Name
+  # Dépôt de l'archive et du script sur l'hôte. `/home` appartient à root et
+  # `deploy` n'a pas sudo en prod : le dossier vit dans son home.
+  - name: DEPLOY_DIR
+    value: /home/deploy/ltm-realtime
 
 stages:
   # ─────────────────────────────────────────────────────────────────────────
@@ -162,11 +188,78 @@ stages:
               summaryFileLocation: apps/realtime/coverage/cobertura-coverage.xml
 
   # ─────────────────────────────────────────────────────────────────────────
+  # Stage Package — image, scan, artefact. Même schéma que
+  # `apps/reporting/azure-pipelines.yml`.
+  # ─────────────────────────────────────────────────────────────────────────
+  - stage: Package
+    displayName: "Image (build, Trivy, artefact)"
+    dependsOn: CI
+    jobs:
+      - job: package
+        displayName: "Image realtime"
+        pool:
+          name: ltm-ci
+          demands:
+            - docker
+            - ${{ variables.demandeAgent }}
+        workspace:
+          clean: all
+        timeoutInMinutes: 15
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - script: |
+              docker info > /dev/null 2>&1 || {
+                echo "##vso[task.logissue type=error]Docker ne répond pas sur l'agent $(Agent.Name) : lancer Docker Desktop, puis relancer le run."
+                exit 1
+              }
+            displayName: "Docker disponible"
+
+          # Les hôtes Scaleway sont en x86_64 (`uname -m`, relevé le 2026-10-19),
+          # les agents sont des Mac.
+          - script: |
+              docker build --platform linux/amd64 \
+                -t ltm-hub-realtime:$(Build.SourceVersion) .
+            displayName: "Build image (linux/amd64)"
+            env:
+              DOCKER_BUILDKIT: "1"
+
+          - task: Cache@2
+            displayName: "Cache Trivy DB"
+            inputs:
+              key: 'trivy-db | "$(Agent.OS)"'
+              path: $(Pipeline.Workspace)/.trivy-cache
+
+          - script: |
+              set -euo pipefail
+              curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+                | sh -s -- -b "$(Agent.TempDirectory)/bin"
+              "$(Agent.TempDirectory)/bin/trivy" image \
+                --cache-dir "$(Pipeline.Workspace)/.trivy-cache" \
+                --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+                ltm-hub-realtime:$(Build.SourceVersion)
+            displayName: "Scan de l'image (Trivy, HIGH/CRITICAL)"
+
+          - script: |
+              set -euo pipefail
+              docker save ltm-hub-realtime:$(Build.SourceVersion) \
+                | gzip > "$(Build.ArtifactStagingDirectory)/realtime-image.tar.gz"
+              docker rmi ltm-hub-realtime:$(Build.SourceVersion) > /dev/null
+            displayName: "docker save → archive"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publier l'image"
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)/realtime-image.tar.gz
+              artifact: realtime-image
+
+  # ─────────────────────────────────────────────────────────────────────────
   # Stage PRÉPROD — branche develop
   # ─────────────────────────────────────────────────────────────────────────
   - stage: DeployPreprod
     displayName: "Deploy PRE-PROD realtime"
-    dependsOn: CI
+    dependsOn: Package
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
     jobs:
       - deployment: deploy_preprod
@@ -211,7 +304,7 @@ stages:
   # ─────────────────────────────────────────────────────────────────────────
   - stage: DeployProd
     displayName: "Deploy PROD realtime"
-    dependsOn: CI
+    dependsOn: Package
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       - deployment: deploy_prod
