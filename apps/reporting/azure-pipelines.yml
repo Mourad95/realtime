@@ -33,12 +33,33 @@ trigger:
     exclude:
       - "**/*.md"
 
+# Le stage Package part sur le Mac de qui a déclenché le run : la demande
+# `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
+# amendement du 2026-10-07 ; même forme que hub/mcp). `n-importe-lequel`
+# (lancement manuel) débloque un run quand ce Mac est éteint.
+parameters:
+  - name: agent
+    displayName: "Mac qui construit l'image"
+    type: string
+    default: lanceur
+    values:
+      - lanceur
+      - n-importe-lequel
+
 variables:
   - group: ltm-hub-common
   - name: pnpm_config_cache
     value: $(Pipeline.Workspace)/.pnpm-store
   - name: DEPLOY_DIR
     value: /home/deploy/ltm-reporting
+  # Azure n'admet pas d'insertion conditionnelle dans `demands` : la condition
+  # se résout ici, à la compilation. `Agent.Name` existe sur tout agent : il ne
+  # filtre rien.
+  - name: demandeAgent
+    ${{ if eq(parameters.agent, 'lanceur') }}:
+      value: LTM_OWNER -equals ${{ variables['Build.RequestedForEmail'] }}
+    ${{ else }}:
+      value: Agent.Name
 
 stages:
   - stage: CI
@@ -109,6 +130,7 @@ stages:
           name: ltm-ci
           demands:
             - docker
+            - ${{ variables.demandeAgent }}
         workspace:
           clean: all
         timeoutInMinutes: 15

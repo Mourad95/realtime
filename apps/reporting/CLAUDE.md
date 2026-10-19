@@ -82,7 +82,9 @@ CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
 1. **CI** : lint du workspace, build, tests avec couverture.
 2. **Package** : `apps/reporting/Dockerfile`, construit depuis la racine en
    `linux/amd64` ; Trivy (HIGH/CRITICAL corrigeables) bloque ; `docker save` →
-   artefact `reporting-image`.
+   artefact `reporting-image`. Le job part sur le Mac de qui a lancé le run
+   (capability `LTM_OWNER`) ; ce Mac éteint, relancer à la main avec
+   `agent: n-importe-lequel`.
 3. **Deploy** (`azure-templates/deploy-ssh-reporting.yml`) :
    - un run devenu périmé (la branche porte depuis une version plus récente de
      l'app) échoue sans rien déployer ;
