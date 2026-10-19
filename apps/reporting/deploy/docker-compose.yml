@@ -1,0 +1,23 @@
+# Conteneur `ltm-reporting` sur l'hôte. Copié par le pipeline dans le dossier
+# de déploiement, à côté du `.env` qu'il génère : aucun clone du dépôt sur
+# l'hôte. L'image est chargée par `deploy.sh` (`docker load`), jamais buildée ici.
+#
+# Ni port ni réseau partagé : le service ne parle qu'à Atlas et à Slack, en
+# sortie. Il ne rejoint pas `ltm-hub-network`, où vivent Redis et l'API.
+services:
+  reporting:
+    image: ltm-reporting:latest
+    container_name: ltm-reporting
+    restart: unless-stopped
+    env_file:
+      - .env
+    # À l'arrêt, le fil finit l'envoi en cours avant de rendre la main
+    # (`FeedService.onModuleDestroy`). Cet envoi, borné à 10 s
+    # (`POST_TIMEOUT_MS`), ne doit pas être coupé par le SIGKILL qui suit les
+    # 10 s par défaut de `docker stop` : coupé, il passerait `uncertain`.
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

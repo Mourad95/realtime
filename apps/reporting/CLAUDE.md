@@ -73,9 +73,37 @@ Accès propres au service, créés par un humain : utilisateur Atlas
 `ltm-reporting` (lecture de `facts` et `users`, écriture dans sa base propre),
 webhook du fil, webhook des alertes.
 
+## Déploiement
+
+Pipeline propre, `apps/reporting/azure-pipelines.yml` (`develop` → préprod,
+`main` → prod), sur le modèle de hub/mcp : l'image est construite et scannée en
+CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
+
+1. **CI** : lint du workspace, build, tests avec couverture.
+2. **Package** : `apps/reporting/Dockerfile`, construit depuis la racine en
+   `linux/amd64` ; Trivy (HIGH/CRITICAL corrigeables) bloque ; `docker save` →
+   artefact `reporting-image`.
+3. **Deploy** (`azure-templates/deploy-ssh-reporting.yml`) :
+   - un run devenu périmé (la branche porte depuis une version plus récente de
+     l'app) échoue sans rien déployer ;
+   - le `.env` est généré à partir du groupe Library `ltm-reporting-{preprod,prod}` ;
+     une variable absente fait échouer le run, nommée, sans valeur ;
+   - `.env`, `docker-compose.yml`, `deploy.sh` et l'image sont déposés dans
+     `DEPLOY_DIR` (`/home/deploy/ltm-reporting`) : aucun clone sur l'hôte ;
+   - `deploy/deploy.sh` charge l'image, relance le conteneur `ltm-reporting`,
+     puis exige après 45 s qu'il tourne sans aucun redémarrage (pas de
+     serveur HTTP, donc pas de /health ; 45 s > les 30 s de sélection de
+     serveur Mongo). Sinon : journal, puis retour à l'image précédente
+     (tag `rollback`) et run en échec.
+
+Arrêt : `stop_grace_period: 30s`, pour que l'envoi Slack en cours (10 s au
+plus) se termine au lieu de passer `uncertain`.
+
+**À faire une fois, par un humain, avant le premier run** : utilisateur Atlas
+`ltm-reporting` ; groupes Library `ltm-reporting-{preprod,prod}` (les six
+variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
+pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
+
 ## Pas encore là
 
-- **Déploiement** : ni image ni pipeline pour cette app à ce jour. Le
-  `Dockerfile` et `azure-pipelines.yml` de la racine ne construisent que
-  `apps/realtime`.
 - Le rapport du matin et ses sources (Stripe, stores).
