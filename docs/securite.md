@@ -106,11 +106,23 @@ journaux en cas d'échec du snapshot (`snapshot.client.ts:189`).
 ## Dépendances
 
 Image `node:24.21.0-alpine` épinglée par digest, utilisateur non root `node`
-(`hub/realtime/Dockerfile:72`). Node ≥ 24.13.1, pnpm 12.3.4
+(`hub/realtime/Dockerfile:81`). Node ≥ 24.13.1, pnpm 12.3.4
 (`hub/realtime/package.json`). **Aucun audit de dépendances** : ni script, ni
 stage, ni schedule dans `hub/realtime/azure-pipelines.yml` (stages CI,
 DeployPreprod, DeployProd). Le pipeline cite pourtant un « stage Audit »
 (`azure-pipelines.yml:52,73-74`) qui n'existe pas.
+
+Scan Trivy 0.69.3 du 2026-10-19 (HIGH/CRITICAL, `--ignore-unfixed`) de l'image
+alors en prod et en préprod (`fastify@5.11.3`, `@nestjs/microservices@11.1.28`,
+`libssl3-3.5.7-r0`, relevés par `docker exec` dans `ltm-hub-realtime`) :
+CVE-2026-102281 (`@nestjs/microservices`), quatre CVE fastify dont un
+contournement d'authentification par URL malformée (CVE-2026-76169), OpenSSL
+(CVE-2026-14456), et les dépendances de npm embarqué (tar, undici, ip-address,
+brace-expansion). Corrigé par la montée `@nestjs/*` en 11.2.7, la plage
+`^5.12.7` imposée à fastify (`pnpm-workspace.yaml` : Nest 11 épingle 5.11.3) et
+le durcissement du stage runtime (`apk upgrade`, retrait de npm, corepack et
+yarn, comme hub/mcp). Image reconstruite : 0 HIGH/CRITICAL. Le scan reste
+manuel tant que le pipeline n'a pas de stage d'audit.
 
 ## Points ouverts
 
