@@ -2,8 +2,7 @@
  * Agrège les événements du jour en trois blocs (hub, transcription,
  * apprentissage) et calcule les trois taux de conversion. Portage fidèle de
  * `slack-report/aggregate.gs`, vérifié par `golden.spec.ts` : mêmes compteurs,
- * mêmes arrondis, même ordre des clés (le Block Kit et les lignes Sheets en
- * dépendent).
+ * mêmes arrondis, même ordre des clés (le Block Kit en dépend).
  *
  * Les intentions de désabonnement (Stripe `cancel_scheduled` /
  * `cancel_withdrawn`, store `intention`) ont leurs propres compteurs, à part
