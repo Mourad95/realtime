@@ -15,6 +15,7 @@ ses fichiers.
 | App | Paquet | Rôle |
 |---|---|---|
 | `apps/realtime` | `@ltm/realtime` | Canal temps réel : pub/sub Redis de `hub/api` → SSE navigateur |
+| `apps/reporting` | `@ltm/reporting` | Lecteur du journal `facts` de `hub/api` : fil `#ltm-app-news` (rapport du matin à venir). Pas encore déployé |
 
 La racine ne porte que ce qui est commun : toolchain (`oxlint`), lockfile,
 garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
