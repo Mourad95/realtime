@@ -1,0 +1,255 @@
+{
+ "dateLabel": "19/09/2026",
+ "events": [],
+ "agg": {
+  "hub": {
+   "signups": 0,
+   "signupsByLang": {},
+   "subscriptions": 0,
+   "revenue": 0,
+   "refunds": 0,
+   "net": 0,
+   "oneShot": {
+    "count": 0,
+    "amount": 0
+   },
+   "giftCards": {
+    "count": 0,
+    "amount": 0,
+    "byProduct": {}
+   },
+   "disputes": 0,
+   "rate": null
+  },
+  "transcription": {
+   "firstUses": 0,
+   "firstUsesByApp": {},
+   "subscriptions": 0,
+   "subscriptionsByOffer": {},
+   "revenue": 0,
+   "refunds": 0,
+   "unsubscribes": 0,
+   "trials": {
+    "started": 0,
+    "converted": 0
+   },
+   "signals": {},
+   "intentions": 0,
+   "intentionsWithdrawn": 0,
+   "giftCards": {
+    "count": 0,
+    "amount": 0
+   },
+   "rate": null
+  },
+  "learning": {
+   "firstUses": {
+    "mobile": 0,
+    "web": 0,
+    "unknown": 0,
+    "total": 0
+   },
+   "subscriptions": {
+    "web": 0,
+    "apple": 0,
+    "google": 0,
+    "total": 0
+   },
+   "trials": {
+    "started": 0,
+    "converted": 0
+   },
+   "resubscribes": {
+    "count": 0,
+    "amount": 0
+   },
+   "recovered": {
+    "count": 0,
+    "amount": 0
+   },
+   "revenue": 0,
+   "refunds": 0,
+   "refundsReversed": {
+    "count": 0,
+    "amount": 0
+   },
+   "unsubscribes": 0,
+   "risks": {
+    "failed_rebill": 0,
+    "on_hold": 0,
+    "grace_expired": 0
+   },
+   "signals": {},
+   "intentions": 0,
+   "intentionsWithdrawn": 0,
+   "giftCards": {
+    "count": 0,
+    "amount": 0
+   },
+   "cohorts": {
+    "pass_culture_signup": 0,
+    "b2b_subscription": 0,
+    "b2b_trial": 0
+   },
+   "rate": null
+  },
+  "unconverted": {},
+  "unrecognized": []
+ },
+ "payload": {
+  "blocks": [
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🌟 Rapport du 19/09/2026",
+     "emoji": true
+    }
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🏠 Hub",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "📊 Taux —"
+    }
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🎼 Transcription",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "🎉 *0* abonné\n📊 Taux —"
+    }
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🎓 Apprentissage",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "🎉 *0* abonné\n📊 Taux —"
+    }
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "📊 Résumé",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "📊 Hub — · Transcription — · Apprentissage —\n💶 CA total 0,00€"
+    }
+   }
+  ]
+ },
+ "rows": {
+  "Hub": [
+   "19/09/2026",
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   "",
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "Transcription": [
+   "19/09/2026",
+   0,
+   0,
+   "",
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "Apprentissage": [
+   "19/09/2026",
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   "",
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ }
+}

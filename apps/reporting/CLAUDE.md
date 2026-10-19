@@ -10,8 +10,10 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
 `facts` que `hub/api` écrit (`hub/api`, `services/facts/factJournal.ts`) :
 
 - **fil** `#ltm-app-news` — un message par fait de compte (`apps/reporting/src/feed/`) ;
-- **rapport du matin** et **alertes** d'exploitation — à venir (le rapport
-  remplacera l'Apps Script `slack-report`).
+- **alertes** d'exploitation (`apps/reporting/src/slack/alerter.ts`) ;
+- **rapport du matin** — en cours : le calcul et la mise en forme existent
+  (`apps/reporting/src/report/`), pas encore ses sources ni son envoi. Il
+  remplacera l'Apps Script `slack-report`.
 
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
 écrit jamais. Il ne parle qu'à l'équipe : les e-mails et Brevo restent au
@@ -63,6 +65,34 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 `facts` s'appuie sur l'index `feed_by_recorded_at`, posé par `hub/api`
 (`services/facts/factJournal.ts`, branche `feat/facts-index-recorded-at`).
 
+## Le rapport du matin
+
+Le cœur est **pur** (`apps/reporting/src/report/`) : des événements du jour
+entrent, un agrégat, un Block Kit et trois lignes Sheets sortent. Aucune
+entrée-sortie : les sources et les envois se branchent autour.
+
+- `report-event.ts` : les événements comptés, sous la forme de l'Apps Script
+  (`slack-report/rules.gs`). Seule leur source change : les faits au lieu des
+  messages Slack.
+- `aggregate.ts` : compteurs, montants, les trois taux.
+- `render.ts`, `render-format.ts` : le message Slack, au caractère près.
+- `sheet-rows.ts` : une ligne par onglet de la feuille Looker. Looker lit
+  **par position** : une colonne nouvelle s'ajoute en fin d'onglet, jamais au
+  milieu (`missingHeaderCells` refuse un en-tête divergent).
+
+**Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : tant que
+l'Apps Script tourne (jusqu'à la bascule T3), il est la référence. Ses sorties
+sont enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
+réels de `#ltm-app-news` (sans e-mail ni identifiant), un cas synthétique qui
+passe par chaque branche, un jour vide, un jour à un signal de chaque sorte —
+et les en-têtes des onglets dans `apps/reporting/test/fixtures/sheet-columns.json`.
+Le portage doit les reproduire à l'identique. Après une modification de
+`slack-report`, régénérer depuis la racine du dépôt :
+
+```bash
+node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
+```
+
 ## Configuration
 
 Les six variables sont décrites dans `apps/reporting/.env.example`. Le service
@@ -108,4 +138,6 @@ pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
 
 ## Pas encore là
 
-- Le rapport du matin et ses sources (Stripe, stores).
+- Les sources du rapport : faits du jour (`facts`), montants (Stripe,
+  stores).
+- Son envoi : Slack, feuille Looker, planification, état `daily_reports`.

@@ -1,0 +1,6672 @@
+{
+ "dateLabel": "02/09/2026",
+ "events": [
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 12
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "lang": "EN",
+   "offer": "SOLO",
+   "app": "BandConvert",
+   "store": "web"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "renewal",
+   "amount": 9
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "renewal",
+   "amount": 12
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "lang": "EN",
+   "offer": "SOLO",
+   "app": "DrumConvert",
+   "store": "web"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 9
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "lang": "XX",
+   "store": "mobile"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "TrumpetConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 9
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "lang": "XX",
+   "store": "mobile"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "lang": "XX",
+   "store": "google"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "KO",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "KO"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 19
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "OrganConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "subscription",
+   "family": "learning",
+   "lang": "XX",
+   "store": "google"
+  },
+  {
+   "type": "revenue",
+   "family": "learning",
+   "kind": "new",
+   "store": "google",
+   "amount": 65.99
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "BandConvert"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 48
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "lang": "IT",
+   "offer": "SOLO",
+   "app": "PianoConvert",
+   "store": "web"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 9
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "renewal",
+   "amount": 48
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "OrganConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "recovered",
+   "family": "learning",
+   "store": "apple",
+   "amount": 89.99
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "OrganConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "SingConvert"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "TrumpetConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 108
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "lang": "ES",
+   "offer": "SOLO",
+   "app": "PianoConvert",
+   "store": "web"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 9
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cancel_scheduled"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "transcription",
+   "lang": "DE",
+   "offer": "GALAXY",
+   "store": "web"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "TrumpetConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "KO"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 48
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "renewal",
+   "amount": 9
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "transcription",
+   "lang": "EN",
+   "offer": "SOLO",
+   "app": "DrumConvert",
+   "store": "web"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cancel_scheduled"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 48
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "renewal",
+   "amount": 9
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "JA",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "JA"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "KO"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "lang": "XX",
+   "store": "google"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "TrumpetConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "KO"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "ignored",
+   "family": "hub"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "renewal",
+   "amount": 72
+  },
+  {
+   "type": "refund",
+   "family": "transcription",
+   "amount": 48
+  },
+  {
+   "type": "ignored",
+   "family": "hub"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "lang": "EN",
+   "offer": "SOLO",
+   "app": "PianoConvert",
+   "store": "web"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 9
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "risk",
+   "family": "learning",
+   "store": "apple",
+   "risk": "intention"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "lang": "XX",
+   "store": "apple"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 48
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "lang": "EN",
+   "offer": "SOLO",
+   "app": "TrumpetConvert",
+   "store": "web"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "TrumpetConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "transcription",
+   "lang": "EN",
+   "offer": "SOLO",
+   "app": "ScoreConvert",
+   "store": "web"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cancel_scheduled"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "DE",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "DE"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "JA",
+   "app": "BassConvert"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 9
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "lang": "EN",
+   "offer": "SOLO",
+   "app": "ScoreConvert",
+   "store": "web"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "JA"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "OrganConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "KO"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ViolinConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "KO"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "revenue",
+   "family": "learning",
+   "kind": "renewal",
+   "store": "apple",
+   "amount": 12.71
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "TrumpetConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SaxConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 9
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "KO",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "KO"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 12
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "OrganConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "payment_canceled"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 9
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN",
+   "legacy": true
+  },
+  {
+   "type": "ignored",
+   "family": "hub"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 9
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning",
+   "store": "web",
+   "legacy": true
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning",
+   "amount": 120
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "payment_canceled"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "one_shot",
+   "amount": 4.99
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BassConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "ScoreConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "FluteConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "DrumConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "OrganConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "IT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "IT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "FR",
+   "app": "BassConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "SingConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "ES",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ES"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "PT",
+   "app": "BandConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "SingConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "BandConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "lang": "EN",
+   "app": "GuitarConvert"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "PT",
+   "legacy": true
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "EN"
+  }
+ ],
+ "agg": {
+  "hub": {
+   "signups": 637,
+   "signupsByLang": {
+    "EN": 275,
+    "PT": 76,
+    "ES": 134,
+    "FR": 85,
+    "IT": 29,
+    "DE": 29,
+    "KO": 7,
+    "JA": 2
+   },
+   "subscriptions": 8,
+   "revenue": 386.69,
+   "refunds": 48,
+   "net": 338.69,
+   "oneShot": {
+    "count": 1,
+    "amount": 4.99
+   },
+   "giftCards": {
+    "count": 0,
+    "amount": 0,
+    "byProduct": {}
+   },
+   "disputes": 0,
+   "rate": 1.26
+  },
+  "transcription": {
+   "firstUses": 398,
+   "firstUsesByApp": {
+    "ScoreConvert": 41,
+    "PianoConvert": 89,
+    "DrumConvert": 25,
+    "GuitarConvert": 66,
+    "BassConvert": 27,
+    "BandConvert": 70,
+    "SingConvert": 32,
+    "ViolinConvert": 13,
+    "SaxConvert": 9,
+    "FluteConvert": 14,
+    "TrumpetConvert": 6,
+    "OrganConvert": 6
+   },
+   "subscriptions": 7,
+   "subscriptionsByOffer": {
+    "SOLO BandConvert": 1,
+    "SOLO DrumConvert": 1,
+    "SOLO PianoConvert": 3,
+    "SOLO TrumpetConvert": 1,
+    "SOLO ScoreConvert": 1
+   },
+   "revenue": 307.99,
+   "refunds": 48,
+   "unsubscribes": 3,
+   "trials": {
+    "started": 0,
+    "converted": 0
+   },
+   "signals": {
+    "checkout_expired": 42,
+    "dunning": 11,
+    "payment_canceled": 2
+   },
+   "intentions": 3,
+   "intentionsWithdrawn": 0,
+   "giftCards": {
+    "count": 0,
+    "amount": 0
+   },
+   "rate": 1.76
+  },
+  "learning": {
+   "firstUses": {
+    "mobile": 0,
+    "web": 0,
+    "unknown": 0,
+    "total": 0
+   },
+   "subscriptions": {
+    "web": 0,
+    "apple": 0,
+    "google": 1,
+    "total": 1
+   },
+   "trials": {
+    "started": 15,
+    "converted": 0
+   },
+   "resubscribes": {
+    "count": 0,
+    "amount": 0
+   },
+   "recovered": {
+    "count": 1,
+    "amount": 89.99
+   },
+   "revenue": 78.7,
+   "refunds": 0,
+   "refundsReversed": {
+    "count": 0,
+    "amount": 0
+   },
+   "unsubscribes": 15,
+   "risks": {
+    "failed_rebill": 0,
+    "on_hold": 0,
+    "grace_expired": 0
+   },
+   "signals": {},
+   "intentions": 1,
+   "intentionsWithdrawn": 0,
+   "giftCards": {
+    "count": 0,
+    "amount": 0
+   },
+   "cohorts": {
+    "pass_culture_signup": 10,
+    "b2b_subscription": 0,
+    "b2b_trial": 0
+   },
+   "rate": null
+  },
+  "unconverted": {},
+  "unrecognized": []
+ },
+ "payload": {
+  "blocks": [
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🌟 Rapport du 02/09/2026",
+     "emoji": true
+    }
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🏠 Hub",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "😄 *637* inscrits (EN 275 · PT 76 · ES 134 · FR 85 · IT 29 · DE 29 · KO 7 · JA 2)\n🎉 *8* abonnés\n📊 Taux 1,26 %\n💶 CA 386,69€\n💸 remboursements 48,00€ → CA net 338,69€\n🪙 *1* achat à l'unité (4,99€)"
+    }
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🎼 Transcription",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "🎵 *398* premières utilisations (ScoreConvert 41 · PianoConvert 89 · DrumConvert 25 · GuitarConvert 66 · BassConvert 27 · BandConvert 70 · SingConvert 32 · ViolinConvert 13 · SaxConvert 9 · FluteConvert 14 · TrumpetConvert 6 · OrganConvert 6)\n🎉 *7* abonnés (SOLO BandConvert 1 · SOLO DrumConvert 1 · SOLO PianoConvert 3 · SOLO TrumpetConvert 1 · SOLO ScoreConvert 1)\n📊 Taux 1,76 %\n💶 CA 307,99€\n💸 remboursements 48,00€\n⏸️ *3* intentions de désinscription\n👋 *3* désabonnements effectifs\n🔔 signaux : 42 checkouts expirés · 11 impayés · 2 paiements annulés"
+    }
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🎓 Apprentissage",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "🎉 *1* abonné (🤖 1)\n📊 Taux —\n🌱 *15* essais démarrés\n✅ *1* récupération (89,99€)\n💶 CA 78,70€\n⏸️ *1* intention de désinscription\n👋 *15* désabonnements effectifs"
+    }
+   },
+   {
+    "type": "context",
+    "elements": [
+     {
+      "type": "mrkdwn",
+      "text": "🏷️ Cohortes isolées : Pass Culture 10"
+     }
+    ]
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "📊 Résumé",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "📊 Hub 1,26 % · Transcription 1,76 % · Apprentissage —\n💶 CA total 386,69€"
+    }
+   }
+  ]
+ },
+ "rows": {
+  "Hub": [
+   "02/09/2026",
+   637,
+   85,
+   275,
+   134,
+   29,
+   29,
+   76,
+   2,
+   7,
+   0,
+   8,
+   1.26,
+   386.69,
+   48,
+   338.69,
+   1,
+   4.99,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "Transcription": [
+   "02/09/2026",
+   398,
+   7,
+   1.76,
+   307.99,
+   48,
+   3,
+   3,
+   0,
+   0,
+   0
+  ],
+  "Apprentissage": [
+   "02/09/2026",
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   1,
+   "",
+   78.7,
+   0,
+   15,
+   1,
+   0,
+   15,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   10,
+   0,
+   0
+  ]
+ }
+}
