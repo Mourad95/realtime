@@ -6,20 +6,19 @@
  *   node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
  *
  * Pour chaque cas : les événements, puis ce que l'Apps Script en tire (agrégat,
- * Block Kit, lignes Sheets). Trois journées réelles de #ltm-app-news (e-mails
+ * Block Kit). Trois journées réelles de #ltm-app-news (e-mails
  * déjà anonymisés dans `slack-report/test/fixtures/`, seuls les événements
  * sont gardés), un cas synthétique qui passe par chaque branche, un jour vide
- * et un jour à un signal de chaque sorte ; puis les en-têtes des onglets
- * (`../sheet-columns.json`).
+ * et un jour à un signal de chaque sorte.
  */
 const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(process.argv[2] ?? '');
 const { loadGs } = require(path.join(root, 'test', 'loadGs.js'));
-const gs = loadGs(['currency.gs', 'text.gs', 'rules.gs', 'events.gs', 'aggregate.gs', 'render.gs', 'sheets.gs']);
-const [toEvents, dedupMessages, aggregate, renderReport, sheetRows] = [
-  'toEvents', 'dedupMessages', 'aggregate', 'renderReport', 'sheetRows',
+const gs = loadGs(['currency.gs', 'text.gs', 'rules.gs', 'events.gs', 'aggregate.gs', 'render.gs']);
+const [toEvents, dedupMessages, aggregate, renderReport] = [
+  'toEvents', 'dedupMessages', 'aggregate', 'renderReport',
 ].map((name) => gs.get(name));
 
 // Bots du canal, comme `slack-report/test/regression.test.js`.
@@ -108,13 +107,7 @@ for (const { name, dateLabel, dashboardUrl, events } of CASES) {
   const agg = aggregate(events);
   const golden = {
     dateLabel, dashboardUrl, events, agg,
-    payload: renderReport(agg, { dateLabel, dashboardUrl }), rows: sheetRows(agg, dateLabel),
+    payload: renderReport(agg, { dateLabel, dashboardUrl }),
   };
   fs.writeFileSync(path.join(__dirname, `${name}.json`), `${JSON.stringify(golden, null, 1)}\n`);
 }
-
-// En-têtes des onglets : Looker les lit par position, le portage doit les garder à l'identique.
-fs.writeFileSync(
-  path.join(__dirname, '..', 'sheet-columns.json'),
-  `${JSON.stringify(gs.get('SHEET_COLUMNS'), null, 1)}\n`,
-);

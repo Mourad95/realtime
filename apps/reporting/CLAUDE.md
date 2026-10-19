@@ -68,24 +68,26 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 ## Le rapport du matin
 
 Le cœur est **pur** (`apps/reporting/src/report/`) : des événements du jour
-entrent, un agrégat, un Block Kit et trois lignes Sheets sortent. Aucune
-entrée-sortie : les sources et les envois se branchent autour.
+entrent, un agrégat et un Block Kit sortent. Aucune entrée-sortie : les
+sources et l'envoi se branchent autour.
+
+**Ni Google Sheets ni BigQuery** (décision du 19/10) : la feuille Looker que
+remplissait l'Apps Script n'est plus lue, l'espace admin de `hub/front` a pris
+le relais ; la table BigQuery `slack_logs` n'avait d'autre lecteur régulier que
+l'Apps Script lui-même (historique des jobs du projet, 21/07–19/10). Elles
+restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
 
 - `report-event.ts` : les événements comptés, sous la forme de l'Apps Script
   (`slack-report/rules.gs`). Seule leur source change : les faits au lieu des
   messages Slack.
 - `aggregate.ts` : compteurs, montants, les trois taux.
 - `render.ts`, `render-format.ts` : le message Slack, au caractère près.
-- `sheet-rows.ts` : une ligne par onglet de la feuille Looker. Looker lit
-  **par position** : une colonne nouvelle s'ajoute en fin d'onglet, jamais au
-  milieu (`missingHeaderCells` refuse un en-tête divergent).
 
 **Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : tant que
 l'Apps Script tourne (jusqu'à la bascule T3), il est la référence. Ses sorties
 sont enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
 réels de `#ltm-app-news` (sans e-mail ni identifiant), un cas synthétique qui
-passe par chaque branche, un jour vide, un jour à un signal de chaque sorte —
-et les en-têtes des onglets dans `apps/reporting/test/fixtures/sheet-columns.json`.
+passe par chaque branche, un jour vide, un jour à un signal de chaque sorte.
 Le portage doit les reproduire à l'identique. Après une modification de
 `slack-report`, régénérer depuis la racine du dépôt :
 
@@ -175,4 +177,4 @@ pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
 ## Pas encore là
 
 - Les montants du rapport (Stripe, stores).
-- Son envoi : Slack, feuille Looker, planification, état `daily_reports`.
+- Son envoi : Slack, planification, état `daily_reports`.
