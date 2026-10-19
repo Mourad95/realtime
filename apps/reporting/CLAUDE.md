@@ -11,10 +11,9 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
 
 - **fil** `#ltm-app-news` — un message par fait de compte (`apps/reporting/src/feed/`) ;
 - **alertes** d'exploitation (`apps/reporting/src/slack/alerter.ts`) ;
-- **rapport du matin** — en cours : le calcul, la mise en forme, la lecture
-  des faits du jour (`apps/reporting/src/report/`) et les montants
-  (`apps/reporting/src/stripe/`, `apps/reporting/src/stores/`) existent, pas
-  encore l'envoi. Il remplacera l'Apps Script `slack-report`.
+- **rapport du matin** — chaque jour à 7 h de Paris, celui de la veille
+  (`apps/reporting/src/report/`, montants dans `apps/reporting/src/stripe/` et
+  `apps/reporting/src/stores/`). Il remplacera l'Apps Script `slack-report`.
 
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
 écrit jamais. Il ne parle qu'à l'équipe : les e-mails et Brevo restent au
@@ -127,10 +126,9 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
 
-**Index** : la lecture filtre sur `type` et `occurredAt`. `hub/api` ne pose
-aujourd'hui aucun index qui la serve (`FACT_INDEXES`,
-`services/facts/factJournal.ts`) ; `{type: 1, occurredAt: 1}` est à ajouter
-côté `hub/api` avant la mise en service du rapport.
+**Index** : la lecture filtre sur `type` et `occurredAt`, servie par
+`report_by_type_day` (`hub/api` `FACT_INDEXES`, `services/facts/factJournal.ts`,
+PR 1178, à déployer avant la mise en service du rapport).
 
 ### Les montants
 
@@ -174,17 +172,60 @@ CA et s'affiche « non converti ». Fichier BCE injoignable : `eurOnly`, seul
 l'euro compte.
 
 **Index** : `saleFactsByReference` filtre sur `type` et
-`payload.orderReference` ; aucun index de `hub/api` ne sert ce second champ.
+`payload.orderReference`, servi par l'index partiel `payment_by_order_reference`
+(même PR 1178).
+
+**Rattrapage** : les paiements HUB antérieurs au journal n'ont pas de fait ;
+`hub/api` `scripts/backfill-payment-facts.js` (PR 1178, passe à blanc par
+défaut) les journalise depuis Stripe, pour que leurs remboursements se
+rattachent.
+
+### L'envoi
+
+- **Planification** (`report.service.ts`) : à 7 h de Paris, le rapport de la
+  veille. Démarré après 7 h, le service rattrape la veille si elle n'est pas
+  partie. Un échec se retente toutes les 10 min jusqu'à minuit ; l'alerte
+  `report:failed` part au plus une fois par heure. Les jours plus anciens se
+  rejouent par la CLI.
+- **État** (`report-store.ts`) : `daily_reports`, un document par jour
+  (`_id` = AAAA-MM-JJ) : agrégat, ids non rattachés, taux BCE lus ou non,
+  `computedAt`, et `slack.status`. Un rejeu recalcule le document.
+- **Au plus un envoi par jour** : `slack` est réservé (`processing`) avant
+  l'envoi. Rien de parti (`not_sent`) rend la réservation ; refusé
+  (`failed`) ou peut-être posté (`uncertain`) ne se renvoie jamais et part en
+  alerte. Une réservation trouvée en `processing` au démarrage (arrêt pendant
+  l'envoi) passe `uncertain`, avec alerte.
+- **Alertes** : lignes Stripe HUB non rattachées (20 ids au plus), taux BCE
+  indisponibles, rapport refusé, incertain ou non envoyé.
+- **Rejeu** (`report-cli.ts`), dans le conteneur :
+
+  ```bash
+  docker exec ltm-reporting node dist/report-cli.js --date AAAA-MM-JJ
+  ```
+
+  Recalcule le jour ; Slack ne le reçoit que s'il ne l'a jamais reçu.
+- **Facultatif** : sans ses trois variables, le service démarre sans rapport
+  (avertissement au démarrage) et le fil tourne ; une partie seulement
+  l'empêche de démarrer.
 
 ## Configuration
 
-Les six variables sont décrites dans `apps/reporting/.env.example`. Le service
-**refuse de démarrer** si l'une manque ou est invalide, et ne nomme que les
+Les variables sont décrites dans `apps/reporting/.env.example`. Le service
+**refuse de démarrer** si l'une des six obligatoires manque ou est invalide, ou
+si une partie seulement des trois du rapport est posée ; il ne nomme que les
 variables fautives : leurs valeurs portent des identifiants.
 
 Accès propres au service, créés par un humain : utilisateur Atlas
 `ltm-reporting` (lecture de `facts` et `users`, écriture dans sa base propre),
-webhook du fil, webhook des alertes.
+webhook du fil, webhook des alertes, webhook du rapport, et une clé Stripe
+**restreinte** (`rk_live_…`, une clé secrète `sk_` est refusée) par compte.
+
+Clés Stripe : le rapport lit les balance transactions avec leur PaymentIntent
+dépliée (`GET /v1/balance_transactions`, deux comptes) et les sessions Checkout
+(`GET /v1/checkout/sessions/:id`, HUB). Ne donner que la lecture de ces
+ressources. Méthode de Stripe (docs.stripe.com/keys/restricted-api-keys, lu le
+19/10) : créer d'abord la clé en environnement de test et lancer la CLI de
+rejeu ; une permission manquante renvoie une erreur qui la nomme.
 
 ## Déploiement
 
@@ -202,7 +243,8 @@ CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
    - un run devenu périmé (la branche porte depuis une version plus récente de
      l'app) échoue sans rien déployer ;
    - le `.env` est généré à partir du groupe Library `ltm-reporting-{preprod,prod}` ;
-     une variable absente fait échouer le run, nommée, sans valeur ;
+     une variable obligatoire absente fait échouer le run, nommée, sans
+     valeur ; une variable du rapport absente n'est pas écrite ;
    - `.env`, `docker-compose.yml`, `deploy.sh` et l'image sont déposés dans
      `DEPLOY_DIR` (`/home/deploy/ltm-reporting`) : aucun clone sur l'hôte ;
    - `deploy/deploy.sh` charge l'image, relance le conteneur `ltm-reporting`,
@@ -218,10 +260,11 @@ plus) se termine au lieu de passer `uncertain`.
 `ltm-reporting` ; groupes Library `ltm-reporting-{preprod,prod}` (les six
 variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
 pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
+Pour le rapport, ensuite : `SLACK_WEBHOOK_URL_REPORT`, `STRIPE_KEY_HUB` et
+`STRIPE_KEY_LEGACY` en secret dans les deux groupes.
 
 ## Pas encore là
 
-- L'envoi du rapport : Slack, planification, état `daily_reports`, alertes
-  (lignes non rattachées, source en échec, taux BCE indisponibles).
-- Le câblage des montants : clés Stripe restreintes en lecture (balance,
-  charges, refunds, PaymentIntents, sessions Checkout) des deux comptes.
+- La mise en service du rapport : clés Stripe restreintes et webhook du
+  rapport (Library), index et rattrapage de la PR 1178 en prod.
+- La semaine fantôme (T2) puis la bascule (T3) depuis l'Apps Script.

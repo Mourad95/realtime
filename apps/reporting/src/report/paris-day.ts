@@ -22,11 +22,37 @@ function parisOffsetMs(at: Date): number {
  */
 const parisMidnight = (utcMidnight: number) => new Date(utcMidnight - parisOffsetMs(new Date(utcMidnight)));
 
-/** Bornes UTC du jour de Paris `day` (AAAA-MM-JJ) : `start` inclus, `end` exclu. */
-export function parisDayRange(day: string): { start: Date; end: Date } {
-  const utcMidnight = Date.parse(`${day}T00:00:00Z`);
-  if (!DAY.test(day) || new Date(utcMidnight).toISOString().slice(0, 10) !== day) {
+/** Minuit UTC du jour `day` (AAAA-MM-JJ) ; lève si ce n'est pas un jour du calendrier. */
+function utcMidnightOf(day: string): number {
+  const utcMidnight = DAY.test(day) ? Date.parse(`${day}T00:00:00Z`) : Number.NaN;
+  if (Number.isNaN(utcMidnight) || new Date(utcMidnight).toISOString().slice(0, 10) !== day) {
     throw new Error(`Jour invalide : ${day} (attendu AAAA-MM-JJ)`);
   }
+  return utcMidnight;
+}
+
+/** Bornes UTC du jour de Paris `day` (AAAA-MM-JJ) : `start` inclus, `end` exclu. */
+export function parisDayRange(day: string): { start: Date; end: Date } {
+  const utcMidnight = utcMidnightOf(day);
   return { start: parisMidnight(utcMidnight), end: parisMidnight(utcMidnight + DAY_MS) };
+}
+
+/** Le jour `day` décalé de `days` jours. */
+export const shiftDay = (day: string, days: number) =>
+  new Date(utcMidnightOf(day) + days * DAY_MS).toISOString().slice(0, 10);
+
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Le jour de Paris (AAAA-MM-JJ) de l'instant `at`. */
+export const parisDayOf = (at: Date) => dayFormat.format(at);
+
+/**
+ * L'instant `hour` h 00 à Paris le jour `day`. Valable à partir de 3 h : le
+ * changement d'heure (01:00 UTC) est passé, le décalage de cet instant en UTC
+ * est donc celui de l'heure de Paris.
+ */
+export function parisTime(day: string, hour: number): Date {
+  if (!Number.isInteger(hour) || hour < 3 || hour > 23) throw new Error(`Heure hors de 3–23 : ${hour}`);
+  const utc = utcMidnightOf(day) + hour * 3600_000;
+  return new Date(utc - parisOffsetMs(new Date(utc)));
 }

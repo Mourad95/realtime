@@ -1,10 +1,21 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { MongoClient, type Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { AppModule, CONFIG, connectMongo, createFeedService, MongoLifecycle } from './app.module';
+import {
+  AppModule,
+  CONFIG,
+  connectMongo,
+  createFeedService,
+  createReportDeps,
+  createReportService,
+  MongoLifecycle,
+  REPORT,
+} from './app.module';
 import type { ReportingConfig } from './config';
 import { FeedService } from './feed/feed.service';
+import { ReportDisabled, ReportService } from './report/report.service';
 
 const CONFIG_VALUE: ReportingConfig = {
   mongoUri: 'mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100',
@@ -13,7 +24,10 @@ const CONFIG_VALUE: ReportingConfig = {
   feedWebhook: 'https://hooks.slack.test/feed',
   alertWebhook: 'https://hooks.slack.test/error',
   envTag: 'PREPROD',
+  report: null,
 };
+
+const REPORT_CONFIG = { webhook: 'https://hooks.slack.test/report', stripeKeys: { hub: 'rk_test_hub', legacy: 'rk_test_legacy' } };
 
 function fakeClient() {
   const createIndex = vi.fn<() => Promise<string>>(async () => 'ok');
@@ -34,6 +48,34 @@ describe('câblage', () => {
     expect(createIndex).toHaveBeenCalledTimes(2);
   });
 
+  it('createReportService : désactivé sans ses variables, sinon lit les deux bases', () => {
+    const { client, db } = fakeClient();
+    expect(createReportService(CONFIG_VALUE, client)).toBeInstanceOf(ReportDisabled);
+    expect(db).not.toHaveBeenCalled();
+    expect(createReportService({ ...CONFIG_VALUE, report: REPORT_CONFIG }, client)).toBeInstanceOf(ReportService);
+    expect(db.mock.calls.map(([name]) => name)).toEqual(['db_user', 'db_reporting']);
+  });
+
+  it('createReportDeps : rapport sur son webhook, alertes sur le leur, taux BCE lus', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { client } = fakeClient();
+      const deps = createReportDeps(CONFIG_VALUE, REPORT_CONFIG, client, new Logger('test'));
+      expect(await deps.post({ text: 'rapport' })).toEqual({ kind: 'sent' });
+      await deps.alerts.raise('k', 'alerte');
+      await expect(deps.sources.fetchRates()).rejects.toThrow('aucun taux');
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+        'https://hooks.slack.test/report',
+        'https://hooks.slack.test/error',
+        expect.stringContaining('ecb.europa.eu'),
+      ]);
+      expect(deps.prefix).toBe('[PREPROD] ');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('le module ferme la connexion Mongo après l’arrêt du fil', async () => {
     const { client, close } = fakeClient();
     const order: string[] = [];
@@ -51,6 +93,7 @@ describe('câblage', () => {
       .compile();
     await moduleRef.init();
     expect(moduleRef.get(MongoLifecycle)).toBeInstanceOf(MongoLifecycle);
+    expect(moduleRef.get(REPORT)).toBeInstanceOf(ReportDisabled);
     await moduleRef.close();
     expect(order).toEqual(['feed', 'mongo']);
   });
