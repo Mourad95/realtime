@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { GOLDEN, fact, reportEvents } from '../../test/v57-rules';
+import { feedText } from '../feed/feed-text';
+import { aggregate } from './aggregate';
+import { reportEventsOf } from './from-facts';
+import type { ReportEvent } from './report-event';
+
+const AT = new Date('2026-10-19T10:00:00Z');
+const doc = (type: string, payload: Record<string, unknown>) => ({ _id: `${type}:x`, type, occurredAt: AT, recordedAt: AT, payload });
+
+describe('faits de compte : mêmes compteurs que slack-report sur le message du fil', () => {
+  it.each(GOLDEN)('$name', ({ fact: f, events }) => {
+    expect(aggregate(reportEventsOf(f))).toStrictEqual(aggregate(events as ReportEvent[]));
+  });
+
+  it("retire les espaces d'un libellé d'offre, comme la relecture du message", () => {
+    const started = fact('subscription.started', { language: 'FR', offerType: 'solo', service: 'BassConvert', offerLabel: 'Solo ' });
+    const fromMessage = reportEvents(feedText(started, 'a@b.fr')) as ReportEvent[];
+    expect(aggregate(reportEventsOf(started))).toStrictEqual(aggregate(fromMessage));
+  });
+
+  it("ne compte pas le départ d'un plan remplacé, que le fil ne poste pas", () => {
+    const superseded = fact('subscription.ended', { language: 'FR', offerType: 'solo', reason: 'superseded' });
+    expect(reportEventsOf(superseded)).toEqual([]);
+  });
+
+  it("compte une première utilisation PianoGo sans plateforme en surface inconnue", () => {
+    const firstUse = fact('app.first_used', { language: 'FR', app: 'pianogo' });
+    expect(reportEventsOf(firstUse)).toEqual([{ type: 'first_use', family: 'learning', app: 'PianoGo', surface: 'unknown' }]);
+  });
+});
+
+const hub = { account: 'hub', family: 'transcription' };
+const legacy = { account: 'legacy', family: 'learning' };
+
+describe('faits de facturation Stripe', () => {
+  it.each<[string, string, Record<string, unknown>, ReportEvent[]]>([
+    ['HUB, conversion d’essai', 'payment.succeeded', { ...hub, kind: 'trial_conversion' }, [
+      { type: 'trial_conversion', family: 'transcription' },
+    ]],
+    ['HUB, nouveau client : compté par subscription.started', 'payment.succeeded', { ...hub, kind: 'new' }, []],
+    ['HUB, renouvellement : montant seul (R6)', 'payment.succeeded', { ...hub, kind: 'renewal' }, []],
+    ['legacy, nouveau client', 'payment.succeeded', { ...legacy, kind: 'new' }, [
+      { type: 'subscription', family: 'learning', store: 'web' },
+    ]],
+    ['legacy, conversion d’essai : abonné et essai converti', 'payment.succeeded', { ...legacy, kind: 'trial_conversion' }, [
+      { type: 'subscription', family: 'learning', store: 'web' },
+      { type: 'trial_conversion', family: 'learning' },
+    ]],
+    ['legacy, renouvellement : montant seul (R6)', 'payment.succeeded', { ...legacy, kind: 'renewal' }, []],
+    ['essai HUB', 'subscription.trial_started', hub, [{ type: 'trial_start', family: 'transcription' }]],
+    ['essai legacy', 'subscription.trial_started', legacy, [{ type: 'trial_start', family: 'learning' }]],
+    ['signal HUB', 'billing.signal', { ...hub, signal: 'dunning' }, [
+      { type: 'signal', family: 'transcription', signal: 'dunning' },
+    ]],
+    ['annulation programmée legacy', 'billing.signal', { ...legacy, signal: 'cancel_scheduled' }, [
+      { type: 'signal', family: 'learning', signal: 'cancel_scheduled' },
+    ]],
+    ['départ legacy', 'billing.signal', { ...legacy, signal: 'ended' }, [{ type: 'unsubscribe', family: 'learning' }]],
+    ['ended HUB : départ compté par subscription.ended', 'billing.signal', { ...hub, signal: 'ended' }, []],
+    ['litige, compté au Hub', 'billing.signal', { ...hub, signal: 'dispute_opened' }, [
+      { type: 'signal', family: 'hub', signal: 'dispute' },
+    ]],
+  ])('%s', (_name, type, payload, expected) => {
+    expect(reportEventsOf(doc(type, payload))).toEqual(expected);
+  });
+
+  it('un signal HUB tombe dans le bon compteur de famille', () => {
+    const agg = aggregate(reportEventsOf(doc('billing.signal', { ...hub, signal: 'cancel_scheduled' })));
+    expect(agg.transcription.intentions).toBe(1);
+  });
+});
+
+const store = (kind: string, extra: Record<string, unknown> = {}) =>
+  doc('store.event', { store: 'apple', kind, sandbox: false, b2b: false, externalEventId: 'n1', ...extra });
+
+describe('faits store', () => {
+  it.each<[string, ReportEvent[]]>([
+    ['TRIAL_START', [{ type: 'trial_start', family: 'learning' }]],
+    ['SUBSCRIBED', [{ type: 'subscription', family: 'learning', store: 'apple' }]],
+    ['RESUBSCRIBE', [{ type: 'resubscribe', family: 'learning' }]],
+    ['RECOVERED', [{ type: 'recovered', family: 'learning' }]],
+    ['REFUND_REVERSED', [{ type: 'refund_reversed', family: 'learning' }]],
+    ['DID_FAIL_TO_RENEW', [{ type: 'risk', family: 'learning', risk: 'failed_rebill' }]],
+    ['ON_HOLD', [{ type: 'risk', family: 'learning', risk: 'on_hold' }]],
+    ['GRACE_PERIOD_EXPIRED', [{ type: 'risk', family: 'learning', risk: 'grace_expired' }]],
+    ['AUTO_RENEW_DISABLED', [{ type: 'risk', family: 'learning', risk: 'intention' }]],
+    ['EXPIRED', [{ type: 'unsubscribe', family: 'learning' }]],
+    ['DID_RENEW', []],
+    ['REFUND', []],
+    ['REVOKE', []],
+    ['PRICE_INCREASE_CONFIRMED', []],
+    ['OFFER_REDEEMED', []],
+    ['RENEWAL_EXTENDED', []],
+    ['DID_CHANGE_RENEWAL_PREF', []],
+  ])('%s', (kind, expected) => {
+    expect(reportEventsOf(store(kind))).toEqual(expected);
+  });
+
+  it('isole les essais et abonnements B2B en cohortes', () => {
+    expect(reportEventsOf(store('TRIAL_START', { b2b: true }))).toEqual([
+      { type: 'cohort', family: 'learning', cohort: 'b2b_trial' },
+    ]);
+    expect(reportEventsOf(store('SUBSCRIBED', { store: 'google', b2b: true }))).toEqual([
+      { type: 'cohort', family: 'learning', cohort: 'b2b_subscription' },
+    ]);
+  });
+
+  it('ignore le bac à sable', () => {
+    expect(reportEventsOf(store('SUBSCRIBED', { sandbox: true }))).toEqual([]);
+  });
+
+  it('montre un type store inconnu en non reconnu', () => {
+    expect(reportEventsOf(store('NEW_KIND'))).toEqual([
+      { type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: 'store.event NEW_KIND' },
+    ]);
+  });
+});
+
+describe('document hors contrat', () => {
+  it.each([
+    ['champ requis absent', doc('billing.signal', { account: 'hub', signal: 'dunning' }), 'billing.signal hors contrat'],
+    ['date en texte', { ...doc('account.signed_up', { userId: '0123456789abcdef01234567', language: 'FR' }), occurredAt: 'hier' }, 'account.signed_up hors contrat'],
+    ['sans type', { _id: 'x' }, 'sans type hors contrat'],
+    ['nul', null, 'sans type hors contrat'],
+  ])('%s : ressort en non reconnu sous son type', (_name, document, excerpt) => {
+    expect(reportEventsOf(document)).toEqual([{ type: 'unrecognized', family: 'hub', bot: 'facts', excerpt }]);
+  });
+
+  it('ignore un champ ajouté par hub/api', () => {
+    const payment = doc('payment.succeeded', { ...hub, kind: 'trial_conversion', amount: 999, currency: 'eur', newField: 1 });
+    expect(reportEventsOf(payment)).toEqual([{ type: 'trial_conversion', family: 'transcription' }]);
+  });
+});

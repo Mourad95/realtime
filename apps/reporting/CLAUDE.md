@@ -11,9 +11,9 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
 
 - **fil** `#ltm-app-news` — un message par fait de compte (`apps/reporting/src/feed/`) ;
 - **alertes** d'exploitation (`apps/reporting/src/slack/alerter.ts`) ;
-- **rapport du matin** — en cours : le calcul et la mise en forme existent
-  (`apps/reporting/src/report/`), pas encore ses sources ni son envoi. Il
-  remplacera l'Apps Script `slack-report`.
+- **rapport du matin** — en cours : le calcul, la mise en forme et la lecture
+  des faits du jour existent (`apps/reporting/src/report/`), pas encore les
+  montants ni l'envoi. Il remplacera l'Apps Script `slack-report`.
 
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
 écrit jamais. Il ne parle qu'à l'équipe : les e-mails et Brevo restent au
@@ -93,6 +93,42 @@ Le portage doit les reproduire à l'identique. Après une modification de
 node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
 ```
 
+### Les faits du jour
+
+- `paris-day.ts` : le jour du rapport est un jour de Paris, comme celui de
+  l'Apps Script (23 h ou 25 h aux changements d'heure).
+- `day-facts.ts` : lit dans `facts` les types du rapport (`REPORT_FACT_TYPES`,
+  `report-fact.ts`) dont `occurredAt` tombe ce jour-là, **tous relais
+  confondus** (le fil, lui, ne lit que `queue`). `occurredAt` est l'heure de la
+  source : un webhook rejoué le lendemain compte pour son jour.
+- `from-facts.ts` : un fait → ses événements, avec les compteurs de
+  `slack-report`. Les faits de compte sont vérifiés contre les règles v57
+  rejouées sur le message du fil (`apps/reporting/test/v57-rules.ts`).
+
+**Écarts voulus avec l'Apps Script**, chacun testé dans
+`apps/reporting/src/report/from-facts.spec.ts` :
+
+- conversion d'essai legacy : compte l'abonné **et** l'essai converti
+  (l'Apps Script ne comptait que l'abonné) ;
+- signaux Stripe legacy (annulation programmée ou retirée, pause, reprise) :
+  comptés en apprentissage ; l'Apps Script n'en lisait aucun (ses règles
+  exigent « · HUB ») ;
+- `REVOKE`, `PRICE_INCREASE_CONFIRMED`, `OFFER_REDEEMED`, `RENEWAL_EXTENDED`,
+  `DID_CHANGE_RENEWAL_PREF` : connus, non comptés ; ils ressortaient en « non
+  reconnus » ;
+- un fait hors contrat ou un type store inconnu ressort en « non reconnu »,
+  bot `facts`, sous son type.
+
+**Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
+Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis). **Montants**
+(CA, remboursements, prix store, `DID_RENEW`, `REFUND`) : viendront des balance
+transactions Stripe et des prix store, pas des faits.
+
+**Index** : la lecture filtre sur `type` et `occurredAt`. `hub/api` ne pose
+aujourd'hui aucun index qui la serve (`FACT_INDEXES`,
+`services/facts/factJournal.ts`) ; `{type: 1, occurredAt: 1}` est à ajouter
+côté `hub/api` avant la mise en service du rapport.
+
 ## Configuration
 
 Les six variables sont décrites dans `apps/reporting/.env.example`. Le service
@@ -138,6 +174,5 @@ pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
 
 ## Pas encore là
 
-- Les sources du rapport : faits du jour (`facts`), montants (Stripe,
-  stores).
+- Les montants du rapport (Stripe, stores).
 - Son envoi : Slack, feuille Looker, planification, état `daily_reports`.
