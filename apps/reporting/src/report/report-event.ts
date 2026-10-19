@@ -34,3 +34,6 @@ export type ReportEvent =
   | Of<'ignored'>;
 
 export type ReportEventType = ReportEvent['type'];
+
+/** Ce que le rapport n'a pas su compter, affiché sous la source (`bot`) qui l'a produit. */
+export const unrecognized = (bot: string, excerpt: string): ReportEvent => ({ type: 'unrecognized', family: 'hub', bot, excerpt });

@@ -4,6 +4,7 @@
  * lendemain compte pour son jour. Lecture seule.
  */
 import type { Db, Document } from 'mongodb';
+import type { ToEur } from '../stores/store-money';
 import { reportEventsOf } from './from-facts';
 import { parisDayRange } from './paris-day';
 import type { ReportEvent } from './report-event';
@@ -20,6 +21,7 @@ export function readDayFacts(factsDb: Db, day: string): Promise<Document[]> {
     .toArray();
 }
 
-export async function dayReportEvents(factsDb: Db, day: string): Promise<ReportEvent[]> {
-  return (await readDayFacts(factsDb, day)).flatMap(reportEventsOf);
+/** `toEur` convertit les prix store (taux BCE, `apps/reporting/src/stores/store-money.ts`). */
+export async function dayReportEvents(factsDb: Db, day: string, toEur: ToEur): Promise<ReportEvent[]> {
+  return (await readDayFacts(factsDb, day)).flatMap((document) => reportEventsOf(document, toEur));
 }

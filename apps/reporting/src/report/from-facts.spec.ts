@@ -86,8 +86,8 @@ describe('faits store', () => {
     ['GRACE_PERIOD_EXPIRED', [{ type: 'risk', family: 'learning', risk: 'grace_expired' }]],
     ['AUTO_RENEW_DISABLED', [{ type: 'risk', family: 'learning', risk: 'intention' }]],
     ['EXPIRED', [{ type: 'unsubscribe', family: 'learning' }]],
-    ['DID_RENEW', []],
-    ['REFUND', []],
+    ['DID_RENEW', [{ type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: 'store.event DID_RENEW sans prix' }]],
+    ['REFUND', [{ type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: 'store.event REFUND sans prix' }]],
     ['REVOKE', []],
     ['PRICE_INCREASE_CONFIRMED', []],
     ['OFFER_REDEEMED', []],
@@ -103,6 +103,38 @@ describe('faits store', () => {
     ]);
     expect(reportEventsOf(store('SUBSCRIBED', { store: 'google', b2b: true }))).toEqual([
       { type: 'cohort', family: 'learning', cohort: 'b2b_subscription' },
+    ]);
+  });
+
+  const priced = { priceMillis: 9990, currency: 'eur' };
+  const usd = { priceMillis: 9990, currency: 'usd' };
+
+  it.each<[string, Record<string, unknown>, ReportEvent[]]>([
+    ['SUBSCRIBED', priced, [
+      { type: 'subscription', family: 'learning', store: 'apple' },
+      { type: 'revenue', family: 'learning', kind: 'new', amount: 9.99 },
+    ]],
+    ['SUBSCRIBED', usd, [
+      { type: 'subscription', family: 'learning', store: 'apple' },
+      { type: 'unconverted', family: 'learning', currency: 'USD', amount: 9.99 },
+    ]],
+    ['DID_RENEW', priced, [{ type: 'revenue', family: 'learning', kind: 'renewal', amount: 9.99 }]],
+    ['DID_RENEW', usd, [{ type: 'unconverted', family: 'learning', currency: 'USD', amount: 9.99 }]],
+    ['REFUND', priced, [{ type: 'refund', family: 'learning', amount: 9.99 }]],
+    ['RESUBSCRIBE', priced, [{ type: 'resubscribe', family: 'learning', amount: 9.99 }]],
+    ['RECOVERED', usd, [
+      { type: 'recovered', family: 'learning' },
+      { type: 'unconverted', family: 'learning', currency: 'USD', amount: 9.99 },
+    ]],
+    ['SUBSCRIBED', { ...priced, b2b: true }, [{ type: 'cohort', family: 'learning', cohort: 'b2b_subscription' }]],
+  ])('%s avec prix %o', (kind, extra, expected) => {
+    expect(reportEventsOf(store(kind, extra))).toEqual(expected);
+  });
+
+  it('convertit un prix store par le convertisseur reçu', () => {
+    const toEur = (amount: number, currency: string) => (currency === 'USD' ? amount / 2 : null);
+    expect(reportEventsOf(store('DID_RENEW', usd), toEur)).toEqual([
+      { type: 'revenue', family: 'learning', kind: 'renewal', amount: 5 },
     ]);
   });
 

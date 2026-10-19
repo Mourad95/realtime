@@ -11,9 +11,10 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
 
 - **fil** `#ltm-app-news` — un message par fait de compte (`apps/reporting/src/feed/`) ;
 - **alertes** d'exploitation (`apps/reporting/src/slack/alerter.ts`) ;
-- **rapport du matin** — en cours : le calcul, la mise en forme et la lecture
-  des faits du jour existent (`apps/reporting/src/report/`), pas encore les
-  montants ni l'envoi. Il remplacera l'Apps Script `slack-report`.
+- **rapport du matin** — en cours : le calcul, la mise en forme, la lecture
+  des faits du jour (`apps/reporting/src/report/`) et les montants
+  (`apps/reporting/src/stripe/`, `apps/reporting/src/stores/`) existent, pas
+  encore l'envoi. Il remplacera l'Apps Script `slack-report`.
 
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
 écrit jamais. Il ne parle qu'à l'équipe : les e-mails et Brevo restent au
@@ -115,6 +116,8 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
 - signaux Stripe legacy (annulation programmée ou retirée, pause, reprise) :
   comptés en apprentissage ; l'Apps Script n'en lisait aucun (ses règles
   exigent « · HUB ») ;
+- `DID_RENEW` ou `REFUND` sans prix : « non reconnu » (`store.event X sans
+  prix`) plutôt qu'un montant disparu en silence ;
 - `REVOKE`, `PRICE_INCREASE_CONFIRMED`, `OFFER_REDEEMED`, `RENEWAL_EXTENDED`,
   `DID_CHANGE_RENEWAL_PREF` : connus, non comptés ; ils ressortaient en « non
   reconnus » ;
@@ -122,14 +125,56 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   bot `facts`, sous son type.
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
-Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis). **Montants**
-(CA, remboursements, prix store, `DID_RENEW`, `REFUND`) : viendront des balance
-transactions Stripe et des prix store, pas des faits.
+Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
 
 **Index** : la lecture filtre sur `type` et `occurredAt`. `hub/api` ne pose
 aujourd'hui aucun index qui la serve (`FACT_INDEXES`,
 `services/facts/factJournal.ts`) ; `{type: 1, occurredAt: 1}` est à ajouter
 côté `hub/api` avant la mise en service du rapport.
+
+### Les montants
+
+**Stripe** (`apps/reporting/src/stripe/`) : le CA est l'encaissé brut du jour
+de Paris, lu dans les balance transactions des deux comptes (HUB et legacy),
+en euros réels : les taux fixes de `slack-report/currency.gs` ne servent plus. Le `revenueMetricsV2` de
+`hub/api` (facturé TTC du jour UTC) reste la référence des KPI admin : deux
+définitions, écart assumé.
+
+- `balance-line.ts` (pur) classe chaque transaction d'après les types de
+  Stripe (`docs.stripe.com/reports/balance-transaction-types`) : `charge`,
+  `payment` → CA ; `payment_failure_refund` (prélèvement différé échoué) → CA
+  négatif ; `refund`, `payment_refund` → remboursement ; `refund_failure` →
+  remboursement négatif. Frais, virements, ajustements de litige : ignorés.
+- `attribute.ts` (pur) donne la famille :
+  - carte **GiftUp** (métadonnée `Gift Up Order Id`, titre lu dans
+    « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
+    `giftCardFamily(titre)`, portage de `slack-report/rules.gs`. Les titres
+    réels (« Carte Pianiste - 3 mois »…) y tombent en `hub` ;
+  - compte **legacy** : apprentissage, sans lire les faits (comme `familyOf`,
+    `hub/api` `services/facts/stripeBillingFacts.ts`) ;
+  - compte **HUB** : famille et `kind` du fait `payment.succeeded` dont
+    `orderReference` égale l'`order_reference` de la PaymentIntent. Une
+    référence `cs_…` sans fait se résout par la facture de sa session
+    (`stripe-day.ts`).
+- **Non rattaché** : une ligne HUB sans fait sort du CA, ressort en « non
+  reconnu » (bot `stripe`) et dans `unattributed`, destiné à l'alerte. Le
+  journal ne contient des `payment.succeeded` que depuis le 16/10 15:21 UTC :
+  le remboursement d'un paiement antérieur n'a pas de fait.
+- Une devise de solde autre que l'euro ressort en « non converti ».
+
+Relevé du 18/10 (HUB) : 16 ventes sur 17 rattachées ; la dix-septième est un
+achat ponctuel dont `hub/api` (`main`) a refusé le fait (`cs_live_`, corrigé
+sur `develop`).
+
+**Stores** (`apps/reporting/src/stores/`) : `priceMillis` / 1000 dans la devise
+du fait, converti au taux de la BCE du jour UTC d'`occurredAt`
+(`ecb-rates.ts`, portage de `hub/api` `services/reporting/stores/ecbRates.ts` :
+dernier jour publié, au plus 7 jours en arrière). Sans taux, le montant sort du
+CA et s'affiche « non converti ». Fichier BCE injoignable : `eurOnly`, seul
+l'euro compte.
+
+**Index** : `saleFactsByReference` filtre sur `type` et
+`payload.orderReference` ; aucun index de `hub/api` ne sert ce second champ.
 
 ## Configuration
 
@@ -176,5 +221,7 @@ pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
 
 ## Pas encore là
 
-- Les montants du rapport (Stripe, stores).
-- Son envoi : Slack, planification, état `daily_reports`.
+- L'envoi du rapport : Slack, planification, état `daily_reports`, alertes
+  (lignes non rattachées, source en échec, taux BCE indisponibles).
+- Le câblage des montants : clés Stripe restreintes en lecture (balance,
+  charges, refunds, PaymentIntents, sessions Checkout) des deux comptes.
