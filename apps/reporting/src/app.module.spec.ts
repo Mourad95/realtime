@@ -27,7 +27,7 @@ const CONFIG_VALUE: ReportingConfig = {
   report: null,
 };
 
-const REPORT_CONFIG = { webhook: 'https://hooks.slack.test/report', stripeKeys: { hub: 'rk_test_hub', legacy: 'rk_test_legacy' } };
+const REPORT_CONFIG = { stripeKeys: { hub: 'rk_test_hub', legacy: 'rk_test_legacy' } };
 
 function fakeClient() {
   const createIndex = vi.fn<() => Promise<string>>(async () => 'ok');
@@ -56,7 +56,7 @@ describe('câblage', () => {
     expect(db.mock.calls.map(([name]) => name)).toEqual(['db_user', 'db_reporting']);
   });
 
-  it('createReportDeps : rapport sur son webhook, alertes sur le leur, taux BCE lus', async () => {
+  it('createReportDeps : rapport sur le webhook du fil, alertes sur le leur, taux BCE lus', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
     vi.stubGlobal('fetch', fetchMock);
     try {
@@ -66,7 +66,7 @@ describe('câblage', () => {
       await deps.alerts.raise('k', 'alerte');
       await expect(deps.sources.fetchRates()).rejects.toThrow('aucun taux');
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-        'https://hooks.slack.test/report',
+        'https://hooks.slack.test/feed',
         'https://hooks.slack.test/error',
         expect.stringContaining('ecb.europa.eu'),
       ]);

@@ -29,7 +29,7 @@ export async function runReportCli(
 ): Promise<RunResult> {
   const day = dateArg(argv);
   const config = readConfig(env);
-  if (!config.report) throw new Error('rapport désactivé : SLACK_WEBHOOK_URL_REPORT, STRIPE_KEY_HUB et STRIPE_KEY_LEGACY absentes');
+  if (!config.report) throw new Error('rapport désactivé : STRIPE_KEY_HUB et STRIPE_KEY_LEGACY absentes');
   const client = await connect(config);
   try {
     return await runReport(createReportDeps(config, config.report, client, new Logger('report-cli')), day);

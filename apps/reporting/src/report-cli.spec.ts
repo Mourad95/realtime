@@ -15,7 +15,6 @@ const ENV = {
 };
 const REPORT_ENV = {
   ...ENV,
-  SLACK_WEBHOOK_URL_REPORT: 'https://hooks.slack.test/report',
   STRIPE_KEY_HUB: 'rk_test_hub',
   STRIPE_KEY_LEGACY: 'rk_test_legacy',
 };

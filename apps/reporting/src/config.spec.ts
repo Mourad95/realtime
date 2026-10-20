@@ -24,25 +24,23 @@ describe('readConfig', () => {
   });
 
   const REPORT_ENV = {
-    SLACK_WEBHOOK_URL_REPORT: 'https://hooks.slack.test/report',
     STRIPE_KEY_HUB: 'rk_live_hub',
     STRIPE_KEY_LEGACY: 'rk_test_legacy',
   };
 
-  it('active le rapport quand ses trois variables sont posées', () => {
+  it('active le rapport quand ses deux clés sont posées', () => {
     expect(readConfig({ ...ENV, ...REPORT_ENV }).report).toEqual({
-      webhook: REPORT_ENV.SLACK_WEBHOOK_URL_REPORT,
       stripeKeys: { hub: 'rk_live_hub', legacy: 'rk_test_legacy' },
     });
   });
 
   it('une variable vide vaut une variable absente', () => {
-    expect(readConfig({ ...ENV, SLACK_WEBHOOK_URL_REPORT: '', STRIPE_KEY_HUB: '', STRIPE_KEY_LEGACY: '' }).report).toBeNull();
+    expect(readConfig({ ...ENV, STRIPE_KEY_HUB: '', STRIPE_KEY_LEGACY: '' }).report).toBeNull();
   });
 
   it('refuse un rapport à moitié configuré, en nommant ce qui manque', () => {
     expect(() => readConfig({ ...ENV, STRIPE_KEY_HUB: 'rk_live_hub' })).toThrow(
-      'configuration invalide : SLACK_WEBHOOK_URL_REPORT, STRIPE_KEY_LEGACY',
+      'configuration invalide : STRIPE_KEY_LEGACY',
     );
   });
 

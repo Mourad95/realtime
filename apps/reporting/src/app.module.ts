@@ -61,7 +61,7 @@ export function createReportDeps(config: ReportingConfig, report: ReportConfig, 
       fetchRates: () => fetchEcbRates(),
     },
     store: new MongoReportStore(client.db(config.reportingDb)),
-    post: (message) => postToSlack(report.webhook, message),
+    post: (message) => postToSlack(config.feedWebhook, message),
     alerts: createAlerter(config, logger),
     prefix: envPrefix(config.envTag),
   };

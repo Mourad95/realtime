@@ -13,16 +13,14 @@ const envSchema = z.object({
   SLACK_WEBHOOK_URL_FEED: z.url(),
   SLACK_WEBHOOK_URL_ERROR: z.url(),
   ENV_TAG: z.enum(['PROD', 'PREPROD']),
-  SLACK_WEBHOOK_URL_REPORT: optional(z.url()),
   STRIPE_KEY_HUB: optional(restrictedKey),
   STRIPE_KEY_LEGACY: optional(restrictedKey),
 });
 
 /** Les variables du rapport du matin : toutes présentes, ou toutes absentes (rapport désactivé). */
-export const REPORT_VARIABLES = ['SLACK_WEBHOOK_URL_REPORT', 'STRIPE_KEY_HUB', 'STRIPE_KEY_LEGACY'] as const;
+export const REPORT_VARIABLES = ['STRIPE_KEY_HUB', 'STRIPE_KEY_LEGACY'] as const;
 
 export interface ReportConfig {
-  webhook: string;
   stripeKeys: { hub: string; legacy: string };
 }
 
@@ -30,6 +28,7 @@ export interface ReportingConfig {
   mongoUri: string;
   factsDb: string;
   reportingDb: string;
+  /** #ltm-app-news : le fil et le rapport du matin. */
   feedWebhook: string;
   alertWebhook: string;
   envTag: 'PROD' | 'PREPROD';
@@ -48,9 +47,9 @@ const invalid = (names: readonly string[]) => new Error(`configuration invalide 
 function reportConfig(vars: Env): ReportConfig | null {
   const missing = REPORT_VARIABLES.filter((name) => vars[name] === undefined);
   if (missing.length === REPORT_VARIABLES.length) return null;
-  const { SLACK_WEBHOOK_URL_REPORT: webhook, STRIPE_KEY_HUB: hub, STRIPE_KEY_LEGACY: legacy } = vars;
-  if (webhook === undefined || hub === undefined || legacy === undefined) throw invalid(missing);
-  return { webhook, stripeKeys: { hub, legacy } };
+  const { STRIPE_KEY_HUB: hub, STRIPE_KEY_LEGACY: legacy } = vars;
+  if (hub === undefined || legacy === undefined) throw invalid(missing);
+  return { stripeKeys: { hub, legacy } };
 }
 
 /**

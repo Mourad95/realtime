@@ -208,7 +208,7 @@ relancer après la mise en prod de la PR 1135.
   ```
 
   Recalcule le jour ; Slack ne le reçoit que s'il ne l'a jamais reçu.
-- **Facultatif** : sans ses trois variables, le service démarre sans rapport
+- **Facultatif** : sans ses deux clés Stripe, le service démarre sans rapport
   (avertissement au démarrage) et le fil tourne ; une partie seulement
   l'empêche de démarrer.
 
@@ -216,12 +216,12 @@ relancer après la mise en prod de la PR 1135.
 
 Les variables sont décrites dans `apps/reporting/.env.example`. Le service
 **refuse de démarrer** si l'une des six obligatoires manque ou est invalide, ou
-si une partie seulement des trois du rapport est posée ; il ne nomme que les
+si une seule des deux clés du rapport est posée ; il ne nomme que les
 variables fautives : leurs valeurs portent des identifiants.
 
 Accès propres au service, créés par un humain : utilisateur Atlas
 `ltm-reporting` (lecture de `facts` et `users`, écriture dans sa base propre),
-webhook du fil, webhook des alertes, webhook du rapport, et une clé Stripe
+webhook #ltm-app-news (fil et rapport), webhook des alertes, et une clé Stripe
 **restreinte** (`rk_live_…`, une clé secrète `sk_` est refusée) par compte.
 
 Clés Stripe : le rapport lit les balance transactions avec leur PaymentIntent
@@ -264,11 +264,10 @@ plus) se termine au lieu de passer `uncertain`.
 `ltm-reporting` ; groupes Library `ltm-reporting-{preprod,prod}` (les six
 variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
 pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
-Pour le rapport, ensuite : `SLACK_WEBHOOK_URL_REPORT`, `STRIPE_KEY_HUB` et
-`STRIPE_KEY_LEGACY` en secret dans les deux groupes.
+Pour le rapport, ensuite : `STRIPE_KEY_HUB` et `STRIPE_KEY_LEGACY` en secret
+dans les deux groupes ; il poste sur le webhook du fil.
 
 ## Pas encore là
 
-- La mise en service du rapport : clés Stripe restreintes et webhook du
-  rapport (Library), index de la PR 1178 en prod.
+- La mise en service du rapport : clés Stripe restreintes (Library), index de la PR 1178 en prod.
 - La semaine fantôme (T2) puis la bascule (T3) depuis l'Apps Script.

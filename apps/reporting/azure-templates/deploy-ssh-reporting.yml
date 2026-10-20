@@ -10,8 +10,8 @@
 # Variables du groupe Library `ltm-reporting-{preprod,prod}`, décrites dans
 # `apps/reporting/.env.example` : MONGO_URI, SLACK_WEBHOOK_URL_FEED et
 # SLACK_WEBHOOK_URL_ERROR en secret ; FACTS_DB, REPORTING_DB, ENV_TAG en clair.
-# Rapport du matin, facultatif (toutes ou aucune, en secret) :
-# SLACK_WEBHOOK_URL_REPORT, STRIPE_KEY_HUB, STRIPE_KEY_LEGACY.
+# Rapport du matin, facultatif (les deux ou aucune, en secret) :
+# STRIPE_KEY_HUB, STRIPE_KEY_LEGACY.
 # =============================================================================
 parameters:
   - name: sshEndpoint
@@ -66,7 +66,7 @@ steps:
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
         printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"
       done
-      for name in SLACK_WEBHOOK_URL_REPORT STRIPE_KEY_HUB STRIPE_KEY_LEGACY; do
+      for name in STRIPE_KEY_HUB STRIPE_KEY_LEGACY; do
         value="${!name-}"
         if [ -n "$value" ] && [[ "$value" != '$('* ]]; then printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"; fi
       done
@@ -82,7 +82,6 @@ steps:
       SLACK_WEBHOOK_URL_FEED: $(SLACK_WEBHOOK_URL_FEED)
       SLACK_WEBHOOK_URL_ERROR: $(SLACK_WEBHOOK_URL_ERROR)
       ENV_TAG: $(ENV_TAG)
-      SLACK_WEBHOOK_URL_REPORT: $(SLACK_WEBHOOK_URL_REPORT)
       STRIPE_KEY_HUB: $(STRIPE_KEY_HUB)
       STRIPE_KEY_LEGACY: $(STRIPE_KEY_LEGACY)
     displayName: "Préparer .env, compose et script"

@@ -98,6 +98,6 @@ export class ReportDisabled implements OnApplicationBootstrap {
   constructor(private readonly log: Pick<ReportLog, 'warn'>) {}
 
   onApplicationBootstrap(): void {
-    this.log.warn('rapport du matin désactivé : SLACK_WEBHOOK_URL_REPORT, STRIPE_KEY_HUB et STRIPE_KEY_LEGACY absentes');
+    this.log.warn('rapport du matin désactivé : STRIPE_KEY_HUB et STRIPE_KEY_LEGACY absentes');
   }
 }
