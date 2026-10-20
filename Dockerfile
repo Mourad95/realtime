@@ -24,7 +24,7 @@ WORKDIR /app
 # Version de pnpm lue depuis `packageManager`, jamais codée en dur : un pin ici
 # diverge en silence de ce qu'installe la CI — c'était le cas jusqu'au
 # 2026-09-11 (image figée sur pnpm 10.30.3). Aligné sur hub/api et hub/front.
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN corepack enable && \
     PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]") && \
     corepack prepare pnpm@${PNPM_VERSION} --activate
@@ -57,6 +57,15 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 FROM node:24.21.0-alpine@sha256:be80f76cf40ec8e42b9bec49f60a55e0660f30af58d3e5a25530785b30ea67e2 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
+
+# Correctifs Alpine postérieurs au digest épinglé (OpenSSL 3.5.7 → 3.5.8 au
+# 2026-10-19), et retrait de npm, corepack et yarn : le runtime ne lance que
+# `node dist/main.js`, et ces outils embarquent leurs propres CVE (tar, undici,
+# ip-address, brace-expansion). Même durcissement que hub/mcp.
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+           /usr/local/lib/node_modules/corepack /usr/local/bin/corepack \
+           /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # node:*-alpine fournit déjà un utilisateur non privilégié `node` (uid/gid
 # 1000) — pas de raison de tourner root pour un process HTTP + microservice.

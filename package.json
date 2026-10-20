@@ -21,10 +21,10 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
-    "@nestjs/common": "^11.1.28",
-    "@nestjs/core": "^11.1.28",
-    "@nestjs/microservices": "^11.1.28",
-    "@nestjs/platform-fastify": "^11.2.3",
+    "@nestjs/common": "^11.2.7",
+    "@nestjs/core": "^11.2.7",
+    "@nestjs/microservices": "^11.2.7",
+    "@nestjs/platform-fastify": "^11.2.7",
     "cookie": "^2.0.1",
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
@@ -32,7 +32,7 @@
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "@nestjs/testing": "^11.1.28",
+    "@nestjs/testing": "^11.2.7",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.13.3",
     "@vitest/coverage-v8": "^4.1.10",
