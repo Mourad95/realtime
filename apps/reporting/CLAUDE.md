@@ -76,7 +76,7 @@ sources et l'envoi se branchent autour.
 remplissait l'Apps Script n'est plus lue, l'espace admin de `hub/front` a pris
 le relais ; la table BigQuery `slack_logs` n'avait d'autre lecteur régulier que
 l'Apps Script lui-même (historique des jobs du projet BigQuery, relevé le
-19/10 sur les jobs depuis le 22/04). Elles
+20/10 sur les jobs depuis le 22/04). Elles
 restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
 
 - `report-event.ts` : les événements comptés, sous la forme de l'Apps Script
