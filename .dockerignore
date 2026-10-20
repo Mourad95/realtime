@@ -1,21 +1,21 @@
 # Sans ce fichier, le contexte envoyé au démon incluait .git et node_modules —
 # et le déploiement builde SUR l'hôte (`docker compose up -d --build`), donc
 # depuis un clone complet. Ajouté le 2026-09-11.
-node_modules
-dist
-coverage
+**/node_modules
+**/dist
+**/coverage
 .git
 .gitignore
 .gitattributes
 *.log
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 .vscode
 .idea
 .DS_Store
-*.md
-!README.md
+**/*.md
+!**/README.md
 azure-pipelines.yml
 azure-templates/
 Dockerfile*

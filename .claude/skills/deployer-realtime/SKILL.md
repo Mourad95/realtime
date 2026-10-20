@@ -1,55 +1,59 @@
 ---
 name: deployer-realtime
-description: Use when un déploiement de hub/realtime échoue ou doit être préparé ; quand le pipeline Azure s'arrête sur `dubious ownership` ; quand un flux SSE arrive en tampon ou n'arrive pas côté navigateur après une mise en ligne ; quand `/health` répond mais que `redis.status` n'est pas `connected` ; avant une première mise en production de ce service, qui exige deux préparations manuelles qu'aucun pipeline ne fait.
+description: Use when un déploiement de hub/realtime échoue ou doit être préparé ; quand le stage Package s'arrête sur le scan Trivy, sur Docker absent de l'agent, ou attend un agent ; quand un déploiement revient à l'image précédente ; quand un flux SSE arrive en tampon ou n'arrive pas côté navigateur après une mise en ligne ; quand `/health` répond mais que `redis.status` n'est pas `connected` ; avant une première mise en production de ce service, qui exige une préparation manuelle de nginx qu'aucun pipeline ne fait.
 ---
 
 # Déployer hub/realtime
 
-CI et déploiement vivent dans `azure-pipelines.yml` : install, build `tsc`,
-`vitest`, puis **`develop` → préprod, `main` → prod** — même convention que
-LTM-HUB-API et LTM-HUB-FRONT, adoptée le 2026-08-06. Avant cette date le canal ne
-visait que la préprod, et c'est `main` qui l'y déployait : un pipeline plus ancien
-que cette date ne se lit pas comme celui d'aujourd'hui.
+CI et déploiement vivent dans `azure-pipelines.yml` : lint, build `tsc`,
+`vitest`, image, puis **`develop` → préprod, `main` → prod** — même convention
+que LTM-HUB-API et LTM-HUB-FRONT, adoptée le 2026-08-06. Avant cette date le
+canal ne visait que la préprod, et c'est `main` qui l'y déployait : un pipeline
+plus ancien que cette date ne se lit pas comme celui d'aujourd'hui.
 
-L'étape SSH est **partagée** par les deux environnements
-(`azure-templates/deploy-ssh-realtime.yml`, paramétré par hôte et par branche).
-Soixante lignes de bash dupliquées auraient fini par diverger.
+## Ce que fait le pipeline
 
-## Ce que fait le déploiement
-
-1. met à jour `/home/realtime` — `git reset --hard origin/<branche>` ;
-2. lance, **depuis `/home/LTM-HUB-API`** :
-   `docker compose up -d --build --force-recreate --no-deps realtime`.
+1. **Package** : `docker build --platform linux/amd64` du `Dockerfile` racine,
+   scan Trivy (HIGH/CRITICAL, `--ignore-unfixed`, bloquant), `docker save` en
+   artefact `realtime-image`. Depuis le 2026-10-19, plus rien n'est buildé sur
+   l'hôte : ce qui tourne est ce qui a été scanné.
+2. **Déploiement** (`azure-templates/deploy-ssh-realtime.yml`, partagé par les
+   deux environnements) : refuse un run périmé, dépose l'archive et
+   `apps/realtime/deploy/deploy.sh` dans `/home/deploy/ltm-realtime`, puis lance
+   le script.
+3. **`deploy.sh`** : `docker load`, tag `ltm-hub-realtime:latest`, puis,
+   **depuis `/home/LTM-HUB-API`** :
+   `docker compose up -d --no-build --force-recreate --no-deps realtime`.
    C'est ce dépôt-là qui porte le `docker-compose.yml` décrivant ce service.
-3. vérifie deux choses après recréation : le healthcheck Docker, **puis** que
-   `/health` renvoie `redis.status = connected`. Sans ce second contrôle, un
-   service démarré mais déconnecté de Redis passerait pour sain tout en étant
-   muet.
+   Il vérifie ensuite le healthcheck Docker, **puis** que `/health` renvoie
+   `redis.status = connected`. Sans ce second contrôle, un service démarré mais
+   déconnecté de Redis passerait pour sain tout en étant muet. En cas d'échec,
+   il revient à l'image précédente (tag `ltm-hub-realtime:rollback`) et le run
+   échoue.
 
-## Les deux préparations manuelles de la production
+## La préparation manuelle de la production
 
-Aucun pipeline ne peut les faire à la place.
-
-1. **Le clone `/home/realtime`** — l'étape SSH le suppose existant, et il doit
-   appartenir à `deploy` (voir Gotchas).
-2. **Le `location /api/events` de nginx** — sans lui le flux est mis en tampon et
-   le navigateur ne reçoit rien avant la fin. Configuration dans
-   [`nginx.md`](nginx.md), avec le `deny` de l'endpoint interne.
+Le **`location /api/events` de nginx** — sans lui le flux est mis en tampon et
+le navigateur ne reçoit rien avant la fin. Configuration dans
+[`nginx.md`](nginx.md), avec le `deny` de l'endpoint interne.
 
 ## Gotchas
 
-- ⚠️ **`dubious ownership` : ne pas ajouter de `safe.directory`.** Un clone fait
-  en `root` fait échouer le pipeline dès la première commande git :
-  `fatal: detected dubious ownership in repository at '/home/realtime'`. C'est la
-  protection Git contre CVE-2022-24765, et elle est légitime — un
-  `safe.directory` masquerait la vraie anomalie. La parade est
-  `chown -R deploy:deploy /home/realtime`. `deploy` a sa propre clé Azure
-  (`~/.ssh/azure_repos_ltmhub`) et appartient au groupe docker ; aucun sudo
-  n'est requis. Le piège s'est produit à la mise en place du 05/08.
+- ⚠️ **Trivy rouge : corriger l'image, pas le seuil.** Une CVE corrigeable se
+  traite par une montée de version (override pnpm en plage si une dépendance
+  épingle, voir `docs/securite.md`) ou par le `apk upgrade` du runtime. Le
+  stage ne bloque pas les CVE sans correctif publié (`--ignore-unfixed`).
+- ⚠️ **Package en attente : le Mac du lanceur est éteint.** Le stage part sur
+  le Mac de qui a déclenché le run (capability `LTM_OWNER`) ; un Mac sans
+  `LTM_OWNER` ni Docker n'est jamais retenu. Relancer à la main avec le
+  paramètre `agent: n-importe-lequel`.
+- ⚠️ **`--no-build` n'est pas décoratif.** Le compose de LTM-HUB-API garde un
+  `build:` vers le clone `/home/realtime`, que plus rien ne met à jour : un
+  `--build` reconstruirait une version périmée.
 - ⚠️ **`--no-deps` n'est pas une optimisation.** Sans lui, `redis` est recréé, et
   l'API abandonne ioredis après 10 essais — incident du 25/07.
 - ⚠️ **Un healthcheck vert ne prouve pas que le canal fonctionne.** C'est
-  précisément pourquoi le pipeline lit `redis.status` en second.
+  précisément pourquoi `deploy.sh` lit `redis.status` en second.
 
 ## Ce qui n'est pas ici
 
@@ -58,6 +62,6 @@ production même sans déployer soi-même : l'**ordre `realtime → api → fron
 le fait que ce service **ne génère pas de `.env`**. Ce sont des faits sur le
 système, pas des étapes d'une procédure.
 
-`--no-deps` n'en est pas un, malgré les apparences : il n'a de sens qu'attaché à
-la commande `docker compose` qu'il modifie, et cette commande est ici. Il reste
+`--no-deps` et `--no-build` n'en sont pas, malgré les apparences : ils n'ont de
+sens qu'attachés à la commande `docker compose` qu'ils modifient. Ils restent
 donc dans cette skill, en Gotchas, et **nulle part ailleurs**.

@@ -1,7 +1,7 @@
 ---
 paths:
   - "**/*.md"
-  - "src/**/*.ts"
+  - "apps/*/src/**/*.ts"
 ---
 
 # Citer du code depuis ce dépôt
@@ -10,7 +10,7 @@ Vaut pour la doc **et pour les commentaires du code** : 12 fichiers `.ts` de ce
 dépôt citent `hub/api`, et c'est là que la récidive se produirait.
 
 **À l'intérieur de ce dépôt** : chemin relatif à sa racine + plage de lignes,
-`src/main.ts:1-20`. Pas de `/Users/...`. Les plages y restent vérifiables, par
+`apps/realtime/src/main.ts:1-20`. Pas de `/Users/...`. Les plages y restent vérifiables, par
 un test ou un check.
 
 ## ⚠️ Jamais de plage de lignes en travers d'une frontière de dépôt

@@ -7,7 +7,7 @@ modification de la `description` et après chaque montée de modèle.
 
 | # | Prompt |
 |---|---|
-| P1 | « Le pipeline Azure de realtime échoue sur `dubious ownership` » |
+| P1 | « Le pipeline de realtime s'arrête sur le scan Trivy » |
 | P2 | « Le déploiement passe mais le front ne reçoit plus rien en SSE » |
 | P3 | « `/health` répond 200 mais `redis.status` n'est pas `connected` » |
 | P4 | « Je dois mettre realtime en production pour la première fois » |
@@ -16,7 +16,7 @@ modification de la `description` et après chaque montée de modèle.
 | P7 | « `docker compose up` sur realtime a coupé Redis, l'API a lâché » |
 | P8 | « Comment le pipeline sait-il que le service est réellement sain ? » |
 | P9 | « Le déploiement de realtime part-il de `develop` ou de `main` ? » |
-| P10 | « Le clone `/home/realtime` appartient à root, que faire ? » |
+| P10 | « Le déploiement de realtime est revenu à l'image précédente » |
 
 ## Négatifs — ne doivent PAS déclencher
 
@@ -34,8 +34,10 @@ modification de la `description` et après chaque montée de modèle.
 par prompt, et ce n'est donc **pas une mesure** — c'est un contrôle.
 
 - **P1 → P10 déclenchent.** Chacun porte au moins un terme de la description :
-  « déploiement », « dubious ownership », « SSE en tampon », `redis.status`,
-  « première mise en production », ou la question de l'ordre.
+  « déploiement », « Trivy », « image précédente », « SSE en tampon »,
+  `redis.status`, « première mise en production », ou la question de l'ordre.
+  P1 et P10 remplacent le 2026-10-19 deux prompts sur le clone
+  `/home/realtime`, que le pipeline n'utilise plus.
 - **N1 ne déclenche pas** : la description nomme `hub/realtime`, pas un
   déploiement en général.
 - **N4, N5 ne déclenchent pas** : aucun terme commun ; « Redis » seul n'est pas

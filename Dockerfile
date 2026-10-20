@@ -30,25 +30,28 @@ RUN corepack enable && \
     corepack prepare pnpm@${PNPM_VERSION} --activate
 
 # ─────────────────────────────────────────────────────────────────────────────
-# deps / build — dépendances complètes, puis compilation TypeScript.
+# deps / build — dépendances de la seule app realtime, puis compilation.
 # ─────────────────────────────────────────────────────────────────────────────
 FROM base AS deps
+COPY apps/realtime/package.json ./apps/realtime/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --ignore-scripts
+    pnpm install --frozen-lockfile --ignore-scripts --filter @ltm/realtime
 
 FROM deps AS build
-COPY tsconfig.json ./
-COPY src ./src
-RUN pnpm run build
+COPY apps/realtime/tsconfig.json ./apps/realtime/
+COPY apps/realtime/src ./apps/realtime/src
+RUN pnpm --filter @ltm/realtime run build
 
 # ─────────────────────────────────────────────────────────────────────────────
-# prod-deps — SEULES les dépendances de production, dans un stage dédié.
-# Remplace le second `pnpm install --prod` qui élaguait l'arbre de build en
-# place : un stage séparé ne laisse aucune trace des paquets de dev.
+# deploy — l'app autonome : `files` du package.json (dist, certs), package.json
+# et SEULES ses dépendances de production, résolues depuis le lockfile du
+# workspace. Remplace le stage `prod-deps` d'avant le workspace.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM base AS prod-deps
+FROM build AS deploy
+# AC publiques de Redis (lot 3d), lues via REDIS_TLS_CA_FILE=certs/redis-ca-<env>.pem.
+COPY apps/realtime/certs ./apps/realtime/certs
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --prod --frozen-lockfile --ignore-scripts
+    pnpm --filter @ltm/realtime --prod deploy --ignore-scripts /deploy
 
 # ─────────────────────────────────────────────────────────────────────────────
 # runtime — repart d'une base NUE : ni corepack, ni pnpm, ni PNPM_HOME.
@@ -71,11 +74,10 @@ RUN apk upgrade --no-cache && \
 # 1000) — pas de raison de tourner root pour un process HTTP + microservice.
 # Pas de `--chown` ici : le runtime ne fait que LIRE ses dépendances, et les
 # réécrire empêcherait Docker de réutiliser les blobs du stage source.
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json ./
-# AC publiques de Redis (lot 3d), lues via REDIS_TLS_CA_FILE=certs/redis-ca-<env>.pem.
-COPY --chown=node:node certs ./certs
+COPY --from=deploy /deploy/node_modules ./node_modules
+COPY --from=deploy --chown=node:node /deploy/dist ./dist
+COPY --from=deploy --chown=node:node /deploy/package.json ./
+COPY --from=deploy --chown=node:node /deploy/certs ./certs
 USER node
 
 EXPOSE 1340

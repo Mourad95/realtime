@@ -169,7 +169,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
   // parce que Fastify retombe sur son propre défaut interne (`'idle'`, qui
   // se comporte comme "fermer tout" en l'absence de `serverFactory`) et NON
   // grâce à cette ligne. Posé sur le constructeur `FastifyAdapter`, retirer
-  // l'option fait réellement échouer `src/shutdown.spec.ts` (hang mesuré :
+  // l'option fait réellement échouer `apps/realtime/src/shutdown.spec.ts` (hang mesuré :
   // `app.close()` ne se résout plus, > 3000 ms, contre 0-4 ms avec) — la
   // preuve que ce fix corrige un défaut réel, pas seulement un test créant
   // l'illusion d'une garantie.

@@ -1,44 +1,21 @@
 {
-  "name": "hub-realtime",
-  "version": "0.1.0",
-  "description": "Service NestJS (Fastify) consommant les canaux Redis pub/sub de hub/api et exposant un flux SSE aux navigateurs",
+  "name": "hub-platform",
   "private": true,
   "license": "UNLICENSED",
-  "type": "commonjs",
   "packageManager": "pnpm@12.3.4",
   "engines": {
     "node": ">=24.13.1"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "pnpm -r run build",
     "lint": "oxlint --type-check --deny-warnings",
-    "start": "node dist/main.js",
-    "dev": "tsc --watch",
-    "pretest": "pnpm run build",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test": "pnpm -r run test",
+    "test:coverage": "pnpm -r run test:coverage",
     "test:tooling": "node --test \".githooks/*.test.mjs\" \".claude/hooks/*.test.mjs\"",
     "prepare": "git config core.hooksPath .githooks || true"
   },
-  "dependencies": {
-    "@nestjs/common": "^11.2.7",
-    "@nestjs/core": "^11.2.7",
-    "@nestjs/microservices": "^11.2.7",
-    "@nestjs/platform-fastify": "^11.2.7",
-    "cookie": "^2.0.1",
-    "ioredis": "^6.0.0",
-    "jsonwebtoken": "^9.0.3",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
-  },
   "devDependencies": {
-    "@nestjs/testing": "^11.2.7",
-    "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^24.13.3",
-    "@vitest/coverage-v8": "^4.1.10",
     "oxlint": "^1.83.0",
-    "oxlint-tsgolint": "^7.0.2001",
-    "typescript": "7.0.2",
-    "vitest": "^4.1.10"
+    "oxlint-tsgolint": "^7.0.2001"
   }
 }

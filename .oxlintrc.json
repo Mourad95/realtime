@@ -15,10 +15,10 @@
     "typeAware": true
   },
   "ignorePatterns": [
-    "dist/**",
-    "coverage/**",
+    "**/dist/**",
+    "**/coverage/**",
     ".claude/worktrees/**",
-    "test/fixtures/**"
+    "apps/*/test/fixtures/**"
   ],
   "rules": {
     "max-lines": [
