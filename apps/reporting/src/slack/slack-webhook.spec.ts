@@ -41,6 +41,13 @@ describe('networkOutcome', () => {
 });
 
 describe('postToSlack', () => {
+  it('poste un message Block Kit tel quel, texte de notification compris', async () => {
+    const fetchImpl = vi.fn<FetchLike>(async () => new Response('ok', { status: 200 }));
+    const message = { text: 'Rapport du 18/10/2026', blocks: [{ type: 'divider' }] };
+    expect(await postToSlack(URL, message, fetchImpl)).toEqual({ kind: 'sent' });
+    expect(fetchImpl.mock.calls[0][1].body).toBe(JSON.stringify(message));
+  });
+
   it('poste le texte en JSON avec un délai borné', async () => {
     const fetchImpl = vi.fn<FetchLike>(async () => new Response('ok', { status: 200 }));
     expect(await postToSlack(URL, 'bonjour', fetchImpl)).toEqual({ kind: 'sent' });

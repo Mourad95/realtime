@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryReportStore } from '../../test/memory-report-store';
+import type { FeedAlerts } from '../feed/feed-run';
+import type { PostOutcome } from '../slack/slack-webhook';
+import { aggregate } from './aggregate';
+import { computeDayReport, type DayReport, type ReportSources } from './day-report';
+import { renderReport } from './render';
+import { dateLabel, reportMessage, runReport, type ReportDeps } from './report-run';
+
+vi.mock('./day-report', () => ({ computeDayReport: vi.fn<typeof computeDayReport>() }));
+
+const DAY = '2026-10-18';
+const report = (over: Partial<DayReport> = {}): DayReport => ({ day: DAY, aggregate: aggregate([]), unattributed: [], ecbRates: true, ...over });
+
+function setup(outcome: PostOutcome = { kind: 'sent' }) {
+  const store = new MemoryReportStore();
+  const alerts = { raise: vi.fn<FeedAlerts['raise']>(async () => {}), clear: vi.fn<FeedAlerts['clear']>() };
+  const post = vi.fn<ReportDeps['post']>(async () => outcome);
+  const deps: ReportDeps = { sources: {} as ReportSources, store, post, alerts, prefix: '' };
+  return { store, alerts, post, deps };
+}
+
+describe('reportMessage', () => {
+  it('poste le Block Kit du rendu, `text` en repli de notification', () => {
+    const { blocks } = renderReport(aggregate([]), { dateLabel: '18/10/2026' });
+    expect(dateLabel(DAY)).toBe('18/10/2026');
+    expect(reportMessage(report(), '')).toEqual({ text: 'Rapport du 18/10/2026', blocks });
+  });
+
+  it('signale la préprod en tête des blocs', () => {
+    const message = reportMessage(report(), '[PREPROD] ');
+    expect(message.text).toBe('[PREPROD] Rapport du 18/10/2026');
+    expect(JSON.stringify(message.blocks?.[0])).toContain('[PREPROD]');
+  });
+});
+
+describe('runReport', () => {
+  beforeEach(() => {
+    vi.mocked(computeDayReport).mockResolvedValue(report());
+  });
+
+  it('enregistre le rapport, l’envoie une fois et le note envoyé', async () => {
+    const { store, alerts, post, deps } = setup();
+    expect(await runReport(deps, DAY)).toBe('sent');
+    expect(store.reports.get(DAY)).toEqual(report());
+    expect(store.slack.get(DAY)).toEqual({ status: 'sent' });
+    expect(alerts.clear).toHaveBeenCalledWith('report:ecb');
+
+    expect(await runReport(deps, DAY)).toBe('already_sent');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('rien de parti : la réservation est rendue pour un nouvel essai', async () => {
+    const { store, deps } = setup({ kind: 'not_sent', detail: 'HTTP 503' });
+    expect(await runReport(deps, DAY)).toBe('not_sent');
+    expect(store.slack.has(DAY)).toBe(false);
+  });
+
+  it.each([
+    [{ kind: 'rejected', detail: 'HTTP 400 invalid_blocks' }, 'rejected', 'failed', 'report:rejected:2026-10-18'],
+    [{ kind: 'unknown', detail: 'délai dépassé' }, 'uncertain', 'uncertain', 'report:uncertain:2026-10-18'],
+  ] as const)('%o : jamais renvoyé, alerte', async (outcome, result, status, key) => {
+    const { store, alerts, deps } = setup(outcome);
+    expect(await runReport(deps, DAY)).toBe(result);
+    expect(store.slack.get(DAY)).toEqual({ status, detail: outcome.detail });
+    expect(alerts.raise).toHaveBeenCalledWith(key, expect.stringContaining('18/10/2026'), [outcome.detail]);
+  });
+
+  it('alerte sur les lignes non rattachées (20 au plus) et les taux BCE absents', async () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `txn_${i}`);
+    vi.mocked(computeDayReport).mockResolvedValue(report({ unattributed: ids, ecbRates: false }));
+    const { alerts, deps } = setup();
+    await runReport(deps, DAY);
+    expect(alerts.raise).toHaveBeenCalledWith('report:unattributed:2026-10-18', expect.stringContaining('25 ligne(s)'), ids.slice(0, 20));
+    expect(alerts.raise).toHaveBeenCalledWith('report:ecb', expect.stringContaining('taux BCE'));
+    expect(alerts.clear).not.toHaveBeenCalled();
+  });
+});
