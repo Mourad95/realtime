@@ -11,6 +11,12 @@
  * Le reste (frais, virements, ajustements de litige…) n'est pas une vente.
  *
  * Montant brut (avant frais Stripe), signé du point de vue de son côté.
+ *
+ * PayPal réglé sur PayPal : Stripe écrit la balance transaction à 0, « car les
+ * fonds sont crédités sur votre solde PayPal, sans passer par votre solde
+ * Stripe » (docs.stripe.com/payments/paypal/choose-settlement-preference). Le
+ * montant et la devise de la vente sont alors ceux de la source PayPal (charge
+ * `py_…` ou remboursement `pyr_…`), dans la devise du client.
  */
 import type Stripe from 'stripe';
 
@@ -23,7 +29,7 @@ export interface BalanceLine {
   side: LineSide;
   /** Unités majeures ; négatif pour un paiement ou un remboursement échoué. */
   amount: number;
-  /** Code ISO en minuscules, la devise du solde Stripe. */
+  /** Code ISO en minuscules : devise du solde Stripe, ou du client pour une vente réglée sur PayPal. */
   currency: string;
   /** `payment_details.order_reference` de la PaymentIntent : facture `in_…` ou session `cs_…`. */
   orderReference?: string;
@@ -52,6 +58,31 @@ function paymentIntentOf(source: Stripe.BalanceTransaction['source']): Stripe.Pa
   return intent && typeof intent === 'object' ? (intent as Stripe.PaymentIntent) : null;
 }
 
+type Money = { minor: number; currency: string };
+
+type Source = Exclude<Stripe.BalanceTransaction['source'], string | null>;
+
+const isPayPalCharge = (source: Source): source is Stripe.Charge =>
+  source.object === 'charge' && source.payment_method_details?.type === 'paypal';
+
+const isPayPalRefund = (source: Source): source is Stripe.Refund =>
+  source.object === 'refund' && source.destination_details?.type === 'paypal';
+
+/** La vente réglée sur PayPal portée par la source, montant signé comme sa balance transaction. */
+function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']): Money | null {
+  if (!source || typeof source === 'string') return null;
+  if (type === 'payment' && isPayPalCharge(source)) return { minor: source.amount, currency: source.currency };
+  if (type === 'payment_refund' && isPayPalRefund(source)) return { minor: -source.amount, currency: source.currency };
+  return null;
+}
+
+/** Ce que la vente a encaissé : le solde Stripe, ou PayPal quand il l'a réglée. */
+function settledMoney(transaction: Stripe.BalanceTransaction): Money | null {
+  if (transaction.amount !== 0) return { minor: transaction.amount, currency: transaction.currency };
+  const payPal = payPalSettled(transaction.type, transaction.source);
+  return payPal && payPal.minor !== 0 ? payPal : null;
+}
+
 /** Unités mineures → majeures, d'après la norme ISO 4217 de la devise (0 pour le yen). */
 function toMajor(minor: number, currency: string): number {
   const { maximumFractionDigits } = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions();
@@ -67,16 +98,17 @@ function saleOf(intent: Stripe.PaymentIntent | null): Pick<BalanceLine, 'orderRe
   return reference ? { orderReference: reference } : {};
 }
 
-/** La ligne d'une balance transaction, ou `null` si elle n'est pas une vente (ou vaut 0). */
+/** La ligne d'une balance transaction, ou `null` si elle n'est pas une vente (ou vaut 0, PayPal compris). */
 export function balanceLineOf(account: StripeAccount, transaction: Stripe.BalanceTransaction): BalanceLine | null {
   const classified = SIDES[transaction.type];
-  if (!classified || transaction.amount === 0) return null;
+  const money = classified && settledMoney(transaction);
+  if (!classified || !money) return null;
   return {
     id: transaction.id,
     account,
     side: classified.side,
-    amount: classified.sign * toMajor(transaction.amount, transaction.currency),
-    currency: transaction.currency.toLowerCase(),
+    amount: classified.sign * toMajor(money.minor, money.currency),
+    currency: money.currency.toLowerCase(),
     ...saleOf(paymentIntentOf(transaction.source)),
   };
 }
