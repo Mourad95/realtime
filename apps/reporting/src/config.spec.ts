@@ -19,8 +19,16 @@ describe('readConfig', () => {
       appNewsWebhook: ENV.SLACK_WEBHOOK_URL_APP_NEWS,
       alertWebhook: ENV.SLACK_WEBHOOK_URL_ERROR,
       envTag: 'PROD',
+      feedStoreEvents: false,
       report: null,
     });
+  });
+
+  it('FEED_STORE_EVENTS=true ouvre le fil aux notifications store ; vide ou false, il reste fermé', () => {
+    expect(readConfig({ ...ENV, FEED_STORE_EVENTS: 'true' }).feedStoreEvents).toBe(true);
+    expect(readConfig({ ...ENV, FEED_STORE_EVENTS: 'false' }).feedStoreEvents).toBe(false);
+    expect(readConfig({ ...ENV, FEED_STORE_EVENTS: '' }).feedStoreEvents).toBe(false);
+    expect(() => readConfig({ ...ENV, FEED_STORE_EVENTS: 'oui' })).toThrow('configuration invalide : FEED_STORE_EVENTS');
   });
 
   const REPORT_ENV = {

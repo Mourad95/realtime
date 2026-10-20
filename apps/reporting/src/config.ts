@@ -15,6 +15,7 @@ const envSchema = z.object({
   ENV_TAG: z.enum(['PROD', 'PREPROD']),
   STRIPE_KEY_HUB: optional(restrictedKey),
   STRIPE_KEY_LEGACY: optional(restrictedKey),
+  FEED_STORE_EVENTS: optional(z.enum(['true', 'false'])),
 });
 
 /** Les variables du rapport du matin : toutes présentes, ou toutes absentes (rapport désactivé). */
@@ -32,6 +33,12 @@ export interface ReportingConfig {
   appNewsWebhook: string;
   alertWebhook: string;
   envTag: 'PROD' | 'PREPROD';
+  /**
+   * Le fil annonce les `store.event` (Apple, Google). À poser en même temps que
+   * `ACCOUNT_EVENTS_SINK=queue` de hub/api, qui rend `notifyAppNews` muet : sinon
+   * chaque notification store est annoncée deux fois.
+   */
+  feedStoreEvents: boolean;
   /** `null` : rapport désactivé, le fil tourne seul. */
   report: ReportConfig | null;
 }
@@ -67,6 +74,7 @@ export function readConfig(env: Record<string, string | undefined>): ReportingCo
     appNewsWebhook: vars.SLACK_WEBHOOK_URL_APP_NEWS,
     alertWebhook: vars.SLACK_WEBHOOK_URL_ERROR,
     envTag: vars.ENV_TAG,
+    feedStoreEvents: vars.FEED_STORE_EVENTS === 'true',
     report: reportConfig(vars),
   };
 }

@@ -31,6 +31,8 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 export interface SlackMessage {
   text: string;
   blocks?: readonly object[];
+  /** Blocs sous une barre de couleur (format de #ltm-app-news pour les stores). */
+  attachments?: readonly object[];
 }
 
 export const POST_TIMEOUT_MS = 10_000;

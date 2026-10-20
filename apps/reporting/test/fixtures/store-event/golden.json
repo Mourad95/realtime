@@ -1,0 +1,925 @@
+{
+  "now": "2026-10-20T12:00:00.000Z",
+  "cases": [
+    {
+      "name": "Apple, nouveau client, liste Brevo 138 → 139",
+      "envTag": "PROD",
+      "email": "alice@example.com",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:apple:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "apple",
+          "kind": "SUBSCRIBED",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": false,
+          "b2b": false,
+          "lang": "fr",
+          "productId": "latouchemusicalepremium_0923",
+          "priceMillis": 14990,
+          "currency": "eur",
+          "priceSource": "store",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "fr_FR",
+          "subtype": "INITIAL_BUY",
+          "state": "ACTIVE",
+          "autoRenewing": true,
+          "transactionId": "2000000123456789",
+          "subscribedAt": "2026-10-17T08:00:00.000Z",
+          "brevo": {
+            "fromListId": 138,
+            "toListId": 139,
+            "fromListName": "FR Freemium",
+            "toListName": "FR Premium"
+          }
+        }
+      },
+      "expected": {
+        "text": "🎉 [PROD] Nouveau client payant — alice@example.com",
+        "attachments": [
+          {
+            "color": "#36a64f",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "🎉 [PROD] Nouveau client payant · Apple App Store",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\nalice@example.com"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 1 mois\n`latouchemusicalepremium_0923`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n14,99 €"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nfr · FR"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🍎 txId*\n`20000001…6789`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nauto-renew: oui · state: ACTIVE"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*📅 Abonné depuis*\n3 jours"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "text": {
+                  "type": "mrkdwn",
+                  "text": "📝 *Brevo* — Liste 138 → 139 (FR Freemium → FR Premium)"
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "SUBSCRIBED · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Google, renouvellement au tarif de repli, purchaseToken long",
+      "envTag": "PROD",
+      "email": "bob@example.com",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:google:gpa-5521",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "google",
+          "kind": "DID_RENEW",
+          "externalEventId": "gpa-5521",
+          "sandbox": false,
+          "b2b": false,
+          "lang": "en",
+          "productId": "latouchemusicalepremium12",
+          "priceMillis": 71880,
+          "currency": "eur",
+          "priceSource": "list",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "en-GB",
+          "state": "ACTIVE",
+          "autoRenewing": true,
+          "transactionId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "subscribedAt": "2025-01-02T00:00:00.000Z"
+        }
+      },
+      "expected": {
+        "text": "🔁 [PROD] Renouvellement (rebill) — bob@example.com",
+        "attachments": [
+          {
+            "color": "#36a64f",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "🔁 [PROD] Renouvellement (rebill) · Google Play Store",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\nbob@example.com"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 12 mois\n`latouchemusicalepremium12`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n~ 71,88 €"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nen · GB"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🤖 purchaseToken*\n`xxxxxxxx…xxxx`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nauto-renew: oui · state: ACTIVE"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*📅 Abonné depuis*\n1 an"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "DID_RENEW · 20 oct. 2026, 10:42 · uuid gpa-5521 · env PROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple, désinscription d’un compte B2B école (rouge)",
+      "envTag": "PROD",
+      "email": "prof@ecole.fr",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:apple:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "apple",
+          "kind": "EXPIRED",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": false,
+          "b2b": true,
+          "lang": "fr",
+          "productId": "latouchemusicalepremium_0923",
+          "priceMillis": 14990,
+          "currency": "eur",
+          "priceSource": "store",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "fr",
+          "garUai": "0750001A",
+          "subtype": "VOLUNTARY",
+          "state": "ACTIVE",
+          "autoRenewing": true,
+          "transactionId": "2000000123456789",
+          "subscribedAt": "2026-10-17T08:00:00.000Z"
+        }
+      },
+      "expected": {
+        "text": "😢 [PROD] Désinscription effective — prof@ecole.fr",
+        "attachments": [
+          {
+            "color": "#d93636",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "😢 [PROD] Désinscription effective · Apple App Store · 🏫 B2B école UAI 0750001A",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\nprof@ecole.fr"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🏫 Cohorte*\nB2B école\nUAI: `0750001A`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 1 mois\n`latouchemusicalepremium_0923`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n14,99 €"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nFR"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🍎 txId*\n`20000001…6789`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nauto-renew: oui · state: ACTIVE"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*📅 Abonné depuis*\n3 jours"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "EXPIRED · VOLUNTARY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Google sandbox, remboursement B2B sans UAI (orange), essai",
+      "envTag": "PROD",
+      "email": "c@d.fr",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:google:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "google",
+          "kind": "REFUND",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": true,
+          "b2b": true,
+          "lang": "es",
+          "productId": "latouchemusicalepremium6_0923",
+          "priceMillis": 1199000,
+          "currency": "mxn",
+          "priceSource": "store",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "es_MX",
+          "trial": true,
+          "transactionId": "tok-short"
+        }
+      },
+      "expected": {
+        "text": "💸 [PREPROD] Remboursement — c@d.fr",
+        "attachments": [
+          {
+            "color": "#f29e44",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "💸 [PREPROD] Remboursement · Google Play Store · 🏢 B2B",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\nc@d.fr"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🏢 Cohorte*\nB2B (institutionnel)"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 6 mois (essai)\n`latouchemusicalepremium6_0923`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n1199,00 MX$"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nes · MX"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🤖 purchaseToken*\n`tok-short`"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "REFUND · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PREPROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple, essai sans montant ni compte résolu, auto-renew coupé",
+      "envTag": "PROD",
+      "email": null,
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:apple:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "apple",
+          "kind": "TRIAL_START",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": false,
+          "b2b": false,
+          "productId": "produit-inconnu",
+          "userId": "5f1d7f3e9b1c2a0012345678",
+          "subtype": "INITIAL_BUY",
+          "trial": true,
+          "autoRenewing": false,
+          "transactionId": "tx-1",
+          "brevo": {
+            "toListId": 140,
+            "toListName": "FR Essai"
+          }
+        }
+      },
+      "expected": {
+        "text": "🎁 [PROD] Démarrage essai gratuit — (no email)",
+        "attachments": [
+          {
+            "color": "#36a64f",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "🎁 [PROD] Démarrage essai gratuit · Apple App Store",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\n—"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`5f1d7f3e…5678`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 1 mois (essai)\n`produit-inconnu`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n—"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\n—"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🍎 txId*\n`tx-1`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nauto-renew: non"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "text": {
+                  "type": "mrkdwn",
+                  "text": "📝 *Brevo* — Ajouté à la liste 140 (FR Essai)"
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "TRIAL_START · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple, révocation : retrait de liste, produit absent",
+      "envTag": "PROD",
+      "email": "alice@example.com",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:apple:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "apple",
+          "kind": "REVOKE",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": false,
+          "b2b": false,
+          "lang": "fr",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "fr_FR",
+          "state": "REVOKED",
+          "brevo": {
+            "fromListId": 139,
+            "fromListName": "FR Premium"
+          }
+        }
+      },
+      "expected": {
+        "text": "🚫 [PROD] Révocation — alice@example.com",
+        "attachments": [
+          {
+            "color": "#d93636",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "🚫 [PROD] Révocation · Apple App Store",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\nalice@example.com"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nfr · FR"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nstate: REVOKED"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "text": {
+                  "type": "mrkdwn",
+                  "text": "📝 *Brevo* — Retiré de la liste 139 (FR Premium)"
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "REVOKE · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple, échec de rebill, abonné depuis plus d’un an",
+      "envTag": "PROD",
+      "email": "alice@example.com",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:apple:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "apple",
+          "kind": "DID_FAIL_TO_RENEW",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": false,
+          "b2b": false,
+          "lang": "fr",
+          "productId": "latouchemusicalepremium",
+          "priceMillis": 9990,
+          "currency": "usd",
+          "priceSource": "store",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "fr_FR",
+          "subtype": "INITIAL_BUY",
+          "state": "IN_GRACE_PERIOD",
+          "autoRenewing": true,
+          "transactionId": "abc",
+          "subscribedAt": "2024-03-01T00:00:00.000Z"
+        }
+      },
+      "expected": {
+        "text": "⚠️ [PROD] Échec rebill (grace period) — alice@example.com",
+        "attachments": [
+          {
+            "color": "#f2c744",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "⚠️ [PROD] Échec rebill (grace period) · Apple App Store",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\nalice@example.com"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 1 mois\n`latouchemusicalepremium`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n9,99 $"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nfr · FR"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🍎 txId*\n`abc`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nauto-renew: oui · state: IN_GRACE_PERIOD"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*📅 Abonné depuis*\n2 ans"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "DID_FAIL_TO_RENEW · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple, caractères Slack à échapper dans l’UAI",
+      "envTag": "PROD",
+      "email": "a&b<c>@d.fr",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:apple:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "apple",
+          "kind": "EXPIRED",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": false,
+          "b2b": true,
+          "lang": "fr",
+          "productId": "latouchemusicalepremium_0923",
+          "priceMillis": 14990,
+          "currency": "eur",
+          "priceSource": "store",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "fr_FR",
+          "garUai": "A&B<1>",
+          "subtype": "INITIAL_BUY",
+          "state": "ACTIVE",
+          "autoRenewing": true,
+          "transactionId": "2000000123456789",
+          "subscribedAt": "2026-10-17T08:00:00.000Z"
+        }
+      },
+      "expected": {
+        "text": "😢 [PROD] Désinscription effective — a&b<c>@d.fr",
+        "attachments": [
+          {
+            "color": "#d93636",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "😢 [PROD] Désinscription effective · Apple App Store · 🏫 B2B école UAI A&amp;B&lt;1&gt;",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\na&amp;b&lt;c&gt;@d.fr"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🏫 Cohorte*\nB2B école\nUAI: `A&amp;B&lt;1&gt;`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 1 mois\n`latouchemusicalepremium_0923`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n14,99 €"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nfr · FR"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🍎 txId*\n`20000001…6789`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nauto-renew: oui · state: ACTIVE"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*📅 Abonné depuis*\n3 jours"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "EXPIRED · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Apple, renouvellement en préprod",
+      "envTag": "PREPROD",
+      "email": "alice@example.com",
+      "recordedAt": "2026-10-20T08:42:00.000Z",
+      "fact": {
+        "eventId": "store.event:apple:8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+        "type": "store.event",
+        "occurredAt": "2026-10-20T08:42:00.000Z",
+        "source": "hub-api",
+        "payload": {
+          "store": "apple",
+          "kind": "DID_RENEW",
+          "externalEventId": "8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a",
+          "sandbox": false,
+          "b2b": false,
+          "lang": "fr",
+          "productId": "latouchemusicalepremium_0923",
+          "priceMillis": 14990,
+          "currency": "eur",
+          "priceSource": "store",
+          "userId": "6839cf91a2b34d8c5e6f0e2c",
+          "locale": "fr_FR",
+          "state": "ACTIVE",
+          "autoRenewing": true,
+          "transactionId": "2000000123456789",
+          "subscribedAt": "2026-10-17T08:00:00.000Z"
+        }
+      },
+      "expected": {
+        "text": "🔁 [PREPROD] Renouvellement (rebill) — alice@example.com",
+        "attachments": [
+          {
+            "color": "#36a64f",
+            "blocks": [
+              {
+                "type": "header",
+                "text": {
+                  "type": "plain_text",
+                  "text": "🔁 [PREPROD] Renouvellement (rebill) · Apple App Store",
+                  "emoji": true
+                }
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "section",
+                "fields": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "*👤 Email*\nalice@example.com"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🆔 HUB userId*\n`6839cf91…0e2c`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💳 Produit*\nPremium 1 mois\n`latouchemusicalepremium_0923`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*💰 Montant*\n14,99 €"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🌍 Locale*\nfr · FR"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🍎 txId*\n`20000001…6789`"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*🔄 État*\nauto-renew: oui · state: ACTIVE"
+                  },
+                  {
+                    "type": "mrkdwn",
+                    "text": "*📅 Abonné depuis*\n3 jours"
+                  }
+                ]
+              },
+              {
+                "type": "divider"
+              },
+              {
+                "type": "context",
+                "elements": [
+                  {
+                    "type": "mrkdwn",
+                    "text": "DID_RENEW · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PREPROD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

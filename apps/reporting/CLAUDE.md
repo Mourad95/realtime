@@ -29,6 +29,17 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   `apps/reporting/src/feed/feed-fact.ts`), et seulement ceux dont le relais est
   `queue`. Les paiements restent aux Workflows Stripe, qui les postent déjà
   dans le même canal : les reprendre ferait doublon.
+- **`store.event`** (notifications Apple/Google, `store-event-message.ts`) :
+  lu aussi, **quel que soit le relais** (`journal`), mais seulement si
+  `FEED_STORE_EVENTS=true`. À activer avant `ACCOUNT_EVENTS_SINK=queue` côté
+  `hub/api`, qui rend alors `notifyAppNews` muet. Format repris de
+  `hub/api/services/slackAppNews.js` (golden :
+  `test/fixtures/store-event/golden.json`, régénéré par `generate.cjs`). Pas de
+  garde du sujet (comme `notifyAppNews`) ; l'e-mail vient de `users` (« — » si
+  le compte n'est pas résolu). Un `store.event` sandbox reste étiqueté `PREPROD`.
+- **Pas de rafale d'historique** : le premier passage avec le drapeau ouvert
+  pose `feed_store_events_since` (`feed_checkpoint`, une seule fois) ; seuls les
+  `store.event` dont `recordedAt >=` cette date sont lus, plus la garde 24 h.
 - **Format v57 jusqu'à la bascule du rapport (T3)** : `slack-report` lit ces
   messages par regex. `apps/reporting/src/feed/feed-text.spec.ts` rejoue ses
   règles sur chaque texte produit ; un changement de libellé qui casse le

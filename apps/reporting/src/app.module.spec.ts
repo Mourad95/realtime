@@ -24,6 +24,7 @@ const CONFIG_VALUE: ReportingConfig = {
   appNewsWebhook: 'https://hooks.slack.test/app-news',
   alertWebhook: 'https://hooks.slack.test/error',
   envTag: 'PREPROD',
+  feedStoreEvents: false,
   report: null,
 };
 
