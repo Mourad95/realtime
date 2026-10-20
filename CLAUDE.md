@@ -23,9 +23,10 @@ garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
 `packages/` qu'à sa troisième occurrence, pas avant.
 
 Chaque image se construit depuis la racine, où vit le lockfile : `Dockerfile`
-pour realtime (contexte attendu par le compose de `hub/api`),
-`apps/reporting/Dockerfile` pour reporting. `pnpm deploy` en extrait l'app avec
-ses seules dépendances de production.
+pour realtime, `apps/reporting/Dockerfile` pour reporting. `pnpm deploy` en
+extrait l'app avec ses seules dépendances de production. Les deux sont
+construites et scannées par Trivy en CI, puis chargées telles quelles sur
+l'hôte : rien n'y est buildé.
 
 ## Toolchain
 
