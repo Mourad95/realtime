@@ -16,7 +16,8 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
   `apps/reporting/src/stores/`). Il remplacera l'Apps Script `slack-report`.
 
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
-écrit jamais. Il ne parle qu'à l'équipe : les e-mails et Brevo restent au
+écrit jamais. Raisons de ces choix : ADR-0037 du wiki
+(`07-decisions/0037-reporting-hub-platform.md`). Il ne parle qu'à l'équipe : les e-mails et Brevo restent au
 worker `hub/mailing`.
 
 ## Le fil
@@ -74,7 +75,8 @@ sources et l'envoi se branchent autour.
 **Ni Google Sheets ni BigQuery** (décision du 19/10) : la feuille Looker que
 remplissait l'Apps Script n'est plus lue, l'espace admin de `hub/front` a pris
 le relais ; la table BigQuery `slack_logs` n'avait d'autre lecteur régulier que
-l'Apps Script lui-même (historique des jobs du projet, 21/07–19/10). Elles
+l'Apps Script lui-même (historique des jobs du projet BigQuery, relevé le
+19/10 sur les jobs depuis le 22/04). Elles
 restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
 
 - `report-event.ts` : les événements comptés, sous la forme de l'Apps Script
@@ -175,10 +177,12 @@ l'euro compte.
 `payload.orderReference`, servi par l'index partiel `payment_by_order_reference`
 (même PR 1178).
 
-**Rattrapage** : les paiements HUB antérieurs au journal n'ont pas de fait ;
-`hub/api` `scripts/backfill-payment-facts.js` (PR 1178, passe à blanc par
-défaut) les journalise depuis Stripe, pour que leurs remboursements se
-rattachent.
+**Rattrapage** : les paiements HUB antérieurs au journal n'avaient pas de
+fait ; `hub/api` `scripts/backfill-payment-facts.js` (PR 1178, passe à blanc
+par défaut) les journalise depuis Stripe, pour que leurs remboursements se
+rattachent. Exécuté en prod le 20/10 depuis le 16/06 : 1 812 faits écrits,
+0 erreur ; 215 sessions `cs_live_` refusées par `hub/api` (`main`), à
+relancer après la mise en prod de la PR 1135.
 
 ### L'envoi
 
@@ -266,5 +270,5 @@ Pour le rapport, ensuite : `SLACK_WEBHOOK_URL_REPORT`, `STRIPE_KEY_HUB` et
 ## Pas encore là
 
 - La mise en service du rapport : clés Stripe restreintes et webhook du
-  rapport (Library), index et rattrapage de la PR 1178 en prod.
+  rapport (Library), index de la PR 1178 en prod.
 - La semaine fantôme (T2) puis la bascule (T3) depuis l'Apps Script.
