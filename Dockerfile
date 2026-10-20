@@ -61,6 +61,15 @@ FROM node:24.21.0-alpine@sha256:be80f76cf40ec8e42b9bec49f60a55e0660f30af58d3e5a2
 WORKDIR /app
 ENV NODE_ENV=production
 
+# Correctifs Alpine postérieurs au digest épinglé (OpenSSL 3.5.7 → 3.5.8 au
+# 2026-10-19), et retrait de npm, corepack et yarn : le runtime ne lance que
+# `node dist/main.js`, et ces outils embarquent leurs propres CVE (tar, undici,
+# ip-address, brace-expansion). Même durcissement que hub/mcp.
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+           /usr/local/lib/node_modules/corepack /usr/local/bin/corepack \
+           /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 # node:*-alpine fournit déjà un utilisateur non privilégié `node` (uid/gid
 # 1000) — pas de raison de tourner root pour un process HTTP + microservice.
 # Pas de `--chown` ici : le runtime ne fait que LIRE ses dépendances, et les
