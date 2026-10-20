@@ -8,8 +8,10 @@
 # n'a pas sudo en prod : le dossier vit donc dans le home de `deploy`.
 #
 # Variables du groupe Library `ltm-reporting-{preprod,prod}`, décrites dans
-# `apps/reporting/.env.example` : MONGO_URI, SLACK_WEBHOOK_URL_FEED et
+# `apps/reporting/.env.example` : MONGO_URI, SLACK_WEBHOOK_URL_APP_NEWS et
 # SLACK_WEBHOOK_URL_ERROR en secret ; FACTS_DB, REPORTING_DB, ENV_TAG en clair.
+# Rapport du matin, facultatif (les deux ou aucune, en secret) :
+# STRIPE_KEY_HUB, STRIPE_KEY_LEGACY.
 # =============================================================================
 parameters:
   - name: sshEndpoint
@@ -48,7 +50,9 @@ steps:
   # texte d'un script : SSH@0 écrit son `inline` sur le disque de l'agent.
   # Une variable absente du groupe arrive sous la forme littérale `$(NOM)` :
   # le service la prendrait pour une valeur (un nom de base, par exemple).
-  # Elle fait donc échouer le run, nommée, sans valeur.
+  # Elle fait donc échouer le run, nommée, sans valeur. Les variables du
+  # rapport sont facultatives : absentes, elles ne sont pas écrites et le
+  # service démarre sans rapport ; une partie seulement l'empêche de démarrer.
   - bash: |
       set -euo pipefail
       umask 077
@@ -57,10 +61,14 @@ steps:
       # `dotenv` sans point : le filtre de CopyFilesOverSSH ignore les fichiers cachés.
       : > "$OUT/dotenv"
       missing=()
-      for name in MONGO_URI FACTS_DB REPORTING_DB SLACK_WEBHOOK_URL_FEED SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
+      for name in MONGO_URI FACTS_DB REPORTING_DB SLACK_WEBHOOK_URL_APP_NEWS SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
         value="${!name-}"
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
         printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"
+      done
+      for name in STRIPE_KEY_HUB STRIPE_KEY_LEGACY; do
+        value="${!name-}"
+        if [ -n "$value" ] && [[ "$value" != '$('* ]]; then printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"; fi
       done
       if [ "${#missing[@]}" -gt 0 ]; then
         rm -f "$OUT/dotenv"
@@ -71,9 +79,11 @@ steps:
       MONGO_URI: $(MONGO_URI)
       FACTS_DB: $(FACTS_DB)
       REPORTING_DB: $(REPORTING_DB)
-      SLACK_WEBHOOK_URL_FEED: $(SLACK_WEBHOOK_URL_FEED)
+      SLACK_WEBHOOK_URL_APP_NEWS: $(SLACK_WEBHOOK_URL_APP_NEWS)
       SLACK_WEBHOOK_URL_ERROR: $(SLACK_WEBHOOK_URL_ERROR)
       ENV_TAG: $(ENV_TAG)
+      STRIPE_KEY_HUB: $(STRIPE_KEY_HUB)
+      STRIPE_KEY_LEGACY: $(STRIPE_KEY_LEGACY)
     displayName: "Préparer .env, compose et script"
 
   - task: CopyFilesOverSSH@0

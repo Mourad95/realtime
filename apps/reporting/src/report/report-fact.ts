@@ -4,8 +4,8 @@
  * faits de facturation Stripe (`billingFacts.ts`) et store (`storeFacts.ts`).
  *
  * Lecteur tolérant : un champ ajouté par hub/api est ignoré ; seuls les champs
- * dont dépend un compteur sont exigés. Les montants attendent la lecture des
- * balance transactions (R6).
+ * dont dépend un compteur sont exigés. Le CA Stripe ne vient pas des faits
+ * mais des balance transactions (`apps/reporting/src/stripe/`).
  */
 import { z } from 'zod';
 import { FEED_FACT_TYPES, feedFactSchema } from '../feed/feed-fact';
@@ -55,6 +55,9 @@ const storeFact = z.object({
     kind: z.string().min(1).max(64),
     sandbox: z.boolean(),
     b2b: z.boolean(),
+    // Milli-unités de `currency` (hub/api `services/facts/storeFacts.ts`).
+    priceMillis: z.number().nonnegative().optional(),
+    currency: z.string().regex(/^[a-z]{3}$/i).optional(),
   }),
 });
 

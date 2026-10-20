@@ -4,13 +4,15 @@
  * de compatibilité store `text.gs` § `appendHubL1LegacyCompatLine`) ; les
  * écarts voulus sont listés dans `CLAUDE.md` § « Le rapport du matin ».
  *
- * Aucun montant ici : CA, remboursements et montants store viennent des
- * balance transactions et des prix store (R6).
+ * Les montants store sont ceux des notifications (`apps/reporting/src/stores/`) ;
+ * le CA Stripe vient des balance transactions (`apps/reporting/src/stripe/`).
  */
 import { SUPERSEDED_REASON } from '../feed/feed-fact';
 import { appOf, subscriptionLabels } from '../feed/feed-text';
+import { storeEvents } from '../stores/store-events';
+import { eurOnly, type ToEur } from '../stores/store-money';
 import { parseReportFact, type FactOf, type ReportFact } from './report-fact';
-import type { Family, ReportEvent } from './report-event';
+import { unrecognized, type Family, type ReportEvent } from './report-event';
 
 /** PianoGo est la seule app d'apprentissage (`rules.gs` § `familyOfApp`). */
 const familyOfApp = (app: string | undefined): Family => (/^pianogo$/i.test(app ?? '') ? 'learning' : 'transcription');
@@ -66,53 +68,12 @@ function billingSignal({ payload }: FactOf<'billing.signal'>): ReportEvent[] {
   return [{ type: 'signal', family: payload.family, signal: payload.signal }];
 }
 
-type StorePayload = FactOf<'store.event'>['payload'];
-
-/**
- * Les types store et leur compteur, d'après la ligne de compatibilité de
- * `text.gs`. Un type à liste vide n'est pas compté : `DID_RENEW` et `REFUND`
- * n'ont qu'un montant (R6) ; les cinq derniers n'ont pas de ligne et
- * ressortaient en « non reconnus » (écart voulu : ils sont connus).
- */
-const STORE_EVENTS: Readonly<Record<string, (payload: StorePayload) => ReportEvent[]>> = {
-  TRIAL_START: ({ b2b }) => [
-    b2b ? { type: 'cohort', family: 'learning', cohort: 'b2b_trial' } : { type: 'trial_start', family: 'learning' },
-  ],
-  SUBSCRIBED: ({ b2b, store }) => [
-    b2b ? { type: 'cohort', family: 'learning', cohort: 'b2b_subscription' } : { type: 'subscription', family: 'learning', store },
-  ],
-  RESUBSCRIBE: () => [{ type: 'resubscribe', family: 'learning' }],
-  RECOVERED: () => [{ type: 'recovered', family: 'learning' }],
-  REFUND_REVERSED: () => [{ type: 'refund_reversed', family: 'learning' }],
-  DID_FAIL_TO_RENEW: () => [{ type: 'risk', family: 'learning', risk: 'failed_rebill' }],
-  ON_HOLD: () => [{ type: 'risk', family: 'learning', risk: 'on_hold' }],
-  GRACE_PERIOD_EXPIRED: () => [{ type: 'risk', family: 'learning', risk: 'grace_expired' }],
-  AUTO_RENEW_DISABLED: () => [{ type: 'risk', family: 'learning', risk: 'intention' }],
-  EXPIRED: () => [{ type: 'unsubscribe', family: 'learning' }],
-  DID_RENEW: () => [],
-  REFUND: () => [],
-  REVOKE: () => [],
-  PRICE_INCREASE_CONFIRMED: () => [],
-  OFFER_REDEEMED: () => [],
-  RENEWAL_EXTENDED: () => [],
-  DID_CHANGE_RENEWAL_PREF: () => [],
-};
-
-function storeEvent({ payload }: FactOf<'store.event'>): ReportEvent[] {
-  // Le message d'un bac à sable portait « [PREPROD] », que le rapport ignorait.
-  if (payload.sandbox) return [];
-  const toEvents = STORE_EVENTS[payload.kind];
-  return toEvents ? toEvents(payload) : [unrecognized(`store.event ${payload.kind}`)];
-}
-
-const unrecognized = (excerpt: string): ReportEvent => ({ type: 'unrecognized', family: 'hub', bot: 'facts', excerpt });
-
 const typeOf = (document: unknown) => {
   const type = (document as { type?: unknown } | null)?.type;
   return typeof type === 'string' ? type : 'sans type';
 };
 
-function eventsOfFact(fact: ReportFact): ReportEvent[] {
+function eventsOfFact(fact: ReportFact, toEur: ToEur): ReportEvent[] {
   switch (fact.type) {
     case 'account.signed_up':
       return [{ type: 'signup', family: 'hub', lang: fact.payload.language }];
@@ -129,16 +90,17 @@ function eventsOfFact(fact: ReportFact): ReportEvent[] {
     case 'billing.signal':
       return billingSignal(fact);
     case 'store.event':
-      return storeEvent(fact);
+      return storeEvents(fact, toEur);
   }
 }
 
 /**
  * Les événements d'un document du journal. Un document hors contrat n'est pas
  * jeté en silence : il ressort en « non reconnu » sous son type, comme un
- * message Slack illisible dans l'Apps Script (`events.gs` § `toEvents`).
+ * message Slack illisible dans l'Apps Script (`events.gs` § `toEvents`). Les
+ * prix store sont convertis par `toEur` (taux BCE du jour).
  */
-export function reportEventsOf(document: unknown): ReportEvent[] {
+export function reportEventsOf(document: unknown, toEur: ToEur = eurOnly): ReportEvent[] {
   const fact = parseReportFact(document);
-  return fact ? eventsOfFact(fact) : [unrecognized(`${typeOf(document)} hors contrat`)];
+  return fact ? eventsOfFact(fact, toEur) : [unrecognized('facts', `${typeOf(document)} hors contrat`)];
 }
