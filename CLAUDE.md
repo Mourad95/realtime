@@ -15,16 +15,18 @@ ses fichiers.
 | App | Paquet | Rôle |
 |---|---|---|
 | `apps/realtime` | `@ltm/realtime` | Canal temps réel : pub/sub Redis de `hub/api` → SSE navigateur |
-| `apps/reporting` | `@ltm/reporting` | Lecteur du journal `facts` de `hub/api` : fil `#ltm-app-news` (rapport du matin à venir). Pas encore déployé |
+| `apps/reporting` | `@ltm/reporting` | Lecteur du journal `facts` de `hub/api` : fil `#ltm-app-news` (rapport du matin à venir). Pipeline et image propres (`apps/reporting/azure-pipelines.yml`) |
 
 La racine ne porte que ce qui est commun : toolchain (`oxlint`), lockfile,
 garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
 `package.json` (`pnpm --filter <paquet> add …`). Un paquet partagé n'entre dans
 `packages/` qu'à sa troisième occurrence, pas avant.
 
-L'image se construit depuis la racine (`Dockerfile`, contexte attendu par le
-compose de `hub/api`) : `pnpm deploy` en extrait l'app avec ses seules
-dépendances de production.
+Chaque image se construit depuis la racine, où vit le lockfile : `Dockerfile`
+pour realtime, `apps/reporting/Dockerfile` pour reporting. `pnpm deploy` en
+extrait l'app avec ses seules dépendances de production. Les deux sont
+construites et scannées par Trivy en CI, puis chargées telles quelles sur
+l'hôte : rien n'y est buildé.
 
 ## Toolchain
 

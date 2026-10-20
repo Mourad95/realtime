@@ -42,12 +42,16 @@ function platformSuffix(platform: 'mobile' | 'web' | undefined): string {
   return '';
 }
 
-function offerText({ payload }: SubscriptionFact) {
+/** Offre et app affichées d'un abonnement ; le rapport les compte sous ces mêmes noms. */
+export function subscriptionLabels({ payload }: SubscriptionFact): { offer: string; app?: string } {
   const app = appOf(payload.service);
-  return {
-    offer: payload.offerLabel ?? payload.offerType.toUpperCase(),
-    onApp: app.displayName ? `sur *${app.name}*` : '',
-  };
+  const offer = payload.offerLabel ?? payload.offerType.toUpperCase();
+  return app.displayName ? { offer, app: app.name } : { offer };
+}
+
+function offerText(fact: SubscriptionFact) {
+  const { offer, app } = subscriptionLabels(fact);
+  return { offer, onApp: app ? `sur *${app}*` : '' };
 }
 
 export function feedText(fact: FeedFact, email: string): string {
