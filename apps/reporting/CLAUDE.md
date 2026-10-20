@@ -145,6 +145,13 @@ définitions, écart assumé.
   `payment` → CA ; `payment_failure_refund` (prélèvement différé échoué) → CA
   négatif ; `refund`, `payment_refund` → remboursement ; `refund_failure` →
   remboursement négatif. Frais, virements, ajustements de litige : ignorés.
+  **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
+  transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
+  La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
+  remboursement `pyr_…` (`payment_refund`), dans la devise du client : hors
+  euro, elle ressort en « non converti ». Sans cette lecture, le 19/10, 31,99 €
+  sur 4 ventes manquaient (relevé sur 90 jours : 266 paiements PayPal HUB, dont
+  6 hors euro, et 3 legacy).
 - `attribute.ts` (pur) donne la famille :
   - carte **GiftUp** (métadonnée `Gift Up Order Id`, titre lu dans
     « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
