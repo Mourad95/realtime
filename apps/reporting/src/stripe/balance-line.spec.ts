@@ -81,4 +81,54 @@ describe('balanceLineOf', () => {
     const tx = { ...transaction('charge', 999), source: 'ch_1' } as unknown as Stripe.BalanceTransaction;
     expect(balanceLineOf('hub', tx)).toEqual({ id: 'txn_1', account: 'hub', side: 'revenue', amount: 9.99, currency: 'eur' });
   });
+
+  describe('PayPal réglé sur PayPal : balance transaction à 0, montant sur la source', () => {
+    const payPal = (type: string, source: Record<string, unknown>) =>
+      ({ id: 'txn_pp', type, amount: 0, currency: 'eur', source: { ...source, payment_intent: invoiceIntent } }) as unknown as Stripe.BalanceTransaction;
+    const charge = (amount: number, currency = 'eur', method = 'paypal') => ({
+      object: 'charge',
+      amount,
+      currency,
+      payment_method_details: { type: method },
+    });
+    const refund = (amount: number, method = 'paypal') => ({
+      object: 'refund',
+      amount,
+      currency: 'eur',
+      destination_details: { type: method },
+    });
+
+    it('compte le paiement au montant de la charge py_', () => {
+      expect(balanceLineOf('hub', payPal('payment', charge(900)))).toEqual({
+        id: 'txn_pp',
+        account: 'hub',
+        side: 'revenue',
+        amount: 9,
+        currency: 'eur',
+        orderReference: 'in_1',
+      });
+    });
+
+    it('compte le remboursement au montant du remboursement pyr_', () => {
+      expect(balanceLineOf('legacy', payPal('payment_refund', refund(6299)))).toMatchObject({ side: 'refund', amount: 62.99, currency: 'eur' });
+    });
+
+    it('garde la devise du client, sans taux inventé', () => {
+      expect(balanceLineOf('hub', payPal('payment', charge(1299, 'usd')))).toMatchObject({ amount: 12.99, currency: 'usd' });
+    });
+
+    it.each([
+      ['un autre moyen de paiement', 'payment', charge(900, 'eur', 'klarna')],
+      ['un remboursement hors PayPal', 'payment_refund', refund(900, 'card')],
+      ['une source qui ne correspond pas au type', 'payment', refund(900)],
+      ['une charge PayPal à 0', 'payment', charge(0)],
+    ])('ignore %s à 0', (_name, type, source) => {
+      expect(balanceLineOf('hub', payPal(type as string, source as Record<string, unknown>))).toBeNull();
+    });
+
+    it('ignore une balance transaction à 0 dont la source est restée en identifiant', () => {
+      const tx = { id: 'txn_pp', type: 'payment', amount: 0, currency: 'eur', source: 'py_1' } as unknown as Stripe.BalanceTransaction;
+      expect(balanceLineOf('hub', tx)).toBeNull();
+    });
+  });
 });
