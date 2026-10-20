@@ -24,31 +24,34 @@ WORKDIR /app
 # Version de pnpm lue depuis `packageManager`, jamais codée en dur : un pin ici
 # diverge en silence de ce qu'installe la CI — c'était le cas jusqu'au
 # 2026-09-11 (image figée sur pnpm 10.30.3). Aligné sur hub/api et hub/front.
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN corepack enable && \
     PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]") && \
     corepack prepare pnpm@${PNPM_VERSION} --activate
 
 # ─────────────────────────────────────────────────────────────────────────────
-# deps / build — dépendances complètes, puis compilation TypeScript.
+# deps / build — dépendances de la seule app realtime, puis compilation.
 # ─────────────────────────────────────────────────────────────────────────────
 FROM base AS deps
+COPY apps/realtime/package.json ./apps/realtime/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --ignore-scripts
+    pnpm install --frozen-lockfile --ignore-scripts --filter @ltm/realtime
 
 FROM deps AS build
-COPY tsconfig.json ./
-COPY src ./src
-RUN pnpm run build
+COPY apps/realtime/tsconfig.json ./apps/realtime/
+COPY apps/realtime/src ./apps/realtime/src
+RUN pnpm --filter @ltm/realtime run build
 
 # ─────────────────────────────────────────────────────────────────────────────
-# prod-deps — SEULES les dépendances de production, dans un stage dédié.
-# Remplace le second `pnpm install --prod` qui élaguait l'arbre de build en
-# place : un stage séparé ne laisse aucune trace des paquets de dev.
+# deploy — l'app autonome : `files` du package.json (dist, certs), package.json
+# et SEULES ses dépendances de production, résolues depuis le lockfile du
+# workspace. Remplace le stage `prod-deps` d'avant le workspace.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM base AS prod-deps
+FROM build AS deploy
+# AC publiques de Redis (lot 3d), lues via REDIS_TLS_CA_FILE=certs/redis-ca-<env>.pem.
+COPY apps/realtime/certs ./apps/realtime/certs
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --prod --frozen-lockfile --ignore-scripts
+    pnpm --filter @ltm/realtime --prod deploy --ignore-scripts /deploy
 
 # ─────────────────────────────────────────────────────────────────────────────
 # runtime — repart d'une base NUE : ni corepack, ni pnpm, ni PNPM_HOME.
@@ -58,15 +61,23 @@ FROM node:24.21.0-alpine@sha256:be80f76cf40ec8e42b9bec49f60a55e0660f30af58d3e5a2
 WORKDIR /app
 ENV NODE_ENV=production
 
+# Correctifs Alpine postérieurs au digest épinglé (OpenSSL 3.5.7 → 3.5.8 au
+# 2026-10-19), et retrait de npm, corepack et yarn : le runtime ne lance que
+# `node dist/main.js`, et ces outils embarquent leurs propres CVE (tar, undici,
+# ip-address, brace-expansion). Même durcissement que hub/mcp.
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+           /usr/local/lib/node_modules/corepack /usr/local/bin/corepack \
+           /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 # node:*-alpine fournit déjà un utilisateur non privilégié `node` (uid/gid
 # 1000) — pas de raison de tourner root pour un process HTTP + microservice.
 # Pas de `--chown` ici : le runtime ne fait que LIRE ses dépendances, et les
 # réécrire empêcherait Docker de réutiliser les blobs du stage source.
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json ./
-# AC publiques de Redis (lot 3d), lues via REDIS_TLS_CA_FILE=certs/redis-ca-<env>.pem.
-COPY --chown=node:node certs ./certs
+COPY --from=deploy /deploy/node_modules ./node_modules
+COPY --from=deploy --chown=node:node /deploy/dist ./dist
+COPY --from=deploy --chown=node:node /deploy/package.json ./
+COPY --from=deploy --chown=node:node /deploy/certs ./certs
 USER node
 
 EXPOSE 1340

@@ -179,8 +179,7 @@ describe('RedisListenerController', () => {
       // Le logger est privé à la compilation TS seulement (pas de champ `#`
       // JS réellement privé) : on espionne l'instance réelle, seule façon
       // d'observer le niveau de log choisi sans changer la visibilité du
-      // champ pour un simple besoin de test. Pas de lint dans ce dépôt (voir
-      // CLAUDE.md § Dette connue) donc pas de directive à désactiver ici.
+      // champ pour un simple besoin de test.
       const logger = (
         controller as unknown as {
           logger: { warn: (message: string) => void; debug: (message: string) => void };

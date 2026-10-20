@@ -8,7 +8,7 @@
       "Bash(pnpm test)",
       "Bash(pnpm run test:coverage)",
       "Bash(pnpm run test:tooling)",
-      "Bash(pnpm exec vitest *)",
+      "Bash(pnpm --filter @ltm/realtime exec vitest *)",
       "Bash(pnpm exec oxlint *)",
       "Bash(git status *)",
       "Bash(git diff *)",
@@ -21,7 +21,11 @@
       "Read(./.env)",
       "Read(./.env.*)",
       "Edit(./.env)",
-      "Edit(./.env.*)"
+      "Edit(./.env.*)",
+      "Read(./apps/*/.env)",
+      "Read(./apps/*/.env.*)",
+      "Edit(./apps/*/.env)",
+      "Edit(./apps/*/.env.*)"
     ]
   },
   "hooks": {

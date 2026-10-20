@@ -1,0 +1,105 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryFeedStore } from '../../test/memory-feed-store';
+import { HALT_DELAY_MS, type FeedAlerts, type FeedDeps } from './feed-run';
+import { FeedService, POLL_MS } from './feed.service';
+
+const NOW = new Date('2026-10-19T10:00:00Z');
+
+function setup() {
+  const store = new MemoryFeedStore();
+  store.checkpoint = NOW;
+  const alerts = { raise: vi.fn<FeedAlerts['raise']>(async () => {}), clear: vi.fn<FeedAlerts['clear']>() };
+  const deps: FeedDeps = {
+    store,
+    post: vi.fn<FeedDeps['post']>(async () => ({ kind: 'sent' })),
+    alerts,
+    prefix: '',
+    now: () => NOW,
+    sleep: async () => {},
+  };
+  const log = { error: vi.fn<(message: string) => void>() };
+  const readFacts = vi.spyOn(store, 'readFacts');
+  return { store, alerts, deps, log, readFacts, service: new FeedService(deps, log) };
+}
+
+describe('FeedService', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('règle les réservations orphelines au démarrage, puis lit le journal en boucle', async () => {
+    const { store, readFacts, service } = setup();
+    await store.claim({ id: 'x', type: 't', recordedAt: NOW }, 'processing');
+    await service.onApplicationBootstrap();
+    expect(store.posts.get('x')?.status).toBe('uncertain');
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readFacts).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(readFacts).toHaveBeenCalledTimes(2);
+    await service.onModuleDestroy();
+  });
+
+  it('un passage en échec alerte sans citer le message, puis réessaie après la pause', async () => {
+    const { alerts, log, readFacts, service } = setup();
+    readFacts.mockRejectedValueOnce(Object.assign(new Error('connexion à cluster0.mongodb.test perdue'), { name: 'MongoNetworkError' }));
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log.error).toHaveBeenCalledWith(expect.stringContaining('cluster0.mongodb.test'));
+    expect(alerts.raise).toHaveBeenCalledWith('feed:error', expect.any(String), [
+      'MongoNetworkError — détail dans les journaux du conteneur',
+    ]);
+
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(readFacts).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(HALT_DELAY_MS - POLL_MS);
+    expect(readFacts).toHaveBeenCalledTimes(2);
+    expect(alerts.clear).toHaveBeenCalledWith('feed:error');
+    await service.onModuleDestroy();
+  });
+
+  it('une erreur qui n’est pas une Error est journalisée telle quelle', async () => {
+    const { log, readFacts, service } = setup();
+    readFacts.mockRejectedValueOnce('boom');
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log.error).toHaveBeenCalledWith('passage du fil en échec : boom');
+    await service.onModuleDestroy();
+  });
+
+  it('un fil arrêté par Slack reprend après le délai demandé', async () => {
+    const { store, deps, readFacts, service } = setup();
+    store.users.set('0123456789abcdef01234567', { email: 'a@b.fr' });
+    store.facts.push({
+      _id: 'e1',
+      type: 'account.signed_up',
+      occurredAt: NOW,
+      recordedAt: NOW,
+      payload: { userId: '0123456789abcdef01234567', language: 'FR' },
+    });
+    vi.mocked(deps.post).mockResolvedValueOnce({ kind: 'not_sent', detail: 'HTTP 429', retryAfterMs: 90_000 });
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(89_999);
+    expect(readFacts).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(readFacts).toHaveBeenCalledTimes(2);
+    await service.onModuleDestroy();
+  });
+
+  it('l’arrêt attend le passage en cours et ne relance plus rien', async () => {
+    const { readFacts, service } = setup();
+    let release = () => {};
+    readFacts.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve([]))));
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    const stopped = service.onModuleDestroy();
+    let done = false;
+    void stopped.then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    release();
+    await stopped;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+    expect(readFacts).toHaveBeenCalledTimes(1);
+  });
+});

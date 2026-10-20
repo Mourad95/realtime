@@ -1,0 +1,232 @@
+# =============================================================================
+# apps/reporting — pipeline CI/CD (conteneur ltm-reporting)
+# =============================================================================
+# Une app du workspace, un pipeline : celui de realtime (`azure-pipelines.yml`
+# à la racine) ne déploie que realtime, celui-ci que reporting. `develop` →
+# préprod, `main` → prod, comme les autres services HUB.
+#
+# Modèle hub/mcp, et non realtime : le service a ses propres secrets (groupe
+# Library `ltm-reporting-{preprod,prod}`, `.env` généré à chaque déploiement),
+# et son image est construite et scannée ici, puis chargée telle quelle sur
+# l'hôte. Ce qui part en production est ce qui a été testé.
+#
+# À créer une fois, par un humain, avant le premier run : les deux groupes
+# Library (variables : `apps/reporting/.env.example`), puis ce pipeline dans
+# Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
+# =============================================================================
+
+trigger:
+  batch: true
+  branches:
+    include:
+      - develop
+      - main
+  # Ce qui change l'image : l'app et ce qu'elle partage avec la racine. Même
+  # liste dans la garde « Run à jour » du template de déploiement.
+  paths:
+    include:
+      - apps/reporting/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .dockerignore
+    exclude:
+      - "**/*.md"
+
+# Le stage Package part sur le Mac de qui a déclenché le run : la demande
+# `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
+# amendement du 2026-10-07 ; même forme que hub/mcp). `n-importe-lequel`
+# (lancement manuel) débloque un run quand ce Mac est éteint.
+parameters:
+  - name: agent
+    displayName: "Mac qui construit l'image"
+    type: string
+    default: lanceur
+    values:
+      - lanceur
+      - n-importe-lequel
+
+variables:
+  - group: ltm-hub-common
+  - name: pnpm_config_cache
+    value: $(Pipeline.Workspace)/.pnpm-store
+  - name: DEPLOY_DIR
+    value: /home/deploy/ltm-reporting
+  # Azure n'admet pas d'insertion conditionnelle dans `demands` : la condition
+  # se résout ici, à la compilation. `Agent.Name` existe sur tout agent : il ne
+  # filtre rien.
+  - name: demandeAgent
+    ${{ if eq(parameters.agent, 'lanceur') }}:
+      value: LTM_OWNER -equals ${{ variables['Build.RequestedForEmail'] }}
+    ${{ else }}:
+      value: Agent.Name
+
+stages:
+  - stage: CI
+    displayName: "CI (lint, build, tests)"
+    jobs:
+      - job: ci
+        displayName: "CI reporting"
+        pool:
+          name: ltm-ci
+        workspace:
+          clean: all
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: UseNode@1
+            displayName: "Install Node.js"
+            inputs:
+              version: $(NODE_VERSION)
+
+          - script: |
+              sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+              echo "##vso[task.setvariable variable=PNPM_LOCK_HASH]$(sha256 pnpm-lock.yaml | cut -d' ' -f1)"
+            displayName: "Cache key from pnpm-lock.yaml"
+
+          - task: Cache@2
+            displayName: "Cache pnpm store"
+            inputs:
+              key: 'pnpm-reporting | "$(Agent.OS)" | $(PNPM_LOCK_HASH)'
+              restoreKeys: |
+                pnpm-reporting | "$(Agent.OS)"
+              path: $(pnpm_config_cache)
+
+          - script: |
+              PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]")
+              corepack enable
+              corepack prepare pnpm@${PNPM_VERSION} --activate
+            displayName: "Setup pnpm (version depuis package.json)"
+            retryCountOnTaskFailure: 2
+
+          - script: |
+              pnpm config set store-dir $(pnpm_config_cache)
+              pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+            displayName: "Install dependencies"
+            retryCountOnTaskFailure: 1
+
+          # Lint de tout le workspace : la config oxlint est commune, et un
+          # avertissement ailleurs casserait aussi le pipeline de realtime.
+          - script: pnpm run lint
+            displayName: "Lint + types (oxlint)"
+          - script: pnpm --filter @ltm/reporting run build
+            displayName: "Build (tsc)"
+          - script: pnpm --filter @ltm/reporting run test:coverage
+            displayName: "Tests (vitest, avec couverture)"
+          - task: PublishCodeCoverageResults@2
+            displayName: "Publish code coverage"
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: apps/reporting/coverage/cobertura-coverage.xml
+
+  - stage: Package
+    displayName: "Image (build, Trivy, artefact)"
+    dependsOn: CI
+    jobs:
+      - job: package
+        displayName: "Image reporting"
+        pool:
+          name: ltm-ci
+          demands:
+            - docker
+            - ${{ variables.demandeAgent }}
+        workspace:
+          clean: all
+        timeoutInMinutes: 15
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - script: |
+              docker info > /dev/null 2>&1 || {
+                echo "##vso[task.logissue type=error]Docker ne répond pas sur l'agent $(Agent.Name) : lancer Docker Desktop, puis relancer le run."
+                exit 1
+              }
+            displayName: "Docker disponible"
+
+          # Les hôtes Scaleway sont en x86_64 (`uname -m`, relevé le 2026-10-19),
+          # les agents sont des Mac.
+          - script: |
+              docker build --platform linux/amd64 \
+                --build-arg BUILD_SHA=$(Build.SourceVersion) \
+                -f apps/reporting/Dockerfile \
+                -t ltm-reporting:$(Build.SourceVersion) .
+            displayName: "Build image (linux/amd64)"
+            env:
+              DOCKER_BUILDKIT: "1"
+
+          - task: Cache@2
+            displayName: "Cache Trivy DB"
+            inputs:
+              key: 'trivy-db | "$(Agent.OS)"'
+              path: $(Pipeline.Workspace)/.trivy-cache
+
+          - script: |
+              set -euo pipefail
+              curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+                | sh -s -- -b "$(Agent.TempDirectory)/bin"
+              "$(Agent.TempDirectory)/bin/trivy" image \
+                --cache-dir "$(Pipeline.Workspace)/.trivy-cache" \
+                --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+                ltm-reporting:$(Build.SourceVersion)
+            displayName: "Scan de l'image (Trivy, HIGH/CRITICAL)"
+
+          - script: |
+              set -euo pipefail
+              docker save ltm-reporting:$(Build.SourceVersion) \
+                | gzip > "$(Build.ArtifactStagingDirectory)/reporting-image.tar.gz"
+              docker rmi ltm-reporting:$(Build.SourceVersion) > /dev/null
+            displayName: "docker save → archive"
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publier l'image"
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)/reporting-image.tar.gz
+              artifact: reporting-image
+
+  - stage: DeployPreprod
+    displayName: "Deploy PRE-PROD reporting"
+    dependsOn: Package
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+    variables:
+      - group: ltm-reporting-preprod
+    jobs:
+      - deployment: deploy_preprod
+        displayName: "PRE-PROD reporting"
+        environment: preprod
+        timeoutInMinutes: 15
+        pool:
+          name: ltm-ci
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: azure-templates/deploy-ssh-reporting.yml
+                  parameters:
+                    sshEndpoint: scw-ssh-dev
+                    branch: develop
+                    displayName: "PRE-PROD Deploy reporting"
+
+  - stage: DeployProd
+    displayName: "Deploy PROD reporting"
+    dependsOn: Package
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: ltm-reporting-prod
+    jobs:
+      - deployment: deploy_prod
+        displayName: "PROD reporting"
+        environment: prod
+        timeoutInMinutes: 15
+        pool:
+          name: ltm-ci
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: azure-templates/deploy-ssh-reporting.yml
+                  parameters:
+                    sshEndpoint: scw-ssh-prod
+                    branch: main
+                    displayName: "PROD Deploy reporting"

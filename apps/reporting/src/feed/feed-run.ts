@@ -1,0 +1,149 @@
+/**
+ * Un passage du fil : lire les faits nouveaux du journal, poster chacun au
+ * plus une fois dans #ltm-app-news.
+ *
+ * Seuls les faits `relay: queue` sont lus : ceux de `relay: script` sont déjà
+ * annoncés par l'Apps Script v57. À la bascule `ACCOUNT_EVENTS_SINK`, chaque
+ * fait a donc exactement un annonceur, sans doublon ni trou.
+ */
+import type { PostOutcome } from '../slack/slack-webhook';
+import { parseFeedFact, SUPERSEDED_REASON, type FeedFact } from './feed-fact';
+import type { FeedCursor, FeedStore, PostEntry, RawFact } from './feed-store';
+import { subjectDecision } from './feed-subject';
+import { feedText } from './feed-text';
+
+/**
+ * Relecture en arrière du point de reprise : un fait journalisé par une autre
+ * instance de hub/api peut devenir visible après un fait plus récent (horloges,
+ * écritures concurrentes). Les faits déjà réglés sont écartés par `feed_posts`.
+ */
+export const FEED_OVERLAP_MS = 2 * 60_000;
+export const FEED_BATCH = 500;
+/** Même seuil que le worker (`hub/mailing`, `src/mailing/account-events.ts` § `ANNOUNCE_MAX_AGE_MS`) : un fait rejoué tard n'est plus une nouvelle. */
+export const FEED_MAX_AGE_MS = 24 * 3600_000;
+/** Slack : un message par seconde et par canal (docs.slack.dev, « Rate limits », lu le 2026-10-19). */
+export const POST_INTERVAL_MS = 1_000;
+export const HALT_DELAY_MS = 60_000;
+
+export interface FeedAlerts {
+  raise(key: string, title: string, lines?: readonly string[]): Promise<void>;
+  clear(key: string): void;
+}
+
+export interface FeedDeps {
+  store: FeedStore;
+  post: (text: string) => Promise<PostOutcome>;
+  alerts: FeedAlerts;
+  /** `[PREPROD] ` hors prod : le rapport ignore ces messages. */
+  prefix: string;
+  now: () => Date;
+  sleep: (ms: number) => Promise<void>;
+}
+
+export type TickResult = { kind: 'done' } | { kind: 'halted'; retryInMs: number };
+
+type FactResult = { kind: 'skipped' } | { kind: 'posted' } | { kind: 'halted'; retryInMs: number };
+type Decision = { kind: 'skip'; reason: string } | { kind: 'post'; text: string };
+
+export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'prefix' | 'now'>): Promise<Decision> {
+  if (fact.type === 'subscription.ended' && fact.payload.reason === SUPERSEDED_REASON) {
+    return { kind: 'skip', reason: 'superseded' };
+  }
+  if (deps.now().getTime() - fact.occurredAt.getTime() > FEED_MAX_AGE_MS) return { kind: 'skip', reason: 'stale' };
+  const subject = subjectDecision(await deps.store.findUser(fact.payload.userId));
+  if (subject.kind === 'skip') return subject;
+  return { kind: 'post', text: deps.prefix + feedText(fact, subject.email) };
+}
+
+async function settleOutcome(entry: PostEntry, outcome: PostOutcome, deps: FeedDeps): Promise<FactResult> {
+  switch (outcome.kind) {
+    case 'sent':
+      await deps.store.settle(entry.id, 'sent');
+      deps.alerts.clear('feed:not_sent');
+      return { kind: 'posted' };
+    case 'rejected':
+      await deps.store.settle(entry.id, 'failed', outcome.detail);
+      await deps.alerts.raise('feed:rejected', 'Fil : message refusé par Slack, non renvoyé', [entry.id, outcome.detail]);
+      return { kind: 'posted' };
+    case 'not_sent':
+      await deps.store.release(entry.id);
+      await deps.alerts.raise('feed:not_sent', 'Fil : Slack ne reçoit pas les messages, reprise automatique', [outcome.detail]);
+      return { kind: 'halted', retryInMs: Math.max(HALT_DELAY_MS, outcome.retryAfterMs ?? 0) };
+    case 'unknown':
+      await deps.store.settle(entry.id, 'uncertain', outcome.detail);
+      await deps.alerts.raise(`feed:uncertain:${entry.id}`, 'Fil : message peut-être non posté, non renvoyé', [
+        entry.id,
+        outcome.detail,
+      ]);
+      return { kind: 'halted', retryInMs: HALT_DELAY_MS };
+  }
+}
+
+export async function handleFact(raw: RawFact, deps: FeedDeps): Promise<FactResult> {
+  const entry: PostEntry = { id: raw._id, type: String(raw.type), recordedAt: raw.recordedAt };
+  const fact = parseFeedFact(raw);
+  if (!fact) {
+    await deps.store.claim(entry, 'skipped', 'invalid');
+    await deps.alerts.raise('feed:invalid', 'Fil : fait hors contrat, non annoncé', [`${entry.id} (${entry.type})`]);
+    return { kind: 'skipped' };
+  }
+  const decision = await decide(fact, deps);
+  if (decision.kind === 'skip') {
+    await deps.store.claim(entry, 'skipped', decision.reason);
+    return { kind: 'skipped' };
+  }
+  if (!(await deps.store.claim(entry, 'processing'))) return { kind: 'skipped' };
+  const result = await settleOutcome(entry, await deps.post(decision.text), deps);
+  if (result.kind === 'posted') await deps.sleep(POST_INTERVAL_MS);
+  return result;
+}
+
+type PageResult = { last: Date | null; halt?: number; stopped: boolean };
+
+async function runPage(page: readonly RawFact[], deps: FeedDeps, signal: AbortSignal): Promise<PageResult> {
+  const settled = await deps.store.settledIds(page.map((raw) => raw._id));
+  let last: Date | null = null;
+  for (const raw of page) {
+    if (signal.aborted) return { last, stopped: true };
+    if (!settled.has(raw._id)) {
+      const result = await handleFact(raw, deps);
+      if (result.kind === 'halted') return { last, halt: result.retryInMs, stopped: false };
+    }
+    last = raw.recordedAt;
+  }
+  return { last, stopped: false };
+}
+
+/** Au premier démarrage, le fil part de maintenant : l'historique n'est pas rejoué. */
+async function startingPoint(store: FeedStore, now: Date): Promise<Date> {
+  const checkpoint = await store.loadCheckpoint();
+  if (checkpoint) return checkpoint;
+  await store.saveCheckpoint(now);
+  return now;
+}
+
+export async function runFeedTick(deps: FeedDeps, signal: AbortSignal): Promise<TickResult> {
+  const checkpoint = await startingPoint(deps.store, deps.now());
+  let cursor: FeedCursor = { recordedAt: new Date(checkpoint.getTime() - FEED_OVERLAP_MS), id: '' };
+  for (;;) {
+    const page = await deps.store.readFacts(cursor, FEED_BATCH);
+    const result = await runPage(page, deps, signal);
+    if (result.last) await deps.store.saveCheckpoint(result.last);
+    if (result.halt !== undefined) return { kind: 'halted', retryInMs: result.halt };
+    const tail = page.at(-1);
+    if (result.stopped || page.length < FEED_BATCH || !tail) return { kind: 'done' };
+    cursor = { recordedAt: tail.recordedAt, id: tail._id };
+  }
+}
+
+/**
+ * Au démarrage : une réservation sans issue vient d'un arrêt brutal pendant un
+ * post. Le message est peut-être parti ; il passe `uncertain`, n'est jamais
+ * renvoyé, et l'alerte part une seule fois.
+ */
+export async function settleInterrupted(store: FeedStore, alerts: FeedAlerts): Promise<void> {
+  const ids = await store.processingIds();
+  if (ids.length === 0) return;
+  for (const id of ids) await store.settle(id, 'uncertain', 'interrupted');
+  await alerts.raise('feed:interrupted', `Fil : ${ids.length} message(s) peut-être non posté(s) avant un arrêt, non renvoyé(s)`, ids.slice(0, 20));
+}

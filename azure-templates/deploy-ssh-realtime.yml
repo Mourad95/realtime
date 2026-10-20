@@ -1,10 +1,14 @@
 # =============================================================================
-# Template : étape SSH de déploiement du canal temps réel (SSE).
+# Template : déploiement du canal temps réel (SSE), préprod et prod.
 #
-# Extrait du pipeline le jour où la production est devenue une cible : preprod
-# et prod exécutent le MÊME script, à l'hôte et à la branche près. Dupliquer
-# soixante lignes de bash aurait garanti qu'elles divergent — c'est le choix
-# déjà fait par LTM-HUB-API (`azure-templates/deploy-ssh-api.yml`).
+# Préprod et prod exécutent le MÊME script, à l'hôte et à la branche près.
+# Dupliquer ces étapes aurait garanti qu'elles divergent — c'est le choix déjà
+# fait par LTM-HUB-API (`azure-templates/deploy-ssh-api.yml`).
+#
+# L'image est celle du stage Package (construite et scannée en CI) : rien n'est
+# buildé sur l'hôte. Le pipeline y dépose l'archive et `deploy.sh` dans
+# `DEPLOY_DIR` ; le script charge l'image et recrée le conteneur depuis le
+# compose de LTM-HUB-API.
 #
 # ⚠️ Ce service ne génère PAS de `.env` : le compose de LTM-HUB-API interpole
 # dans son bloc `environment:` les seules variables qu'il lit, depuis le `.env`
@@ -25,61 +29,58 @@ parameters:
     default: "Deploy realtime"
 
 steps:
+  # Le garde ci-dessous refait un `git fetch` : sans le jeton laissé par le
+  # checkout (absent par défaut), il échoue en « could not read Password ».
+  - checkout: self
+    fetchDepth: 1
+    persistCredentials: true
+
+  # Les runs passent sur les Mac de l'équipe : un run resté en file peut passer
+  # après un plus récent, et son image écraserait la plus récente. Il est
+  # périmé si la branche a reçu depuis un changement de l'image : ce changement
+  # a son propre run.
+  - bash: |
+      set -euo pipefail
+      git fetch --quiet --depth=1 origin "${{ parameters.branch }}"
+      if ! git diff --quiet "$(Build.SourceVersion)" FETCH_HEAD -- \
+          apps/realtime package.json pnpm-lock.yaml pnpm-workspace.yaml Dockerfile .dockerignore \
+          ':!apps/realtime/**/*.md'; then
+        echo "::error::Run périmé : origin/${{ parameters.branch }} porte une version plus récente de realtime. Rien n'est déployé ; le run de cette version s'en charge."
+        exit 1
+      fi
+    displayName: "Run à jour avec la branche"
+
+  - task: DownloadPipelineArtifact@2
+    displayName: "Télécharger l'image"
+    inputs:
+      artifact: realtime-image
+      path: $(Agent.TempDirectory)/realtime-deploy
+
+  - bash: cp apps/realtime/deploy/deploy.sh "$(Agent.TempDirectory)/realtime-deploy/"
+    displayName: "Joindre le script de déploiement"
+
+  - task: CopyFilesOverSSH@0
+    displayName: "Déposer sur l'hôte"
+    inputs:
+      sshEndpoint: ${{ parameters.sshEndpoint }}
+      sourceFolder: $(Agent.TempDirectory)/realtime-deploy
+      contents: "**"
+      targetFolder: $(DEPLOY_DIR)
+      overwrite: true
+      failOnEmptySource: true
+
+  - bash: rm -rf "$(Agent.TempDirectory)/realtime-deploy"
+    condition: always()
+    displayName: "Effacer les fichiers temporaires de l'agent"
+
   - task: SSH@0
     displayName: ${{ parameters.displayName }}
     inputs:
       sshEndpoint: ${{ parameters.sshEndpoint }}
       runOptions: inline
       failOnStdErr: false
+      interpreterCommand: /bin/bash
       inline: |
-        set -e
-
-        echo "▶️ Mise à jour du checkout /home/realtime (${{ parameters.branch }})"
-        cd /home/realtime
-        git fetch --prune origin
-        git reset --hard origin/${{ parameters.branch }}
-        echo "HEAD déployé : $(git log --oneline -1)"
-
-        # Le compose vit dans LTM-HUB-API : c'est lui qui décrit le service
-        # `realtime` (contexte de build `../realtime`) et lui fait partager le
-        # `.env` de l'API.
-        cd /home/LTM-HUB-API
-
-        # --no-deps : ne touche NI redis NI api. Couper redis ferait abandonner
-        # ioredis après 10 essais côté API (incident du 25/07) ; ce service n'a
-        # aucune raison de provoquer ça.
-        echo "▶️ Build + recréation du conteneur realtime"
-        if ! docker compose up -d --build --force-recreate --no-deps realtime; then
-          echo "::error::Échec du déploiement de realtime"
-          docker logs --tail 50 ltm-hub-realtime || true
-          exit 1
-        fi
-
-        echo "▶️ Attente du healthcheck (start_period 20 s)"
-        for i in $(seq 1 12); do
-          STATUS=$(docker inspect -f '{{.State.Health.Status}}' ltm-hub-realtime 2>/dev/null || echo "absent")
-          if [ "$STATUS" = "healthy" ]; then
-            echo "✅ realtime healthy"
-            break
-          fi
-          if [ "$i" = "12" ]; then
-            echo "::error::realtime n'est pas healthy après 60 s (statut : $STATUS)"
-            docker logs --tail 50 ltm-hub-realtime || true
-            exit 1
-          fi
-          sleep 5
-        done
-
-        # Contrôle applicatif : le healthcheck Docker ne dit que « le port
-        # répond ». On vérifie que Redis est réellement connecté — sans lui, le
-        # service est up mais muet, ce qui est précisément la panne qu'on ne
-        # veut pas silencieuse.
-        echo "▶️ Vérification de la connexion Redis"
-        HEALTH=$(docker exec ltm-hub-realtime node -e "require('http').get('http://127.0.0.1:1340/health', r => { let d=''; r.on('data',c=>d+=c); r.on('end',()=>process.stdout.write(d)); }).on('error', () => process.exit(1))")
-        echo "$HEALTH"
-        if ! echo "$HEALTH" | grep -q '"status":"connected"'; then
-          echo "::error::realtime est démarré mais Redis n'est pas connecté"
-          exit 1
-        fi
-
-        echo "--- ${{ parameters.displayName }} OK ---"
+        set -euo pipefail
+        cd "$(DEPLOY_DIR)"
+        IMAGE_TAG="$(Build.SourceVersion)" bash deploy.sh

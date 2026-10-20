@@ -77,7 +77,7 @@ class HealthController {
 /**
  * Trace l'exécution réelle du hook d'arrêt NestJS (utile en prod pour
  * confirmer dans les logs qu'un redéploiement a bien déclenché un arrêt
- * propre, et sert de sonde observable au test de `src/shutdown.spec.ts`).
+ * propre, et sert de sonde observable au test de `apps/realtime/src/shutdown.spec.ts`).
  */
 @Injectable()
 export class ShutdownLogger implements OnApplicationShutdown {

@@ -1,0 +1,12 @@
+# Une app par conteneur, déployée par son propre pipeline. Un paquet partagé
+# n'entre dans `packages/` qu'à sa troisième occurrence, pas avant.
+packages:
+  - apps/*
+
+overrides:
+  # @nestjs/platform-fastify 11.x épingle fastify 5.11.3 à l'identique (11.2.0
+  # à 11.2.7), touché par quatre CVE HIGH corrigées en 5.12.2 : CVE-2026-76169,
+  # -84428, -84469, -84504. Nest 12 passe à 5.12.7. Une plage et non un pin
+  # exact : les correctifs suivants de fastify 5 passent sans toucher ce fichier.
+  # À retirer au passage à Nest 12.
+  "@nestjs/platform-fastify@11>fastify": ^5.12.7
