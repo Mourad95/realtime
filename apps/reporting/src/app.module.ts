@@ -40,7 +40,7 @@ export async function createFeedService(config: ReportingConfig, client: MongoCl
   return new FeedService(
     {
       store,
-      post: (text) => postToSlack(config.feedWebhook, text),
+      post: (text) => postToSlack(config.appNewsWebhook, text),
       alerts: createAlerter(config, logger),
       prefix: envPrefix(config.envTag),
       now: () => new Date(),
@@ -61,7 +61,7 @@ export function createReportDeps(config: ReportingConfig, report: ReportConfig, 
       fetchRates: () => fetchEcbRates(),
     },
     store: new MongoReportStore(client.db(config.reportingDb)),
-    post: (message) => postToSlack(config.feedWebhook, message),
+    post: (message) => postToSlack(config.appNewsWebhook, message),
     alerts: createAlerter(config, logger),
     prefix: envPrefix(config.envTag),
   };

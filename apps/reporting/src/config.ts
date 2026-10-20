@@ -10,7 +10,7 @@ const envSchema = z.object({
   MONGO_URI: z.string().min(1),
   FACTS_DB: z.string().min(1),
   REPORTING_DB: z.string().min(1),
-  SLACK_WEBHOOK_URL_FEED: z.url(),
+  SLACK_WEBHOOK_URL_APP_NEWS: z.url(),
   SLACK_WEBHOOK_URL_ERROR: z.url(),
   ENV_TAG: z.enum(['PROD', 'PREPROD']),
   STRIPE_KEY_HUB: optional(restrictedKey),
@@ -29,7 +29,7 @@ export interface ReportingConfig {
   factsDb: string;
   reportingDb: string;
   /** #ltm-app-news : le fil et le rapport du matin. */
-  feedWebhook: string;
+  appNewsWebhook: string;
   alertWebhook: string;
   envTag: 'PROD' | 'PREPROD';
   /** `null` : rapport désactivé, le fil tourne seul. */
@@ -64,7 +64,7 @@ export function readConfig(env: Record<string, string | undefined>): ReportingCo
     mongoUri: vars.MONGO_URI,
     factsDb: vars.FACTS_DB,
     reportingDb: vars.REPORTING_DB,
-    feedWebhook: vars.SLACK_WEBHOOK_URL_FEED,
+    appNewsWebhook: vars.SLACK_WEBHOOK_URL_APP_NEWS,
     alertWebhook: vars.SLACK_WEBHOOK_URL_ERROR,
     envTag: vars.ENV_TAG,
     report: reportConfig(vars),

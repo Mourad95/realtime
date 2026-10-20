@@ -265,7 +265,7 @@ plus) se termine au lieu de passer `uncertain`.
 variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
 pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
 Pour le rapport, ensuite : `STRIPE_KEY_HUB` et `STRIPE_KEY_LEGACY` en secret
-dans les deux groupes ; il poste sur le webhook du fil.
+dans les deux groupes ; il poste sur `SLACK_WEBHOOK_URL_APP_NEWS`, comme le fil.
 
 ## Pas encore là
 

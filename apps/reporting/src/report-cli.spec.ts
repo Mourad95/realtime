@@ -9,7 +9,7 @@ const ENV = {
   MONGO_URI: 'mongodb://cluster.test',
   FACTS_DB: 'db_user',
   REPORTING_DB: 'db_reporting',
-  SLACK_WEBHOOK_URL_FEED: 'https://hooks.slack.test/feed',
+  SLACK_WEBHOOK_URL_APP_NEWS: 'https://hooks.slack.test/app-news',
   SLACK_WEBHOOK_URL_ERROR: 'https://hooks.slack.test/error',
   ENV_TAG: 'PREPROD',
 };

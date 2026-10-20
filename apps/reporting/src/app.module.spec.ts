@@ -21,7 +21,7 @@ const CONFIG_VALUE: ReportingConfig = {
   mongoUri: 'mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100',
   factsDb: 'db_user',
   reportingDb: 'db_reporting',
-  feedWebhook: 'https://hooks.slack.test/feed',
+  appNewsWebhook: 'https://hooks.slack.test/app-news',
   alertWebhook: 'https://hooks.slack.test/error',
   envTag: 'PREPROD',
   report: null,
@@ -56,7 +56,7 @@ describe('câblage', () => {
     expect(db.mock.calls.map(([name]) => name)).toEqual(['db_user', 'db_reporting']);
   });
 
-  it('createReportDeps : rapport sur le webhook du fil, alertes sur le leur, taux BCE lus', async () => {
+  it('createReportDeps : rapport sur le webhook #ltm-app-news, alertes sur le leur, taux BCE lus', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
     vi.stubGlobal('fetch', fetchMock);
     try {
@@ -66,7 +66,7 @@ describe('câblage', () => {
       await deps.alerts.raise('k', 'alerte');
       await expect(deps.sources.fetchRates()).rejects.toThrow('aucun taux');
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-        'https://hooks.slack.test/feed',
+        'https://hooks.slack.test/app-news',
         'https://hooks.slack.test/error',
         expect.stringContaining('ecb.europa.eu'),
       ]);

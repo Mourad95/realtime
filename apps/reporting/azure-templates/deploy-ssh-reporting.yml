@@ -8,7 +8,7 @@
 # n'a pas sudo en prod : le dossier vit donc dans le home de `deploy`.
 #
 # Variables du groupe Library `ltm-reporting-{preprod,prod}`, décrites dans
-# `apps/reporting/.env.example` : MONGO_URI, SLACK_WEBHOOK_URL_FEED et
+# `apps/reporting/.env.example` : MONGO_URI, SLACK_WEBHOOK_URL_APP_NEWS et
 # SLACK_WEBHOOK_URL_ERROR en secret ; FACTS_DB, REPORTING_DB, ENV_TAG en clair.
 # Rapport du matin, facultatif (les deux ou aucune, en secret) :
 # STRIPE_KEY_HUB, STRIPE_KEY_LEGACY.
@@ -61,7 +61,7 @@ steps:
       # `dotenv` sans point : le filtre de CopyFilesOverSSH ignore les fichiers cachés.
       : > "$OUT/dotenv"
       missing=()
-      for name in MONGO_URI FACTS_DB REPORTING_DB SLACK_WEBHOOK_URL_FEED SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
+      for name in MONGO_URI FACTS_DB REPORTING_DB SLACK_WEBHOOK_URL_APP_NEWS SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
         value="${!name-}"
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
         printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"
@@ -79,7 +79,7 @@ steps:
       MONGO_URI: $(MONGO_URI)
       FACTS_DB: $(FACTS_DB)
       REPORTING_DB: $(REPORTING_DB)
-      SLACK_WEBHOOK_URL_FEED: $(SLACK_WEBHOOK_URL_FEED)
+      SLACK_WEBHOOK_URL_APP_NEWS: $(SLACK_WEBHOOK_URL_APP_NEWS)
       SLACK_WEBHOOK_URL_ERROR: $(SLACK_WEBHOOK_URL_ERROR)
       ENV_TAG: $(ENV_TAG)
       STRIPE_KEY_HUB: $(STRIPE_KEY_HUB)
