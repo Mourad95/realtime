@@ -1,0 +1,756 @@
+{
+ "dateLabel": "18/09/2026",
+ "dashboardUrl": "https://lookerstudio.example/x",
+ "events": [
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "FR"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "CH"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "ZH-HANT"
+  },
+  {
+   "type": "signup",
+   "family": "hub",
+   "lang": "XX"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription",
+   "app": "PianoConvert"
+  },
+  {
+   "type": "first_use",
+   "family": "transcription"
+  },
+  {
+   "type": "first_use",
+   "family": "learning",
+   "app": "PianoGo",
+   "surface": "mobile"
+  },
+  {
+   "type": "first_use",
+   "family": "learning",
+   "app": "PianoGo",
+   "surface": "web"
+  },
+  {
+   "type": "first_use",
+   "family": "learning",
+   "app": "PianoGo"
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "offer": "SOLO",
+   "app": "PianoConvert",
+   "store": "web"
+  },
+  {
+   "type": "subscription",
+   "family": "transcription",
+   "offer": "GALAXY",
+   "store": "web"
+  },
+  {
+   "type": "subscription",
+   "family": "learning",
+   "store": "web"
+  },
+  {
+   "type": "subscription",
+   "family": "learning",
+   "store": "apple"
+  },
+  {
+   "type": "subscription",
+   "family": "learning",
+   "store": "google"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "transcription"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "transcription"
+  },
+  {
+   "type": "unsubscribe",
+   "family": "learning",
+   "store": "mobile"
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "new",
+   "amount": 9.99
+  },
+  {
+   "type": "revenue",
+   "family": "transcription",
+   "kind": "one_shot",
+   "amount": 4.5
+  },
+  {
+   "type": "revenue",
+   "family": "learning",
+   "kind": "renewal",
+   "amount": 0.1
+  },
+  {
+   "type": "revenue",
+   "family": "learning",
+   "kind": "renewal",
+   "amount": 0.2
+  },
+  {
+   "type": "refund",
+   "family": "transcription",
+   "amount": 9.99
+  },
+  {
+   "type": "refund",
+   "family": "learning",
+   "amount": 1
+  },
+  {
+   "type": "refund_reversed",
+   "family": "learning",
+   "amount": 5.99
+  },
+  {
+   "type": "resubscribe",
+   "family": "learning",
+   "amount": 5.99
+  },
+  {
+   "type": "recovered",
+   "family": "learning",
+   "amount": 7
+  },
+  {
+   "type": "recovered",
+   "family": "learning"
+  },
+  {
+   "type": "trial_start",
+   "family": "transcription"
+  },
+  {
+   "type": "trial_start",
+   "family": "learning"
+  },
+  {
+   "type": "trial_conversion",
+   "family": "transcription"
+  },
+  {
+   "type": "trial_conversion",
+   "family": "learning"
+  },
+  {
+   "type": "trial_conversion",
+   "family": "learning"
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "pass_culture_signup"
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "b2b_subscription"
+  },
+  {
+   "type": "cohort",
+   "family": "learning",
+   "cohort": "b2b_trial"
+  },
+  {
+   "type": "gift_card",
+   "family": "hub",
+   "product": "GalaxyConvert",
+   "amount": 20
+  },
+  {
+   "type": "gift_card",
+   "family": "transcription",
+   "product": "PianoConvert",
+   "amount": 15
+  },
+  {
+   "type": "gift_card",
+   "family": "learning",
+   "product": "PianoGo",
+   "amount": 30
+  },
+  {
+   "type": "gift_card",
+   "family": "learning",
+   "product": "PianoGo"
+  },
+  {
+   "type": "signal",
+   "family": "hub",
+   "signal": "dispute"
+  },
+  {
+   "type": "signal",
+   "family": "hub",
+   "signal": "other"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cancel_scheduled"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cancel_scheduled"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cancel_withdrawn"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "checkout_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cart_email_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "cart_email_expired"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "dunning"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "payment_canceled"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "payment_canceled"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "subscription_failed"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "subscription_failed"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "async_failed"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "async_failed"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "paused"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "paused"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "resumed"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "resumed"
+  },
+  {
+   "type": "signal",
+   "family": "transcription",
+   "signal": "inconnu"
+  },
+  {
+   "type": "signal",
+   "family": "learning",
+   "signal": "cancel_withdrawn"
+  },
+  {
+   "type": "signal",
+   "family": "learning",
+   "signal": "paused"
+  },
+  {
+   "type": "risk",
+   "family": "learning",
+   "risk": "intention"
+  },
+  {
+   "type": "risk",
+   "family": "learning",
+   "risk": "failed_rebill"
+  },
+  {
+   "type": "risk",
+   "family": "learning",
+   "risk": "on_hold"
+  },
+  {
+   "type": "risk",
+   "family": "learning",
+   "risk": "grace_expired"
+  },
+  {
+   "type": "unconverted",
+   "family": "learning",
+   "currency": "DKK",
+   "amount": 839
+  },
+  {
+   "type": "unconverted",
+   "family": "transcription",
+   "currency": "DKK",
+   "amount": 1.5
+  },
+  {
+   "type": "unconverted",
+   "family": "transcription",
+   "currency": "VND",
+   "amount": 99000
+  },
+  {
+   "type": "ignored",
+   "family": "hub"
+  },
+  {
+   "type": "inconnu",
+   "family": "hub"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <0> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <1> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <2> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <3> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <4> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <5> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <6> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <7> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <8> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <9> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <10> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <11> & co"
+  },
+  {
+   "type": "unrecognized",
+   "family": "hub",
+   "bot": "galaxyWorkflows",
+   "excerpt": "Message <0> & co"
+  }
+ ],
+ "agg": {
+  "hub": {
+   "signups": 4,
+   "signupsByLang": {
+    "FR": 1,
+    "ZH": 1,
+    "ZH-HANT": 1,
+    "XX": 1
+   },
+   "subscriptions": 5,
+   "revenue": 14.79,
+   "refunds": 10.99,
+   "net": 3.8,
+   "oneShot": {
+    "count": 1,
+    "amount": 4.5
+   },
+   "giftCards": {
+    "count": 4,
+    "amount": 65,
+    "byProduct": {
+     "GalaxyConvert": 1,
+     "PianoConvert": 1,
+     "PianoGo": 2
+    }
+   },
+   "disputes": 1,
+   "rate": 125
+  },
+  "transcription": {
+   "firstUses": 2,
+   "firstUsesByApp": {
+    "PianoConvert": 1
+   },
+   "subscriptions": 2,
+   "subscriptionsByOffer": {
+    "SOLO PianoConvert": 1,
+    "GALAXY": 1
+   },
+   "revenue": 14.49,
+   "refunds": 9.99,
+   "unsubscribes": 2,
+   "trials": {
+    "started": 1,
+    "converted": 1
+   },
+   "signals": {
+    "checkout_expired": 2,
+    "cart_email_expired": 2,
+    "dunning": 2,
+    "payment_canceled": 2,
+    "subscription_failed": 2,
+    "async_failed": 2,
+    "paused": 2,
+    "resumed": 2,
+    "inconnu": 1
+   },
+   "intentions": 2,
+   "intentionsWithdrawn": 1,
+   "giftCards": {
+    "count": 1,
+    "amount": 15
+   },
+   "rate": 100
+  },
+  "learning": {
+   "firstUses": {
+    "mobile": 1,
+    "web": 1,
+    "unknown": 1,
+    "total": 3
+   },
+   "subscriptions": {
+    "web": 1,
+    "apple": 1,
+    "google": 1,
+    "total": 3
+   },
+   "trials": {
+    "started": 1,
+    "converted": 2
+   },
+   "resubscribes": {
+    "count": 1,
+    "amount": 5.99
+   },
+   "recovered": {
+    "count": 2,
+    "amount": 7
+   },
+   "revenue": 0.3,
+   "refunds": 1,
+   "refundsReversed": {
+    "count": 1,
+    "amount": 5.99
+   },
+   "unsubscribes": 1,
+   "risks": {
+    "failed_rebill": 1,
+    "on_hold": 1,
+    "grace_expired": 1
+   },
+   "signals": {
+    "paused": 1
+   },
+   "intentions": 1,
+   "intentionsWithdrawn": 1,
+   "giftCards": {
+    "count": 2,
+    "amount": 30
+   },
+   "cohorts": {
+    "pass_culture_signup": 1,
+    "b2b_subscription": 1,
+    "b2b_trial": 1
+   },
+   "rate": 100
+  },
+  "unconverted": {
+   "DKK": {
+    "count": 2,
+    "amount": 840.5
+   },
+   "VND": {
+    "count": 1,
+    "amount": 99000
+   }
+  },
+  "unrecognized": [
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <0> & co",
+    "count": 2
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <1> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <2> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <3> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <4> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <5> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <6> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <7> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <8> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <9> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <10> & co",
+    "count": 1
+   },
+   {
+    "bot": "galaxyWorkflows",
+    "excerpt": "Message <11> & co",
+    "count": 1
+   }
+  ]
+ },
+ "payload": {
+  "blocks": [
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🌟 Rapport du 18/09/2026",
+     "emoji": true
+    }
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🏠 Hub",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "😄 *4* inscrits (FR 1 · ZH 1 · ZH-HANT 1 · XX 1)\n🎉 *5* abonnés\n📊 Taux 125,00 %\n💶 CA 14,79€\n💸 remboursements 10,99€ → CA net 3,80€\n🪙 *1* achat à l'unité (4,50€)\n🎁 *4* cartes cadeaux (65,00€)\n⚖️ *1* litige"
+    }
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🎼 Transcription",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "🎵 *2* premières utilisations (PianoConvert 1)\n🎉 *2* abonnés (SOLO PianoConvert 1 · GALAXY 1)\n📊 Taux 100,00 %\n💶 CA 14,49€\n💸 remboursements 9,99€\n🎁 *1* carte cadeau (15,00€)\n⏸️ *2* intentions de désinscription (dont 1 retirée)\n👋 *2* désabonnements effectifs\n🌱 *1* essai démarré / 💰 *1* converti\n🔔 signaux : 2 checkouts expirés · 2 relances panier expirées · 2 impayés · 2 paiements annulés · 2 échecs de souscription · 2 échecs de paiement différé · 2 abonnements mis en pause · 2 reprises · 1 inconnu"
+    }
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "🎓 Apprentissage",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "🎓 *3* premières utilisations (📱 1 · 💻 1 · ❔ 1)\n🎉 *3* abonnés (💻 1 · 🍏 1 · 🤖 1)\n📊 Taux 100,00 %\n🌱 *1* essai démarré / 💰 *2* convertis\n🔄 *1* réabonnement (5,99€)\n✅ *2* récupérations (7,00€)\n🎁 *2* cartes cadeaux (30,00€)\n💶 CA 0,30€\n💸 remboursements 1,00€\n↩️ *1* remboursement annulé (5,99€)\n⏸️ *1* intention de désinscription (dont 1 retirée)\n👋 *1* désabonnement effectif\n⚠️ *3* risques (échecs rebill 1 · on hold 1 · grace expirée 1)"
+    }
+   },
+   {
+    "type": "context",
+    "elements": [
+     {
+      "type": "mrkdwn",
+      "text": "🏷️ Cohortes isolées : Pass Culture 1 · B2B abonnements 1 · B2B essais 1"
+     }
+    ]
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "header",
+    "text": {
+     "type": "plain_text",
+     "text": "📊 Résumé",
+     "emoji": true
+    }
+   },
+   {
+    "type": "section",
+    "text": {
+     "type": "mrkdwn",
+     "text": "📊 Hub 125,00 % · Transcription 100,00 % · Apprentissage 100,00 %\n💶 CA total 14,79€"
+    }
+   },
+   {
+    "type": "context",
+    "elements": [
+     {
+      "type": "mrkdwn",
+      "text": "📈 <https://lookerstudio.example/x|Tableau de bord>"
+     }
+    ]
+   },
+   {
+    "type": "context",
+    "elements": [
+     {
+      "type": "mrkdwn",
+      "text": "💱 3 montants non convertis, hors CA (devise sans taux) : 840,50 DKK · 99000,00 VND"
+     }
+    ]
+   },
+   {
+    "type": "context",
+    "elements": [
+     {
+      "type": "mrkdwn",
+      "text": "⚠️ 13 messages non reconnus : galaxyWorkflows « Message &lt;0&gt; &amp; co » ×2, galaxyWorkflows « Message &lt;1&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;2&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;3&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;4&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;5&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;6&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;7&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;8&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;9&gt; &amp; co » ×1, … et 2 autres"
+     }
+    ]
+   }
+  ]
+ }
+}

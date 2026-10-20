@@ -23,6 +23,16 @@ export type PostOutcome =
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * Un message en Block Kit. Le webhook exige `text` même avec des blocs
+ * (`no_text` : « the `text` attribute was missing from the payload ») ; il
+ * sert alors de texte de notification.
+ */
+export interface SlackMessage {
+  text: string;
+  blocks?: readonly object[];
+}
+
 export const POST_TIMEOUT_MS = 10_000;
 
 const PAYLOAD_ERRORS: ReadonlySet<string> = new Set(['invalid_payload', 'no_text', 'too_many_attachments']);
@@ -48,13 +58,13 @@ export function networkOutcome(error: unknown): PostOutcome {
   return { kind: 'unknown', detail: typeof code === 'string' ? code : name };
 }
 
-export async function postToSlack(url: string, text: string, fetchImpl: FetchLike = fetch): Promise<PostOutcome> {
+export async function postToSlack(url: string, message: string | SlackMessage, fetchImpl: FetchLike = fetch): Promise<PostOutcome> {
   let response: Response;
   try {
     response = await fetchImpl(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(typeof message === 'string' ? { text: message } : message),
       signal: AbortSignal.timeout(POST_TIMEOUT_MS),
     });
   } catch (error) {

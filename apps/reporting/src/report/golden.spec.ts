@@ -1,0 +1,46 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { aggregate } from './aggregate';
+import { renderReport } from './render';
+import type { ReportEvent } from './report-event';
+
+/** Sorties de l'Apps Script `slack-report` (`generate.cjs`) : le portage doit les reproduire. */
+interface Golden {
+  dateLabel: string;
+  dashboardUrl?: string;
+  events: ReportEvent[];
+  agg: unknown;
+  payload: unknown;
+}
+
+const DIR = join(__dirname, '../../test/fixtures/golden');
+const CASES = readdirSync(DIR)
+  .filter((file) => file.endsWith('.json'))
+  .map((file) => [file, JSON.parse(readFileSync(join(DIR, file), 'utf8')) as Golden] as const);
+
+describe('portage de slack-report (tests dorés)', () => {
+  it('couvre trois jours réels, un cas synthétique, un jour vide et chaque signal au singulier', () => {
+    expect(CASES.map(([file]) => file)).toEqual([
+      '2026-09-02.json',
+      '2026-09-09.json',
+      '2026-09-15.json',
+      'empty.json',
+      'signals-singular.json',
+      'synthetic.json',
+    ]);
+  });
+
+  describe.each(CASES)('%s', (_file, golden) => {
+    const agg = aggregate(golden.events);
+
+    it("donne le même agrégat que l'Apps Script", () => {
+      expect(agg).toStrictEqual(golden.agg);
+    });
+
+    it('donne le même Block Kit, au caractère près', () => {
+      const options = { dateLabel: golden.dateLabel, dashboardUrl: golden.dashboardUrl };
+      expect(renderReport(agg, options)).toStrictEqual(golden.payload);
+    });
+  });
+});
