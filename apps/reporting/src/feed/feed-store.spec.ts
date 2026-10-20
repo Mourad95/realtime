@@ -47,16 +47,45 @@ function setup(rows: Partial<Record<'facts' | 'users' | 'feed_posts' | 'feed_che
 const entry = { id: 'e1', type: 'account.signed_up', recordedAt: NOW };
 
 describe('MongoFeedStore', () => {
-  it('lit les faits du fil après le curseur, dans l’ordre du journal', async () => {
+  it('lit les faits de compte en queue après le curseur, dans l’ordre du journal', async () => {
     const { store, facts } = setup({ facts: [{ _id: 'e1' }] });
-    expect(await store.readFacts({ recordedAt: NOW, id: 'e0' }, 10)).toEqual([{ _id: 'e1' }]);
+    expect(await store.readFacts({ recordedAt: NOW, id: 'e0' }, 10, null)).toEqual([{ _id: 'e1' }]);
     expect(facts.find).toHaveBeenCalledWith({
-      $or: [{ recordedAt: { $gt: NOW } }, { recordedAt: NOW, _id: { $gt: 'e0' } }],
-      type: { $in: [...FEED_FACT_TYPES] },
-      relay: 'queue',
+      $and: [
+        { $or: [{ recordedAt: { $gt: NOW } }, { recordedAt: NOW, _id: { $gt: 'e0' } }] },
+        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }] },
+      ],
     });
     expect(facts.cursor.sort).toHaveBeenCalledWith({ recordedAt: 1, _id: 1 });
     expect(facts.cursor.limit).toHaveBeenCalledWith(10);
+  });
+
+  it('ajoute les store.event écrits dès la date de début, sans filtre de relais', async () => {
+    const { store, facts } = setup();
+    const since = new Date('2026-10-19T09:00:00Z');
+    await store.readFacts({ recordedAt: NOW, id: '' }, 10, since);
+    expect(facts.find).toHaveBeenCalledWith({
+      $and: [
+        { $or: [{ recordedAt: { $gt: NOW } }, { recordedAt: NOW, _id: { $gt: '' } }] },
+        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }, { type: 'store.event', recordedAt: { $gte: since } }] },
+      ],
+    });
+  });
+
+  it('le début des store.event se lit et se pose sans écraser une date déjà posée', async () => {
+    const { store, checkpoints } = setup({ feed_checkpoint: [{ _id: 'feed_store_events_since', recordedAt: NOW }] });
+    expect(await store.loadStoreEventsSince()).toEqual(NOW);
+    expect(checkpoints.findOne).toHaveBeenCalledWith({ _id: 'feed_store_events_since' });
+    await store.saveStoreEventsSince(NOW);
+    expect(checkpoints.updateOne).toHaveBeenCalledWith(
+      { _id: 'feed_store_events_since' },
+      { $setOnInsert: { recordedAt: NOW } },
+      { upsert: true },
+    );
+  });
+
+  it('sans date posée, le début des store.event est null', async () => {
+    expect(await setup().store.loadStoreEventsSince()).toBeNull();
   });
 
   it('settledIds : rien à lire pour une page vide', async () => {

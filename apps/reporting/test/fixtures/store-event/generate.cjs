@@ -1,0 +1,94 @@
+'use strict';
+/**
+ * Régénère les fichiers dorés du message d'une notification store à partir de
+ * `hub/api`, référence du portage (`src/feed/store-event-message.ts`) tant que
+ * `notifyAppNews` existe :
+ *
+ *   TZ=Europe/Paris node apps/reporting/test/fixtures/store-event/generate.cjs <chemin de hub/api>
+ *
+ * Pour chaque cas : l'annonce, le fait que `buildStoreFact` en tire (le
+ * contrat que le fil lit), puis le message que `buildPayload` en fait. L'horloge
+ * est figée, l'environnement est `prod` (ou `preprod` pour le cas qui le dit).
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const NOW = new Date('2026-10-20T12:00:00Z');
+const api = path.resolve(process.argv[2] ?? '');
+Date.now = () => NOW.getTime();
+// `config/env.js` exige tous les secrets hors `test` ; `getEnvTag` relit NODE_ENV à chaque appel.
+process.env.NODE_ENV = 'test';
+const { buildPayload } = require(path.join(api, 'services', 'slackAppNews.js'));
+const { buildStoreFact } = require(path.join(api, 'services', 'facts', 'storeFacts.ts'));
+
+process.env.NODE_ENV = 'prod';
+
+const RECEIVED = new Date('2026-10-20T08:42:00Z');
+const base = (over) => ({
+  eventType: 'SUBSCRIBED',
+  provider: 'apple',
+  sandbox: false,
+  subtype: 'INITIAL_BUY',
+  user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'alice@example.com', language: 'fr_FR', isB2b: false },
+  subscription: {
+    productId: 'latouchemusicalepremium_0923',
+    state: 'ACTIVE',
+    autoRenewing: true,
+    trial: false,
+    transactionId: '2000000123456789',
+    subscribedAt: new Date('2026-10-17T08:00:00Z'),
+    currency: 'EUR',
+    priceMillis: 14990,
+  },
+  brevo: { fromListId: 138, toListId: 139, fromListName: 'FR Freemium', toListName: 'FR Premium' },
+  externalEventId: '8f3a2c41-7d29-4e6b-9c1a-2f5b3e8d7c0a',
+  receivedAt: RECEIVED,
+  ...over,
+});
+
+const CASES = [
+  ['Apple, nouveau client, liste Brevo 138 → 139', base({})],
+  [
+    'Google, renouvellement au tarif de repli, purchaseToken long',
+    base({
+      eventType: 'DID_RENEW',
+      provider: 'google',
+      subtype: undefined,
+      user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'bob@example.com', language: 'en-GB', isB2b: false },
+      subscription: { productId: 'latouchemusicalepremium12', state: 'ACTIVE', autoRenewing: true, purchaseToken: 'x'.repeat(160), subscribedAt: new Date('2025-01-02T00:00:00Z') },
+      brevo: undefined,
+      externalEventId: 'gpa-5521',
+    }),
+  ],
+  [
+    'Apple, désinscription d’un compte B2B école (rouge)',
+    base({ eventType: 'EXPIRED', subtype: 'VOLUNTARY', user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'prof@ecole.fr', language: 'fr', isB2b: true, garUai: '0750001A' }, brevo: undefined }),
+  ],
+  [
+    'Google sandbox, remboursement B2B sans UAI (orange), essai',
+    base({ eventType: 'REFUND', provider: 'google', sandbox: true, subtype: undefined, user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'c@d.fr', language: 'es_MX', isB2b: true }, subscription: { productId: 'latouchemusicalepremium6_0923', trial: true, currency: 'MXN', priceMillis: 1199000, purchaseToken: 'tok-short' }, brevo: undefined }),
+  ],
+  [
+    'Apple, essai sans montant ni compte résolu, auto-renew coupé',
+    base({ eventType: 'TRIAL_START', user: { id: '5f1d7f3e9b1c2a0012345678', email: null, language: null, isB2b: false }, subscription: { productId: 'produit-inconnu', trial: true, autoRenewing: false, transactionId: 'tx-1' }, brevo: { toListId: 140, toListName: 'FR Essai' }, subscribedAt: undefined }),
+  ],
+  [
+    'Apple, révocation : retrait de liste, produit absent',
+    base({ eventType: 'REVOKE', subtype: undefined, subscription: { state: 'REVOKED' }, brevo: { fromListId: 139, fromListName: 'FR Premium' } }),
+  ],
+  ['Apple, échec de rebill, abonné depuis plus d’un an', base({ eventType: 'DID_FAIL_TO_RENEW', subscription: { productId: 'latouchemusicalepremium', state: 'IN_GRACE_PERIOD', autoRenewing: true, transactionId: 'abc', currency: 'USD', priceMillis: 9990, subscribedAt: new Date('2024-03-01T00:00:00Z') }, brevo: undefined })],
+  ['Apple, caractères Slack à échapper dans l’UAI', base({ eventType: 'EXPIRED', user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'a&b<c>@d.fr', language: 'fr_FR', isB2b: true, garUai: 'A&B<1>' }, brevo: undefined })],
+];
+
+const out = CASES.map(([name, event]) => {
+  const fact = buildStoreFact({ type: 'store.event', announcement: event, occurredAt: RECEIVED });
+  return { name, envTag: 'PROD', email: event.user.email ?? null, recordedAt: RECEIVED.toISOString(), fact, expected: JSON.parse(JSON.stringify(buildPayload(event))) };
+});
+// Même annonce en préprod : l'étiquette vient de l'environnement, pas du fait.
+process.env.NODE_ENV = 'preprod';
+const pre = base({ eventType: 'DID_RENEW', subtype: undefined, brevo: undefined });
+const preFact = buildStoreFact({ type: 'store.event', announcement: pre, occurredAt: RECEIVED });
+out.push({ name: 'Apple, renouvellement en préprod', envTag: 'PREPROD', email: pre.user.email, recordedAt: RECEIVED.toISOString(), fact: preFact, expected: JSON.parse(JSON.stringify(buildPayload(pre))) });
+
+fs.writeFileSync(path.join(__dirname, 'golden.json'), `${JSON.stringify({ now: NOW.toISOString(), cases: out }, null, 2)}\n`);
+console.log(`${out.length} cas écrits`);

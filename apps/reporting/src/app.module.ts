@@ -43,6 +43,8 @@ export async function createFeedService(config: ReportingConfig, client: MongoCl
       post: (text) => postToSlack(config.appNewsWebhook, text),
       alerts: createAlerter(config, logger),
       prefix: envPrefix(config.envTag),
+      envTag: config.envTag,
+      storeEvents: config.feedStoreEvents,
       now: () => new Date(),
       sleep: (ms) => sleep(ms),
     },

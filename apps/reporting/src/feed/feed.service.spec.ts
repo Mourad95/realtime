@@ -14,6 +14,8 @@ function setup() {
     post: vi.fn<FeedDeps['post']>(async () => ({ kind: 'sent' })),
     alerts,
     prefix: '',
+    envTag: 'PROD',
+    storeEvents: false,
     now: () => NOW,
     sleep: async () => {},
   };
@@ -75,6 +77,7 @@ describe('FeedService', () => {
       occurredAt: NOW,
       recordedAt: NOW,
       payload: { userId: '0123456789abcdef01234567', language: 'FR' },
+      relay: 'queue',
     });
     vi.mocked(deps.post).mockResolvedValueOnce({ kind: 'not_sent', detail: 'HTTP 429', retryAfterMs: 90_000 });
     await service.onApplicationBootstrap();
