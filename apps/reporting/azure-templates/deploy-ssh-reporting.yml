@@ -22,8 +22,11 @@ parameters:
     type: string
 
 steps:
+  # Le garde ci-dessous refait un `git fetch` : sans le jeton laissé par le
+  # checkout (absent par défaut), il échoue en « could not read Password ».
   - checkout: self
     fetchDepth: 1
+    persistCredentials: true
 
   # Les runs passent sur les Mac de l'équipe : un run resté en file peut passer
   # après un plus récent, et son image écraserait la plus récente. Il est
