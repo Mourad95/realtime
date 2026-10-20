@@ -40,12 +40,14 @@ function setup(facts: RawFact[], outcomes: PostOutcome[] = []) {
   const sleep = vi.fn<FeedDeps['sleep']>(async () => {});
   const deps: FeedDeps = {
     store,
-    post: async (text) => {
-      posted.push(text);
+    post: async (message) => {
+      posted.push(typeof message === 'string' ? message : message.text);
       return outcomes.shift() ?? { kind: 'sent' };
     },
     alerts,
     prefix: '',
+    envTag: 'PROD',
+    storeEvents: false,
     now: () => NOW,
     sleep,
   };

@@ -2,15 +2,20 @@
  * Un passage du fil : lire les faits nouveaux du journal, poster chacun au
  * plus une fois dans #ltm-app-news.
  *
- * Seuls les faits `relay: queue` sont lus : ceux de `relay: script` sont déjà
- * annoncés par l'Apps Script v57. À la bascule `ACCOUNT_EVENTS_SINK`, chaque
- * fait a donc exactement un annonceur, sans doublon ni trou.
+ * Les faits de compte ne sont lus que de `relay: queue` : ceux de
+ * `relay: script` sont déjà annoncés par l'Apps Script v57. À la bascule
+ * `ACCOUNT_EVENTS_SINK`, chaque fait a donc exactement un annonceur, sans
+ * doublon ni trou. Les `store.event` (`relay: journal` dans les deux modes) ne
+ * sont lus que si `storeEvents` est posé, et seulement ceux écrits après la
+ * première lecture : `notifyAppNews` a déjà annoncé les précédents.
  */
-import type { PostOutcome } from '../slack/slack-webhook';
+import type { PostOutcome, SlackMessage } from '../slack/slack-webhook';
 import { parseFeedFact, SUPERSEDED_REASON, type FeedFact } from './feed-fact';
 import type { FeedCursor, FeedStore, PostEntry, RawFact } from './feed-store';
 import { subjectDecision } from './feed-subject';
 import { feedText } from './feed-text';
+import { parseStoreEvent, STORE_EVENT_TYPE, type StoreEventFact } from './store-event-fact';
+import { storeEventMessage } from './store-event-message';
 
 /**
  * Relecture en arrière du point de reprise : un fait journalisé par une autre
@@ -32,10 +37,14 @@ export interface FeedAlerts {
 
 export interface FeedDeps {
   store: FeedStore;
-  post: (text: string) => Promise<PostOutcome>;
+  post: (message: string | SlackMessage) => Promise<PostOutcome>;
   alerts: FeedAlerts;
   /** `[PREPROD] ` hors prod : le rapport ignore ces messages. */
   prefix: string;
+  /** Le tag du message d'une notification store, qui porte déjà son environnement dans l'en-tête. */
+  envTag: 'PROD' | 'PREPROD';
+  /** Annoncer aussi les `store.event`. */
+  storeEvents: boolean;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
 }
@@ -43,7 +52,7 @@ export interface FeedDeps {
 export type TickResult = { kind: 'done' } | { kind: 'halted'; retryInMs: number };
 
 type FactResult = { kind: 'skipped' } | { kind: 'posted' } | { kind: 'halted'; retryInMs: number };
-type Decision = { kind: 'skip'; reason: string } | { kind: 'post'; text: string };
+type Decision = { kind: 'skip'; reason: string } | { kind: 'post'; message: string | SlackMessage };
 
 export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'prefix' | 'now'>): Promise<Decision> {
   if (fact.type === 'subscription.ended' && fact.payload.reason === SUPERSEDED_REASON) {
@@ -52,7 +61,22 @@ export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'pre
   if (deps.now().getTime() - fact.occurredAt.getTime() > FEED_MAX_AGE_MS) return { kind: 'skip', reason: 'stale' };
   const subject = subjectDecision(await deps.store.findUser(fact.payload.userId));
   if (subject.kind === 'skip') return subject;
-  return { kind: 'post', text: deps.prefix + feedText(fact, subject.email) };
+  return { kind: 'post', message: deps.prefix + feedText(fact, subject.email) };
+}
+
+/**
+ * Une notification store se poste sans garde du sujet : `notifyAppNews` les
+ * annonçait toutes, y compris celles d'un compte sans adresse (« — »).
+ */
+export async function decideStoreEvent(
+  fact: StoreEventFact,
+  deps: Pick<FeedDeps, 'store' | 'envTag' | 'now'>,
+): Promise<Decision> {
+  if (deps.now().getTime() - fact.occurredAt.getTime() > FEED_MAX_AGE_MS) return { kind: 'skip', reason: 'stale' };
+  const { userId } = fact.payload;
+  const user = userId ? await deps.store.findUser(userId) : null;
+  const email = typeof user?.email === 'string' && user.email.trim() ? user.email.trim() : null;
+  return { kind: 'post', message: storeEventMessage(fact, { email, envTag: deps.envTag, now: deps.now() }) };
 }
 
 async function settleOutcome(entry: PostEntry, outcome: PostOutcome, deps: FeedDeps): Promise<FactResult> {
@@ -79,21 +103,29 @@ async function settleOutcome(entry: PostEntry, outcome: PostOutcome, deps: FeedD
   }
 }
 
+async function decideRaw(raw: RawFact, deps: FeedDeps): Promise<Decision | null> {
+  if (raw.type === STORE_EVENT_TYPE) {
+    const event = parseStoreEvent(raw);
+    return event && decideStoreEvent(event, deps);
+  }
+  const fact = parseFeedFact(raw);
+  return fact && decide(fact, deps);
+}
+
 export async function handleFact(raw: RawFact, deps: FeedDeps): Promise<FactResult> {
   const entry: PostEntry = { id: raw._id, type: String(raw.type), recordedAt: raw.recordedAt };
-  const fact = parseFeedFact(raw);
-  if (!fact) {
+  const decision = await decideRaw(raw, deps);
+  if (!decision) {
     await deps.store.claim(entry, 'skipped', 'invalid');
     await deps.alerts.raise('feed:invalid', 'Fil : fait hors contrat, non annoncé', [`${entry.id} (${entry.type})`]);
     return { kind: 'skipped' };
   }
-  const decision = await decide(fact, deps);
   if (decision.kind === 'skip') {
     await deps.store.claim(entry, 'skipped', decision.reason);
     return { kind: 'skipped' };
   }
   if (!(await deps.store.claim(entry, 'processing'))) return { kind: 'skipped' };
-  const result = await settleOutcome(entry, await deps.post(decision.text), deps);
+  const result = await settleOutcome(entry, await deps.post(decision.message), deps);
   if (result.kind === 'posted') await deps.sleep(POST_INTERVAL_MS);
   return result;
 }
@@ -122,11 +154,26 @@ async function startingPoint(store: FeedStore, now: Date): Promise<Date> {
   return now;
 }
 
+/**
+ * Où commencent les `store.event` : à la première lecture. Un `store.event`
+ * antérieur a déjà été annoncé par `notifyAppNews` (ou le sera, tant que
+ * hub/api n'est pas passé en `queue`) ; les lire doublerait le canal.
+ */
+async function storeEventsStart(deps: FeedDeps): Promise<Date | null> {
+  if (!deps.storeEvents) return null;
+  const known = await deps.store.loadStoreEventsSince();
+  if (known) return known;
+  const now = deps.now();
+  await deps.store.saveStoreEventsSince(now);
+  return now;
+}
+
 export async function runFeedTick(deps: FeedDeps, signal: AbortSignal): Promise<TickResult> {
   const checkpoint = await startingPoint(deps.store, deps.now());
+  const storeEventsSince = await storeEventsStart(deps);
   let cursor: FeedCursor = { recordedAt: new Date(checkpoint.getTime() - FEED_OVERLAP_MS), id: '' };
   for (;;) {
-    const page = await deps.store.readFacts(cursor, FEED_BATCH);
+    const page = await deps.store.readFacts(cursor, FEED_BATCH, storeEventsSince);
     const result = await runPage(page, deps, signal);
     if (result.last) await deps.store.saveCheckpoint(result.last);
     if (result.halt !== undefined) return { kind: 'halted', retryInMs: result.halt };

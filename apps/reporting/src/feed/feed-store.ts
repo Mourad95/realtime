@@ -10,6 +10,7 @@
  */
 import { ObjectId, type Collection, type Db } from 'mongodb';
 import { FEED_FACT_TYPES } from './feed-fact';
+import { STORE_EVENT_TYPE } from './store-event-fact';
 import type { SubjectUser } from './feed-subject';
 
 export type PostStatus = 'processing' | 'sent' | 'skipped' | 'failed' | 'uncertain';
@@ -34,8 +35,12 @@ export interface PostEntry {
 }
 
 export interface FeedStore {
-  /** Les faits du fil strictement après `after`, dans l'ordre du journal. */
-  readFacts(after: FeedCursor, limit: number): Promise<RawFact[]>;
+  /**
+   * Les faits du fil strictement après `after`, dans l'ordre du journal. Les
+   * `store.event` n'en font partie que s'ils sont écrits à `storeEventsSince`
+   * ou après ; `null` : aucun.
+   */
+  readFacts(after: FeedCursor, limit: number, storeEventsSince: Date | null): Promise<RawFact[]>;
   /** Parmi `ids`, ceux qui ont déjà un document dans `feed_posts`, quel que soit son statut. */
   settledIds(ids: readonly string[]): Promise<Set<string>>;
   /** Insère le document du fait ; `false` s'il existait déjà. */
@@ -45,6 +50,9 @@ export interface FeedStore {
   release(id: string): Promise<void>;
   loadCheckpoint(): Promise<Date | null>;
   saveCheckpoint(recordedAt: Date): Promise<void>;
+  /** Le début des `store.event` du fil, posé une fois pour toutes à la première lecture. */
+  loadStoreEventsSince(): Promise<Date | null>;
+  saveStoreEventsSince(since: Date): Promise<void>;
   findUser(userId: string): Promise<SubjectUser | null>;
   /** Les réservations jamais réglées : un arrêt brutal entre la réservation et le post. */
   processingIds(): Promise<string[]>;
@@ -66,6 +74,7 @@ interface CheckpointDocument {
 
 export const FEED_POSTS_TTL_SECONDS = 90 * 24 * 3600;
 const CHECKPOINT_ID = 'feed';
+const STORE_EVENTS_SINCE_ID = 'feed_store_events_since';
 const isDuplicateKey = (error: unknown) => (error as { code?: unknown } | null)?.code === 11000;
 
 export class MongoFeedStore implements FeedStore {
@@ -90,12 +99,15 @@ export class MongoFeedStore implements FeedStore {
     );
   }
 
-  readFacts(after: FeedCursor, limit: number): Promise<RawFact[]> {
+  readFacts(after: FeedCursor, limit: number, storeEventsSince: Date | null): Promise<RawFact[]> {
+    const accountFacts = { type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' };
+    const storeEvents = storeEventsSince ? [{ type: STORE_EVENT_TYPE, recordedAt: { $gte: storeEventsSince } }] : [];
     return this.facts
       .find({
-        $or: [{ recordedAt: { $gt: after.recordedAt } }, { recordedAt: after.recordedAt, _id: { $gt: after.id } }],
-        type: { $in: [...FEED_FACT_TYPES] },
-        relay: 'queue',
+        $and: [
+          { $or: [{ recordedAt: { $gt: after.recordedAt } }, { recordedAt: after.recordedAt, _id: { $gt: after.id } }] },
+          { $or: [accountFacts, ...storeEvents] },
+        ],
       })
       .sort({ recordedAt: 1, _id: 1 })
       .limit(limit)
@@ -135,6 +147,16 @@ export class MongoFeedStore implements FeedStore {
 
   async saveCheckpoint(recordedAt: Date): Promise<void> {
     await this.checkpoints.updateOne({ _id: CHECKPOINT_ID }, { $max: { recordedAt } }, { upsert: true });
+  }
+
+  async loadStoreEventsSince(): Promise<Date | null> {
+    const doc = await this.checkpoints.findOne({ _id: STORE_EVENTS_SINCE_ID });
+    return doc?.recordedAt ?? null;
+  }
+
+  /** `$setOnInsert` : deux instances au démarrage ne se disputent pas la date. */
+  async saveStoreEventsSince(since: Date): Promise<void> {
+    await this.checkpoints.updateOne({ _id: STORE_EVENTS_SINCE_ID }, { $setOnInsert: { recordedAt: since } }, { upsert: true });
   }
 
   findUser(userId: string): Promise<SubjectUser | null> {

@@ -1,4 +1,5 @@
 import type { FeedCursor, FeedStore, PostEntry, PostStatus, RawFact } from '../src/feed/feed-store';
+import { FEED_FACT_TYPES } from '../src/feed/feed-fact';
 import type { SubjectUser } from '../src/feed/feed-subject';
 
 export interface StoredPost {
@@ -6,6 +7,8 @@ export interface StoredPost {
   reason?: string;
   type: string;
 }
+
+const ACCOUNT_TYPES: readonly string[] = FEED_FACT_TYPES;
 
 const after = (fact: RawFact, cursor: FeedCursor) =>
   fact.recordedAt > cursor.recordedAt || (fact.recordedAt.getTime() === cursor.recordedAt.getTime() && fact._id > cursor.id);
@@ -22,9 +25,18 @@ export class MemoryFeedStore implements FeedStore {
 
   constructor(public facts: RawFact[] = []) {}
 
-  async readFacts(cursor: FeedCursor, limit: number): Promise<RawFact[]> {
+  storeEventsSince: Date | null = null;
+  readonly storeEventsReads: (Date | null)[] = [];
+
+  /** Mêmes règles que `MongoFeedStore.readFacts` : faits de compte en `queue`, `store.event` dès `storeEventsSince`. */
+  async readFacts(cursor: FeedCursor, limit: number, storeEventsSince: Date | null): Promise<RawFact[]> {
     this.reads.push(cursor);
-    return this.facts.filter((fact) => after(fact, cursor)).sort(byJournalOrder).slice(0, limit);
+    this.storeEventsReads.push(storeEventsSince);
+    const listed = (fact: RawFact) =>
+      fact.type === 'store.event'
+        ? storeEventsSince !== null && fact.recordedAt >= storeEventsSince
+        : fact.relay === 'queue' && ACCOUNT_TYPES.includes(String(fact.type));
+    return this.facts.filter((fact) => after(fact, cursor) && listed(fact)).sort(byJournalOrder).slice(0, limit);
   }
 
   async settledIds(ids: readonly string[]): Promise<Set<string>> {
@@ -52,6 +64,14 @@ export class MemoryFeedStore implements FeedStore {
 
   async saveCheckpoint(recordedAt: Date): Promise<void> {
     if (!this.checkpoint || recordedAt > this.checkpoint) this.checkpoint = recordedAt;
+  }
+
+  async loadStoreEventsSince(): Promise<Date | null> {
+    return this.storeEventsSince;
+  }
+
+  async saveStoreEventsSince(since: Date): Promise<void> {
+    this.storeEventsSince ??= since;
   }
 
   async findUser(userId: string): Promise<SubjectUser | null> {
