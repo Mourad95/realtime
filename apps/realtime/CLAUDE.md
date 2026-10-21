@@ -138,9 +138,12 @@ Deux gardes valent d'être connues avant d'ouvrir ce fichier :
 - `buildApp()` **refuse de démarrer** sans `REDIS_HOST` ni `JWT_SECRET`. Un
   service qui répond 200 sur `/health` sans écouter aucun canal — ou en
   renvoyant 401 sur chaque connexion — serait indétectable en production.
-- ⚠️ `JWT_SECRET` est celui de **`hub/api`**. Les trois backends Sails
-  (`hub/api`, `api-legacy`, `webapp-v2`) ont des secrets **différents** :
-  ne jamais supposer qu'ils sont interchangeables.
+- ⚠️ `JWT_SECRET` est celui de **`hub/api`**. En prod, `api-legacy` partage ce
+  même secret (le relais Unity en dépend : `hub/api/services/identity/resolveLegacyRelayUser.js:14-17`),
+  mais c'est une coïncidence de configuration, pas un contrat : non vérifié en
+  préprod, et aucun nouveau flux ne doit s'appuyer dessus. Ne jamais supposer
+  qu'un jeton d'un autre backend est accepté ici. `webapp-v2` est retirée
+  depuis le 2026-09-16.
 
 ## Déploiement
 
