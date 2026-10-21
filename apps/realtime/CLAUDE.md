@@ -45,8 +45,8 @@ prototype. Plan de la migration du canal : `hub/api`,
     le nom n'existe que dans un fichier de typage
     (`nest-application-options.interface.d.ts`), jamais dans du code exécutable.
   - ⚠️ **Posé au mauvais endroit, c'est du code mort qui ne lève ni n'avertit.**
-    Découvert en réparant `apps/realtime/src/shutdown.spec.ts` (revue I3) : le test passait
-    déjà AVANT la correction, Fastify retombant sur son défaut interne
+    Un test qui ne vérifie que la présence de l'option passe quand même :
+    Fastify retombe sur son défaut interne
     `'idle'` — qui ferme toutes les connexions en l'absence de `serverFactory`,
     masquant que la ligne déclarée n'avait jamais eu d'effet.
   - Verrouillé par `apps/realtime/src/shutdown.spec.ts` : un vrai flux `/api/events` reste
@@ -55,10 +55,6 @@ prototype. Plan de la migration du canal : `hub/api`,
     test par timeout (`app.close()` ne se résout plus : > 3000 ms mesuré,
     contre 0-4 ms avec). Pas seulement la présence de la ligne. Vérifié en
     conteneur Docker réel : `docker stop` < 200 ms au lieu des 10 s de grâce.
-  - ⚠️ Une version antérieure affirmait que « seul `ExpressAdapter` le
-    consomme » : faux, et invérifiable ici — `@nestjs/platform-express` n'est
-    pas installé, le grep censé le prouver portait sur un répertoire
-    inexistant. **Un vide de recherche n'est pas une preuve.**
 - Le conteneur tourne en utilisateur non privilégié `node` (uid 1000, fourni
   par l'image `node:*-alpine`) — voir `Dockerfile` (racine), stage `runtime`.
 - `SnapshotClient` (`apps/realtime/src/snapshot/snapshot.client.ts`) va chercher, à
@@ -111,8 +107,8 @@ prototype. Plan de la migration du canal : `hub/api`,
   **réponse d'échec d'authentification**, un corps JSON qui passe, lui, par le
   pipeline normal. Ceinture et bretelles — pas une dépendance silencieuse à la
   configuration nginx du projet, connue pour diverger du dépôt.
-- **`RedisHealthService`** (`apps/realtime/src/redis/redis-health.service.ts`, revue finale
-  de branche C2) : alimenté par `microservice.status` (ServerRedis, main.ts —
+- **`RedisHealthService`** (`apps/realtime/src/redis/redis-health.service.ts`) :
+  alimenté par `microservice.status` (ServerRedis, main.ts —
   PAS un client ioredis dédié, pour refléter le VRAI transport). `/health`
   répond **503** (`{status:'degraded', redis:{status,healthy:false}, ...}`)
   dès que ce statut quitte `'connected'` — 'unknown' (mode
@@ -122,8 +118,7 @@ prototype. Plan de la migration du canal : `hub/api`,
   flux SSE actif sur la même transition — pas une erreur : une complétion
   d'Observable `@Sse()` termine la réponse HTTP normalement (200 déjà
   envoyé), donc `EventSource` la traite comme un arrêt mi-flux et reconnecte
-  seul via le `retry:` déjà reçu, PAS comme un échec de handshake (spec HTML
-  — voir C1 côté hub/front). Chaque reconnexion relance un `snapshot$` frais,
+  seul via le `retry:` déjà reçu, PAS comme un échec de handshake (spec HTML). Chaque reconnexion relance un `snapshot$` frais,
   indépendant de Redis. `retryAttempts`/`retryDelay` (main.ts,
   `connectMicroservice`) sont **obligatoires** : sans eux, `ServerRedis`
   (`createRetryStrategy()`, server-redis.js) abandonne toute reconnexion dès
@@ -134,7 +129,7 @@ prototype. Plan de la migration du canal : `hub/api`,
 
 ## Configuration
 
-Les huit variables sont documentées **dans `apps/realtime/.env.example`**, une par une avec
+Les variables sont documentées **dans `apps/realtime/.env.example`**, une par une avec
 leur rôle et leur défaut — jamais de secret en dur ni en ligne de commande.
 Les redécrire ici en ferait une seconde source, qui divergerait.
 
