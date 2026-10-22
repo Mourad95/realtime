@@ -1,0 +1,61 @@
+# Scan Trivy d'une image locale : une CVE HIGH/CRITICAL corrigeable fait
+# échouer le job. Partagé par les deux pipelines de ce dépôt (realtime à la
+# racine, apps/reporting) ; hub/mcp en garde une copie, un template d'un autre
+# dépôt demandant une ressource `repositories` et un accès croisé.
+#
+# Binaire : l'archive de la release, comparée à la somme épinglée ici, puis
+# gardée sur l'agent dans un dossier nommé par cette somme. Avant le
+# 2026-10-22, `install.sh` était téléchargé et passé à `sh` ; il ne vérifiait
+# l'archive que contre un fichier de sommes de la même release. Somme relevée
+# dans `trivy_0.75.0_checksums.txt`, archive vérifiée par
+# `sigstore verify identity` contre le workflow de release de Trivy
+# (`reusable-release.yaml@refs/tags/v0.75.0`) le 2026-10-22. Pour monter de
+# version : refaire ces deux relevés, puis changer `version` et `sha256`
+# ensemble ; une somme oubliée fait échouer l'installation, jamais passer un
+# autre binaire.
+#
+# Base de vulnérabilités : téléchargée à neuf à chaque scan, dans le dossier
+# temporaire du job. Gardée sur l'agent, elle pouvait avoir 24 h : Trivy ne la
+# retélécharge ni avant son `NextUpdate`, ni dans l'heure qui suit un
+# téléchargement (trivy v0.75.0, pkg/db/db.go:172-184), et aucune option ne
+# force le téléchargement (`NeedsUpdate`, même fichier). À neuf, elle date de
+# la dernière publication (`UpdatedAt` 13:15 puis 19:14 UTC le 2026-10-22), et
+# coûte 4,5 s (téléchargement à froid sur mac-dim-ltm-ci, 2026-10-22).
+parameters:
+  - name: image
+    type: string
+  - name: version
+    type: string
+    default: 0.75.0
+  - name: sha256
+    type: string
+    # trivy_0.75.0_macOS-ARM64.tar.gz
+    default: 4a77108cccf8e55c8d6823e1e759939a622277e66cd0daa3c1fc621ed69e4568
+
+steps:
+  - script: |
+      set -euo pipefail
+      bin="$(Agent.WorkFolder)/.ltm-cache/trivy/bin/${{ parameters.sha256 }}"
+      if [ ! -x "$bin/trivy" ]; then
+        # Tous les agents du pool ltm-ci sont des Mac ARM64
+        # (`Agent.OSArchitecture`, relevé du 2026-10-22).
+        [ "$(uname -sm)" = "Darwin arm64" ] || {
+          echo "##vso[task.logissue type=error]Archive Trivy épinglée pour macOS ARM64, agent $(uname -sm) : ajouter sa somme au template."
+          exit 1
+        }
+        tmp="$(Agent.TempDirectory)/trivy-install"
+        mkdir -p "$tmp"
+        curl -fsSL -o "$tmp/trivy.tar.gz" \
+          "https://github.com/aquasecurity/trivy/releases/download/v${{ parameters.version }}/trivy_${{ parameters.version }}_macOS-ARM64.tar.gz"
+        echo "${{ parameters.sha256 }}  $tmp/trivy.tar.gz" | shasum -a 256 -c -
+        tar -xzf "$tmp/trivy.tar.gz" -C "$tmp" trivy
+        # Même volume que `_temp` : le renommage est atomique, un job coupé ne
+        # laisse pas de binaire tronqué que le test `-x` prendrait pour bon.
+        mkdir -p "$bin"
+        mv "$tmp/trivy" "$bin/trivy"
+      fi
+      "$bin/trivy" image \
+        --cache-dir "$(Agent.TempDirectory)/trivy-cache" \
+        --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+        ${{ parameters.image }}
+    displayName: "Scan de l'image (Trivy, HIGH/CRITICAL)"

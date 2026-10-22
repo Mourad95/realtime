@@ -48,14 +48,10 @@ parameters:
 
 variables:
   - group: ltm-hub-common
-  # Caches de l'agent hors du workspace et version de Trivy : raisons dans
-  # `azure-pipelines.yml` à la racine du dépôt. Les modifier ensemble.
+  # Store pnpm de l'agent hors du workspace : raisons dans
+  # `azure-pipelines.yml` à la racine du dépôt.
   - name: pnpm_config_cache
     value: $(Agent.WorkFolder)/.ltm-cache/pnpm-store
-  - name: TRIVY_VERSION
-    value: 0.75.0
-  - name: trivy_home
-    value: $(Agent.WorkFolder)/.ltm-cache/trivy
   - name: DEPLOY_DIR
     value: /home/deploy/ltm-reporting
   # Azure n'admet pas d'insertion conditionnelle dans `demands` : la condition
@@ -153,16 +149,11 @@ stages:
             env:
               DOCKER_BUILDKIT: "1"
 
-          - script: |
-              set -euo pipefail
-              bin="$(trivy_home)/bin/$(TRIVY_VERSION)"
-              [ -x "$bin/trivy" ] || curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/v$(TRIVY_VERSION)/contrib/install.sh \
-                | sh -s -- -b "$bin" v$(TRIVY_VERSION)
-              "$bin/trivy" image \
-                --cache-dir "$(trivy_home)/cache" \
-                --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
-                ltm-reporting:$(Build.SourceVersion)
-            displayName: "Scan de l'image (Trivy, HIGH/CRITICAL)"
+          # Version épinglée, somme vérifiée, base fraîche : raisons dans le
+          # template, partagé avec le pipeline de realtime.
+          - template: /azure-templates/trivy-scan.yml
+            parameters:
+              image: ltm-reporting:$(Build.SourceVersion)
 
           - script: |
               set -euo pipefail
