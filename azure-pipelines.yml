@@ -103,13 +103,18 @@ variables:
   # la purge viderait le store.
   - name: pnpm_config_cache
     value: $(Agent.WorkFolder)/.ltm-cache/pnpm-store
-  # Trivy ne retélécharge sa base qu'une fois `NextUpdate` passé, 24 h après
-  # sa construction (metadata.json de l'agent, relevé du 2026-10-22) : un scan
-  # peut tourner sur une base vieille de moins de 24 h. Même règle qu'avec
-  # l'ancien Cache@2, qui restaurait la base et laissait Trivy en juger.
-  # Version épinglée, et
-  # installée une fois par agent : l'installeur suivait la branche `main` et
-  # prenait la dernière version publiée (0.76.1 le 2026-10-22, sortie la veille).
+  # Base Trivy : Trivy ne la retélécharge qu'une fois `NextUpdate` passé
+  # (`isNewDB`, pkg/db/db.go de la v0.75.0), 24 h après sa construction.
+  # Relevé du 2026-10-22, `cat $(trivy_home)/cache/db/metadata.json` :
+  # UpdatedAt 2026-10-22T13:15Z, NextUpdate 2026-10-23T13:15Z. Un scan
+  # bloquant peut donc tourner sur une base de moins de 24 h : c'est le
+  # comportement par défaut de Trivy, et le même plafond qu'avec le Cache@2.
+  # Seule différence : le Cache@2 restaurait une base figée, que Trivy
+  # retéléchargeait dès qu'elle avait dépassé `NextUpdate` (run 7048 ci-dessus).
+  #
+  # Version épinglée, et installée une fois par agent : l'installeur suivait la
+  # branche `main` et prenait la dernière version publiée (0.76.1 le
+  # 2026-10-22, sortie la veille).
   - name: TRIVY_VERSION
     value: 0.75.0
   - name: trivy_home
