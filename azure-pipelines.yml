@@ -90,8 +90,27 @@ parameters:
 
 variables:
   - group: ltm-hub-common
+  # Caches de l'agent hors du workspace, que `clean: all` efface à chaque job :
+  # même recette que hub/api, hub/front et hub/mcp. Le Cache@2 qui les
+  # restaurait depuis un blob Azure coûtait plus qu'il ne rapportait (hub/mcp,
+  # run 7048 : 1 380 Mo de base Trivy restaurés en 2 min 17 s, puis « Need to
+  # update DB » quand même, car un cache Azure est immuable : « Caches are
+  # immutable », doc Azure). Le tier self-hosted gratuit ne donne qu'un job
+  # parallèle à l'organisation : aucun accès concurrent à ces dossiers.
+  #
+  # Store pnpm adressé par contenu, partagé avec les autres dépôts. ⚠️ Ne
+  # JAMAIS lancer `pnpm store prune` ici : le workspace vient d'être effacé,
+  # la purge viderait le store.
   - name: pnpm_config_cache
-    value: $(Pipeline.Workspace)/.pnpm-store
+    value: $(Agent.WorkFolder)/.ltm-cache/pnpm-store
+  # Trivy ne retélécharge sa base que si ses métadonnées la donnent périmée :
+  # même fraîcheur qu'un téléchargement à chaque run. Version épinglée, et
+  # installée une fois par agent : l'installeur suivait la branche `main` et
+  # prenait la dernière version publiée (0.76.1 le 2026-10-22, sortie la veille).
+  - name: TRIVY_VERSION
+    value: 0.75.0
+  - name: trivy_home
+    value: $(Agent.WorkFolder)/.ltm-cache/trivy
   # Azure n'admet pas d'insertion conditionnelle dans `demands` : la condition
   # se résout ici, à la compilation. `Agent.Name` existe sur tout agent : il ne
   # filtre rien.
@@ -134,22 +153,6 @@ stages:
               version: $(NODE_VERSION)
 
           - script: |
-              # `sha256sum` est GNU coreutils, absent de macOS (qui fournit
-              # `shasum`). Le pool de CI étant self-hosted, l'OS de l'agent
-              # n'est plus garanti par une image Microsoft.
-              sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
-              echo "##vso[task.setvariable variable=PNPM_LOCK_HASH]$(sha256 pnpm-lock.yaml | cut -d' ' -f1)"
-            displayName: "Set cache key from pnpm-lock.yaml hash"
-
-          - task: Cache@2
-            displayName: "Cache pnpm store"
-            inputs:
-              key: 'pnpm-realtime | "$(Agent.OS)" | $(PNPM_LOCK_HASH)'
-              restoreKeys: |
-                pnpm-realtime | "$(Agent.OS)"
-              path: $(pnpm_config_cache)
-
-          - script: |
               PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]")
               corepack enable
               corepack prepare pnpm@${PNPM_VERSION} --activate
@@ -159,11 +162,15 @@ stages:
             # code (2026-06-12). Même parade ici.
             retryCountOnTaskFailure: 2
 
-          - script: |
-              pnpm config set store-dir $(pnpm_config_cache)
-              pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+          # Store déclaré par variable d'environnement, pas par `pnpm config
+          # set` : celle-ci écrit la configuration GLOBALE du Mac (doc pnpm,
+          # `--location` vaut `global`), qui pointait encore le 2026-10-22 vers
+          # un workspace de CI, effacé à chaque run.
+          - script: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
             displayName: "Install dependencies"
             retryCountOnTaskFailure: 1
+            env:
+              pnpm_config_store_dir: $(pnpm_config_cache)
 
           # Lint type-aware (oxlint + tsgo) : seuils de qualité, promesses non
           # attendues, et vérification de types des specs — que `tsc` ne voit
@@ -225,18 +232,13 @@ stages:
             env:
               DOCKER_BUILDKIT: "1"
 
-          - task: Cache@2
-            displayName: "Cache Trivy DB"
-            inputs:
-              key: 'trivy-db | "$(Agent.OS)"'
-              path: $(Pipeline.Workspace)/.trivy-cache
-
           - script: |
               set -euo pipefail
-              curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-                | sh -s -- -b "$(Agent.TempDirectory)/bin"
-              "$(Agent.TempDirectory)/bin/trivy" image \
-                --cache-dir "$(Pipeline.Workspace)/.trivy-cache" \
+              bin="$(trivy_home)/bin/$(TRIVY_VERSION)"
+              [ -x "$bin/trivy" ] || curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/v$(TRIVY_VERSION)/contrib/install.sh \
+                | sh -s -- -b "$bin" v$(TRIVY_VERSION)
+              "$bin/trivy" image \
+                --cache-dir "$(trivy_home)/cache" \
                 --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
                 ltm-hub-realtime:$(Build.SourceVersion)
             displayName: "Scan de l'image (Trivy, HIGH/CRITICAL)"
