@@ -103,17 +103,16 @@ variables:
   # la purge viderait le store.
   - name: pnpm_config_cache
     value: $(Agent.WorkFolder)/.ltm-cache/pnpm-store
-  # Base Trivy : retéléchargée seulement une fois `NextUpdate` passé (trivy
-  # v0.75.0, pkg/db/db.go:172-184), soit 24 h après sa construction au relevé
-  # du 2026-10-22. Un scan bloquant peut donc tourner sur une base de moins de
-  # 24 h, plafond qu'avait déjà le Cache@2. À revérifier à chaque montée de
-  # TRIVY_VERSION.
-  #
   # Version épinglée, et installée une fois par agent : l'installeur suivait la
   # branche `main` et prenait la dernière version publiée (0.76.1 le
   # 2026-10-22, sortie la veille).
   - name: TRIVY_VERSION
     value: 0.75.0
+  # Base Trivy gardée sur l'agent. Trivy ne la retélécharge ni avant son
+  # `NextUpdate` (24 h après sa construction au relevé du 2026-10-22), ni dans
+  # l'heure qui suit un téléchargement (trivy v0.75.0, pkg/db/db.go:172-184) :
+  # un scan bloquant peut tourner sur une base vieille d'environ 24 h. À
+  # revérifier à chaque montée de TRIVY_VERSION ou changement de ce cache.
   - name: trivy_home
     value: $(Agent.WorkFolder)/.ltm-cache/trivy
   # Azure n'admet pas d'insertion conditionnelle dans `demands` : la condition
