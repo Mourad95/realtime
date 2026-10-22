@@ -21,8 +21,10 @@ trigger:
     include:
       - develop
       - main
-  # Ce qui change l'image : l'app et ce qu'elle partage avec la racine. Même
-  # liste dans la garde « Run à jour » du template de déploiement.
+  # Ce qui change l'image : l'app et ce qu'elle partage avec la racine ; et le
+  # scan partagé avec realtime, pour qu'une montée de Trivy passe par les deux
+  # pipelines. Même liste dans la garde « Run à jour » du template de
+  # déploiement.
   paths:
     include:
       - apps/reporting/**
@@ -30,6 +32,7 @@ trigger:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - .dockerignore
+      - azure-templates/trivy-scan.yml
     exclude:
       - "**/*.md"
 

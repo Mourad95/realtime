@@ -114,9 +114,10 @@ Package de chaque pipeline (realtime, reporting) scanne l'image par Trivy, et
 une CVE HIGH/CRITICAL corrigeable bloque le déploiement
 (`hub/realtime/azure-templates/trivy-scan.yml`). Il couvre l'OS et les
 `node_modules` de l'image, donc les dépendances de production (analyseur
-`node-pkg`, run 7081). Depuis le 2026-10-22, le binaire est vérifié par une
-somme SHA-256 épinglée et la base de vulnérabilités est téléchargée à neuf à
-chaque scan.
+`node-pkg`, run 7081). Depuis le 2026-10-22, l'archive de Trivy est vérifiée
+par une somme SHA-256 épinglée à chaque run et la base de vulnérabilités est
+téléchargée à neuf à chaque scan. `hub/mcp` applique la même recette dans son
+propre pipeline : une montée de Trivy se fait dans les deux dépôts.
 
 **Pas d'audit planifié** ni de `pnpm audit` en CI, contrairement à `hub/api`
 et `hub/front` : une image déjà en production n'est pas rescannée tant

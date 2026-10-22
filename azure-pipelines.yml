@@ -70,10 +70,12 @@ trigger:
 #   Deploy   → self-hosted depuis le 2026-09-11 (amendement, cf. stage
 #              DeployPreprod).
 #
-# Pas d'audit planifié des dépendances, contrairement à hub/api et hub/front :
-# les dépendances de production sont dans l'image, dont Trivy scanne les
-# `node_modules` à chaque build (`node-pkg`, run 7081), avec une base
-# téléchargée à neuf.
+# Pas d'audit planifié des dépendances, contrairement à hub/api et hub/front
+# (ni `schedules:` ni planification dans la définition du pipeline, relevé du
+# 2026-10-22). Les dépendances de production sont dans l'image, dont Trivy
+# scanne les `node_modules` à chaque build (`node-pkg`, run 7081) ; une image
+# déjà en production n'est pas rescannée tant qu'aucun build ne la remplace
+# (point ouvert, `docs/securite.md`).
 #
 # ⚠️ Le tier self-hosted gratuit n'accorde qu'UN job parallèle pour toute
 # l'organisation, pas un par agent : les CI se sérialisent.
@@ -96,9 +98,10 @@ parameters:
 
 variables:
   - group: ltm-hub-common
-  # Store pnpm et binaire Trivy (azure-templates/trivy-scan.yml) gardés sur
+  # Store pnpm et archive Trivy (azure-templates/trivy-scan.yml) gardés sur
   # l'agent hors du workspace, que `clean: all` efface à chaque job : même
-  # recette que hub/api, hub/front et hub/mcp. Le Cache@2 qui les
+  # recette que hub/api, hub/front et hub/mcp. La base Trivy n'y est plus
+  # gardée (raisons dans le template). Le Cache@2 qui les
   # restaurait depuis un blob Azure coûtait plus qu'il ne rapportait (hub/mcp,
   # run 7048 : 1 380 Mo de base Trivy restaurés en 2 min 17 s, puis « Need to
   # update DB » quand même, car un cache Azure est immuable : « Caches are
