@@ -37,15 +37,14 @@ steps:
 
   # Les runs passent sur les Mac de l'équipe : un run resté en file peut passer
   # après un plus récent, et son image écraserait la plus récente. Il est
-  # périmé si la branche a reçu depuis un changement de l'image, ou de sa
-  # construction et de son scan (`azure-pipelines.yml`, template Trivy) : ce
-  # changement a son propre run.
+  # périmé si la branche a reçu depuis un changement de l'image : ce changement
+  # a son propre run.
   - bash: |
       set -euo pipefail
       git fetch --quiet --depth=1 origin "${{ parameters.branch }}"
       if ! git diff --quiet "$(Build.SourceVersion)" FETCH_HEAD -- \
           apps/realtime package.json pnpm-lock.yaml pnpm-workspace.yaml Dockerfile .dockerignore \
-          azure-pipelines.yml azure-templates/trivy-scan.yml \
+          azure-templates/trivy-scan.yml \
           ':!apps/realtime/**/*.md'; then
         echo "::error::Run périmé : origin/${{ parameters.branch }} porte une version plus récente de realtime. Rien n'est déployé ; le run de cette version s'en charge."
         exit 1

@@ -105,8 +105,9 @@ variables:
   # un Cache@2 la restaurait depuis un blob Azure, pour plus cher qu'il ne
   # rapportait (hub/mcp, run 7048 : 1 380 Mo restaurés en 2 min 17 s, puis
   # « Need to update DB » quand même, car un cache Azure est immuable :
-  # « Caches are immutable », doc Azure). Le tier self-hosted gratuit ne donne qu'un job
-  # parallèle à l'organisation : aucun accès concurrent à ces dossiers.
+  # « Caches are immutable », doc Azure). Le tier self-hosted gratuit ne
+  # donne qu'un job parallèle à l'organisation : aucun accès concurrent à ces
+  # dossiers.
   #
   # Store pnpm adressé par contenu, partagé avec les autres dépôts. ⚠️ Ne
   # JAMAIS lancer `pnpm store prune` ici : le workspace vient d'être effacé,
