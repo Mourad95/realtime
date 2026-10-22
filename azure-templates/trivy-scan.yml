@@ -1,7 +1,9 @@
 # Scan Trivy d'une image locale : une CVE HIGH/CRITICAL corrigeable fait
 # échouer le job. Partagé par les deux pipelines de ce dépôt (realtime à la
 # racine, apps/reporting) ; hub/mcp en garde une copie, un template d'un autre
-# dépôt demandant une ressource `repositories` et un accès croisé.
+# dépôt demandant une ressource `repositories` et un accès croisé. Le
+# pipeline de reporting liste ce fichier dans son trigger et dans sa garde
+# « Run à jour », celui de realtime dans sa garde : à garder si on le renomme.
 #
 # Binaire : l'archive de la release, gardée sur l'agent et comparée à la somme
 # épinglée ici à CHAQUE run, puis extraite dans le dossier temporaire du job.
@@ -49,16 +51,24 @@ steps:
       cache="$(Agent.WorkFolder)/.ltm-cache/trivy/archives"
       mkdir -p "$cache"
       cd "$cache"
+      # Une seule archive gardée : celle de la version épinglée. Les
+      # précédentes et un `.part` interrompu partent ici.
+      find . -maxdepth 1 -type f ! -name "$archive" -delete
       if ! echo "${{ parameters.sha256 }}  $archive" | shasum -a 256 -c - > /dev/null 2>&1; then
-        curl -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 300 \
+        # 49 Mo : 120 s par tentative, 3 tentatives, 6 min au plus sur les
+        # 15 du job.
+        curl -fsSL --retry 2 --retry-all-errors --connect-timeout 10 --max-time 120 \
           -o "$archive.part" \
           "https://github.com/aquasecurity/trivy/releases/download/v${{ parameters.version }}/$archive"
+        # Seule une archive vérifiée prend le nom final.
+        echo "${{ parameters.sha256 }}  $archive.part" | shasum -a 256 -c -
         mv "$archive.part" "$archive"
-        echo "${{ parameters.sha256 }}  $archive" | shasum -a 256 -c -
       fi
       bin="$(Agent.TempDirectory)/trivy-bin"
       mkdir -p "$bin"
       tar -xzf "$archive" -C "$bin" trivy
+      # Trivy lit `.trivyignore` et `trivy.yaml` dans le répertoire courant.
+      cd "$(Build.SourcesDirectory)"
       "$bin/trivy" image \
         --cache-dir "$(Agent.TempDirectory)/trivy-cache" \
         --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
