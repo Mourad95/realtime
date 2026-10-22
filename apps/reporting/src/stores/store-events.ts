@@ -3,6 +3,11 @@
  * compteurs de la ligne de compatibilité de `slack-report/text.gs`
  * (§ `appendHubL1LegacyCompatLine`), montants de `slack-report/rules.gs`
  * (règles `mobile_*`). Tout le store est d'apprentissage.
+ *
+ * Une notification orpheline (aucun compte ne porte l'achat) compte comme les
+ * autres et ajoute un événement `orphan` : le rapport dit combien de
+ * notifications n'ont pas trouvé leur compte (écart voulu, sans équivalent dans
+ * l'Apps Script, qui ne les voyait pas).
  */
 import type { FactOf } from '../report/report-fact';
 import { unrecognized, type ReportEvent } from '../report/report-event';
@@ -82,5 +87,6 @@ export function storeEvents({ payload, occurredAt }: FactOf<'store.event'>, toEu
   if (payload.sandbox) return [];
   const rule = STORE_RULES[payload.kind];
   if (!rule) return [unrecognized('facts', `store.event ${payload.kind}`)];
-  return rule(payload, storeMoney(payload, occurredAt, toEur));
+  const events = rule(payload, storeMoney(payload, occurredAt, toEur));
+  return payload.orphan ? [...events, { type: 'orphan', family: 'learning', store: payload.store }] : events;
 }

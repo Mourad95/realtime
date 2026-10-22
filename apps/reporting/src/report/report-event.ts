@@ -10,6 +10,7 @@ export type SubscriptionStore = 'web' | 'apple' | 'google';
 export type Surface = 'mobile' | 'web' | 'unknown';
 export type Cohort = 'pass_culture_signup' | 'b2b_subscription' | 'b2b_trial';
 export type Risk = 'failed_rebill' | 'on_hold' | 'grace_expired';
+export type OrphanStore = 'apple' | 'google';
 
 type Of<T extends string, F extends Family = Family> = { type: T; family: F };
 
@@ -30,6 +31,7 @@ export type ReportEvent =
   | (Of<'signal'> & { signal: string })
   | (Of<'risk'> & { risk: Risk | 'intention' })
   | (Of<'unconverted'> & { currency: string; amount: number })
+  | (Of<'orphan', 'learning'> & { store: OrphanStore })
   | (Of<'unrecognized'> & { bot: string; excerpt: string })
   | Of<'ignored'>;
 

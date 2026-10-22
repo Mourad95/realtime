@@ -155,6 +155,16 @@ function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
   return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors CA (devise sans taux) : ${detail}`;
 }
 
+const ORPHAN_EMOJIS = { apple: '🍏', google: '🤖' } as const;
+
+/** Notifications store sans compte : déjà comptées, à rattacher à la main. */
+function orphansLine({ orphans }: Aggregate): string | null {
+  const total = orphans.apple + orphans.google;
+  if (total === 0) return null;
+  const label = plural(total, 'notification store sans compte rattaché', 'notifications store sans compte rattaché');
+  return `🔗 ${withDetail(`${total} ${label}`, breakdown(orphans, ORPHAN_EMOJIS))}, comptées dans l'apprentissage`;
+}
+
 function renderSummary(agg: Aggregate, { dashboardUrl }: RenderOptions): Block[] {
   const rates = [
     `Hub${NBSP}${fmtRate(agg.hub.rate)}`,
@@ -165,6 +175,7 @@ function renderSummary(agg: Aggregate, { dashboardUrl }: RenderOptions): Block[]
   const contexts = compact([
     dashboardUrl ? `📈 <${dashboardUrl}|Tableau de bord>` : null,
     unconvertedLine(agg.unconverted),
+    orphansLine(agg),
     unrecognizedLine(agg.unrecognized),
   ]);
   return [header('📊 Résumé'), section(lines.join('\n')), ...contexts.map(context)];

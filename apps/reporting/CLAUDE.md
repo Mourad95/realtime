@@ -134,7 +134,16 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   `DID_CHANGE_RENEWAL_PREF` : connus, non comptés ; ils ressortaient en « non
   reconnus » ;
 - un fait hors contrat ou un type store inconnu ressort en « non reconnu »,
-  bot `facts`, sous son type.
+  bot `facts`, sous son type ;
+- un abonnement PianoGo web (`service: pianogo` sur une offre universe ou
+  galaxy, posé par hub/api depuis le 22/10) compte en apprentissage ; avant,
+  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription ;
+- une notification store **orpheline** (`orphan: true`, aucun compte ne porte
+  l'achat) compte comme les autres et ajoute un événement `orphan` : le Résumé
+  dit « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
+  l'apprentissage ». L'Apps Script ne les voyait pas (`notifyAppNews` ne les
+  annonçait pas) : `golden.spec.ts` compare l'agrégat sans `orphans`, qu'il
+  exige à zéro. Dans le fil, l'en-tête porte « · 🔗 sans compte rattaché ».
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).

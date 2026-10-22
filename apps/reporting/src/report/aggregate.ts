@@ -8,7 +8,7 @@
  * `cancel_withdrawn`, store `intention`) ont leurs propres compteurs, à part
  * des signaux et des risques (décision du 18/09).
  */
-import type { Cohort, Family, ReportEvent, ReportEventType, Risk } from './report-event';
+import type { Cohort, Family, OrphanStore, ReportEvent, ReportEventType, Risk } from './report-event';
 
 export interface AmountCounter {
   count: number;
@@ -74,6 +74,8 @@ export interface Aggregate {
   learning: LearningAggregate;
   unconverted: Record<string, AmountCounter>;
   unrecognized: UnrecognizedEntry[];
+  /** Notifications store sans compte rattaché, déjà comptées dans l'apprentissage. */
+  orphans: Record<OrphanStore, number>;
 }
 
 /** Pendant l'agrégation, chaque non reconnu garde sa clé de regroupement. */
@@ -117,6 +119,7 @@ function emptyAggregate(): Working {
     },
     unconverted: {},
     unrecognized: [],
+    orphans: { apple: 0, google: 0 },
   };
 }
 
@@ -239,6 +242,9 @@ const HANDLERS: { [T in ReportEventType]?: (agg: Working, event: EventOf<T>) => 
   risk: addRisk,
   unconverted: addUnconverted,
   unrecognized: addUnrecognized,
+  orphan: (agg, event) => {
+    agg.orphans[event.store] += 1;
+  },
 };
 
 /** Totaux dérivés (Hub = somme des familles) et les trois taux de conversion. */

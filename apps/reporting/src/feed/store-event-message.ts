@@ -7,6 +7,9 @@
  * l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
  * compte est absent ou inconnu), et la date du pied est celle de l'écriture
  * du fait, non celle de la réception.
+ *
+ * Une notification orpheline (aucun compte ne porte l'achat) n'avait pas de
+ * message : `notifyAppNews` ne l'annonçait pas. Son en-tête le dit.
  */
 import type { SlackMessage } from '../slack/slack-webhook';
 import { escapeMrkdwn, formatDate, formatLanguage, formatPrice, formatRelativeAge, productLabel, providerLabel, shortId } from './store-event-format';
@@ -134,7 +137,8 @@ export function storeEventMessage(fact: StoreEventFact, ctx: StoreMessageContext
   const meta = EVENT_META[payload.kind] ?? { emoji: 'ℹ️', title: payload.kind, color: COLORS.YELLOW };
   const envTag = envTagOf(payload, ctx);
   const { suffix, color, field: cohortField } = cohort(payload);
-  const header = `${meta.emoji} [${envTag}] ${meta.title} · ${providerLabel(payload.store)}${suffix}`;
+  const orphan = payload.orphan ? ' · 🔗 sans compte rattaché' : '';
+  const header = `${meta.emoji} [${envTag}] ${meta.title} · ${providerLabel(payload.store)}${suffix}${orphan}`;
   const blocks = [
     { type: 'header', text: { type: 'plain_text', text: header, emoji: true } },
     { type: 'divider' },

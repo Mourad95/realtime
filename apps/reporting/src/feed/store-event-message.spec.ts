@@ -55,6 +55,13 @@ describe('storeEventMessage, hors fichier doré', () => {
   };
   const header = (message: ReturnType<typeof storeEventMessage>) => JSON.stringify(message.attachments[0]);
 
+  it('une notification orpheline le dit dans son en-tête', () => {
+    const message = storeEventMessage(fact({ orphan: true, userId: undefined }), { email: null, envTag: 'PROD', now: NOW });
+    expect(header(message)).toContain('🎉 [PROD] Nouveau client payant · Apple App Store · 🔗 sans compte rattaché');
+    expect(header(message)).toContain('*🆔 HUB userId*\\n`—`');
+    expect(header(storeEventMessage(fact({}), { email: 'a@b.fr', envTag: 'PROD', now: NOW }))).not.toContain('sans compte');
+  });
+
   it('un kind hors catalogue s’affiche tel quel, en jaune, comme le repli de notifyAppNews', () => {
     const message = storeEventMessage(fact({ kind: 'NOUVEAU_TYPE' }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
     expect(message.text).toBe('ℹ️ [PROD] NOUVEAU_TYPE — a@b.fr');
