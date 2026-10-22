@@ -51,19 +51,24 @@ steps:
       cache="$(Agent.WorkFolder)/.ltm-cache/trivy/archives"
       mkdir -p "$cache"
       cd "$cache"
-      # Une seule archive gardée : celle de la version épinglée. Les
-      # précédentes et un `.part` interrompu partent ici.
-      find . -maxdepth 1 -type f ! -name "$archive" -delete
+      # Dossier partagé par realtime, reporting et hub/mcp, dont les versions
+      # peuvent diverger le temps d'une montée : chaque run date son archive
+      # (`touch` plus bas), et seules partent celles qu'aucun run n'a
+      # utilisées depuis 30 jours, avec les `.part` interrompus.
+      find . -maxdepth 1 -type f ! -name "$archive" \( -name '*.part' -o -mtime +30 \) -delete
       if ! echo "${{ parameters.sha256 }}  $archive" | shasum -a 256 -c - > /dev/null 2>&1; then
-        # 49 Mo : 120 s par tentative, 3 tentatives, 6 min au plus sur les
-        # 15 du job.
-        curl -fsSL --retry 2 --retry-all-errors --connect-timeout 10 --max-time 120 \
+        # Une tentative n'est coupée que si elle stagne (moins de 100 Ko/s
+        # pendant 30 s) : un lien lent mais en progrès aboutit. Le plafond
+        # est le timeout de l'étape.
+        curl -fsSL --retry 2 --retry-all-errors --connect-timeout 10 \
+          --speed-limit 102400 --speed-time 30 \
           -o "$archive.part" \
           "https://github.com/aquasecurity/trivy/releases/download/v${{ parameters.version }}/$archive"
         # Seule une archive vérifiée prend le nom final.
         echo "${{ parameters.sha256 }}  $archive.part" | shasum -a 256 -c -
         mv "$archive.part" "$archive"
       fi
+      touch "$archive"
       bin="$(Agent.TempDirectory)/trivy-bin"
       mkdir -p "$bin"
       tar -xzf "$archive" -C "$bin" trivy
@@ -74,3 +79,7 @@ steps:
         --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
         ${{ parameters.image }}
     displayName: "Scan de l'image (Trivy, HIGH/CRITICAL)"
+    # Job image sans téléchargement : 14 s (realtime, run 7081), 19 s
+    # (reporting, run 7082) ; 10 min ici restent dans les 15 du job et
+    # nomment l'étape en cause.
+    timeoutInMinutes: 10
