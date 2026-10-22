@@ -107,10 +107,24 @@ journaux en cas d'échec du snapshot (`snapshot.client.ts:189`).
 
 Image `node:24.21.0-alpine` épinglée par digest, utilisateur non root `node`
 (`hub/realtime/Dockerfile:81`). Node ≥ 24.13.1, pnpm 12.3.4
-(`hub/realtime/package.json`). **Aucun audit de dépendances** : ni script, ni
-stage, ni schedule dans `hub/realtime/azure-pipelines.yml` (stages CI,
-DeployPreprod, DeployProd). Le pipeline cite pourtant un « stage Audit »
-(`azure-pipelines.yml:52,73-74`) qui n'existe pas.
+(`hub/realtime/package.json`).
+
+**Scan de l'image à chaque build** depuis le 2026-10-19 (dd2a07e) : le stage
+Package de chaque pipeline (realtime, reporting) scanne l'image par Trivy, et
+une CVE HIGH/CRITICAL corrigeable bloque le déploiement
+(`hub/realtime/azure-templates/trivy-scan.yml`). Il couvre l'OS et les
+`node_modules` de l'image, donc les dépendances de production (analyseur
+`node-pkg`, run 7081). Depuis le 2026-10-22, l'archive de Trivy est vérifiée
+par une somme SHA-256 épinglée à chaque run et la base de vulnérabilités est
+téléchargée à neuf à chaque scan. `hub/mcp` applique la même recette dans son
+propre pipeline : une montée de Trivy se fait dans les deux dépôts.
+
+**Pas d'audit planifié** ni de `pnpm audit` en CI, contrairement à `hub/api`
+et `hub/front` : une image déjà en production n'est pas rescannée tant
+qu'aucun build ne la remplace, et les dépendances de développement ne sont
+auditées nulle part. `pnpm audit --audit-level=high` du 2026-10-22 sur
+`develop` : 2 HIGH, toutes deux sous `vitest` (vite GHSA-587h-7wmj-h5pm,
+source-map-js GHSA-68fv-2mgg-jv7q), hors image.
 
 Scan Trivy 0.69.3 du 2026-10-19 (HIGH/CRITICAL, `--ignore-unfixed`) de l'image
 alors en prod et en préprod (`fastify@5.11.3`, `@nestjs/microservices@11.1.28`,
@@ -121,17 +135,15 @@ contournement d'authentification par URL malformée (CVE-2026-76169), OpenSSL
 brace-expansion). Corrigé par la montée `@nestjs/*` en 11.2.7, la plage
 `^5.12.7` imposée à fastify (`pnpm-workspace.yaml` : Nest 11 épingle 5.11.3) et
 le durcissement du stage runtime (`apk upgrade`, retrait de npm, corepack et
-yarn, comme hub/mcp). Image reconstruite : 0 HIGH/CRITICAL. Le scan reste
-manuel tant que le pipeline n'a pas de stage d'audit.
+yarn, comme hub/mcp). Image reconstruite : 0 HIGH/CRITICAL.
 
 ## Points ouverts
 
-- **Pas d'audit de dépendances** (voir ci-dessus). `hub/front` a une politique
+- **Pas d'audit planifié des dépendances** (voir ci-dessus) : image en prod non
+  rescannée entre deux builds, dépendances de développement non auditées (2
+  HIGH sous `vitest` le 2026-10-22). `hub/front` a une politique
   (`hub/front/SECURITY.md`) que ce dépôt n'applique pas.
 - **Pas de limite de débit sur `/api/events`** : `limit_conn` nginx en dry-run en
   préprod seulement, prod « à faire » (`wiki/02-architecture/canal-temps-reel.md:289-300`).
 - **Secret de snapshot en HTTP clair** sur le réseau Docker, et `userId` dans les
   journaux warn.
-- Commentaire périmé : `azure-pipelines.yml:25-28` dit que le compose charge le
-  `.env` de `hub/api` (`env_file: .env`), faux depuis la PR 952
-  (`azure-templates/deploy-ssh-realtime.yml:9-15` est à jour).
