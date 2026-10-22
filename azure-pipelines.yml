@@ -100,12 +100,12 @@ variables:
   - group: ltm-hub-common
   # Store pnpm et archive Trivy (azure-templates/trivy-scan.yml) gardés sur
   # l'agent hors du workspace, que `clean: all` efface à chaque job : même
-  # recette que hub/api, hub/front et hub/mcp. La base Trivy n'y est plus
-  # gardée (raisons dans le template). Le Cache@2 qui les
-  # restaurait depuis un blob Azure coûtait plus qu'il ne rapportait (hub/mcp,
-  # run 7048 : 1 380 Mo de base Trivy restaurés en 2 min 17 s, puis « Need to
-  # update DB » quand même, car un cache Azure est immuable : « Caches are
-  # immutable », doc Azure). Le tier self-hosted gratuit ne donne qu'un job
+  # recette que hub/api, hub/front et hub/mcp. La base Trivy n'est gardée
+  # nulle part : téléchargée à chaque scan (raisons dans le template). Avant,
+  # un Cache@2 la restaurait depuis un blob Azure, pour plus cher qu'il ne
+  # rapportait (hub/mcp, run 7048 : 1 380 Mo restaurés en 2 min 17 s, puis
+  # « Need to update DB » quand même, car un cache Azure est immuable :
+  # « Caches are immutable », doc Azure). Le tier self-hosted gratuit ne donne qu'un job
   # parallèle à l'organisation : aucun accès concurrent à ces dossiers.
   #
   # Store pnpm adressé par contenu, partagé avec les autres dépôts. ⚠️ Ne
