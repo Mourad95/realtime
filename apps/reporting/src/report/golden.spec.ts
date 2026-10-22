@@ -35,7 +35,10 @@ describe('portage de slack-report (tests dorés)', () => {
     const agg = aggregate(golden.events);
 
     it("donne le même agrégat que l'Apps Script", () => {
-      expect(agg).toStrictEqual(golden.agg);
+      // Les orphelins n'ont pas de message dans le fil : l'Apps Script ne les compte pas.
+      const { orphans, ...ported } = agg;
+      expect(orphans).toStrictEqual({ apple: 0, google: 0 });
+      expect(ported).toStrictEqual(golden.agg);
     });
 
     it('donne le même Block Kit, au caractère près', () => {

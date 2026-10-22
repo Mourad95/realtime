@@ -46,6 +46,8 @@ export const storeEventSchema = z.object({
     transactionId: short(2000).optional(),
     subscribedAt: isoDate.optional(),
     brevo: brevo.optional(),
+    /** Aucun compte ne porte l'achat : `userId` est absent. */
+    orphan: z.boolean().optional(),
   }),
 });
 

@@ -24,6 +24,15 @@ describe('faits de compte : mêmes compteurs que slack-report sur le message du 
     expect(reportEventsOf(superseded)).toEqual([]);
   });
 
+  it("compte en apprentissage un abonnement PianoGo web, quelle que soit l'offre", () => {
+    const started = fact('subscription.started', { language: 'FR', offerType: 'universe', service: 'pianogo', offerLabel: 'PREMIUM MENSUEL' });
+    expect(reportEventsOf(started)).toEqual([
+      { type: 'subscription', family: 'learning', store: 'web', offer: 'PREMIUM MENSUEL', app: 'PianoGo' },
+    ]);
+    const ended = fact('subscription.ended', { language: 'FR', offerType: 'galaxy', service: 'PianoGo', reason: 'canceled' });
+    expect(reportEventsOf(ended)).toEqual([{ type: 'unsubscribe', family: 'learning' }]);
+  });
+
   it("compte une première utilisation PianoGo sans plateforme en surface inconnue", () => {
     const firstUse = fact('app.first_used', { language: 'FR', app: 'pianogo' });
     expect(reportEventsOf(firstUse)).toEqual([{ type: 'first_use', family: 'learning', app: 'PianoGo', surface: 'unknown' }]);
@@ -136,6 +145,17 @@ describe('faits store', () => {
     expect(reportEventsOf(store('DID_RENEW', usd), toEur)).toEqual([
       { type: 'revenue', family: 'learning', kind: 'renewal', amount: 5 },
     ]);
+  });
+
+  it('compte une notification orpheline comme les autres, et la signale', () => {
+    expect(reportEventsOf(store('DID_RENEW', { store: 'google', orphan: true, ...priced }))).toEqual([
+      { type: 'revenue', family: 'learning', kind: 'renewal', amount: 9.99 },
+      { type: 'orphan', family: 'learning', store: 'google' },
+    ]);
+    expect(reportEventsOf(store('SUBSCRIBED', { orphan: true, sandbox: true }))).toEqual([]);
+    const agg = aggregate(reportEventsOf(store('REFUND', { orphan: true, ...priced })));
+    expect(agg.orphans).toEqual({ apple: 1, google: 0 });
+    expect(agg.learning.refunds).toBe(9.99);
   });
 
   it('ignore le bac à sable', () => {
