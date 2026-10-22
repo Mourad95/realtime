@@ -1,0 +1,85 @@
+# Scan Trivy d'une image locale : une CVE HIGH/CRITICAL corrigeable fait
+# échouer le job. Partagé par les deux pipelines de ce dépôt (realtime à la
+# racine, apps/reporting) ; hub/mcp en garde une copie, un template d'un autre
+# dépôt demandant une ressource `repositories` et un accès croisé. Le
+# pipeline de reporting liste ce fichier dans son trigger et dans sa garde
+# « Run à jour », celui de realtime dans sa garde : à garder si on le renomme.
+#
+# Binaire : l'archive de la release, gardée sur l'agent et comparée à la somme
+# épinglée ici à CHAQUE run, puis extraite dans le dossier temporaire du job.
+# Rien d'autre que l'archive vérifiée n'est exécuté. Avant le 2026-10-22,
+# `install.sh` était téléchargé et passé à `sh` ; il ne vérifiait l'archive
+# que contre un fichier de sommes de la même release. Somme relevée dans
+# `trivy_0.75.0_checksums.txt`, archive vérifiée par `sigstore verify
+# identity` contre le workflow de release de Trivy
+# (`reusable-release.yaml@refs/tags/v0.75.0`) le 2026-10-22. Pour monter de
+# version : refaire ces deux relevés, puis changer `version` et `sha256`
+# ensemble. Le nom de l'archive porte la version : changer l'une sans l'autre
+# fait échouer la vérification, jamais passer un autre binaire.
+#
+# Base de vulnérabilités : téléchargée à neuf à chaque scan, dans le dossier
+# temporaire du job. Gardée sur l'agent, elle pouvait avoir 24 h : Trivy ne la
+# retélécharge ni avant son `NextUpdate`, ni dans l'heure qui suit un
+# téléchargement (trivy v0.75.0, pkg/db/db.go:172-184), et aucune option ne
+# force le téléchargement (`NeedsUpdate`, même fichier). À neuf, elle date de
+# la dernière publication (`UpdatedAt` 13:15 puis 19:14 UTC le 2026-10-22), et
+# coûte 4,5 s (téléchargement à froid sur mac-dim-ltm-ci, 2026-10-22). Trivy
+# la cherche sur mirror.gcr.io, puis sur ghcr.io (`--db-repository` par
+# défaut, pkg/flag/db_flags.go:56).
+parameters:
+  - name: image
+    type: string
+  - name: version
+    type: string
+    default: 0.75.0
+  - name: sha256
+    type: string
+    # trivy_0.75.0_macOS-ARM64.tar.gz
+    default: 4a77108cccf8e55c8d6823e1e759939a622277e66cd0daa3c1fc621ed69e4568
+
+steps:
+  - script: |
+      set -euo pipefail
+      # Tous les agents du pool ltm-ci sont des Mac ARM64
+      # (`Agent.OSArchitecture`, relevé du 2026-10-22) : un autre agent
+      # échoue ici, nommé, plutôt que d'exécuter une archive non vérifiée.
+      [ "$(uname -sm)" = "Darwin arm64" ] || {
+        echo "##vso[task.logissue type=error]Archive Trivy épinglée pour macOS ARM64, agent $(uname -sm) : ajouter sa somme au template."
+        exit 1
+      }
+      archive="trivy_${{ parameters.version }}_macOS-ARM64.tar.gz"
+      cache="$(Agent.WorkFolder)/.ltm-cache/trivy/archives"
+      mkdir -p "$cache"
+      cd "$cache"
+      # Dossier partagé par realtime, reporting et hub/mcp, dont les versions
+      # peuvent diverger le temps d'une montée : chaque run date son archive
+      # (`touch` plus bas), et seules partent celles qu'aucun run n'a
+      # utilisées depuis 30 jours, avec les `.part` interrompus.
+      find . -maxdepth 1 -type f ! -name "$archive" \( -name '*.part' -o -mtime +30 \) -delete
+      if ! echo "${{ parameters.sha256 }}  $archive" | shasum -a 256 -c - > /dev/null 2>&1; then
+        # Une tentative n'est coupée que si elle stagne (moins de 100 Ko/s
+        # pendant 30 s) : un lien lent mais en progrès aboutit. Le plafond
+        # est le timeout de l'étape.
+        curl -fsSL --retry 2 --retry-all-errors --connect-timeout 10 \
+          --speed-limit 102400 --speed-time 30 \
+          -o "$archive.part" \
+          "https://github.com/aquasecurity/trivy/releases/download/v${{ parameters.version }}/$archive"
+        # Seule une archive vérifiée prend le nom final.
+        echo "${{ parameters.sha256 }}  $archive.part" | shasum -a 256 -c -
+        mv "$archive.part" "$archive"
+      fi
+      touch "$archive"
+      bin="$(Agent.TempDirectory)/trivy-bin"
+      mkdir -p "$bin"
+      tar -xzf "$archive" -C "$bin" trivy
+      # Trivy lit `.trivyignore` et `trivy.yaml` dans le répertoire courant.
+      cd "$(Build.SourcesDirectory)"
+      "$bin/trivy" image \
+        --cache-dir "$(Agent.TempDirectory)/trivy-cache" \
+        --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+        ${{ parameters.image }}
+    displayName: "Scan de l'image (Trivy, HIGH/CRITICAL)"
+    # Job image sans téléchargement : 14 s (realtime, run 7081), 19 s
+    # (reporting, run 7082) ; 10 min ici restent dans les 15 du job et
+    # nomment l'étape en cause.
+    timeoutInMinutes: 10
