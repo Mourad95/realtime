@@ -75,7 +75,7 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 
 `feed_posts` expire à 90 jours (index TTL posé au démarrage). La lecture de
 `facts` s'appuie sur l'index `feed_by_recorded_at`, posé par `hub/api`
-(`services/facts/factJournal.ts`, branche `feat/facts-index-recorded-at`).
+(`services/facts/factJournal.ts`).
 
 ## Le rapport du matin
 
@@ -180,9 +180,8 @@ définitions, écart assumé.
   le remboursement d'un paiement antérieur n'a pas de fait.
 - Une devise de solde autre que l'euro ressort en « non converti ».
 
-Relevé du 18/10 (HUB) : 16 ventes sur 17 rattachées ; la dix-septième est un
-achat ponctuel dont `hub/api` (`main`) a refusé le fait (`cs_live_`, corrigé
-sur `develop`).
+Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
+ressort en « non rattaché ».
 
 **Stores** (`apps/reporting/src/stores/`) : `priceMillis` / 1000 dans la devise
 du fait, converti au taux de la BCE du jour UTC d'`occurredAt`
@@ -195,12 +194,9 @@ l'euro compte.
 `payload.orderReference`, servi par l'index partiel `payment_by_order_reference`
 (même PR 1178).
 
-**Rattrapage** : les paiements HUB antérieurs au journal n'avaient pas de
-fait ; `hub/api` `scripts/backfill-payment-facts.js` (PR 1178, passe à blanc
-par défaut) les journalise depuis Stripe, pour que leurs remboursements se
-rattachent. Exécuté en prod le 20/10 depuis le 16/06 : 1 812 faits écrits,
-0 erreur ; 215 sessions `cs_live_` refusées par `hub/api` (`main`), à
-relancer après la mise en prod de la PR 1135.
+**Rattrapage** : les paiements HUB antérieurs au journal n'ont pas de fait ;
+`hub/api` `scripts/backfill-payment-facts.js` (passe à blanc par défaut) les
+journalise depuis Stripe, pour que leurs remboursements se rattachent.
 
 ### L'envoi
 
