@@ -75,8 +75,7 @@ Une seule app : `pnpm --filter @ltm/realtime <script>` (`start` : `node dist/mai
 
 ## Où vit le reste
 
-Rien n'a été supprimé : ce qui est sorti d'ici se charge automatiquement au bon
-moment, ce qu'un paragraphe ne sait pas faire. Rôle, architecture et
+Le reste se charge automatiquement au bon moment. Rôle, architecture et
 déploiement du canal → `apps/realtime/CLAUDE.md` (en ouvrant un de ses
 fichiers). Déployer et ses pièges → skill
 `deployer-realtime` (à l'invocation). Les deux régimes de test, `connectRedis`,
@@ -86,11 +85,11 @@ ouvrant un `.md` ou un `.ts`). Livrer une branche → skill `ship-branch`.
 
 ## Coût des sous-agents et du contexte
 
-Mesuré le 2026-09-22 sur une session à 214 $ : sous-agents `general-purpose` en
-Opus effort high pour de la simple extraction, fil principal monté à 488k sans
-compaction. `.claude/settings.json` fixe le modèle des sous-agents à Sonnet
+`.claude/settings.json` fixe le modèle des sous-agents à Sonnet
 (`CLAUDE_CODE_SUBAGENT_MODEL`) et déclenche la compaction à 20 % de la fenêtre
-(`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, ~200k sur le 1M).
+(`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, ~200k sur le 1M) : l'extraction confiée à un
+`general-purpose` en Opus et un fil principal jamais compacté sont les deux
+postes qui coûtent.
 
 - Lecture, recherche, extraction → `Explore` (lit des extraits), pas
   `general-purpose` (charge les fichiers entiers). `model: "opus"` seulement pour

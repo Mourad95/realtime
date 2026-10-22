@@ -58,6 +58,8 @@ const storeFact = z.object({
     // Milli-unités de `currency` (hub/api `services/facts/storeFacts.ts`).
     priceMillis: z.number().nonnegative().optional(),
     currency: z.string().regex(/^[a-z]{3}$/i).optional(),
+    // Aucun compte ne porte l'achat ; l'argent compte quand même.
+    orphan: z.boolean().optional(),
   }),
 });
 

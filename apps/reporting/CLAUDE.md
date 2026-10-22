@@ -75,7 +75,7 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 
 `feed_posts` expire à 90 jours (index TTL posé au démarrage). La lecture de
 `facts` s'appuie sur l'index `feed_by_recorded_at`, posé par `hub/api`
-(`services/facts/factJournal.ts`, branche `feat/facts-index-recorded-at`).
+(`services/facts/factJournal.ts`).
 
 ## Le rapport du matin
 
@@ -134,7 +134,16 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   `DID_CHANGE_RENEWAL_PREF` : connus, non comptés ; ils ressortaient en « non
   reconnus » ;
 - un fait hors contrat ou un type store inconnu ressort en « non reconnu »,
-  bot `facts`, sous son type.
+  bot `facts`, sous son type ;
+- un abonnement PianoGo web (`service: pianogo` sur une offre universe ou
+  galaxy, posé par hub/api depuis le 22/10) compte en apprentissage ; avant,
+  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription ;
+- une notification store **orpheline** (`orphan: true`, aucun compte ne porte
+  l'achat) compte comme les autres et ajoute un événement `orphan` : le Résumé
+  dit « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
+  l'apprentissage ». L'Apps Script ne les voyait pas (`notifyAppNews` ne les
+  annonçait pas) : `golden.spec.ts` compare l'agrégat sans `orphans`, qu'il
+  exige à zéro. Dans le fil, l'en-tête porte « · 🔗 sans compte rattaché ».
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
@@ -180,9 +189,8 @@ définitions, écart assumé.
   le remboursement d'un paiement antérieur n'a pas de fait.
 - Une devise de solde autre que l'euro ressort en « non converti ».
 
-Relevé du 18/10 (HUB) : 16 ventes sur 17 rattachées ; la dix-septième est un
-achat ponctuel dont `hub/api` (`main`) a refusé le fait (`cs_live_`, corrigé
-sur `develop`).
+Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
+ressort en « non rattaché ».
 
 **Stores** (`apps/reporting/src/stores/`) : `priceMillis` / 1000 dans la devise
 du fait, converti au taux de la BCE du jour UTC d'`occurredAt`
@@ -195,12 +203,9 @@ l'euro compte.
 `payload.orderReference`, servi par l'index partiel `payment_by_order_reference`
 (même PR 1178).
 
-**Rattrapage** : les paiements HUB antérieurs au journal n'avaient pas de
-fait ; `hub/api` `scripts/backfill-payment-facts.js` (PR 1178, passe à blanc
-par défaut) les journalise depuis Stripe, pour que leurs remboursements se
-rattachent. Exécuté en prod le 20/10 depuis le 16/06 : 1 812 faits écrits,
-0 erreur ; 215 sessions `cs_live_` refusées par `hub/api` (`main`), à
-relancer après la mise en prod de la PR 1135.
+**Rattrapage** : les paiements HUB antérieurs au journal n'ont pas de fait ;
+`hub/api` `scripts/backfill-payment-facts.js` (passe à blanc par défaut) les
+journalise depuis Stripe, pour que leurs remboursements se rattachent.
 
 ### L'envoi
 
