@@ -103,8 +103,11 @@ variables:
   # la purge viderait le store.
   - name: pnpm_config_cache
     value: $(Agent.WorkFolder)/.ltm-cache/pnpm-store
-  # Trivy ne retélécharge sa base que si ses métadonnées la donnent périmée :
-  # même fraîcheur qu'un téléchargement à chaque run. Version épinglée, et
+  # Trivy ne retélécharge sa base qu'une fois `NextUpdate` passé, 24 h après
+  # sa construction (metadata.json de l'agent, relevé du 2026-10-22) : un scan
+  # peut tourner sur une base vieille de moins de 24 h. Même règle qu'avec
+  # l'ancien Cache@2, qui restaurait la base et laissait Trivy en juger.
+  # Version épinglée, et
   # installée une fois par agent : l'installeur suivait la branche `main` et
   # prenait la dernière version publiée (0.76.1 le 2026-10-22, sortie la veille).
   - name: TRIVY_VERSION
