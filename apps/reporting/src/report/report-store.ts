@@ -9,7 +9,8 @@ import type { Collection, Db } from 'mongodb';
 import type { Aggregate } from './aggregate';
 import type { DayReport } from './day-report';
 
-export type SendStatus = 'processing' | 'sent' | 'failed' | 'uncertain';
+/** `muted` : envoi coupé (`REPORT_SLACK`) ; le jour n'est jamais posté. */
+export type SendStatus = 'processing' | 'sent' | 'failed' | 'uncertain' | 'muted';
 
 export interface ReportStore {
   save(report: DayReport): Promise<void>;

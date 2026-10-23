@@ -17,14 +17,14 @@ import type { ReportStore } from './report-store';
 export interface ReportDeps {
   sources: ReportSources;
   store: ReportStore;
-  /** `null` : envoi coupé (`REPORT_SLACK=false`), le rapport est calculé et enregistré seulement. */
+  /** `null` : envoi coupé (`REPORT_SLACK`), le jour est enregistré `muted`. */
   post: ((message: SlackMessage) => Promise<PostOutcome>) | null;
   alerts: FeedAlerts;
   /** `[PREPROD] ` hors prod. */
   prefix: string;
 }
 
-export type RunResult = 'sent' | 'already_sent' | 'not_sent' | 'rejected' | 'uncertain' | 'not_posted';
+export type RunResult = 'sent' | 'already_sent' | 'not_sent' | 'rejected' | 'uncertain' | 'muted';
 
 /** Alerte : au plus 20 ids par message, pour rester lisible. */
 const MAX_LISTED = 20;
@@ -82,9 +82,11 @@ export async function runReport(deps: ReportDeps, day: string): Promise<RunResul
   const report = await computeDayReport(deps.sources, day);
   await deps.store.save(report);
   await alertComponents(report, deps.alerts);
-  const { post } = deps;
-  // Sans réservation : rouvrir l'envoi poste le prochain rapport de la veille.
-  if (!post) return 'not_posted';
   if (!(await deps.store.claimSend(day))) return 'already_sent';
-  return settle(day, await post(reportMessage(report, deps.prefix)), deps);
+  // Réservé puis réglé : un redémarrage ne le recalcule pas, et rouvrir l'envoi ne le poste pas.
+  if (!deps.post) {
+    await deps.store.settleSend(day, 'muted');
+    return 'muted';
+  }
+  return settle(day, await deps.post(reportMessage(report, deps.prefix)), deps);
 }

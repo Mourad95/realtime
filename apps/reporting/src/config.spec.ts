@@ -43,10 +43,14 @@ describe('readConfig', () => {
     });
   });
 
-  it('REPORT_SLACK=false coupe l’envoi ; vide ou true, le rapport part', () => {
-    expect(readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: 'false' }).report?.slack).toBe(false);
-    expect(readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: 'true' }).report?.slack).toBe(true);
-    expect(readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: '' }).report?.slack).toBe(true);
+  it('REPORT_SLACK tranche ; absent ou vide, l’envoi part en prod et reste coupé ailleurs', () => {
+    const slack = (over: Record<string, string>) => readConfig({ ...ENV, ...REPORT_ENV, ...over }).report?.slack;
+    expect(slack({ REPORT_SLACK: 'false' })).toBe(false);
+    expect(slack({ REPORT_SLACK: 'true', ENV_TAG: 'PREPROD' })).toBe(true);
+    expect(slack({ REPORT_SLACK: '' })).toBe(true);
+    expect(slack({})).toBe(true);
+    expect(slack({ ENV_TAG: 'PREPROD' })).toBe(false);
+    expect(slack({ ENV_TAG: 'PREPROD', REPORT_SLACK: '' })).toBe(false);
     expect(() => readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: 'non' })).toThrow('configuration invalide : REPORT_SLACK');
   });
 

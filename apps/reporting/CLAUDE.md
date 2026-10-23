@@ -234,11 +234,11 @@ journalise depuis Stripe, pour que leurs remboursements se rattachent.
 - **Facultatif** : sans ses deux clés Stripe, le service démarre sans rapport
   (avertissement au démarrage) et le fil tourne ; une partie seulement
   l'empêche de démarrer.
-- **Envoi coupé** (`REPORT_SLACK=false`, posé en préprod, qui partage
-  `#ltm-app-news` avec la prod) : le rapport est calculé, enregistré et ses
-  alertes partent, mais rien n'est posté ni réservé dans `slack`. Rouvrir
-  l'envoi poste le rapport de la veille au passage suivant, s'il n'est jamais
-  parti. La CLI de rejeu suit la même règle.
+- **Envoi coupé** (`REPORT_SLACK=false` ; sans la variable, coupé hors prod,
+  car la préprod partage `#ltm-app-news` avec la prod) : le rapport est
+  calculé, enregistré et ses alertes partent ; le jour est réglé `muted` sans
+  rien poster. Comme tout jour réglé, il ne se recalcule pas au démarrage et
+  ne part jamais, même après réouverture. La CLI de rejeu suit la même règle.
 
 ## Configuration
 
@@ -294,7 +294,7 @@ variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
 pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
 Pour le rapport, ensuite : `STRIPE_KEY_HUB` et `STRIPE_KEY_LEGACY` en secret
 dans les deux groupes ; il poste sur `SLACK_WEBHOOK_URL_APP_NEWS`, comme le fil,
-sauf `REPORT_SLACK=false` (groupe préprod).
+en prod seulement, sauf `REPORT_SLACK` explicite.
 
 ## Pas encore là
 

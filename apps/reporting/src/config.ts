@@ -24,7 +24,11 @@ export const REPORT_VARIABLES = ['STRIPE_KEY_HUB', 'STRIPE_KEY_LEGACY'] as const
 
 export interface ReportConfig {
   stripeKeys: { hub: string; legacy: string };
-  /** `false` (`REPORT_SLACK=false`) : le rapport est calculé et enregistré, jamais posté. */
+  /**
+   * `false` : le rapport est calculé et enregistré, jamais posté. Sans
+   * `REPORT_SLACK`, coupé hors prod : la préprod partage #ltm-app-news avec la
+   * prod, un oubli dans la Library n'y poste rien.
+   */
   slack: boolean;
 }
 
@@ -59,7 +63,8 @@ function reportConfig(vars: Env): ReportConfig | null {
   if (missing.length === REPORT_VARIABLES.length) return null;
   const { STRIPE_KEY_HUB: hub, STRIPE_KEY_LEGACY: legacy } = vars;
   if (hub === undefined || legacy === undefined) throw invalid(missing);
-  return { stripeKeys: { hub, legacy }, slack: vars.REPORT_SLACK !== 'false' };
+  const slack = vars.REPORT_SLACK === undefined ? vars.ENV_TAG === 'PROD' : vars.REPORT_SLACK === 'true';
+  return { stripeKeys: { hub, legacy }, slack };
 }
 
 /**

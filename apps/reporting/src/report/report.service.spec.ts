@@ -77,11 +77,20 @@ describe('ReportService', () => {
     await service.onModuleDestroy();
   });
 
+  it('un jour coupé (`muted`) ne se recalcule pas au démarrage', async () => {
+    const { store, service } = setup(new Date(SEVEN_AM.getTime() + 3 * 3600_000), null);
+    store.slack.set('2026-10-18', { status: 'muted' });
+    service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runReport).not.toHaveBeenCalled();
+    await service.onModuleDestroy();
+  });
+
   it('envoi coupé : signalé au démarrage, le rapport tourne sans nouvel essai', async () => {
-    vi.mocked(runReport).mockResolvedValue('not_posted');
+    vi.mocked(runReport).mockResolvedValue('muted');
     const { alerts, log, service } = setup(SEVEN_AM, null);
     service.onApplicationBootstrap();
-    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('REPORT_SLACK=false'));
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('sans envoi Slack'));
     await vi.advanceTimersByTimeAsync(RETRY_MS);
     expect(runReport).toHaveBeenCalledTimes(1);
     expect(alerts.raise).not.toHaveBeenCalled();

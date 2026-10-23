@@ -53,6 +53,14 @@ describe('runReportCli', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('en préprod sans REPORT_SLACK, rejoue sans envoi ; REPORT_SLACK=true le rouvre', async () => {
+    const { client } = fakeClient();
+    await runReportCli(['--date', '2026-10-18'], REPORT_ENV, async () => client);
+    expect(runReport).toHaveBeenLastCalledWith(expect.objectContaining({ post: null }), '2026-10-18');
+    await runReportCli(['--date', '2026-10-18'], { ...REPORT_ENV, REPORT_SLACK: 'true' }, async () => client);
+    expect(runReport).toHaveBeenLastCalledWith(expect.objectContaining({ post: expect.any(Function) }), '2026-10-18');
+  });
+
   it('ferme la connexion même en échec', async () => {
     vi.mocked(runReport).mockRejectedValue(new Error('Stripe injoignable'));
     const { client, close } = fakeClient();
@@ -72,6 +80,8 @@ describe('exitCodeOf', () => {
     const log = { log: vi.fn<(message: string) => void>(), error: vi.fn<(message: string) => void>() };
     expect(await exitCodeOf(Promise.resolve('sent'), log)).toBe(0);
     expect(log.log).toHaveBeenCalledWith('rapport : sent');
+    expect(await exitCodeOf(Promise.resolve('muted'), log)).toBe(0);
+    expect(log.log).toHaveBeenLastCalledWith(expect.stringContaining('envoi Slack coupé par REPORT_SLACK'));
     expect(await exitCodeOf(Promise.reject(new Error('Jour invalide')), log)).toBe(1);
     expect(await exitCodeOf(Promise.reject('timeout'), log)).toBe(1);
     expect(log.error.mock.calls).toEqual([['rapport en échec : Jour invalide'], ['rapport en échec : timeout']]);
