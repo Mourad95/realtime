@@ -5,7 +5,8 @@
  *
  * Recalcule le jour et met `daily_reports` à jour ; Slack ne reçoit le
  * rapport que s'il ne l'a jamais reçu et que `REPORT_SLACK` ne coupe pas
- * l'envoi (mêmes règles que le service ; un jour coupé reste `muted`).
+ * l'envoi (mêmes règles que le service). Un jour `muted` part au rejeu si
+ * l'envoi est rouvert.
  */
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
@@ -39,11 +40,13 @@ export async function runReportCli(
   }
 }
 
+const RESULT_NOTES: Partial<Record<RunResult, string>> = { muted: ' (enregistré, envoi Slack coupé par REPORT_SLACK)' };
+
 /** Code de sortie du processus : 0 si le rapport a tourné, 1 sinon. */
 export async function exitCodeOf(run: Promise<RunResult>, log: Pick<Console, 'log' | 'error'> = console): Promise<number> {
   try {
     const result = await run;
-    log.log(result === 'muted' ? 'rapport : muted (enregistré, envoi Slack coupé par REPORT_SLACK)' : `rapport : ${result}`);
+    log.log(`rapport : ${result}${RESULT_NOTES[result] ?? ''}`);
     return 0;
   } catch (error) {
     log.error(`rapport en échec : ${error instanceof Error ? error.message : String(error)}`);

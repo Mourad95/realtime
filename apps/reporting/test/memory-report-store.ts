@@ -15,8 +15,15 @@ export class MemoryReportStore implements ReportStore {
   }
 
   async claimSend(day: string): Promise<boolean> {
-    if (!this.reports.has(day) || this.slack.has(day)) return false;
+    const status = this.slack.get(day)?.status;
+    if (!this.reports.has(day) || (status !== undefined && status !== 'muted')) return false;
     this.slack.set(day, { status: 'processing' });
+    return true;
+  }
+
+  async muteSend(day: string): Promise<boolean> {
+    if (!this.reports.has(day) || this.slack.has(day)) return false;
+    this.slack.set(day, { status: 'muted' });
     return true;
   }
 

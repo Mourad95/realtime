@@ -236,9 +236,10 @@ journalise depuis Stripe, pour que leurs remboursements se rattachent.
   l'empêche de démarrer.
 - **Envoi coupé** (`REPORT_SLACK=false` ; sans la variable, coupé hors prod,
   car la préprod partage `#ltm-app-news` avec la prod) : le rapport est
-  calculé, enregistré et ses alertes partent ; le jour est réglé `muted` sans
-  rien poster. Comme tout jour réglé, il ne se recalcule pas au démarrage et
-  ne part jamais, même après réouverture. La CLI de rejeu suit la même règle.
+  calculé, enregistré et ses alertes partent ; le jour est réglé `muted` en une
+  écriture, sans rien poster. Le service ne le recalcule pas au démarrage ;
+  une fois l'envoi rouvert, la CLI de rejeu le poste (`muted` se réserve
+  comme un jour jamais tenté).
 
 ## Configuration
 

@@ -50,14 +50,18 @@ describe('runReport', () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
-  it('envoi coupé : enregistré, alerté et noté `muted`, jamais posté même rouvert', async () => {
+  it('envoi coupé : enregistré, alerté et noté `muted`, posté une fois rouvert', async () => {
     vi.mocked(computeDayReport).mockResolvedValue(report({ unattributed: ['txn_1'] }));
     const { store, alerts, post, deps } = setup();
-    expect(await runReport({ ...deps, post: null }, DAY)).toBe('muted');
+    const muted = { ...deps, post: null };
+    expect(await runReport(muted, DAY)).toBe('muted');
+    expect(await runReport(muted, DAY)).toBe('muted');
     expect(store.reports.get(DAY)).toEqual(report({ unattributed: ['txn_1'] }));
     expect(store.slack.get(DAY)).toEqual({ status: 'muted' });
-    expect(await runReport(deps, DAY)).toBe('already_sent');
     expect(post).not.toHaveBeenCalled();
+    expect(await runReport(deps, DAY)).toBe('sent');
+    expect(await runReport(muted, DAY)).toBe('already_sent');
+    expect(post).toHaveBeenCalledTimes(1);
     expect(alerts.raise).toHaveBeenCalledWith('report:unattributed:2026-10-18', expect.any(String), ['txn_1']);
   });
 

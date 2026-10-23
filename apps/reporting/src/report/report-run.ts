@@ -78,15 +78,16 @@ async function settle(day: string, outcome: PostOutcome, deps: ReportDeps): Prom
   }
 }
 
+async function muteDay(day: string, store: ReportStore): Promise<RunResult> {
+  if (await store.muteSend(day)) return 'muted';
+  return (await store.sendStatus(day)) === 'muted' ? 'muted' : 'already_sent';
+}
+
 export async function runReport(deps: ReportDeps, day: string): Promise<RunResult> {
   const report = await computeDayReport(deps.sources, day);
   await deps.store.save(report);
   await alertComponents(report, deps.alerts);
+  if (!deps.post) return muteDay(day, deps.store);
   if (!(await deps.store.claimSend(day))) return 'already_sent';
-  // Réservé puis réglé : un redémarrage ne le recalcule pas, et rouvrir l'envoi ne le poste pas.
-  if (!deps.post) {
-    await deps.store.settleSend(day, 'muted');
-    return 'muted';
-  }
   return settle(day, await deps.post(reportMessage(report, deps.prefix)), deps);
 }
