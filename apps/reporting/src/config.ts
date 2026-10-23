@@ -16,6 +16,7 @@ const envSchema = z.object({
   STRIPE_KEY_HUB: optional(restrictedKey),
   STRIPE_KEY_LEGACY: optional(restrictedKey),
   FEED_STORE_EVENTS: optional(z.enum(['true', 'false'])),
+  REPORT_SLACK: optional(z.enum(['true', 'false'])),
 });
 
 /** Les variables du rapport du matin : toutes présentes, ou toutes absentes (rapport désactivé). */
@@ -23,6 +24,12 @@ export const REPORT_VARIABLES = ['STRIPE_KEY_HUB', 'STRIPE_KEY_LEGACY'] as const
 
 export interface ReportConfig {
   stripeKeys: { hub: string; legacy: string };
+  /**
+   * `false` : le rapport est calculé et enregistré, jamais posté. Sans
+   * `REPORT_SLACK`, coupé hors prod : la préprod partage #ltm-app-news avec la
+   * prod, un oubli dans la Library n'y poste rien.
+   */
+  slack: boolean;
 }
 
 export interface ReportingConfig {
@@ -56,7 +63,8 @@ function reportConfig(vars: Env): ReportConfig | null {
   if (missing.length === REPORT_VARIABLES.length) return null;
   const { STRIPE_KEY_HUB: hub, STRIPE_KEY_LEGACY: legacy } = vars;
   if (hub === undefined || legacy === undefined) throw invalid(missing);
-  return { stripeKeys: { hub, legacy } };
+  const slack = vars.REPORT_SLACK === undefined ? vars.ENV_TAG === 'PROD' : vars.REPORT_SLACK === 'true';
+  return { stripeKeys: { hub, legacy }, slack };
 }
 
 /**

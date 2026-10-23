@@ -10,11 +10,11 @@ vi.mock('./report-run', async (importOriginal) => ({ ...(await importOriginal<ty
 /** 19/10/2026, heure d'été : 7 h de Paris = 05:00Z. */
 const SEVEN_AM = new Date('2026-10-19T05:00:00Z');
 
-function setup(start: Date) {
+function setup(start: Date, post: ReportDeps['post'] = vi.fn<NonNullable<ReportDeps['post']>>()) {
   vi.setSystemTime(start);
   const store = new MemoryReportStore();
   const alerts = { raise: vi.fn<FeedAlerts['raise']>(async () => {}), clear: vi.fn<FeedAlerts['clear']>() };
-  const deps = { sources: {}, store, post: vi.fn<ReportDeps['post']>(), alerts, prefix: '', now: () => new Date() } as unknown as ReportDeps & { now: () => Date };
+  const deps = { sources: {}, store, post, alerts, prefix: '', now: () => new Date() } as unknown as ReportDeps & { now: () => Date };
   const log = { error: vi.fn<(message: string) => void>(), warn: vi.fn<(message: string) => void>() };
   return { store, alerts, log, service: new ReportService(deps, log) };
 }
@@ -74,6 +74,26 @@ describe('ReportService', () => {
     await vi.advanceTimersByTimeAsync(RETRY_MS);
     expect(runReport).toHaveBeenCalledTimes(2);
     expect(alerts.clear).toHaveBeenCalledWith('report:failed');
+    await service.onModuleDestroy();
+  });
+
+  it('un jour coupé (`muted`) ne se recalcule pas au démarrage', async () => {
+    const { store, service } = setup(new Date(SEVEN_AM.getTime() + 3 * 3600_000), null);
+    store.slack.set('2026-10-18', { status: 'muted' });
+    service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runReport).not.toHaveBeenCalled();
+    await service.onModuleDestroy();
+  });
+
+  it('envoi coupé : signalé au démarrage, le rapport tourne sans nouvel essai', async () => {
+    vi.mocked(runReport).mockResolvedValue('muted');
+    const { alerts, log, service } = setup(SEVEN_AM, null);
+    service.onApplicationBootstrap();
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('sans envoi Slack'));
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
+    expect(runReport).toHaveBeenCalledTimes(1);
+    expect(alerts.raise).not.toHaveBeenCalled();
     await service.onModuleDestroy();
   });
 

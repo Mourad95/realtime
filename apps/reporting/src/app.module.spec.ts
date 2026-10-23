@@ -28,7 +28,7 @@ const CONFIG_VALUE: ReportingConfig = {
   report: null,
 };
 
-const REPORT_CONFIG = { stripeKeys: { hub: 'rk_test_hub', legacy: 'rk_test_legacy' } };
+const REPORT_CONFIG = { stripeKeys: { hub: 'rk_test_hub', legacy: 'rk_test_legacy' }, slack: true };
 
 function fakeClient() {
   const createIndex = vi.fn<() => Promise<string>>(async () => 'ok');
@@ -63,7 +63,7 @@ describe('câblage', () => {
     try {
       const { client } = fakeClient();
       const deps = createReportDeps(CONFIG_VALUE, REPORT_CONFIG, client, new Logger('test'));
-      expect(await deps.post({ text: 'rapport' })).toEqual({ kind: 'sent' });
+      expect(await deps.post?.({ text: 'rapport' })).toEqual({ kind: 'sent' });
       await deps.alerts.raise('k', 'alerte');
       await expect(deps.sources.fetchRates()).rejects.toThrow('aucun taux');
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
@@ -75,6 +75,11 @@ describe('câblage', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('createReportDeps : REPORT_SLACK=false ne branche aucun envoi', () => {
+    const { client } = fakeClient();
+    expect(createReportDeps(CONFIG_VALUE, { ...REPORT_CONFIG, slack: false }, client, new Logger('test')).post).toBeNull();
   });
 
   it('le module ferme la connexion Mongo après l’arrêt du fil', async () => {

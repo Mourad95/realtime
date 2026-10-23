@@ -34,14 +34,24 @@ describe('MongoReportStore', () => {
     expect(await setup(null).store.sendStatus('2026-10-18')).toBeNull();
   });
 
-  it('réserve l’envoi seulement s’il n’a jamais été tenté', async () => {
+  it('réserve l’envoi d’un jour jamais tenté ou coupé', async () => {
     const { store, reports } = setup();
     expect(await store.claimSend('2026-10-18')).toBe(true);
     expect(reports.updateOne).toHaveBeenCalledWith(
-      { _id: '2026-10-18', slack: { $exists: false } },
+      { _id: '2026-10-18', $or: [{ slack: { $exists: false } }, { 'slack.status': 'muted' }] },
       { $set: { slack: { status: 'processing', at: NOW } } },
     );
     expect(await setup(null, 0).store.claimSend('2026-10-18')).toBe(false);
+  });
+
+  it('règle `muted` en une écriture, seulement un jour jamais tenté', async () => {
+    const { store, reports } = setup();
+    expect(await store.muteSend('2026-10-18')).toBe(true);
+    expect(reports.updateOne).toHaveBeenCalledWith(
+      { _id: '2026-10-18', slack: { $exists: false } },
+      { $set: { slack: { status: 'muted', at: NOW } } },
+    );
+    expect(await setup(null, 0).store.muteSend('2026-10-18')).toBe(false);
   });
 
   it('règle et rend un envoi', async () => {

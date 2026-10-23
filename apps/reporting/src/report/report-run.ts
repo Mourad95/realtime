@@ -17,13 +17,14 @@ import type { ReportStore } from './report-store';
 export interface ReportDeps {
   sources: ReportSources;
   store: ReportStore;
-  post: (message: SlackMessage) => Promise<PostOutcome>;
+  /** `null` : envoi coupé (`REPORT_SLACK`), le jour est enregistré `muted`. */
+  post: ((message: SlackMessage) => Promise<PostOutcome>) | null;
   alerts: FeedAlerts;
   /** `[PREPROD] ` hors prod. */
   prefix: string;
 }
 
-export type RunResult = 'sent' | 'already_sent' | 'not_sent' | 'rejected' | 'uncertain';
+export type RunResult = 'sent' | 'already_sent' | 'not_sent' | 'rejected' | 'uncertain' | 'muted';
 
 /** Alerte : au plus 20 ids par message, pour rester lisible. */
 const MAX_LISTED = 20;
@@ -77,10 +78,16 @@ async function settle(day: string, outcome: PostOutcome, deps: ReportDeps): Prom
   }
 }
 
+async function muteDay(day: string, store: ReportStore): Promise<RunResult> {
+  if (await store.muteSend(day)) return 'muted';
+  return (await store.sendStatus(day)) === 'muted' ? 'muted' : 'already_sent';
+}
+
 export async function runReport(deps: ReportDeps, day: string): Promise<RunResult> {
   const report = await computeDayReport(deps.sources, day);
   await deps.store.save(report);
   await alertComponents(report, deps.alerts);
+  if (!deps.post) return muteDay(day, deps.store);
   if (!(await deps.store.claimSend(day))) return 'already_sent';
   return settle(day, await deps.post(reportMessage(report, deps.prefix)), deps);
 }

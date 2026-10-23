@@ -234,6 +234,12 @@ journalise depuis Stripe, pour que leurs remboursements se rattachent.
 - **Facultatif** : sans ses deux clés Stripe, le service démarre sans rapport
   (avertissement au démarrage) et le fil tourne ; une partie seulement
   l'empêche de démarrer.
+- **Envoi coupé** (`REPORT_SLACK=false` ; sans la variable, coupé hors prod,
+  car la préprod partage `#ltm-app-news` avec la prod) : le rapport est
+  calculé, enregistré et ses alertes partent ; le jour est réglé `muted` en une
+  écriture, sans rien poster. Le service ne le recalcule pas au démarrage ;
+  une fois l'envoi rouvert, la CLI de rejeu le poste (`muted` se réserve
+  comme un jour jamais tenté).
 
 ## Configuration
 
@@ -288,7 +294,8 @@ plus) se termine au lieu de passer `uncertain`.
 variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
 pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
 Pour le rapport, ensuite : `STRIPE_KEY_HUB` et `STRIPE_KEY_LEGACY` en secret
-dans les deux groupes ; il poste sur `SLACK_WEBHOOK_URL_APP_NEWS`, comme le fil.
+dans les deux groupes ; il poste sur `SLACK_WEBHOOK_URL_APP_NEWS`, comme le fil,
+en prod seulement, sauf `REPORT_SLACK` explicite.
 
 ## Pas encore là
 

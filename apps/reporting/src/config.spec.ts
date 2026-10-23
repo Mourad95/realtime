@@ -39,7 +39,19 @@ describe('readConfig', () => {
   it('active le rapport quand ses deux clés sont posées', () => {
     expect(readConfig({ ...ENV, ...REPORT_ENV }).report).toEqual({
       stripeKeys: { hub: 'rk_live_hub', legacy: 'rk_test_legacy' },
+      slack: true,
     });
+  });
+
+  it('REPORT_SLACK tranche ; absent ou vide, l’envoi part en prod et reste coupé ailleurs', () => {
+    const slack = (over: Record<string, string>) => readConfig({ ...ENV, ...REPORT_ENV, ...over }).report?.slack;
+    expect(slack({ REPORT_SLACK: 'false' })).toBe(false);
+    expect(slack({ REPORT_SLACK: 'true', ENV_TAG: 'PREPROD' })).toBe(true);
+    expect(slack({ REPORT_SLACK: '' })).toBe(true);
+    expect(slack({})).toBe(true);
+    expect(slack({ ENV_TAG: 'PREPROD' })).toBe(false);
+    expect(slack({ ENV_TAG: 'PREPROD', REPORT_SLACK: '' })).toBe(false);
+    expect(() => readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: 'non' })).toThrow('configuration invalide : REPORT_SLACK');
   });
 
   it('une variable vide vaut une variable absente', () => {
