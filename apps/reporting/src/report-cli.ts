@@ -4,7 +4,8 @@
  *   docker exec ltm-reporting node dist/report-cli.js --date AAAA-MM-JJ
  *
  * Recalcule le jour et met `daily_reports` à jour ; Slack ne reçoit le
- * rapport que s'il ne l'a jamais reçu (même règle que le service).
+ * rapport que s'il ne l'a jamais reçu et que `REPORT_SLACK` ne coupe pas
+ * l'envoi (mêmes règles que le service).
  */
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';

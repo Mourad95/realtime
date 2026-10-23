@@ -29,6 +29,7 @@ export class ReportService implements OnApplicationBootstrap, OnModuleDestroy {
   ) {}
 
   onApplicationBootstrap(): void {
+    if (!this.deps.post) this.log.warn('rapport du matin calculé sans envoi Slack : REPORT_SLACK=false');
     this.schedule(0);
   }
 

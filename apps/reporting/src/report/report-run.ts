@@ -17,13 +17,14 @@ import type { ReportStore } from './report-store';
 export interface ReportDeps {
   sources: ReportSources;
   store: ReportStore;
-  post: (message: SlackMessage) => Promise<PostOutcome>;
+  /** `null` : envoi coupé (`REPORT_SLACK=false`), le rapport est calculé et enregistré seulement. */
+  post: ((message: SlackMessage) => Promise<PostOutcome>) | null;
   alerts: FeedAlerts;
   /** `[PREPROD] ` hors prod. */
   prefix: string;
 }
 
-export type RunResult = 'sent' | 'already_sent' | 'not_sent' | 'rejected' | 'uncertain';
+export type RunResult = 'sent' | 'already_sent' | 'not_sent' | 'rejected' | 'uncertain' | 'not_posted';
 
 /** Alerte : au plus 20 ids par message, pour rester lisible. */
 const MAX_LISTED = 20;
@@ -81,6 +82,9 @@ export async function runReport(deps: ReportDeps, day: string): Promise<RunResul
   const report = await computeDayReport(deps.sources, day);
   await deps.store.save(report);
   await alertComponents(report, deps.alerts);
+  const { post } = deps;
+  // Sans réservation : rouvrir l'envoi poste le prochain rapport de la veille.
+  if (!post) return 'not_posted';
   if (!(await deps.store.claimSend(day))) return 'already_sent';
-  return settle(day, await deps.post(reportMessage(report, deps.prefix)), deps);
+  return settle(day, await post(reportMessage(report, deps.prefix)), deps);
 }

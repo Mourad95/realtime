@@ -39,7 +39,15 @@ describe('readConfig', () => {
   it('active le rapport quand ses deux clés sont posées', () => {
     expect(readConfig({ ...ENV, ...REPORT_ENV }).report).toEqual({
       stripeKeys: { hub: 'rk_live_hub', legacy: 'rk_test_legacy' },
+      slack: true,
     });
+  });
+
+  it('REPORT_SLACK=false coupe l’envoi ; vide ou true, le rapport part', () => {
+    expect(readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: 'false' }).report?.slack).toBe(false);
+    expect(readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: 'true' }).report?.slack).toBe(true);
+    expect(readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: '' }).report?.slack).toBe(true);
+    expect(() => readConfig({ ...ENV, ...REPORT_ENV, REPORT_SLACK: 'non' })).toThrow('configuration invalide : REPORT_SLACK');
   });
 
   it('une variable vide vaut une variable absente', () => {
