@@ -169,7 +169,8 @@ définitions, écart assumé.
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
   remboursement `pyr_…` (`payment_refund`), dans la devise du client : hors
-  euro, elle ressort en « non converti ». Sans cette lecture, le 19/10, 31,99 €
+  euro, elle passe au taux BCE du jour du rapport (`inEur`,
+  `apps/reporting/src/stores/store-money.ts`, comme les stores). Sans cette lecture, le 19/10, 31,99 €
   sur 4 ventes manquaient (relevé sur 90 jours : 266 paiements PayPal HUB, dont
   6 hors euro, et 3 legacy).
 - `attribute.ts` (pur) donne la famille :
@@ -187,7 +188,9 @@ définitions, écart assumé.
   reconnu » (bot `stripe`) et dans `unattributed`, destiné à l'alerte. Le
   journal ne contient des `payment.succeeded` que depuis le 16/10 15:21 UTC :
   le remboursement d'un paiement antérieur n'a pas de fait.
-- Une devise de solde autre que l'euro ressort en « non converti ».
+- Une devise sans taux BCE (ou fichier BCE injoignable) ressort en « non
+  converti », hors CA. Relevé du 24/10 : 13,99 USD PayPal HUB y étaient tombés
+  alors que la BCE publie l'USD.
 
 Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
 ressort en « non rattaché ».

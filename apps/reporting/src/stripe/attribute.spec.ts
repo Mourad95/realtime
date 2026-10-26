@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ecbToEur, inEur } from '../stores/store-money';
 import { attributeLines, giftCardFamily, type SaleFact } from './attribute';
 import type { BalanceLine } from './balance-line';
 
@@ -71,9 +72,18 @@ describe('attributeLines', () => {
     });
   });
 
-  it("affiche à part un montant dans une autre devise que l'euro", () => {
+  it("affiche à part un montant hors euro sans taux", () => {
     expect(attributeLines([line({ currency: 'usd', orderReference: 'in_t' })], facts).events).toEqual([
       { type: 'unconverted', family: 'transcription', currency: 'USD', amount: 9.99 },
+    ]);
+  });
+
+  it('convertit un montant hors euro au taux donné, remboursement compris', () => {
+    const toEur = ecbToEur({ '2026-10-23': { USD: 1.1193 } });
+    const lines = [line({ currency: 'usd', amount: 13.99, orderReference: 'cs_l' }), line({ currency: 'usd', side: 'refund', orderReference: 'in_t' })];
+    expect(attributeLines(lines, facts, (amount, currency) => inEur(amount, currency, '2026-10-24', toEur)).events).toEqual([
+      { type: 'revenue', family: 'learning', amount: 12.5, kind: 'new' },
+      { type: 'refund', family: 'transcription', amount: 8.93 },
     ]);
   });
 });

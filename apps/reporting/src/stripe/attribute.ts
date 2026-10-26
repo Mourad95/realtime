@@ -14,6 +14,7 @@
  * et part en alerte.
  */
 import { unrecognized, type Family, type ReportEvent } from '../report/report-event';
+import { eurOnly, inEur, type Converted } from '../stores/store-money';
 import type { BalanceLine } from './balance-line';
 
 export interface SaleFact {
@@ -45,10 +46,18 @@ function attributionOf(line: BalanceLine, references: ReadonlyMap<string, SaleFa
   return (line.orderReference && references.get(line.orderReference)) || null;
 }
 
-function eventOf(line: BalanceLine, { family, kind }: Attribution): ReportEvent {
-  const { amount } = line;
-  // Le solde Stripe est en euros (relevé du 19/10) ; une autre devise ne s'invente pas de taux.
-  if (line.currency !== 'eur') return { type: 'unconverted', family, currency: line.currency.toUpperCase(), amount };
+/**
+ * Euros d'une ligne. Le solde Stripe est en euros (relevé du 19/10) ; une vente
+ * réglée sur PayPal reste dans la devise du client et passe au taux BCE.
+ */
+export type LineToEur = (amount: number, currency: string) => Converted;
+
+const eurOnlyLine: LineToEur = (amount, currency) => inEur(amount, currency, '', eurOnly);
+
+function eventOf(line: BalanceLine, { family, kind }: Attribution, toEur: LineToEur): ReportEvent {
+  const money = toEur(line.amount, line.currency);
+  if ('unconverted' in money) return { type: 'unconverted', family, ...money.unconverted };
+  const amount = money.eur;
   if (line.side === 'refund') return { type: 'refund', family, amount };
   if (line.giftCard !== undefined) return { type: 'gift_card', family, product: line.giftCard, amount };
   return kind ? { type: 'revenue', family, amount, kind } : { type: 'revenue', family, amount };
@@ -57,12 +66,16 @@ function eventOf(line: BalanceLine, { family, kind }: Attribution): ReportEvent 
 const unattributedExcerpt = (line: BalanceLine) =>
   `${line.side === 'refund' ? 'remboursement' : 'paiement'} ${line.account.toUpperCase()} non rattaché`;
 
-export function attributeLines(lines: readonly BalanceLine[], references: ReadonlyMap<string, SaleFact>): StripeDay {
+export function attributeLines(
+  lines: readonly BalanceLine[],
+  references: ReadonlyMap<string, SaleFact>,
+  toEur: LineToEur = eurOnlyLine,
+): StripeDay {
   const day: StripeDay = { events: [], unattributed: [] };
   for (const line of lines) {
     const attribution = attributionOf(line, references);
     if (attribution) {
-      day.events.push(eventOf(line, attribution));
+      day.events.push(eventOf(line, attribution, toEur));
     } else {
       day.unattributed.push(line);
       day.events.push(unrecognized('stripe', unattributedExcerpt(line)));

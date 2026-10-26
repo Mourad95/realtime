@@ -1,7 +1,7 @@
 /**
  * Le rapport d'un jour de Paris : faits du journal et ventes Stripe des deux
  * comptes, agrégés. Lecture seule. Sans taux BCE (fichier injoignable), les
- * montants store hors euro ressortent « non convertis » au lieu de bloquer le
+ * montants hors euro (stores, PayPal) ressortent « non convertis » au lieu de bloquer le
  * rapport ; une source Stripe ou Mongo en échec, elle, le fait échouer : un
  * rapport sans CA serait faux.
  */
@@ -31,7 +31,7 @@ export async function computeDayReport(sources: ReportSources, day: string): Pro
   const toEur = rates ? ecbToEur(rates) : eurOnly;
   const [facts, stripe] = await Promise.all([
     dayReportEvents(sources.factsDb, day, toEur),
-    stripeDay(sources.stripe, sources.factsDb, day),
+    stripeDay(sources.stripe, sources.factsDb, day, toEur),
   ]);
   return {
     day,

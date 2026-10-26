@@ -31,8 +31,8 @@ describe('computeDayReport', () => {
       unattributed: ['txn_orphelin'],
       ecbRates: true,
     });
-    expect(stripeDay).toHaveBeenCalledWith(stripe, factsDb, '2026-10-18');
     const toEur = vi.mocked(dayReportEvents).mock.calls[0][2];
+    expect(stripeDay).toHaveBeenCalledWith(stripe, factsDb, '2026-10-18', toEur);
     expect(toEur(10, 'USD', '2026-10-18')).toBe(5);
   });
 

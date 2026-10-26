@@ -13,6 +13,7 @@ import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { z } from 'zod';
 import { parisDayRange } from '../report/paris-day';
+import { eurOnly, inEur, type ToEur } from '../stores/store-money';
 import { attributeLines, type SaleFact, type StripeDay } from './attribute';
 import { balanceLineOf, type BalanceLine, type StripeAccount } from './balance-line';
 
@@ -89,11 +90,13 @@ export async function hubSaleFacts(client: Stripe, factsDb: Db, references: read
   return facts;
 }
 
-export async function stripeDay(clients: StripeClients, factsDb: Db, day: string): Promise<StripeDay> {
+/** Une vente hors euro (PayPal, devise du client) passe au taux BCE du jour du rapport. */
+export async function stripeDay(clients: StripeClients, factsDb: Db, day: string, toEur: ToEur = eurOnly): Promise<StripeDay> {
   const [hub, legacy] = await Promise.all([
     dayBalanceLines(clients.hub, 'hub', day),
     dayBalanceLines(clients.legacy, 'legacy', day),
   ]);
   const references = [...new Set(hub.flatMap((line) => (line.orderReference ? [line.orderReference] : [])))];
-  return attributeLines([...hub, ...legacy], await hubSaleFacts(clients.hub, factsDb, references));
+  const facts = await hubSaleFacts(clients.hub, factsDb, references);
+  return attributeLines([...hub, ...legacy], facts, (amount, currency) => inEur(amount, currency, day, toEur));
 }

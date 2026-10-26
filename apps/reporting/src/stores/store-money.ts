@@ -18,9 +18,18 @@ export function ecbToEur(rates: EcbRates): ToEur {
   };
 }
 
-export type StoreMoney = { eur: number } | { unconverted: { currency: string; amount: number } } | null;
+export type Converted = { eur: number } | { unconverted: { currency: string; amount: number } };
+
+export type StoreMoney = Converted | null;
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** Un montant en euros au centime, ou resté dans sa devise faute de taux. */
+export function inEur(amount: number, currency: string, day: string, toEur: ToEur): Converted {
+  const code = currency.toUpperCase();
+  const eur = toEur(amount, code, day);
+  return eur === null ? { unconverted: { currency: code, amount } } : { eur: round2(eur) };
+}
 
 /** `null` quand la notification ne porte pas de prix. */
 export function storeMoney(
@@ -29,8 +38,5 @@ export function storeMoney(
   toEur: ToEur,
 ): StoreMoney {
   if (price.priceMillis === undefined || !price.currency) return null;
-  const amount = price.priceMillis / 1000;
-  const currency = price.currency.toUpperCase();
-  const eur = toEur(amount, currency, occurredAt.toISOString().slice(0, 10));
-  return eur === null ? { unconverted: { currency, amount } } : { eur: round2(eur) };
+  return inEur(price.priceMillis / 1000, price.currency, occurredAt.toISOString().slice(0, 10), toEur);
 }

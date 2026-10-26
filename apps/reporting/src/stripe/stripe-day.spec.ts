@@ -1,6 +1,7 @@
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
+import type { ToEur } from '../stores/store-money';
 import { hubSaleFacts, saleFactsByReference, stripeDay } from './stripe-day';
 
 const charge = (amount: number, reference?: string) => ({
@@ -90,5 +91,20 @@ describe('stripeDay', () => {
       ],
       unattributed: [],
     });
+  });
+
+  it('convertit une vente PayPal hors euro au taux BCE du jour du rapport', async () => {
+    const payPal = {
+      id: 'txn_pp',
+      type: 'payment',
+      amount: 0,
+      currency: 'eur',
+      source: { object: 'charge', amount: 1399, currency: 'usd', payment_method_details: { type: 'paypal' }, payment_intent: null },
+    };
+    const toEur = vi.fn<ToEur>(() => 12.4989);
+    const day = await stripeDay({ hub: fakeStripe([]).client, legacy: fakeStripe([payPal]).client }, fakeFactsDb([]).db, '2026-10-24', toEur);
+
+    expect(toEur).toHaveBeenCalledWith(13.99, 'USD', '2026-10-24');
+    expect(day.events).toEqual([{ type: 'revenue', family: 'learning', amount: 12.5 }]);
   });
 });
