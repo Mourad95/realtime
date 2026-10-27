@@ -15,7 +15,7 @@ const report = (over: Partial<DayReport> = {}): DayReport => ({ day: DAY, aggreg
 function setup(outcome: PostOutcome = { kind: 'sent' }) {
   const store = new MemoryReportStore();
   const alerts = { raise: vi.fn<FeedAlerts['raise']>(async () => {}), clear: vi.fn<FeedAlerts['clear']>() };
-  const post = vi.fn<ReportDeps['post']>(async () => outcome);
+  const post = vi.fn<NonNullable<ReportDeps['post']>>(async () => outcome);
   const deps: ReportDeps = { sources: {} as ReportSources, store, post, alerts, prefix: '' };
   return { store, alerts, post, deps };
 }
@@ -48,6 +48,21 @@ describe('runReport', () => {
 
     expect(await runReport(deps, DAY)).toBe('already_sent');
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('envoi coupé : enregistré, alerté et noté `muted`, posté une fois rouvert', async () => {
+    vi.mocked(computeDayReport).mockResolvedValue(report({ unattributed: ['txn_1'] }));
+    const { store, alerts, post, deps } = setup();
+    const muted = { ...deps, post: null };
+    expect(await runReport(muted, DAY)).toBe('muted');
+    expect(await runReport(muted, DAY)).toBe('muted');
+    expect(store.reports.get(DAY)).toEqual(report({ unattributed: ['txn_1'] }));
+    expect(store.slack.get(DAY)).toEqual({ status: 'muted' });
+    expect(post).not.toHaveBeenCalled();
+    expect(await runReport(deps, DAY)).toBe('sent');
+    expect(await runReport(muted, DAY)).toBe('already_sent');
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(alerts.raise).toHaveBeenCalledWith('report:unattributed:2026-10-18', expect.any(String), ['txn_1']);
   });
 
   it('rien de parti : la réservation est rendue pour un nouvel essai', async () => {

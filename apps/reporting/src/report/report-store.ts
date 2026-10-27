@@ -9,14 +9,20 @@ import type { Collection, Db } from 'mongodb';
 import type { Aggregate } from './aggregate';
 import type { DayReport } from './day-report';
 
-export type SendStatus = 'processing' | 'sent' | 'failed' | 'uncertain';
+/**
+ * `muted` : envoi coupé (`REPORT_SLACK`). Réglé pour le service, qui ne le
+ * recalcule pas ; un rejeu avec l'envoi ouvert peut encore le poster.
+ */
+export type SendStatus = 'processing' | 'sent' | 'failed' | 'uncertain' | 'muted';
 
 export interface ReportStore {
   save(report: DayReport): Promise<void>;
   /** `null` : jamais envoyé. */
   sendStatus(day: string): Promise<SendStatus | null>;
-  /** Réserve l'envoi ; `false` s'il a déjà eu lieu ou est en cours. */
+  /** Réserve l'envoi d'un jour jamais tenté ou `muted` ; `false` sinon. */
   claimSend(day: string): Promise<boolean>;
+  /** Règle `muted` un jour jamais tenté, en une écriture ; `false` sinon. */
+  muteSend(day: string): Promise<boolean>;
   settleSend(day: string, status: Exclude<SendStatus, 'processing'>, detail?: string): Promise<void>;
   /** Rend un envoi réservé dont rien n'est parti. */
   releaseSend(day: string): Promise<void>;
@@ -53,8 +59,16 @@ export class MongoReportStore implements ReportStore {
 
   async claimSend(day: string): Promise<boolean> {
     const result = await this.reports.updateOne(
-      { _id: day, slack: { $exists: false } },
+      { _id: day, $or: [{ slack: { $exists: false } }, { 'slack.status': 'muted' }] },
       { $set: { slack: { status: 'processing', at: this.now() } } },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  async muteSend(day: string): Promise<boolean> {
+    const result = await this.reports.updateOne(
+      { _id: day, slack: { $exists: false } },
+      { $set: { slack: { status: 'muted', at: this.now() } } },
     );
     return result.modifiedCount === 1;
   }

@@ -11,8 +11,9 @@
 # `apps/reporting/.env.example` : MONGO_URI, SLACK_WEBHOOK_URL_APP_NEWS et
 # SLACK_WEBHOOK_URL_ERROR en secret ; FACTS_DB, REPORTING_DB, ENV_TAG en clair.
 # Rapport du matin, facultatif (les deux ou aucune, en secret) :
-# STRIPE_KEY_HUB, STRIPE_KEY_LEGACY. Facultatif aussi : FEED_STORE_EVENTS=true
-# (le fil annonce les notifications Apple et Google).
+# STRIPE_KEY_HUB, STRIPE_KEY_LEGACY ; REPORT_SLACK=false le calcule sans le
+# poster (défaut hors prod). Facultatif aussi : FEED_STORE_EVENTS=true (le fil annonce
+# les notifications Apple et Google).
 # =============================================================================
 parameters:
   - name: sshEndpoint
@@ -71,7 +72,7 @@ steps:
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
         printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"
       done
-      for name in STRIPE_KEY_HUB STRIPE_KEY_LEGACY FEED_STORE_EVENTS; do
+      for name in STRIPE_KEY_HUB STRIPE_KEY_LEGACY REPORT_SLACK FEED_STORE_EVENTS; do
         value="${!name-}"
         if [ -n "$value" ] && [[ "$value" != '$('* ]]; then printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"; fi
       done
@@ -89,6 +90,7 @@ steps:
       ENV_TAG: $(ENV_TAG)
       STRIPE_KEY_HUB: $(STRIPE_KEY_HUB)
       STRIPE_KEY_LEGACY: $(STRIPE_KEY_LEGACY)
+      REPORT_SLACK: $(REPORT_SLACK)
       FEED_STORE_EVENTS: $(FEED_STORE_EVENTS)
     displayName: "Préparer .env, compose et script"
 
