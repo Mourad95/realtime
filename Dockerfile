@@ -7,8 +7,8 @@
 #
 # Tag + digest : le tag seul peut être re-poussé, le digest fige l'image.
 # Mettre à jour après :
-#   docker pull node:24.21.0-alpine && \
-#   docker inspect --format '{{index .RepoDigests 0}}' node:24.21.0-alpine
+#   docker pull node:24.22.1-alpine && \
+#   docker inspect --format '{{index .RepoDigests 0}}' node:24.22.1-alpine
 # ⚠️ Le digest est répété littéralement dans chaque FROM, à dessein. Le passer
 # par un `ARG` global le rendrait surchargeable (`--build-arg NODE_IMAGE=…`),
 # ce qui annulerait la reproductibilité que ce pin existe pour garantir. Toutes
@@ -17,7 +17,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # base — corepack + pnpm. Sert aux stages d'installation, PAS à l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:24.21.0-alpine@sha256:be80f76cf40ec8e42b9bec49f60a55e0660f30af58d3e5a25530785b30ea67e2 AS base
+FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
@@ -57,7 +57,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 # runtime — repart d'une base NUE : ni corepack, ni pnpm, ni PNPM_HOME.
 # L'ancien `FROM base` embarquait tout cela dans l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:24.21.0-alpine@sha256:be80f76cf40ec8e42b9bec49f60a55e0660f30af58d3e5a25530785b30ea67e2 AS runtime
+FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 

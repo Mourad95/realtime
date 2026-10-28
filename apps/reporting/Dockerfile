@@ -7,7 +7,7 @@
 # Même socle que le Dockerfile de realtime, digest compris (Alpine, tag +
 # digest, digest répété dans chaque FROM) : voir les raisons en tête de
 # `Dockerfile`. Les deux se mettent à jour ensemble.
-FROM node:24.21.0-alpine@sha256:be80f76cf40ec8e42b9bec49f60a55e0660f30af58d3e5a25530785b30ea67e2 AS base
+FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
@@ -29,7 +29,7 @@ FROM build AS deploy
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm --filter @ltm/reporting --prod deploy --ignore-scripts /deploy
 
-FROM node:24.21.0-alpine@sha256:be80f76cf40ec8e42b9bec49f60a55e0660f30af58d3e5a25530785b30ea67e2 AS runtime
+FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS runtime
 WORKDIR /app
 ARG BUILD_SHA=""
 ENV NODE_ENV=production \
