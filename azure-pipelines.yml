@@ -48,6 +48,7 @@ trigger:
     include:
       - apps/realtime/**
       - package.json
+      - .nvmrc
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - .oxlintrc.json

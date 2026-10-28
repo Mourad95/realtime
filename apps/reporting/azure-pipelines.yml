@@ -29,6 +29,7 @@ trigger:
     include:
       - apps/reporting/**
       - package.json
+      - .nvmrc
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - .dockerignore

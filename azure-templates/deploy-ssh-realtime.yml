@@ -43,7 +43,7 @@ steps:
       set -euo pipefail
       git fetch --quiet --depth=1 origin "${{ parameters.branch }}"
       if ! git diff --quiet "$(Build.SourceVersion)" FETCH_HEAD -- \
-          apps/realtime package.json pnpm-lock.yaml pnpm-workspace.yaml Dockerfile .dockerignore \
+          apps/realtime package.json .nvmrc pnpm-lock.yaml pnpm-workspace.yaml Dockerfile .dockerignore \
           azure-templates/trivy-scan.yml \
           ':!apps/realtime/**/*.md'; then
         echo "::error::Run périmé : origin/${{ parameters.branch }} porte une version plus récente de realtime. Rien n'est déployé ; le run de cette version s'en charge."
