@@ -32,7 +32,9 @@ l'hôte : rien n'y est buildé.
 
 - **Node ≥ 24.22.1**, **pnpm@12.16.1** (`packageManager` + `engines` fixés dans
   `package.json`). La CI lit la version de Node dans `.nvmrc` : une montée de
-  Node touche `.nvmrc`, `engines` et le `FROM` des Dockerfiles. Jamais `npm install`.
+  Node touche `.nvmrc`, les `engines` des trois `package.json` (racine et
+  `apps/*`) et le `FROM` des deux Dockerfiles, tag **et** digest. Jamais
+  `npm install`.
 - **TypeScript 7** (compilateur natif), **Vitest** (pas Jest), **oxlint** (pas
   ESLint : typescript-eslint ne supporte pas TypeScript 7).
 
