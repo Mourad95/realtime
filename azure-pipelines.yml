@@ -3,7 +3,7 @@
 # =============================================================================
 # Canal temps réel (SSE) : relaie le pub/sub Redis de hub/api vers le navigateur.
 #
-# - Variable group : ltm-hub-common (NODE_VERSION)
+# - Variable group : ltm-hub-common ; Node lu dans `.nvmrc`
 # - CI : install, build (tsc), tests (vitest) — aucun deploy si échec
 # - Package : image construite (linux/amd64) et scannée par Trivy ; une CVE
 #   HIGH/CRITICAL corrigeable bloque le déploiement. L'archive de l'image est
@@ -48,6 +48,7 @@ trigger:
     include:
       - apps/realtime/**
       - package.json
+      - .nvmrc
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - .oxlintrc.json
@@ -150,7 +151,8 @@ stages:
           - task: UseNode@1
             displayName: "Install Node.js"
             inputs:
-              version: $(NODE_VERSION)
+              versionSource: fromFile
+              versionFilePath: $(Build.SourcesDirectory)/.nvmrc
 
           - script: |
               PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]")
