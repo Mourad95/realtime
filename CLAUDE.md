@@ -30,7 +30,7 @@ l'hôte : rien n'y est buildé.
 
 ## Toolchain
 
-- **Node ≥ 24.13.1**, **pnpm@12.16.1** (`packageManager` + `engines` fixés dans
+- **Node ≥ 24.22.1**, **pnpm@12.16.1** (`packageManager` + `engines` fixés dans
   `package.json`). Jamais `npm install`.
 - **TypeScript 7** (compilateur natif), **Vitest** (pas Jest), **oxlint** (pas
   ESLint : typescript-eslint ne supporte pas TypeScript 7).
