@@ -42,7 +42,7 @@ export interface Snapshot {
   creditsByApp?: Record<string, number>;
   pianogoCredits?: SnapshotPianogoCredits;
   /**
-   * Les autres décisions de hub/api (`services/accountDecisions.js`), que
+   * Les autres décisions de hub/api (`services/accountDecisions.ts`), que
    * portent aussi `credits.updated` et `subscription.changed` : sans elles, un
    * onglet qui se reconnecte après une pause ou une reprise garderait des
    * décisions périmées, ou devrait les déduire des abonnements. Optionnelles —
@@ -50,13 +50,32 @@ export interface Snapshot {
    *  · `refusalByApp` : le code du 402 qu'un lancement recevrait, `null` s'il passerait ;
    *  · `walletCredits` : les crédits dépensables sur au moins une app ;
    *  · `plans` : les plans ouverts ou en pause ;
-   *  · `upgradeOffered`, `resumeOffered` : les liens à proposer.
+   *  · `upgradeOffered`, `resumeOffered` : les liens à proposer ;
+   *  · `purchaseDecisions` : ce que le checkout accepterait, offre par offre
+   *    (ADR-0041) — sans lui, un onglet reconnecté après un achat proposerait
+   *    encore l'offre qu'il vient de payer.
    */
   refusalByApp?: Record<string, string | null>;
   walletCredits?: number;
   plans?: SnapshotPlan[];
   upgradeOffered?: boolean;
   resumeOffered?: boolean;
+  purchaseDecisions?: SnapshotPurchaseDecisions;
+}
+
+/** Un verdict par période (`month`, `half_year`, `year`) ; les Solo, un jeu par app. */
+export interface SnapshotPurchaseDecisions {
+  solo: Record<string, Record<string, SnapshotPurchaseVerdict>>;
+  [plan: string]: Record<string, SnapshotPurchaseVerdict | Record<string, SnapshotPurchaseVerdict>>;
+}
+
+export interface SnapshotPurchaseVerdict {
+  allowed: boolean;
+  /** Enum ouverte : seul le type est vérifié. */
+  code?: string;
+  provider?: string;
+  manageUrl?: string | null;
+  billedElsewhere?: { provider: string; manageUrl: string | null }[];
 }
 
 export interface SnapshotPianogoCredits {
@@ -106,6 +125,45 @@ function isPlan(value: unknown): value is SnapshotPlan {
 
 function isPlans(value: unknown): value is SnapshotPlan[] {
   return Array.isArray(value) && value.every(isPlan);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === 'string';
+}
+
+function isManageUrl(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === 'string';
+}
+
+function isBilledElsewhere(value: unknown): boolean {
+  if (value === undefined) return true;
+  return (
+    Array.isArray(value) &&
+    value.every((entry) => isPlainObject(entry) && typeof entry.provider === 'string' && isManageUrl(entry.manageUrl))
+  );
+}
+
+/** Un refus porte toujours son code : le front choisit son texte dessus. */
+function isPurchaseVerdict(value: unknown): value is SnapshotPurchaseVerdict {
+  if (!isPlainObject(value) || typeof value.allowed !== 'boolean') return false;
+  if (!value.allowed && typeof value.code !== 'string') return false;
+  return isOptionalString(value.provider) && isManageUrl(value.manageUrl) && isBilledElsewhere(value.billedElsewhere);
+}
+
+function isVerdictByInterval(value: unknown): boolean {
+  return isPlainObject(value) && Object.values(value).every(isPurchaseVerdict);
+}
+
+/**
+ * Validé en bloc, comme les autres décisions : un verdict à moitié relayé
+ * ferait afficher une offre que hub/api refuse. Les plans restent une enum
+ * ouverte ; seul `solo` a un niveau de plus, l'app.
+ */
+function isPurchaseDecisions(value: unknown): value is SnapshotPurchaseDecisions {
+  if (!isPlainObject(value) || !isPlainObject(value.solo)) return false;
+  return Object.entries(value).every(([plan, verdicts]) =>
+    plan === 'solo' ? Object.values(verdicts as object).every(isVerdictByInterval) : isVerdictByInterval(verdicts),
+  );
 }
 
 const EMPTY_SNAPSHOT: Snapshot = { conversions: [] };
@@ -266,7 +324,8 @@ function normalizeSnapshot(body: Snapshot): Snapshot {
  * le solde, et sans date elles ne s'ordonnent pas face au live.
  */
 function normalizeDecisions(body: Snapshot): Partial<Snapshot> {
-  const { creditsByApp, pianogoCredits, refusalByApp, walletCredits, plans, upgradeOffered, resumeOffered } = body;
+  const { creditsByApp, pianogoCredits, refusalByApp, walletCredits, plans, upgradeOffered, resumeOffered, purchaseDecisions } =
+    body;
   return {
     ...(isCountByApp(creditsByApp) ? { creditsByApp } : {}),
     ...(isPianogoCredits(pianogoCredits) ? { pianogoCredits } : {}),
@@ -275,5 +334,6 @@ function normalizeDecisions(body: Snapshot): Partial<Snapshot> {
     ...(isPlans(plans) ? { plans } : {}),
     ...(typeof upgradeOffered === 'boolean' ? { upgradeOffered } : {}),
     ...(typeof resumeOffered === 'boolean' ? { resumeOffered } : {}),
+    ...(isPurchaseDecisions(purchaseDecisions) ? { purchaseDecisions } : {}),
   };
 }

@@ -287,6 +287,14 @@ describe('SnapshotClient — normalisation du contrat', () => {
     plans: [{ plan: 'solo', app: 'pianoconvert', status: 'paused' }],
     upgradeOffered: false,
     resumeOffered: true,
+    purchaseDecisions: {
+      universe: {
+        month: { allowed: true, billedElsewhere: [{ provider: 'google', manageUrl: 'https://play.google.com/store/account/subscriptions' }] },
+        year: { allowed: true },
+      },
+      pianogo: { half_year: { allowed: false, code: 'plan_covered' } },
+      solo: { pianoconvert: { month: { allowed: false, code: 'pianogo_already_billed_by_store', provider: 'apple', manageUrl: null } } },
+    },
   };
 
   it('relaie ventilation, pot PianoGo et décisions avec le solde', async () => {
@@ -316,6 +324,11 @@ describe('SnapshotClient — normalisation du contrat', () => {
     ['plans', { plan: 'solo' }],
     ['upgradeOffered', 'false'],
     ['resumeOffered', 1],
+    ['purchaseDecisions', { universe: { month: { allowed: true } } }],
+    ['purchaseDecisions', { solo: {}, universe: { month: { allowed: 'true' } } }],
+    ['purchaseDecisions', { solo: {}, universe: { month: { allowed: false } } }],
+    ['purchaseDecisions', { solo: { pianoconvert: { month: { allowed: true, billedElsewhere: [{ manageUrl: null }] } } } }],
+    ['purchaseDecisions', { solo: { pianoconvert: { allowed: true } } }],
   ])('omet %s de forme inattendue, garde les autres', async (key, value) => {
     const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
