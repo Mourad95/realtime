@@ -98,8 +98,10 @@ parameters:
       - n-importe-lequel
 
 # Template de la file des suites lourdes, partagé par les pipelines du pool ltm-ci
-# (ltm-workspace : azure-templates/file-lourde.yml). Compilé avec le pipeline, jamais
-# extrait sur l'agent ; ce pipeline doit être autorisé sur le dépôt.
+# (ltm-workspace : azure-templates/file-lourde.yml). Compilé avec le pipeline depuis
+# `main` de ltm-workspace (sans `ref`, « defaults to 'refs/heads/main' ») : un
+# changement du template vaut dès le run suivant. Jamais extrait sur l'agent ; ce
+# pipeline doit être autorisé sur le dépôt.
 resources:
   repositories:
     - repository: ltm-workspace
