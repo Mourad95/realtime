@@ -4,6 +4,8 @@
  * app en plus pour un Solo) et ses cas se testent sans passer par `fetch`.
  */
 
+import { isPlainObject } from './plain-object';
+
 /** Un verdict par période (`month`, `half_year`, `year`) ; les Solo, un jeu par app. */
 export interface SnapshotPurchaseDecisions {
   solo: Record<string, Record<string, SnapshotPurchaseVerdict>>;
@@ -19,10 +21,6 @@ export interface SnapshotPurchaseVerdict {
   billedElsewhere?: { provider: string; manageUrl: string | null }[];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string';
 }
@@ -35,19 +33,24 @@ function isBilledElsewhere(value: unknown): boolean {
   if (value === undefined) return true;
   return (
     Array.isArray(value) &&
-    value.every((entry) => isRecord(entry) && typeof entry.provider === 'string' && isManageUrl(entry.manageUrl))
+    value.every((entry) => isPlainObject(entry) && typeof entry.provider === 'string' && isManageUrl(entry.manageUrl))
   );
 }
 
 /** Un refus porte toujours son code : le front choisit son texte dessus. */
 function isPurchaseVerdict(value: unknown): value is SnapshotPurchaseVerdict {
-  if (!isRecord(value) || typeof value.allowed !== 'boolean') return false;
-  if (!value.allowed && typeof value.code !== 'string') return false;
-  return isOptionalString(value.provider) && isManageUrl(value.manageUrl) && isBilledElsewhere(value.billedElsewhere);
+  if (!isPlainObject(value) || typeof value.allowed !== 'boolean') return false;
+  if (!value.allowed && value.code === undefined) return false;
+  return (
+    isOptionalString(value.code) &&
+    isOptionalString(value.provider) &&
+    isManageUrl(value.manageUrl) &&
+    isBilledElsewhere(value.billedElsewhere)
+  );
 }
 
 function isVerdictByInterval(value: unknown): boolean {
-  return isRecord(value) && Object.values(value).every(isPurchaseVerdict);
+  return isPlainObject(value) && Object.values(value).every(isPurchaseVerdict);
 }
 
 /**
@@ -56,8 +59,10 @@ function isVerdictByInterval(value: unknown): boolean {
  * ouverte ; seul `solo` a un niveau de plus, l'app.
  */
 export function isPurchaseDecisions(value: unknown): value is SnapshotPurchaseDecisions {
-  if (!isRecord(value) || !isRecord(value.solo)) return false;
+  if (!isPlainObject(value) || !isPlainObject(value.solo)) return false;
   return Object.entries(value).every(([plan, verdicts]) =>
-    plan === 'solo' ? Object.values(verdicts as object).every(isVerdictByInterval) : isVerdictByInterval(verdicts),
+    plan === 'solo'
+      ? isPlainObject(verdicts) && Object.values(verdicts).every(isVerdictByInterval)
+      : isVerdictByInterval(verdicts),
   );
 }

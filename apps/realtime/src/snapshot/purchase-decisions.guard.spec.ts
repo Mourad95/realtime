@@ -37,6 +37,7 @@ describe('isPurchaseDecisions', () => {
     { solo: { pianoconvert: { month: { allowed: true, billedElsewhere: [{ manageUrl: null }] } } } },
     { solo: { pianoconvert: { allowed: true } } },
     { solo: {}, universe: { month: { allowed: false, code: 123 } } },
+    { solo: {}, universe: { month: { allowed: true, code: 123 } } },
     { solo: {}, universe: { year: { allowed: true, billedElsewhere: [{ provider: 1, manageUrl: null }] } } },
   ])('refuse %j', (value) => {
     expect(isPurchaseDecisions(value)).toBe(false);

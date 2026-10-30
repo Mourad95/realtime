@@ -1,8 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SnapshotStats } from './snapshot-stats.service';
+import { isPlainObject } from './plain-object';
 import { isPurchaseDecisions, type SnapshotPurchaseDecisions } from './purchase-decisions.guard';
-
-export type { SnapshotPurchaseDecisions, SnapshotPurchaseVerdict } from './purchase-decisions.guard';
 
 export interface SnapshotConversion {
   idConversion: string;
@@ -91,10 +90,6 @@ function isPianogoCredits(value: unknown): value is SnapshotPianogoCredits {
     Number.isFinite(value.balance) &&
     (value.nextGrantAt === null || Number.isFinite(value.nextGrantAt))
   );
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Un code par app, ou `null` : les codes restent une enum ouverte, seul leur type est vérifié. */
