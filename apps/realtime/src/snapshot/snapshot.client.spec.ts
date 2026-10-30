@@ -324,19 +324,8 @@ describe('SnapshotClient — normalisation du contrat', () => {
     ['plans', { plan: 'solo' }],
     ['upgradeOffered', 'false'],
     ['resumeOffered', 1],
-    // Chaque cas n'a qu'un défaut : `solo` présent partout sauf dans le premier.
-    ['purchaseDecisions', { universe: { month: { allowed: true } } }],
-    ['purchaseDecisions', [{ solo: {} }]],
-    ['purchaseDecisions', { solo: [] }],
-    ['purchaseDecisions', { solo: {}, universe: [{ allowed: true }] }],
-    ['purchaseDecisions', { solo: {}, pianogo: { month: { allowed: false, code: 'pianogo_already_billed_by_store', provider: 1 } } }],
-    ['purchaseDecisions', { solo: {}, pianogo: { month: { allowed: false, code: 'plan_covered', manageUrl: 2 } } }],
-    ['purchaseDecisions', { solo: {}, universe: { year: { allowed: true, billedElsewhere: { provider: 'apple' } } } }],
-    ['purchaseDecisions', { solo: {}, universe: { year: { allowed: true, billedElsewhere: [{ provider: 'apple', manageUrl: 3 }] } } }],
+    // Un seul cas ici, pour le câblage ; le contrat : purchase-decisions.guard.spec.ts.
     ['purchaseDecisions', { solo: {}, universe: { month: { allowed: 'true' } } }],
-    ['purchaseDecisions', { solo: {}, universe: { month: { allowed: false } } }],
-    ['purchaseDecisions', { solo: { pianoconvert: { month: { allowed: true, billedElsewhere: [{ manageUrl: null }] } } } }],
-    ['purchaseDecisions', { solo: { pianoconvert: { allowed: true } } }],
   ])('omet %s de forme inattendue, garde les autres', async (key, value) => {
     const client = new SnapshotClient(new SnapshotStats());
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
