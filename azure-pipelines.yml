@@ -97,6 +97,15 @@ parameters:
       - lanceur
       - n-importe-lequel
 
+# Template de la file des suites lourdes, partagé par les pipelines du pool ltm-ci
+# (ltm-workspace : azure-templates/file-lourde.yml). Compilé avec le pipeline, jamais
+# extrait sur l'agent ; ce pipeline doit être autorisé sur le dépôt.
+resources:
+  repositories:
+    - repository: ltm-workspace
+      type: git
+      name: LTM-HUB/ltm-workspace
+
 variables:
   - group: ltm-hub-common
   # Store pnpm et archive Trivy (azure-templates/trivy-scan.yml) gardés sur
@@ -174,6 +183,15 @@ stages:
             env:
               pnpm_config_store_dir: $(pnpm_config_cache)
 
+          # File des suites lourdes du poste (ltm-workspace : .claude/hooks/file_lourde.py,
+          # docs/agents/poste-et-permissions.md) : l'agent partage le poste de
+          # développement, où une suite lancée par une session Claude Code tient un
+          # verrou `flock`. Prise avant le lint (tsgo), rendue après les tests ; attente
+          # bornée à 10 min, que le timeout par défaut du job (60 min) absorbe.
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: prendre
+
           # Lint type-aware (oxlint + tsgo) : seuils de qualité, promesses non
           # attendues, et vérification de types des specs — que `tsc` ne voit
           # pas (tsconfig n'inclut que le code de production) et que Vitest ne
@@ -190,6 +208,9 @@ stages:
           # vitest.config.mts s'appliquent — `pnpm test` ne les mesurait pas.
           - script: pnpm run test:coverage
             displayName: "Tests (vitest, avec couverture)"
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: rendre
           - task: PublishCodeCoverageResults@2
             displayName: "Publish code coverage"
             condition: succeededOrFailed()
@@ -213,7 +234,8 @@ stages:
             - ${{ variables.demandeAgent }}
         workspace:
           clean: all
-        timeoutInMinutes: 15
+        # 15 min de build et de scan, plus les 10 min d'attente de la file au plus.
+        timeoutInMinutes: 25
         steps:
           - checkout: self
             fetchDepth: 1
@@ -224,6 +246,11 @@ stages:
                 exit 1
               }
             displayName: "Docker disponible"
+
+          # Build et scan Trivy chargent le poste comme une suite : même file que le job ci.
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: prendre
 
           # Les hôtes Scaleway sont en x86_64 (`uname -m`, relevé le 2026-10-19),
           # les agents sont des Mac.
@@ -246,6 +273,9 @@ stages:
                 | gzip > "$(Build.ArtifactStagingDirectory)/realtime-image.tar.gz"
               docker rmi ltm-hub-realtime:$(Build.SourceVersion) > /dev/null
             displayName: "docker save → archive"
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: rendre
 
           - task: PublishPipelineArtifact@1
             displayName: "Publier l'image"
