@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SnapshotStats } from './snapshot-stats.service';
+import { isPlainObject } from './plain-object';
+import { isPurchaseDecisions, type SnapshotPurchaseDecisions } from './purchase-decisions.guard';
 
 export interface SnapshotConversion {
   idConversion: string;
@@ -42,7 +44,7 @@ export interface Snapshot {
   creditsByApp?: Record<string, number>;
   pianogoCredits?: SnapshotPianogoCredits;
   /**
-   * Les autres décisions de hub/api (`services/accountDecisions.js`), que
+   * Les autres décisions de hub/api (`services/accountDecisions.ts`), que
    * portent aussi `credits.updated` et `subscription.changed` : sans elles, un
    * onglet qui se reconnecte après une pause ou une reprise garderait des
    * décisions périmées, ou devrait les déduire des abonnements. Optionnelles —
@@ -50,13 +52,17 @@ export interface Snapshot {
    *  · `refusalByApp` : le code du 402 qu'un lancement recevrait, `null` s'il passerait ;
    *  · `walletCredits` : les crédits dépensables sur au moins une app ;
    *  · `plans` : les plans ouverts ou en pause ;
-   *  · `upgradeOffered`, `resumeOffered` : les liens à proposer.
+   *  · `upgradeOffered`, `resumeOffered` : les liens à proposer ;
+   *  · `purchaseDecisions` : ce que le checkout accepterait, offre par offre
+   *    (ADR-0041) — sans lui, un onglet reconnecté après un achat proposerait
+   *    encore l'offre qu'il vient de payer.
    */
   refusalByApp?: Record<string, string | null>;
   walletCredits?: number;
   plans?: SnapshotPlan[];
   upgradeOffered?: boolean;
   resumeOffered?: boolean;
+  purchaseDecisions?: SnapshotPurchaseDecisions;
 }
 
 export interface SnapshotPianogoCredits {
@@ -84,10 +90,6 @@ function isPianogoCredits(value: unknown): value is SnapshotPianogoCredits {
     Number.isFinite(value.balance) &&
     (value.nextGrantAt === null || Number.isFinite(value.nextGrantAt))
   );
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Un code par app, ou `null` : les codes restent une enum ouverte, seul leur type est vérifié. */
@@ -266,7 +268,8 @@ function normalizeSnapshot(body: Snapshot): Snapshot {
  * le solde, et sans date elles ne s'ordonnent pas face au live.
  */
 function normalizeDecisions(body: Snapshot): Partial<Snapshot> {
-  const { creditsByApp, pianogoCredits, refusalByApp, walletCredits, plans, upgradeOffered, resumeOffered } = body;
+  const { creditsByApp, pianogoCredits, refusalByApp, walletCredits, plans, upgradeOffered, resumeOffered, purchaseDecisions } =
+    body;
   return {
     ...(isCountByApp(creditsByApp) ? { creditsByApp } : {}),
     ...(isPianogoCredits(pianogoCredits) ? { pianogoCredits } : {}),
@@ -275,5 +278,6 @@ function normalizeDecisions(body: Snapshot): Partial<Snapshot> {
     ...(isPlans(plans) ? { plans } : {}),
     ...(typeof upgradeOffered === 'boolean' ? { upgradeOffered } : {}),
     ...(typeof resumeOffered === 'boolean' ? { resumeOffered } : {}),
+    ...(isPurchaseDecisions(purchaseDecisions) ? { purchaseDecisions } : {}),
   };
 }
