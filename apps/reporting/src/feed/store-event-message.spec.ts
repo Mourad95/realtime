@@ -88,7 +88,7 @@ describe('storeEventMessage, hors fichier doré', () => {
   });
 
   it('une demande B2B avec tous ses champs reste sous la borne Slack de 10 champs par section', () => {
-    // Chaque champ facultatif du message est posé : le compte ne dépend d'aucun cas doré.
+    // Chaque champ facultatif du message est posé ici ; seuls userId et lang viennent du cas doré de base.
     const message = storeEventMessage(
       fact({
         kind: 'REFUND_REQUESTED',

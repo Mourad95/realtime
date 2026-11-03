@@ -22,7 +22,7 @@ process.env.NODE_ENV = 'test';
 const { buildPayload, REFUND_REASON_LABELS } = require(path.join(api, 'services', 'slackAppNews.js'));
 const { buildStoreFact } = require(path.join(api, 'services', 'facts', 'storeFacts.ts'));
 if (!REFUND_REASON_LABELS) {
-  throw new Error(`${api} n'exporte pas REFUND_REASON_LABELS : hub/api antérieur à la demande de remboursement (2026-11-03)`);
+  throw new Error(`${api}/services/slackAppNews.js n'exporte pas REFUND_REASON_LABELS : régénérer depuis un hub/api qui contient la PR hub/api 2072 (demande de remboursement Apple)`);
 }
 
 process.env.NODE_ENV = 'prod';
