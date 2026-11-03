@@ -137,6 +137,9 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   depuis le 2026-11-03) : connu, sans montant ni compteur propre, prix ignoré ;
   seul `REFUND` rend de l'argent. Sans compte rattaché, il compte parmi les
   orphelines, comme tout kind. Sans équivalent dans l'Apps Script ;
+- `REFUND_DECLINED` (refus de remboursement Apple, ajouté le 2026-11-03) : connu,
+  sans montant ni compteur, comme `REFUND_REQUESTED`. Sans compte rattaché, il
+  compte parmi les orphelines. Sans équivalent dans l'Apps Script ;
 - un fait hors contrat ou un type store inconnu ressort en « non reconnu »,
   bot `facts`, sous son type ;
 - un abonnement PianoGo web (`service: pianogo` sur une offre universe ou

@@ -31,6 +31,7 @@ const EVENT_META: Readonly<Record<string, EventMeta>> = {
   RESUBSCRIBE: { emoji: '🔄', title: 'Réabonnement', color: COLORS.GREEN },
   DID_RENEW: { emoji: '🔁', title: 'Renouvellement (rebill)', color: COLORS.GREEN },
   RECOVERED: { emoji: '✅', title: 'Récupération paiement', color: COLORS.GREEN },
+  REFUND_DECLINED: { emoji: '🙅', title: 'Remboursement refusé', color: COLORS.GREEN },
   REFUND_REVERSED: { emoji: '↩️', title: 'Remboursement annulé', color: COLORS.GREEN },
   DID_FAIL_TO_RENEW: { emoji: '⚠️', title: 'Échec rebill (grace period)', color: COLORS.YELLOW },
   AUTO_RENEW_DISABLED: { emoji: '⏸️', title: 'Intention de désinscription', color: COLORS.YELLOW },
@@ -83,7 +84,7 @@ function productFields(payload: Payload): Field[] {
 }
 
 /** Le `consumptionRequestReason` Apple ; une valeur inconnue s'affiche telle quelle. */
-const REFUND_REASON_LABELS: Readonly<Record<string, string>> = {
+export const REFUND_REASON_LABELS: Readonly<Record<string, string>> = {
   UNINTENDED_PURCHASE: 'Achat non voulu',
   FULFILLMENT_ISSUE: 'Achat non reçu ou inutilisable',
   UNSATISFIED_WITH_PURCHASE: 'Client insatisfait',
