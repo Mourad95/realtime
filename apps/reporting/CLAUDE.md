@@ -133,6 +133,10 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
 - `REVOKE`, `PRICE_INCREASE_CONFIRMED`, `OFFER_REDEEMED`, `RENEWAL_EXTENDED`,
   `DID_CHANGE_RENEWAL_PREF` : connus, non comptés ; ils ressortaient en « non
   reconnus » ;
+- `REFUND_REQUESTED` (demande de remboursement Apple, `CONSUMPTION_REQUEST`,
+  depuis le 2026-11-03) : connu, sans montant ni compteur propre, prix ignoré ;
+  seul `REFUND` rend de l'argent. Sans compte rattaché, il compte parmi les
+  orphelines, comme tout kind. Sans équivalent dans l'Apps Script ;
 - un fait hors contrat ou un type store inconnu ressort en « non reconnu »,
   bot `facts`, sous son type ;
 - un abonnement PianoGo web (`service: pianogo` sur une offre universe ou
