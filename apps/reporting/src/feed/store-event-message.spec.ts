@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseStoreEvent, type StoreEventFact } from './store-event-fact';
-import { storeEventMessage } from './store-event-message';
+import { REFUND_REASON_LABELS, storeEventMessage } from './store-event-message';
 
 interface GoldenCase {
   name: string;
@@ -17,6 +17,8 @@ const golden = JSON.parse(readFileSync(join(__dirname, '../../test/fixtures/stor
   now: string;
   /** `REFUND_REASON_LABELS` de hub/api (`services/slackAppNews.js`). */
   refundReasonLabels: Record<string, string>;
+  /** `EVENT_META` de hub/api pour chaque kind de `STORE_EVENT_KINDS` ; `null` = repli. */
+  storeEventMeta: Record<string, { emoji: string; title: string; color: string } | null>;
   cases: GoldenCase[];
 };
 const NOW = new Date(golden.now);
@@ -37,8 +39,8 @@ function parsed(testCase: GoldenCase): StoreEventFact {
 }
 
 describe('storeEventMessage, format de notifyAppNews', () => {
-  it('le fichier doré couvre les dix cas, dont un en préprod', () => {
-    expect(golden.cases).toHaveLength(10);
+  it('le fichier doré couvre les onze cas, dont un en préprod', () => {
+    expect(golden.cases).toHaveLength(11);
     expect(golden.cases.some((c) => c.envTag === 'PREPROD')).toBe(true);
   });
 
@@ -70,10 +72,20 @@ describe('storeEventMessage, hors fichier doré', () => {
     expect((message.attachments[0] as { color: string }).color).toBe('#f2c744');
   });
 
+  it.each(Object.entries(golden.storeEventMeta))('%s : même carte que hub/api', (kind, meta) => {
+    const message = storeEventMessage(fact({ kind }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
+    expect(message.text).toBe(`${meta?.emoji ?? 'ℹ️'} [PROD] ${meta?.title ?? kind} — a@b.fr`);
+    expect((message.attachments[0] as { color: string }).color).toBe(meta?.color ?? '#f2c744');
+  });
+
   it('les cinq motifs Apple ont leur libellé dans hub/api', () => {
     expect(Object.keys(golden.refundReasonLabels).sort()).toEqual(
       ['FULFILLMENT_ISSUE', 'LEGAL', 'OTHER', 'UNINTENDED_PURCHASE', 'UNSATISFIED_WITH_PURCHASE'],
     );
+  });
+
+  it('la table des motifs est celle de hub/api, dans les deux sens', () => {
+    expect(REFUND_REASON_LABELS).toEqual(golden.refundReasonLabels);
   });
 
   it.each([
