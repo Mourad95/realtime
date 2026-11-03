@@ -1,5 +1,12 @@
 {
   "now": "2026-10-20T12:00:00.000Z",
+  "refundReasonLabels": {
+    "UNINTENDED_PURCHASE": "Achat non voulu",
+    "FULFILLMENT_ISSUE": "Achat non reçu ou inutilisable",
+    "UNSATISFIED_WITH_PURCHASE": "Client insatisfait",
+    "LEGAL": "Motif légal",
+    "OTHER": "Autre motif"
+  },
   "cases": [
     {
       "name": "Apple, nouveau client, liste Brevo 138 → 139",

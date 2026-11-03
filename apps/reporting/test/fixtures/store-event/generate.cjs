@@ -7,7 +7,8 @@
  *   TZ=Europe/Paris node apps/reporting/test/fixtures/store-event/generate.cjs <chemin de hub/api>
  *
  * Pour chaque cas : l'annonce, le fait que `buildStoreFact` en tire (le
- * contrat que le fil lit), puis le message que `buildPayload` en fait. L'horloge
+ * contrat que le fil lit), puis le message que `buildPayload` en fait ; s'y
+ * ajoutent les libellés des motifs de remboursement. L'horloge
  * est figée, l'environnement est `prod` (ou `preprod` pour le cas qui le dit).
  */
 const fs = require('node:fs');
@@ -18,7 +19,7 @@ const api = path.resolve(process.argv[2] ?? '');
 Date.now = () => NOW.getTime();
 // `config/env.js` exige tous les secrets hors `test` ; `getEnvTag` relit NODE_ENV à chaque appel.
 process.env.NODE_ENV = 'test';
-const { buildPayload } = require(path.join(api, 'services', 'slackAppNews.js'));
+const { buildPayload, REFUND_REASON_LABELS } = require(path.join(api, 'services', 'slackAppNews.js'));
 const { buildStoreFact } = require(path.join(api, 'services', 'facts', 'storeFacts.ts'));
 
 process.env.NODE_ENV = 'prod';
@@ -94,5 +95,5 @@ const pre = base({ eventType: 'DID_RENEW', subtype: undefined, brevo: undefined 
 const preFact = buildStoreFact({ type: 'store.event', announcement: pre, occurredAt: RECEIVED });
 out.push({ name: 'Apple, renouvellement en préprod', envTag: 'PREPROD', email: pre.user.email, recordedAt: RECEIVED.toISOString(), fact: preFact, expected: JSON.parse(JSON.stringify(buildPayload(pre))) });
 
-fs.writeFileSync(path.join(__dirname, 'golden.json'), `${JSON.stringify({ now: NOW.toISOString(), cases: out }, null, 2)}\n`);
+fs.writeFileSync(path.join(__dirname, 'golden.json'), `${JSON.stringify({ now: NOW.toISOString(), refundReasonLabels: REFUND_REASON_LABELS, cases: out }, null, 2)}\n`);
 console.log(`${out.length} cas écrits`);

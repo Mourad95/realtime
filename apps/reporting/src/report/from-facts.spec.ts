@@ -156,6 +156,10 @@ describe('faits store', () => {
       { type: 'orphan', family: 'learning', store: 'google' },
     ]);
     expect(reportEventsOf(store('SUBSCRIBED', { orphan: true, sandbox: true }))).toEqual([]);
+    // Une demande orpheline compte comme orpheline, sans montant.
+    expect(reportEventsOf(store('REFUND_REQUESTED', { orphan: true, ...priced }))).toEqual([
+      { type: 'orphan', family: 'learning', store: 'apple' },
+    ]);
     const agg = aggregate(reportEventsOf(store('REFUND', { orphan: true, ...priced })));
     expect(agg.orphans).toEqual({ apple: 1, google: 0 });
     expect(agg.learning.refunds).toBe(9.99);
