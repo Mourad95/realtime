@@ -182,7 +182,7 @@ describe('faits store', () => {
 
   it.each(Object.keys(storeGolden.storeEventMeta))('%s, écrit par hub/api, est reconnu', (kind) => {
     expect(reportEventsOf(store(kind, priced))).not.toContainEqual(
-      expect.objectContaining({ type: 'unrecognized', excerpt: `store.event ${kind}` }),
+      expect.objectContaining({ type: 'unrecognized' }),
     );
   });
 
