@@ -15,6 +15,8 @@ interface GoldenCase {
 
 const golden = JSON.parse(readFileSync(join(__dirname, '../../test/fixtures/store-event/golden.json'), 'utf8')) as {
   now: string;
+  /** `REFUND_REASON_LABELS` de hub/api (`services/slackAppNews.js`). */
+  refundReasonLabels: Record<string, string>;
   cases: GoldenCase[];
 };
 const NOW = new Date(golden.now);
@@ -35,8 +37,8 @@ function parsed(testCase: GoldenCase): StoreEventFact {
 }
 
 describe('storeEventMessage, format de notifyAppNews', () => {
-  it('le fichier doré couvre les neuf cas, dont un en préprod', () => {
-    expect(golden.cases).toHaveLength(9);
+  it('le fichier doré couvre les dix cas, dont un en préprod', () => {
+    expect(golden.cases).toHaveLength(10);
     expect(golden.cases.some((c) => c.envTag === 'PREPROD')).toBe(true);
   });
 
@@ -66,6 +68,53 @@ describe('storeEventMessage, hors fichier doré', () => {
     const message = storeEventMessage(fact({ kind: 'NOUVEAU_TYPE' }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
     expect(message.text).toBe('ℹ️ [PROD] NOUVEAU_TYPE — a@b.fr');
     expect((message.attachments[0] as { color: string }).color).toBe('#f2c744');
+  });
+
+  it('les cinq motifs Apple ont leur libellé dans hub/api', () => {
+    expect(Object.keys(golden.refundReasonLabels).sort()).toEqual(
+      ['FULFILLMENT_ISSUE', 'LEGAL', 'OTHER', 'UNINTENDED_PURCHASE', 'UNSATISFIED_WITH_PURCHASE'],
+    );
+  });
+
+  it.each([
+    ...Object.entries(golden.refundReasonLabels),
+    ['NEW_APPLE_REASON', 'NEW_APPLE_REASON'],
+    ['constructor', 'constructor'],
+    ['A&B<1>', 'A&amp;B&lt;1&gt;'],
+  ])('une demande de remboursement %s affiche le motif « %s », comme hub/api', (refundReason, label) => {
+    const message = storeEventMessage(fact({ kind: 'REFUND_REQUESTED', refundReason }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
+    expect(message.text).toBe('🙋 [PROD] Demande de remboursement — a@b.fr');
+    expect(header(message)).toContain(`*🙋 Motif*\\n${label}`);
+  });
+
+  it('une demande B2B avec tous ses champs reste sous la borne Slack de 10 champs par section', () => {
+    // Chaque champ facultatif du message est posé ici ; seuls userId et lang viennent du cas doré de base.
+    const message = storeEventMessage(
+      fact({
+        kind: 'REFUND_REQUESTED',
+        refundReason: 'LEGAL',
+        b2b: true,
+        garUai: '0750001A',
+        productId: 'latouchemusicalepremium_0923',
+        priceMillis: 14990,
+        currency: 'eur',
+        priceSource: 'store',
+        locale: 'fr_FR',
+        transactionId: '2000000123456789',
+        state: 'ACTIVE',
+        autoRenewing: true,
+        subscribedAt: '2026-10-17T08:00:00.000Z',
+      }),
+      { email: 'a@b.fr', envTag: 'PROD', now: NOW },
+    );
+    const { blocks } = message.attachments[0] as { blocks: { fields?: unknown[] }[] };
+    const counts = blocks.flatMap((block) => (block.fields ? [block.fields.length] : []));
+    expect(counts).toEqual([10]);
+  });
+
+  it('sans motif, la demande de remboursement n’a pas de champ Motif', () => {
+    const message = storeEventMessage(fact({ kind: 'REFUND_REQUESTED' }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
+    expect(header(message)).not.toContain('Motif');
   });
 
   it('sans adresse, le texte de repli le dit', () => {

@@ -70,6 +70,8 @@ const STORE_RULES: Readonly<Record<string, Rule>> = {
   REFUND_REVERSED: counted('refund_reversed'),
   DID_RENEW: amountOnly('DID_RENEW', (eur) => ({ type: 'revenue', family: 'learning', kind: 'renewal', amount: eur })),
   REFUND: amountOnly('REFUND', (eur) => ({ type: 'refund', family: 'learning', amount: eur })),
+  // Une demande n'est pas un remboursement : REFUND, s'il vient, portera le montant.
+  REFUND_REQUESTED: none,
   DID_FAIL_TO_RENEW: () => [{ type: 'risk', family: 'learning', risk: 'failed_rebill' }],
   ON_HOLD: () => [{ type: 'risk', family: 'learning', risk: 'on_hold' }],
   GRACE_PERIOD_EXPIRED: () => [{ type: 'risk', family: 'learning', risk: 'grace_expired' }],

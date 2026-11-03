@@ -45,6 +45,8 @@ export const storeEventSchema = z.object({
     autoRenewing: z.boolean().optional(),
     transactionId: short(2000).optional(),
     subscribedAt: isoDate.optional(),
+    /** Le `consumptionRequestReason` Apple d'une demande de remboursement (`REFUND_REQUESTED`). */
+    refundReason: short(64).optional(),
     brevo: brevo.optional(),
     /** Aucun compte ne porte l'achat : `userId` est absent. */
     orphan: z.boolean().optional(),
