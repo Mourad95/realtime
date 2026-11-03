@@ -21,6 +21,9 @@ Date.now = () => NOW.getTime();
 process.env.NODE_ENV = 'test';
 const { buildPayload, REFUND_REASON_LABELS } = require(path.join(api, 'services', 'slackAppNews.js'));
 const { buildStoreFact } = require(path.join(api, 'services', 'facts', 'storeFacts.ts'));
+if (!REFUND_REASON_LABELS) {
+  throw new Error(`${api} n'exporte pas REFUND_REASON_LABELS : hub/api antérieur à la demande de remboursement (2026-11-03)`);
+}
 
 process.env.NODE_ENV = 'prod';
 

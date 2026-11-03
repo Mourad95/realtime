@@ -93,7 +93,7 @@ const REFUND_REASON_LABELS: Readonly<Record<string, string>> = {
 
 function refundReasonField({ refundReason }: Payload): Field[] {
   if (!refundReason) return [];
-  const label = (Object.hasOwn(REFUND_REASON_LABELS, refundReason) && REFUND_REASON_LABELS[refundReason]) || refundReason;
+  const label = Object.hasOwn(REFUND_REASON_LABELS, refundReason) ? REFUND_REASON_LABELS[refundReason] : refundReason;
   return [field(`*🙋 Motif*\n${escapeMrkdwn(label)}`)];
 }
 

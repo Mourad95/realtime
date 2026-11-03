@@ -88,8 +88,23 @@ describe('storeEventMessage, hors fichier doré', () => {
   });
 
   it('une demande B2B avec tous ses champs reste sous la borne Slack de 10 champs par section', () => {
+    // Chaque champ facultatif du message est posé : le compte ne dépend d'aucun cas doré.
     const message = storeEventMessage(
-      fact({ kind: 'REFUND_REQUESTED', refundReason: 'LEGAL', b2b: true }),
+      fact({
+        kind: 'REFUND_REQUESTED',
+        refundReason: 'LEGAL',
+        b2b: true,
+        garUai: '0750001A',
+        productId: 'latouchemusicalepremium_0923',
+        priceMillis: 14990,
+        currency: 'eur',
+        priceSource: 'store',
+        locale: 'fr_FR',
+        transactionId: '2000000123456789',
+        state: 'ACTIVE',
+        autoRenewing: true,
+        subscribedAt: '2026-10-17T08:00:00.000Z',
+      }),
       { email: 'a@b.fr', envTag: 'PROD', now: NOW },
     );
     const { blocks } = message.attachments[0] as { blocks: { fields?: unknown[] }[] };
