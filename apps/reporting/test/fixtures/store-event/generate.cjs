@@ -77,6 +77,10 @@ const CASES = [
     base({ eventType: 'REVOKE', subtype: undefined, subscription: { state: 'REVOKED' }, brevo: { fromListId: 139, fromListName: 'FR Premium' } }),
   ],
   ['Apple, échec de rebill, abonné depuis plus d’un an', base({ eventType: 'DID_FAIL_TO_RENEW', subscription: { productId: 'latouchemusicalepremium', state: 'IN_GRACE_PERIOD', autoRenewing: true, transactionId: 'abc', currency: 'USD', priceMillis: 9990, subscribedAt: new Date('2024-03-01T00:00:00Z') }, brevo: undefined })],
+  [
+    'Apple, demande de remboursement (orange) : achat non voulu, abonnement intact',
+    base({ eventType: 'REFUND_REQUESTED', subtype: undefined, refundReason: 'UNINTENDED_PURCHASE', subscription: { productId: 'latouchemusicalepremium12_0923', state: 'ACTIVE', autoRenewing: true, transactionId: '2000000987654321', currency: 'EUR', priceMillis: 89990, subscribedAt: new Date('2026-10-01T17:08:58Z') }, brevo: undefined }),
+  ],
   ['Apple, caractères Slack à échapper dans l’UAI', base({ eventType: 'EXPIRED', user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'a&b<c>@d.fr', language: 'fr_FR', isB2b: true, garUai: 'A&B<1>' }, brevo: undefined })],
 ];
 

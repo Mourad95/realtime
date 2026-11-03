@@ -40,6 +40,7 @@ const EVENT_META: Readonly<Record<string, EventMeta>> = {
   DID_CHANGE_RENEWAL_PREF: { emoji: '🔀', title: 'Changement produit prévu', color: COLORS.YELLOW },
   ON_HOLD: { emoji: '🛑', title: 'Account on hold', color: COLORS.ORANGE },
   REFUND: { emoji: '💸', title: 'Remboursement', color: COLORS.ORANGE },
+  REFUND_REQUESTED: { emoji: '🙋', title: 'Demande de remboursement', color: COLORS.ORANGE },
   EXPIRED: { emoji: '😢', title: 'Désinscription effective', color: COLORS.RED },
   GRACE_PERIOD_EXPIRED: { emoji: '🚨', title: 'Grace period terminée', color: COLORS.RED },
   REVOKE: { emoji: '🚫', title: 'Révocation', color: COLORS.RED },
@@ -81,6 +82,20 @@ function productFields(payload: Payload): Field[] {
   ];
 }
 
+/** Le `consumptionRequestReason` Apple ; une valeur inconnue s'affiche telle quelle. */
+const REFUND_REASON_LABELS: Readonly<Record<string, string>> = {
+  UNINTENDED_PURCHASE: 'Achat non voulu',
+  FULFILLMENT_ISSUE: 'Achat non reçu ou inutilisable',
+  UNSATISFIED_WITH_PURCHASE: 'Client insatisfait',
+  LEGAL: 'Motif légal',
+  OTHER: 'Autre motif',
+};
+
+function refundReasonField({ refundReason }: Payload): Field[] {
+  if (!refundReason) return [];
+  return [field(`*🙋 Motif*\n${escapeMrkdwn(REFUND_REASON_LABELS[refundReason] ?? refundReason)}`)];
+}
+
 function stateField(payload: Payload): Field[] {
   const parts: string[] = [];
   if (payload.autoRenewing !== undefined) parts.push(`auto-renew: ${payload.autoRenewing ? 'oui' : 'non'}`);
@@ -94,6 +109,7 @@ function fieldsOf(payload: Payload, ctx: StoreMessageContext, cohortField: Field
     field(`*🆔 HUB userId*\n\`${shortId(payload.userId)}\``),
     ...(cohortField ? [cohortField] : []),
     ...productFields(payload),
+    ...refundReasonField(payload),
     field(`*🌍 Locale*\n${formatLanguage(payload.locale ?? payload.lang)}`),
   ];
   if (payload.transactionId) {
