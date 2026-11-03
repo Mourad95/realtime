@@ -7,6 +7,103 @@
     "LEGAL": "Motif légal",
     "OTHER": "Autre motif"
   },
+  "storeEventMeta": {
+    "TRIAL_START": {
+      "emoji": "🎁",
+      "title": "Démarrage essai gratuit",
+      "color": "#36a64f"
+    },
+    "SUBSCRIBED": {
+      "emoji": "🎉",
+      "title": "Nouveau client payant",
+      "color": "#36a64f"
+    },
+    "RESUBSCRIBE": {
+      "emoji": "🔄",
+      "title": "Réabonnement",
+      "color": "#36a64f"
+    },
+    "DID_RENEW": {
+      "emoji": "🔁",
+      "title": "Renouvellement (rebill)",
+      "color": "#36a64f"
+    },
+    "RECOVERED": {
+      "emoji": "✅",
+      "title": "Récupération paiement",
+      "color": "#36a64f"
+    },
+    "DID_FAIL_TO_RENEW": {
+      "emoji": "⚠️",
+      "title": "Échec rebill (grace period)",
+      "color": "#f2c744"
+    },
+    "ON_HOLD": {
+      "emoji": "🛑",
+      "title": "Account on hold",
+      "color": "#f29e44"
+    },
+    "GRACE_PERIOD_EXPIRED": {
+      "emoji": "🚨",
+      "title": "Grace period terminée",
+      "color": "#d93636"
+    },
+    "AUTO_RENEW_DISABLED": {
+      "emoji": "⏸️",
+      "title": "Intention de désinscription",
+      "color": "#f2c744"
+    },
+    "EXPIRED": {
+      "emoji": "😢",
+      "title": "Désinscription effective",
+      "color": "#d93636"
+    },
+    "REFUND": {
+      "emoji": "💸",
+      "title": "Remboursement",
+      "color": "#f29e44"
+    },
+    "REFUND_REVERSED": {
+      "emoji": "↩️",
+      "title": "Remboursement annulé",
+      "color": "#36a64f"
+    },
+    "REFUND_REQUESTED": {
+      "emoji": "🙋",
+      "title": "Demande de remboursement",
+      "color": "#f29e44"
+    },
+    "REFUND_DECLINED": {
+      "emoji": "🙅",
+      "title": "Remboursement refusé",
+      "color": "#36a64f"
+    },
+    "REVOKE": {
+      "emoji": "🚫",
+      "title": "Révocation",
+      "color": "#d93636"
+    },
+    "PRICE_INCREASE_CONFIRMED": {
+      "emoji": "📈",
+      "title": "Augmentation prix acceptée",
+      "color": "#f2c744"
+    },
+    "OFFER_REDEEMED": {
+      "emoji": "🎟️",
+      "title": "Code promo utilisé",
+      "color": "#f2c744"
+    },
+    "RENEWAL_EXTENDED": {
+      "emoji": "⏰",
+      "title": "Durée prolongée (admin)",
+      "color": "#f2c744"
+    },
+    "DID_CHANGE_RENEWAL_PREF": {
+      "emoji": "🔀",
+      "title": "Changement produit prévu",
+      "color": "#f2c744"
+    }
+  },
   "cases": [
     {
       "name": "Apple, nouveau client, liste Brevo 138 → 139",

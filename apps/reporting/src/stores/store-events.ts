@@ -56,9 +56,9 @@ function subscribed({ b2b, store }: StorePayload, money: StoreMoney): ReportEven
 const none: Rule = () => [];
 
 /**
- * Les types store et leurs événements. Les cinq types sans liste (en bas)
- * n'avaient pas de ligne et ressortaient en « non reconnus » (écart voulu :
- * ils sont connus).
+ * Les types store et leurs événements. Les types `none` de REVOKE à
+ * DID_CHANGE_RENEWAL_PREF n'avaient pas de ligne et ressortaient en « non
+ * reconnus » (écart voulu : ils sont connus).
  */
 const STORE_RULES: Readonly<Record<string, Rule>> = {
   TRIAL_START: ({ b2b }) => [

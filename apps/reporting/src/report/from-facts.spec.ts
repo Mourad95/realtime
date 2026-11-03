@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GOLDEN, fact, reportEvents } from '../../test/v57-rules';
 import { feedText } from '../feed/feed-text';
@@ -5,6 +7,10 @@ import { aggregate } from './aggregate';
 import { reportEventsOf } from './from-facts';
 import type { ReportEvent } from './report-event';
 
+/** Les kinds que hub/api peut écrire (`STORE_EVENT_KINDS`), relevés par `generate.cjs`. */
+const storeGolden = JSON.parse(readFileSync(join(__dirname, '../../test/fixtures/store-event/golden.json'), 'utf8')) as {
+  storeEventMeta: Record<string, unknown>;
+};
 const AT = new Date('2026-10-19T10:00:00Z');
 const doc = (type: string, payload: Record<string, unknown>) => ({ _id: `${type}:x`, type, occurredAt: AT, recordedAt: AT, payload });
 
@@ -159,10 +165,12 @@ describe('faits store', () => {
       { type: 'orphan', family: 'learning', store: 'google' },
     ]);
     expect(reportEventsOf(store('SUBSCRIBED', { orphan: true, sandbox: true }))).toEqual([]);
-    // Une demande orpheline compte comme orpheline, sans montant.
-    expect(reportEventsOf(store('REFUND_REQUESTED', { orphan: true, ...priced }))).toEqual([
-      { type: 'orphan', family: 'learning', store: 'apple' },
-    ]);
+    // Une demande ou un refus orphelin compte comme orphelin, sans montant.
+    for (const kind of ['REFUND_REQUESTED', 'REFUND_DECLINED']) {
+      expect(reportEventsOf(store(kind, { orphan: true, ...priced }))).toEqual([
+        { type: 'orphan', family: 'learning', store: 'apple' },
+      ]);
+    }
     const agg = aggregate(reportEventsOf(store('REFUND', { orphan: true, ...priced })));
     expect(agg.orphans).toEqual({ apple: 1, google: 0 });
     expect(agg.learning.refunds).toBe(9.99);
@@ -170,6 +178,12 @@ describe('faits store', () => {
 
   it('ignore le bac à sable', () => {
     expect(reportEventsOf(store('SUBSCRIBED', { sandbox: true }))).toEqual([]);
+  });
+
+  it.each(Object.keys(storeGolden.storeEventMeta))('%s, écrit par hub/api, est reconnu', (kind) => {
+    expect(reportEventsOf(store(kind, priced))).not.toContainEqual(
+      expect.objectContaining({ type: 'unrecognized', excerpt: `store.event ${kind}` }),
+    );
   });
 
   it('montre un type store inconnu en non reconnu', () => {
