@@ -72,6 +72,8 @@ const STORE_RULES: Readonly<Record<string, Rule>> = {
   REFUND: amountOnly('REFUND', (eur) => ({ type: 'refund', family: 'learning', amount: eur })),
   // Une demande n'est pas un remboursement : REFUND, s'il vient, portera le montant.
   REFUND_REQUESTED: none,
+  // Apple a refusé la demande : rien n'est rendu, l'abonnement continue.
+  REFUND_DECLINED: none,
   DID_FAIL_TO_RENEW: () => [{ type: 'risk', family: 'learning', risk: 'failed_rebill' }],
   ON_HOLD: () => [{ type: 'risk', family: 'learning', risk: 'on_hold' }],
   GRACE_PERIOD_EXPIRED: () => [{ type: 'risk', family: 'learning', risk: 'grace_expired' }],

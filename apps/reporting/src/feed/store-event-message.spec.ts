@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseStoreEvent, type StoreEventFact } from './store-event-fact';
-import { storeEventMessage } from './store-event-message';
+import { REFUND_REASON_LABELS, storeEventMessage } from './store-event-message';
 
 interface GoldenCase {
   name: string;
@@ -37,8 +37,8 @@ function parsed(testCase: GoldenCase): StoreEventFact {
 }
 
 describe('storeEventMessage, format de notifyAppNews', () => {
-  it('le fichier doré couvre les dix cas, dont un en préprod', () => {
-    expect(golden.cases).toHaveLength(10);
+  it('le fichier doré couvre les onze cas, dont un en préprod', () => {
+    expect(golden.cases).toHaveLength(11);
     expect(golden.cases.some((c) => c.envTag === 'PREPROD')).toBe(true);
   });
 
@@ -74,6 +74,10 @@ describe('storeEventMessage, hors fichier doré', () => {
     expect(Object.keys(golden.refundReasonLabels).sort()).toEqual(
       ['FULFILLMENT_ISSUE', 'LEGAL', 'OTHER', 'UNINTENDED_PURCHASE', 'UNSATISFIED_WITH_PURCHASE'],
     );
+  });
+
+  it('la table des motifs est celle de hub/api, dans les deux sens', () => {
+    expect(REFUND_REASON_LABELS).toEqual(golden.refundReasonLabels);
   });
 
   it.each([

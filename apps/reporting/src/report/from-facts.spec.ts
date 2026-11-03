@@ -91,6 +91,7 @@ describe('faits store', () => {
     ['RECOVERED', [{ type: 'recovered', family: 'learning' }]],
     ['REFUND_REVERSED', [{ type: 'refund_reversed', family: 'learning' }]],
     ['REFUND_REQUESTED', []],
+    ['REFUND_DECLINED', []],
     ['DID_FAIL_TO_RENEW', [{ type: 'risk', family: 'learning', risk: 'failed_rebill' }]],
     ['ON_HOLD', [{ type: 'risk', family: 'learning', risk: 'on_hold' }]],
     ['GRACE_PERIOD_EXPIRED', [{ type: 'risk', family: 'learning', risk: 'grace_expired' }]],
@@ -133,6 +134,8 @@ describe('faits store', () => {
     ['REFUND', priced, [{ type: 'refund', family: 'learning', amount: 9.99 }]],
     // Le prix d'une demande n'est pas de l'argent rendu : seul REFUND le compte.
     ['REFUND_REQUESTED', priced, []],
+    // Un refus ne rend rien : le prix n'est pas compté.
+    ['REFUND_DECLINED', priced, []],
     ['RESUBSCRIBE', priced, [{ type: 'resubscribe', family: 'learning', amount: 9.99 }]],
     ['RECOVERED', usd, [
       { type: 'recovered', family: 'learning' },
