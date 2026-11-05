@@ -77,6 +77,15 @@ describe('le fil et les store.event', () => {
       expect(store.posts.get('echo')).toMatchObject({ status: 'skipped', reason: 'prod_echo' });
     });
 
+    it('annonce une notification Apple réelle sans compte : Apple n’alimente pas les deux environnements', async () => {
+      const { store, posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('apple', after(30), { orphan: true, userId: undefined }));
+      await tick();
+      expect(textOf(posted[0])).toBe('🔁 [PREPROD] Renouvellement (rebill) — (no email)');
+      expect(store.posts.get('apple')?.status).toBe('sent');
+    });
+
     it('annonce un achat de test sans compte', async () => {
       const { posted, deps, tick, primed } = setup([]);
       deps.envTag = 'PREPROD';

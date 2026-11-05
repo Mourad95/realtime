@@ -4,7 +4,9 @@
  * champ pour champ. Avec `FEED_STORE_EVENTS=true` et hub/api en `queue`
  * (`notifyAppNews` muet), le fil est le seul à annoncer ces notifications.
  *
- * Deux écarts voulus, parce que le fait n'est pas l'objet de l'annonce :
+ * La prod ne porte pas `[PROD]` dans l'en-tête et le texte, comme le reste du
+ * fil (retiré le 2026-11-05). Deux autres écarts voulus, parce que le fait
+ * n'est pas l'objet de l'annonce :
  * l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
  * compte est absent ou inconnu), et la date du pied est celle de l'écriture
  * du fait, non celle de la réception.

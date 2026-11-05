@@ -42,7 +42,7 @@ export interface FeedDeps {
   alerts: FeedAlerts;
   /** `[PREPROD] ` hors prod : le rapport ignore ces messages. */
   prefix: string;
-  /** Le tag du message d'une notification store, qui porte déjà son environnement dans l'en-tête. */
+  /** L'environnement d'une notification store : `[PREPROD]` dans son en-tête, rien en prod ; toujours dans son pied. */
   envTag: 'PROD' | 'PREPROD';
   /** Annoncer aussi les `store.event`. */
   storeEvents: boolean;
@@ -70,7 +70,7 @@ export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'pre
  * trouve aucun compte en préprod est celui que la prod annonce déjà.
  */
 const isProdEcho = ({ payload }: StoreEventFact, envTag: FeedDeps['envTag']) =>
-  envTag === 'PREPROD' && payload.orphan === true && !payload.sandbox;
+  envTag === 'PREPROD' && payload.store === 'google' && payload.orphan === true && !payload.sandbox;
 
 /**
  * Une notification store se poste sans garde du sujet : `notifyAppNews` de
