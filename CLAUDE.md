@@ -45,13 +45,22 @@ un état ; si l'ADR change, ce bloc change dans la même unité de travail.
   d'`apps/reporting/azure-pipelines.yml`. Toute dépendance ajoutée redéploie
   donc realtime, ce qui ferme les flux SSE, **et** reporting.
 - **Pas de vérification locale de jeton** : `hub/api` juge l'identité à chaque
-  tour, et `apps/assistant` ne reçoit pas `JWT_SECRET`, contrairement à
-  `apps/realtime`. Si elle est déployée par le compose de LTM-HUB-API, le bloc
-  `environment:` de son service ne le liste pas (conception, §4.3).
+  tour, et le conteneur d'`apps/assistant` ne doit pas recevoir `JWT_SECRET`,
+  contrairement à `apps/realtime`, quel que soit son mode de déploiement : ni dans
+  le bloc `environment:` de son service s'il passe par le compose de LTM-HUB-API,
+  ni dans son `.env` s'il en génère un comme reporting
+  (`apps/reporting/azure-templates/deploy-ssh-reporting.yml`). Source : dépôt
+  `wiki`, `09-plans/2026-11-05-assistant-musical-transversal-design.md`,
+  section « Authentification : `hub/api` juge chaque tour ».
 
-À la création de l'app, ce fichier change avec elle : sa ligne dans le tableau
-ci-dessus, son propre pipeline et ses `trigger.paths` (lockfile compris), et tout
-passage qui énumère les apps, leurs images ou leurs `package.json`.
+À la création de l'app :
+
+- La création elle-même change `pnpm-lock.yaml` (une entrée `importers` par app) :
+  son merge redéploie realtime et reporting, même sans dépendance.
+- Ce fichier change avec elle : sa ligne dans le tableau ci-dessus, son propre
+  pipeline et ses `trigger.paths` (lockfile compris), et les passages qui comptent
+  les apps : « Les deux sont construites » (Structure), les `engines` des
+  `package.json` et le `FROM` des Dockerfiles (Toolchain).
 
 ## Toolchain
 
