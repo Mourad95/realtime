@@ -43,15 +43,15 @@ un état ; si l'ADR change, ce bloc change dans la même unité de travail.
   HTTP direct. Le but est de rendre rares les changements du lockfile partagé :
   `pnpm-lock.yaml` figure dans les `trigger.paths` d'`azure-pipelines.yml` et
   d'`apps/reporting/azure-pipelines.yml`. Toute dépendance ajoutée redéploie
-  donc realtime, ce qui ferme les flux SSE, **et** reporting. Une dépendance
-  d'`apps/assistant` se justifie par ce coût, SDK ou non.
+  donc realtime, ce qui ferme les flux SSE, **et** reporting.
 - **Pas de vérification locale de jeton** : `hub/api` juge l'identité à chaque
-  tour, et `apps/assistant` ne doit pas recevoir `JWT_SECRET`, contrairement à
-  `apps/realtime`. Le plan P0 rend la règle vérifiable : variables du service
-  listées une à une, sans reprendre l'interpolation de realtime.
-- **À la création de l'app** : sa ligne dans le tableau ci-dessus, et les
-  décomptes de ce fichier mis à jour (« les deux » images, les `engines` des
-  `package.json` et les `FROM` des Dockerfiles de la section Toolchain).
+  tour, et `apps/assistant` ne reçoit pas `JWT_SECRET`, contrairement à
+  `apps/realtime`. Si elle est déployée par le compose de LTM-HUB-API, le bloc
+  `environment:` de son service ne le liste pas (conception, §4.3).
+
+À la création de l'app, ce fichier change avec elle : sa ligne dans le tableau
+ci-dessus, son propre pipeline et ses `trigger.paths` (lockfile compris), et tout
+passage qui énumère les apps, leurs images ou leurs `package.json`.
 
 ## Toolchain
 
