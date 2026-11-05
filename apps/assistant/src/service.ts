@@ -28,7 +28,7 @@ const commandSchema = z.object({ command: z.string().min(1).max(64), target: tar
 const commandsSchema = z.array(commandSchema).max(MAX_COMMANDS);
 
 /** En caractères, comme le compteur du navigateur (un emoji en vaut un) ; `max` en UTF-16 borne d'abord le coût. */
-const fits = (text: string) => [...text].length <= REQUEST_MAX;
+const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
 
 export const bodySchema = z.object({
   catalogVersion: z.string().regex(/^[0-9a-f]{8}$/),
