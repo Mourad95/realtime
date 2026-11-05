@@ -8,7 +8,8 @@ import type { FetchLike } from './anthropic';
  * jeton et ne reçoit jamais `JWT_SECRET`.
  */
 
-export const IDENTITY_TIMEOUT_MS = 5_000;
+/** Avec `DEADLINE_MS` du modèle : 17 s au plus, sous les 20 s du navigateur. */
+export const IDENTITY_TIMEOUT_MS = 3_000;
 
 /** `renewsAt` : la prochaine recharge des crédits de transcription, où le quota de Chopy repart ; nul sans abonnement qui recharge. */
 const identitySchema = z.object({

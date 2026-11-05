@@ -14,8 +14,13 @@ export const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 export const API_VERSION = '2026-10-21';
 /** Cinq appels d'outils tiennent largement ; au-delà, la sortie est hors contrat. */
 export const MAX_TOKENS = 400;
-/** Délai total du tour, nouvel essai compris (spec §5.3). */
-export const DEADLINE_MS = 20_000;
+/**
+ * Délai de l'appel au modèle, nouvel essai compris. Avec l'identité
+ * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 20 s du navigateur
+ * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
+ * serveur au lieu d'abandonner sans savoir si la demande a compté.
+ */
+export const DEADLINE_MS = 14_000;
 const RETRY_DELAY_MS = 500;
 const RETRYABLE: ReadonlySet<number> = new Set([429, 500, 502, 503, 529]);
 
@@ -95,7 +100,11 @@ export function anthropicClient(options: { key: string; model: string; fetch?: F
         response = await post(payload, signal);
       }
       if (!response.ok) throw new ProviderError(`HTTP ${response.status}`);
-      return parse((await response.json()) as Reply);
+      try {
+        return parse((await response.json()) as Reply);
+      } catch {
+        throw new ProviderError('réponse illisible');
+      }
     },
   };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { anthropicClient, API_VERSION, costUsd, MAX_TOKENS, MESSAGES_URL, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { IDENTITY_TIMEOUT_MS } from './identity';
+import { anthropicClient, API_VERSION, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -79,6 +80,17 @@ describe('anthropicClient', () => {
 });
 
 describe('costUsd', () => {
+  it('une réponse 200 illisible : échec du fournisseur, sans le corps', async () => {
+    const http = fake(new Response('<html>proxy</html>', { status: 200 }));
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl }).complete(request)).rejects.toEqual(new ProviderError('réponse illisible'));
+    const odd = fake(reply(200, { content: 'x' }));
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: odd.fetchImpl }).complete(request)).rejects.toEqual(new ProviderError('réponse illisible'));
+  });
+
+  it('le tour tient sous le délai du navigateur, identité comprise', () => {
+    expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(18_000);
+  });
+
   it('somme les quatre postes au prix Haiku', () => {
     expect(costUsd('claude-haiku-5-5', { input: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000, output: 1_000_000 })).toBeCloseTo(0.735, 10);
   });

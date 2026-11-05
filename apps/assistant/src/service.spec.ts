@@ -31,6 +31,7 @@ function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {})
     quota: vi.fn<ServiceDeps['store']['quota']>(async () => QUOTA),
     throttle: vi.fn<ServiceDeps['store']['throttle']>(async () => null),
     count: vi.fn<ServiceDeps['store']['count']>(async () => 4),
+    retrying: vi.fn<ServiceDeps['store']['retrying']>(async () => false),
     spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
     record: vi.fn<ServiceDeps['store']['record']>(async () => undefined),
   };
@@ -58,7 +59,7 @@ describe('scoreEdit', () => {
     expect(all.identify).toHaveBeenCalledWith('jwt=x');
     expect(store.quota).toHaveBeenCalledWith('u1', 'free', null, NOW);
     expect(store.throttle).toHaveBeenCalledWith('u1', NOW);
-    expect(store.count).toHaveBeenCalledWith('u1', REQUEST_ID, null, NOW);
+    expect(store.count).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90', retry: false }, null, NOW);
     const request = complete.mock.calls[0]![0];
     expect(request.instructions).toBe(INSTRUCTIONS);
     expect(request.turn).toContain('<score>\ntitle: At My Worst');
@@ -120,6 +121,25 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 402, body: { error: 'quota_exceeded', quota: spent } });
     expect(store.throttle).not.toHaveBeenCalled();
     expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('forfait épuisé par la demande elle-même : son nouvel essai passe, un autre envoi non', async () => {
+    const { all, store, complete } = deps();
+    store.quota.mockResolvedValue({ ...QUOTA, used: 10 });
+    store.retrying.mockResolvedValue(true);
+    const retry = { commands: [{ command: 'set_tempo' }], error: 'invalid_params' };
+    expect((await scoreEdit(all, body({ retry }), 'c')).status).toBe(200);
+    expect(store.retrying).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' });
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect((await scoreEdit(all, body(), 'c')).status).toBe(402);
+    store.retrying.mockResolvedValue(false);
+    expect((await scoreEdit(all, body({ retry }), 'c')).status).toBe(402);
+  });
+
+  it('la longueur se compte en caractères, pas en unités UTF-16', async () => {
+    const { all } = deps();
+    expect((await scoreEdit(all, body({ request: '🎹'.repeat(300) }), 'c')).status).toBe(200);
+    expect(await scoreEdit(all, body({ request: '🎹'.repeat(301) }), 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
   });
 
   it('trop de demandes dans l’heure ou la journée : 429 avec la reprise', async () => {

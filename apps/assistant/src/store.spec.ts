@@ -46,6 +46,7 @@ function setup() {
 
 const NOW = new Date('2026-11-05T10:15:00Z');
 const at = (iso: string) => new Date(iso);
+const turn = (requestId: string, retry = false) => ({ requestId, request: 'tempo 90', retry });
 
 describe('AssistantStore', () => {
   it('index : expiration des compteurs, journal gardé 30 jours', async () => {
@@ -61,8 +62,8 @@ describe('AssistantStore', () => {
     const RECHARGE = '2026-11-18T09:30:00.000Z';
     const { store } = setup();
     expect(await store.quota('u', 'solo', RECHARGE, NOW)).toEqual({ plan: 'solo', limit: 100, used: 0, renewsAt: RECHARGE });
-    await store.count('u', 'r1', RECHARGE, NOW);
-    await store.count('u', 'r2', RECHARGE, NOW);
+    await store.count('u', turn('r1'), RECHARGE, NOW);
+    await store.count('u', turn('r2'), RECHARGE, NOW);
     expect(await store.quota('u', 'solo', RECHARGE, NOW)).toMatchObject({ used: 2 });
     // Changement de plan sans changer de date de recharge : le compteur entamé reste.
     expect(await store.quota('u', 'galaxy', RECHARGE, NOW)).toEqual({ plan: 'galaxy', limit: 500, used: 2, renewsAt: RECHARGE });
@@ -81,12 +82,27 @@ describe('AssistantStore', () => {
   it('une demande et son nouvel essai comptent une fois', async () => {
     const { store, assistant_quota } = setup();
     const RECHARGE = '2026-11-18T09:30:00.000Z';
-    expect(await store.count('u', 'r1', RECHARGE, NOW)).toBe(1);
-    expect(await store.count('u', 'r1', RECHARGE, NOW)).toBe(1);
-    expect(await store.count('u', 'r2', RECHARGE, NOW)).toBe(2);
+    expect(await store.retrying('u', { requestId: 'r1', request: 'tempo 90' })).toBe(false);
+    expect(await store.count('u', turn('r1'), RECHARGE, NOW)).toBe(1);
+    expect(await store.retrying('u', { requestId: 'r1', request: 'tempo 90' })).toBe(true);
+    expect(await store.count('u', turn('r1', true), RECHARGE, NOW)).toBe(1);
+    expect(await store.count('u', turn('r2'), RECHARGE, NOW)).toBe(2);
     // Gardé un mois après la recharge : une recharge en retard ne remet pas à zéro.
     expect(assistant_quota.docs.get('u:p:2026-11-18T09:30:00.000Z')!.expiresAt).toEqual(at('2026-12-18T09:30:00Z'));
     expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
+  });
+
+  it('un identifiant rejoué hors nouvel essai, pour une autre demande ou une 3e fois compte à nouveau', async () => {
+    const { store } = setup();
+    expect(await store.count('u', turn('r1'), null, NOW)).toBe(1);
+    expect(await store.count('u', turn('r1'), null, NOW)).toBe(2);
+    expect(await store.count('u', turn('r2'), null, NOW)).toBe(3);
+    expect(await store.retrying('u', { requestId: 'r2', request: 'autre chose' })).toBe(false);
+    expect(await store.count('u', { ...turn('r2', true), request: 'autre chose' }, null, NOW)).toBe(4);
+    expect(await store.count('u', turn('r3'), null, NOW)).toBe(5);
+    expect(await store.count('u', turn('r3', true), null, NOW)).toBe(5);
+    expect(await store.retrying('u', { requestId: 'r3', request: 'tempo 90' })).toBe(false);
+    expect(await store.count('u', turn('r3', true), null, NOW)).toBe(6);
   });
 
   it('30 appels par heure et 100 par jour ; le refusé ne consomme rien', async () => {

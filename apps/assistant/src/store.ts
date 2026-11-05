@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Collection, Db } from 'mongodb';
 
 /**
@@ -30,7 +31,18 @@ interface Counter {
   _id: string;
   count: number;
   expiresAt: Date;
+  /** Empreinte de la demande, sur le compteur d'un `requestId` : jamais le texte. */
+  digest?: string;
 }
+
+/** Une demande comptée : son identifiant, son texte, et si c'est le nouvel essai après des commandes invalides. */
+export interface CountedTurn {
+  requestId: string;
+  request: string;
+  retry: boolean;
+}
+
+const digestOf = (request: string) => createHash('sha256').update(request).digest('hex');
 
 interface Budget {
   _id: string;
@@ -95,15 +107,23 @@ export class AssistantStore {
   }
 
   /**
-   * Compte une modification au mois et rend le total. `requestId` est porté
-   * par la demande et son nouvel essai (spec §5.4) : ils comptent une fois.
+   * Compte une demande qui modifie la partition et rend le total du mois. Son nouvel essai (même
+   * identifiant, même texte, une seule fois, spec §5.4) ne recompte pas ; tout autre
+   * réemploi d'un identifiant compte, pour qu'il ne contourne pas le forfait.
    */
-  async count(userId: string, requestId: string, renewsAt: string | null, now: Date): Promise<number> {
-    const request = await this.bump(`${userId}:r:${requestId}`, new Date(now.getTime() + REQUEST_TTL_MS));
+  async count(userId: string, turn: CountedTurn, renewsAt: string | null, now: Date): Promise<number> {
+    const digest = digestOf(turn.request);
+    const request = await this.bump(`${userId}:r:${turn.requestId}`, new Date(now.getTime() + REQUEST_TTL_MS), { digest });
     const end = periodEnd(renewsAt, now);
     const periodId = `${userId}:p:${end.toISOString()}`;
-    if (request.count > 1) return (await this.counters.findOne({ _id: periodId }))?.count ?? 0;
+    if (turn.retry && request.count === 2 && request.digest === digest) return (await this.counters.findOne({ _id: periodId }))?.count ?? 0;
     return (await this.bump(periodId, new Date(end.getTime() + MONTH_MS))).count;
+  }
+
+  /** La demande a déjà été comptée une fois, et une seule : son nouvel essai passe même au forfait épuisé. */
+  async retrying(userId: string, turn: Omit<CountedTurn, 'retry'>): Promise<boolean> {
+    const counter = await this.counters.findOne({ _id: `${userId}:r:${turn.requestId}` });
+    return counter?.count === 1 && counter.digest === digestOf(turn.request);
   }
 
   /**
@@ -130,9 +150,9 @@ export class AssistantStore {
     return null;
   }
 
-  private async bump(_id: string, expiresAt: Date): Promise<Counter> {
-    const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt } }, { upsert: true, returnDocument: 'after' });
-    return counter ?? { _id, count: 1, expiresAt };
+  private async bump(_id: string, expiresAt: Date, extra: Pick<Counter, 'digest'> = {}): Promise<Counter> {
+    const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt, ...extra } }, { upsert: true, returnDocument: 'after' });
+    return counter ?? { _id, count: 1, expiresAt, ...extra };
   }
 
   async spent(now: Date): Promise<number> {

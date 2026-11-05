@@ -26,12 +26,15 @@ const targetSchema = z.object({
 const commandSchema = z.object({ command: z.string().min(1).max(64), target: targetSchema.optional(), params: z.record(z.string(), z.unknown()).optional() });
 const commandsSchema = z.array(commandSchema).max(MAX_COMMANDS);
 
+/** En caractères, comme le compteur du navigateur (un emoji en vaut un) ; `max` en UTF-16 borne d'abord le coût. */
+const fits = (text: string) => [...text].length <= REQUEST_MAX;
+
 export const bodySchema = z.object({
   catalogVersion: z.string().regex(/^[0-9a-f]{8}$/),
   partKinds: z.array(z.string().min(1).max(32)).max(64),
   context: contextSchema,
-  history: z.array(z.object({ request: z.string().max(REQUEST_MAX), commands: commandsSchema })).max(HISTORY_MAX),
-  request: z.string().trim().min(1).max(REQUEST_MAX),
+  history: z.array(z.object({ request: z.string().max(2 * REQUEST_MAX).refine(fits), commands: commandsSchema })).max(HISTORY_MAX),
+  request: z.string().trim().min(1).max(2 * REQUEST_MAX).refine(fits),
   /** Porté par la demande et son nouvel essai : ils comptent une fois. */
   requestId: z.uuid(),
   retry: z.object({ commands: commandsSchema, error: z.enum(ERROR_CODES) }).optional(),
@@ -48,7 +51,7 @@ export type QuotaOutcome = { status: 200; body: Quota } | Failure;
 
 export interface ServiceDeps {
   identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  store: Pick<AssistantStore, 'spent' | 'quota' | 'throttle' | 'count' | 'spend' | 'record'>;
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'throttle' | 'count' | 'retrying' | 'spend' | 'record'>;
   model: ModelClient;
   modelName: string;
   monthlyBudgetUsd: number;
@@ -82,6 +85,10 @@ export async function readQuota(deps: ServiceDeps, cookie: string | undefined): 
 }
 
 /** Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. */
+/** Le nouvel essai d'une demande déjà comptée : il ne recompte pas, donc le forfait épuisé ne le bloque pas. */
+const retryOfCounted = (deps: ServiceDeps, { userId }: Identity, { retry, requestId, request }: ScoreEditBody) =>
+  retry ? deps.store.retrying(userId, { requestId, request }) : Promise.resolve(false);
+
 async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
   const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) return fail(400, 'invalid_body');
@@ -92,7 +99,7 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   const now = deps.now();
   if ((await deps.store.spent(now)) >= deps.monthlyBudgetUsd) return fail(503, 'assistant_paused');
   const quota = await quotaOf(deps, identity);
-  if (quota.used >= quota.limit) return { status: 402, body: { error: 'quota_exceeded', quota } };
+  if (quota.used >= quota.limit && !(await retryOfCounted(deps, identity, parsed.data))) return { status: 402, body: { error: 'quota_exceeded', quota } };
   const throttled = await deps.store.throttle(identity.userId, now);
   if (throttled) return { status: 429, body: { error: 'rate_limited', reason: throttled.reason, resetsAt: throttled.resetsAt.toISOString() } };
   return { identity, exported, body: parsed.data, quota };
@@ -132,6 +139,6 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.question ? { question: judged.question } : {}), ...('refuse' in judged.reply ? { code: judged.reply.refuse } : {}) };
   await deps.store.record(entry);
   await spend(deps, cost, now);
-  const used = 'commands' in judged.reply ? await deps.store.count(identity.userId, body.requestId, identity.renewsAt, now) : quota.used;
+  const used = 'commands' in judged.reply ? await deps.store.count(identity.userId, { requestId: body.requestId, request: body.request, retry: Boolean(body.retry) }, identity.renewsAt, now) : quota.used;
   return { status: 200, body: { ...judged.reply, quota: { ...quota, used } } };
 }
