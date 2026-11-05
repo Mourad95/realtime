@@ -165,10 +165,12 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   try {
     answered = await answer(deps, admitted);
   } catch (error) {
-    await release(deps, admitted);
+    // L'erreur d'origine dit la cause de la panne : un échec du rendu ne la remplace pas.
+    await release(deps, admitted).catch(() => undefined);
     throw error;
   }
   if (!answered.counted) await release(deps, admitted);
-  else if (admitted.hold === 'slot') await deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now);
+  // Les commandes sont comptées et payées : une demande non retenue les rend quand même, son nouvel essai prendra une place.
+  else if (admitted.hold === 'slot') await deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now).catch(() => undefined);
   return answered.outcome;
 }

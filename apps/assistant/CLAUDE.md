@@ -49,6 +49,11 @@ limite. Elle se rend quand la réponse ne modifie rien (question, refus, échec,
 débit dépassé). Le nouvel essai d'une demande comptée (même `requestId`, même
 texte) ne prend pas de place ; il se prend une seule fois.
 
+Contrepartie voulue : la place reste prise pendant l'appel au modèle. À une
+place de la limite, une demande lancée pendant qu'une autre attend sa réponse
+reçoit 402, même si la première finit par rendre sa place (question, refus).
+Le dépassement du forfait, lui, n'arrive plus.
+
 ## Données
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :

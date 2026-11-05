@@ -187,6 +187,20 @@ describe('scoreEdit', () => {
     expect(store.releaseSlot).toHaveBeenCalledTimes(2);
   });
 
+  it('une place qui ne se rend pas laisse remonter l’erreur d’origine', async () => {
+    const { all, store, complete } = deps();
+    complete.mockRejectedValueOnce(new TypeError('bug'));
+    store.releaseSlot.mockRejectedValueOnce(new Error('mongo'));
+    await expect(scoreEdit(all, body(), 'c')).rejects.toThrow('bug');
+  });
+
+  it('une demande comptée qui ne se retient pas rend quand même ses commandes', async () => {
+    const { all, store } = deps();
+    store.remember.mockRejectedValueOnce(new Error('mongo'));
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: { ...QUOTA, used: 4 } } });
+    expect(store.releaseSlot).not.toHaveBeenCalled();
+  });
+
   it('franchissement des 80 % : une alerte', async () => {
     const { all, store } = deps();
     store.spend.mockResolvedValue(true);
