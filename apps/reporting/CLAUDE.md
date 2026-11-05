@@ -31,8 +31,8 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   dans le même canal : les reprendre ferait doublon.
 - **`store.event`** (notifications Apple/Google, `store-event-message.ts`) :
   lu aussi, **quel que soit le relais** (`journal`), mais seulement si
-  `FEED_STORE_EVENTS=true`. À activer avant `ACCOUNT_EVENTS_SINK=queue` côté
-  `hub/api`, qui rend alors `notifyAppNews` muet. Format repris de
+  `FEED_STORE_EVENTS=true` (posé en prod et en préprod) : `hub/api` ne les
+  annonce plus lui-même depuis le retrait de `notifyAppNews`. Format repris de
   `hub/api/services/slackAppNews.js` (golden :
   `test/fixtures/store-event/golden.json`, régénéré par `generate.cjs`). Pas de
   garde du sujet (comme `notifyAppNews`) ; l'e-mail vient de `users` (« — » si

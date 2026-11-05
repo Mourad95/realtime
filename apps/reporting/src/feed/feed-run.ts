@@ -2,12 +2,11 @@
  * Un passage du fil : lire les faits nouveaux du journal, poster chacun au
  * plus une fois dans #ltm-app-news.
  *
- * Les faits de compte ne sont lus que de `relay: queue` : ceux de
- * `relay: script` sont déjà annoncés par l'Apps Script v57. À la bascule
- * `ACCOUNT_EVENTS_SINK`, chaque fait a donc exactement un annonceur, sans
- * doublon ni trou. Les `store.event` (`relay: journal` dans les deux modes) ne
- * sont lus que si `storeEvents` est posé, et seulement ceux écrits après la
- * première lecture : `notifyAppNews` a déjà annoncé les précédents.
+ * Les faits de compte ne sont lus que de `relay: queue` : les documents
+ * historiques en `relay: script` ont été annoncés par l'Apps Script v57, retiré
+ * depuis. Les `store.event` (`relay: journal`) ne sont lus que si `storeEvents`
+ * est posé, et seulement ceux écrits après la première lecture : les
+ * précédents ont été annoncés par l'ancien `notifyAppNews` de hub/api.
  */
 import type { PostOutcome, SlackMessage } from '../slack/slack-webhook';
 import { parseFeedFact, SUPERSEDED_REASON, type FeedFact } from './feed-fact';

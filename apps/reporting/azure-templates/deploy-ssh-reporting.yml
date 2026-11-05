@@ -12,8 +12,8 @@
 # SLACK_WEBHOOK_URL_ERROR en secret ; FACTS_DB, REPORTING_DB, ENV_TAG en clair.
 # Rapport du matin, facultatif (les deux ou aucune, en secret) :
 # STRIPE_KEY_HUB, STRIPE_KEY_LEGACY ; REPORT_SLACK=false le calcule sans le
-# poster (défaut hors prod). Facultatif aussi : FEED_STORE_EVENTS=true (le fil annonce
-# les notifications Apple et Google).
+# poster (défaut hors prod). FEED_STORE_EVENTS=true : le fil annonce les
+# notifications Apple et Google, que hub/api n'annonce plus lui-même.
 # =============================================================================
 parameters:
   - name: sshEndpoint
