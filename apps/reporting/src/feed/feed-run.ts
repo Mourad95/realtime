@@ -3,12 +3,10 @@
  * plus une fois dans #ltm-app-news.
  *
  * Les faits de compte ne sont lus que de `relay: queue` : les documents
- * historiques en `relay: script` ont été annoncés par l'Apps Script v57, que
- * hub/api n'appelle plus depuis le 2026-10-20 (mode `script` retiré par sa PR
- * 2124). Les `store.event` (`relay: journal`) ne sont lus que si `storeEvents`
- * est posé, et seulement ceux écrits après la première lecture : les
- * précédents ont été annoncés par `notifyAppNews` de hub/api (muet en `queue`
- * depuis sa PR 1232, retiré par sa PR 2124).
+ * historiques en `relay: script` ont été annoncés par l'Apps Script v57. Les
+ * `store.event` (`relay: journal`) ne sont lus que si `storeEvents` est posé, et
+ * seulement ceux écrits après la première lecture : les précédents ont été
+ * annoncés par hub/api (historique : wiki `03-bounded-contexts/notifications`).
  */
 import type { PostOutcome, SlackMessage } from '../slack/slack-webhook';
 import { parseFeedFact, SUPERSEDED_REASON, type FeedFact } from './feed-fact';
@@ -66,8 +64,8 @@ export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'pre
 }
 
 /**
- * Une notification store se poste sans garde du sujet : `notifyAppNews` les
- * annonçait toutes, y compris celles d'un compte sans adresse (« — »).
+ * Une notification store se poste sans garde du sujet : hub/api les annonçait
+ * toutes, y compris celles d'un compte sans adresse (« — »).
  */
 export async function decideStoreEvent(
   fact: StoreEventFact,
@@ -157,8 +155,7 @@ async function startingPoint(store: FeedStore, now: Date): Promise<Date> {
 
 /**
  * Où commencent les `store.event` : à la première lecture. Un `store.event`
- * antérieur a déjà été annoncé par `notifyAppNews` de hub/api ; les lire
- * doublerait le canal.
+ * antérieur a déjà été annoncé par hub/api ; les lire doublerait le canal.
  */
 async function storeEventsStart(deps: FeedDeps): Promise<Date | null> {
   if (!deps.storeEvents) return null;

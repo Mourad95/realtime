@@ -2,7 +2,7 @@
  * Le message d'une notification Apple ou Google dans #ltm-app-news : le Block
  * Kit de `hub/api` (`services/slackAppNews.js`, `buildPayload`), reproduit
  * champ pour champ. Avec `FEED_STORE_EVENTS=true`, le fil est le seul à
- * annoncer ces notifications (hub/api PR 2124 retire `notifyAppNews`).
+ * annoncer ces notifications.
  *
  * Deux écarts voulus, parce que le fait n'est pas l'objet de l'annonce :
  * l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
@@ -10,7 +10,7 @@
  * du fait, non celle de la réception.
  *
  * Une notification orpheline (aucun compte ne porte l'achat) n'avait pas de
- * message : `notifyAppNews` ne l'annonçait pas. Son en-tête le dit.
+ * message : hub/api ne l'annonçait pas. Son en-tête le dit.
  */
 import type { SlackMessage } from '../slack/slack-webhook';
 import { escapeMrkdwn, formatDate, formatLanguage, formatPrice, formatRelativeAge, productLabel, providerLabel, shortId } from './store-event-format';

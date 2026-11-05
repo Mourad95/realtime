@@ -32,12 +32,12 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 - **`store.event`** (notifications Apple/Google, `store-event-message.ts`) :
   lu aussi, **quel que soit le relais** (`journal`), mais seulement si
   `FEED_STORE_EVENTS=true` (posé en prod et en préprod, `printenv` de
-  `ltm-reporting` du 2026-11-05 12:55Z) : `hub/api` ne les annonce plus
-  lui-même (muet en `queue` depuis sa PR 1232, `notifyAppNews` retiré par sa
-  PR 2124). Format repris de
+  `ltm-reporting` du 2026-11-05 12:55Z) : `hub/api` ne les annonce pas, le fil
+  est le seul annonceur (historique : wiki `03-bounded-contexts/notifications`).
+  Format repris de
   `hub/api/services/slackAppNews.js` (golden :
   `test/fixtures/store-event/golden.json`, régénéré par `generate.cjs`). Pas de
-  garde du sujet (comme `notifyAppNews`) ; l'e-mail vient de `users` (« — » si
+  garde du sujet (comme hub/api avant le fil) ; l'e-mail vient de `users` (« — » si
   le compte n'est pas résolu). Un `store.event` sandbox reste étiqueté `PREPROD`.
 - **Pas de rafale d'historique** : le premier passage avec le drapeau ouvert
   pose `feed_store_events_since` (`feed_checkpoint`, une seule fois) ; seuls les
