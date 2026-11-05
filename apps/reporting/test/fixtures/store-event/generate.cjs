@@ -1,8 +1,8 @@
 'use strict';
 /**
  * Régénère les fichiers dorés du message d'une notification store à partir de
- * `hub/api`, référence du portage (`src/feed/store-event-message.ts`) tant que
- * `notifyAppNews` existe :
+ * `buildPayload` de `hub/api` (`services/slackAppNews.js`), référence du
+ * portage (`src/feed/store-event-message.ts`) :
  *
  *   TZ=Europe/Paris node apps/reporting/test/fixtures/store-event/generate.cjs <chemin de hub/api>
  *

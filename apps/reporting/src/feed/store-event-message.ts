@@ -1,7 +1,8 @@
 /**
  * Le message d'une notification Apple ou Google dans #ltm-app-news : le Block
  * Kit de `hub/api` (`services/slackAppNews.js`, `buildPayload`), reproduit
- * champ pour champ. Le fil est le seul à annoncer ces notifications.
+ * champ pour champ. Avec `FEED_STORE_EVENTS=true`, le fil est le seul à
+ * annoncer ces notifications (hub/api PR 2124 retire `notifyAppNews`).
  *
  * Deux écarts voulus, parce que le fait n'est pas l'objet de l'annonce :
  * l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
