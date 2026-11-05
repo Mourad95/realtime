@@ -1,6 +1,6 @@
 import type { Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { AssistantStore, JOURNAL_TTL_S, QUOTAS, type JournalEntry } from './store';
+import { AssistantStore, DAY_MAX, HOUR_MAX, JOURNAL_TTL_S, MONTHLY, periodEnd, type JournalEntry } from './store';
 
 type Doc = Record<string, unknown> & { _id: string };
 type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
@@ -56,24 +56,53 @@ describe('AssistantStore', () => {
     expect(JOURNAL_TTL_S).toBe(2_592_000);
   });
 
-  it('gratuit : 20 tours par jour ; le refusé ne consomme rien', async () => {
-    const { store, assistant_quota } = setup();
-    for (let index = 0; index < QUOTAS.free.day; index++) expect(await store.take('u', 'free', at(`2026-11-05T${String(index).padStart(2, '0')}:00:00Z`))).toBe(true);
-    expect(await store.take('u', 'free', at('2026-11-05T21:00:00Z'))).toBe(false);
-    expect(assistant_quota.docs.get('u:d:2026-11-05')!.count).toBe(20);
-    // Le jour, compté en premier, refuse : l'heure n'est pas entamée.
-    expect(assistant_quota.docs.has('u:h:2026-11-05T21')).toBe(false);
-    expect(await store.take('u', 'free', at('2026-11-06T00:00:00Z'))).toBe(true);
-    expect(await store.take('autre', 'free', at('2026-11-05T21:00:00Z'))).toBe(true);
+  it('quota par plan, remis à zéro avec les crédits de transcription', async () => {
+    expect(MONTHLY).toEqual({ free: 10, solo: 100, galaxy: 500, universe: 2000 });
+    const RECHARGE = '2026-11-18T09:30:00.000Z';
+    const { store } = setup();
+    expect(await store.quota('u', 'solo', RECHARGE, NOW)).toEqual({ plan: 'solo', limit: 100, used: 0, renewsAt: RECHARGE });
+    await store.count('u', 'r1', RECHARGE, NOW);
+    await store.count('u', 'r2', RECHARGE, NOW);
+    expect(await store.quota('u', 'solo', RECHARGE, NOW)).toMatchObject({ used: 2 });
+    // Changement de plan sans changer de date de recharge : le compteur entamé reste.
+    expect(await store.quota('u', 'galaxy', RECHARGE, NOW)).toEqual({ plan: 'galaxy', limit: 500, used: 2, renewsAt: RECHARGE });
+    // Le HUB a rechargé : nouvelle date, compteur neuf.
+    expect(await store.quota('u', 'solo', '2026-12-18T09:30:00.000Z', at('2026-11-18T09:31:00Z'))).toMatchObject({ used: 0 });
+    expect(await store.quota('autre', 'solo', RECHARGE, NOW)).toMatchObject({ used: 0 });
   });
 
-  it('payant : 200 par jour, mais 30 par heure', async () => {
+  it('sans recharge (gratuit, essai, pause) : le 1er du mois (UTC)', async () => {
+    expect(periodEnd(null, NOW)).toEqual(at('2026-12-01T00:00:00Z'));
+    expect(periodEnd(null, at('2026-12-31T23:59:59Z'))).toEqual(at('2027-01-01T00:00:00Z'));
+    const { store } = setup();
+    expect(await store.quota('u', 'free', null, NOW)).toEqual({ plan: 'free', limit: 10, used: 0, renewsAt: '2026-12-01T00:00:00.000Z' });
+  });
+
+  it('une demande et son nouvel essai comptent une fois', async () => {
     const { store, assistant_quota } = setup();
-    for (let index = 0; index < QUOTAS.paid.hour; index++) expect(await store.take('u', 'paid', NOW)).toBe(true);
-    expect(await store.take('u', 'paid', NOW)).toBe(false);
+    const RECHARGE = '2026-11-18T09:30:00.000Z';
+    expect(await store.count('u', 'r1', RECHARGE, NOW)).toBe(1);
+    expect(await store.count('u', 'r1', RECHARGE, NOW)).toBe(1);
+    expect(await store.count('u', 'r2', RECHARGE, NOW)).toBe(2);
+    // Gardé un mois après la recharge : une recharge en retard ne remet pas à zéro.
+    expect(assistant_quota.docs.get('u:p:2026-11-18T09:30:00.000Z')!.expiresAt).toEqual(at('2026-12-18T09:30:00Z'));
+    expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
+  });
+
+  it('30 appels par heure et 100 par jour ; le refusé ne consomme rien', async () => {
+    expect([HOUR_MAX, DAY_MAX]).toEqual([30, 100]);
+    const { store, assistant_quota } = setup();
+    for (let index = 0; index < HOUR_MAX; index++) expect(await store.throttle('u', NOW)).toBeNull();
+    expect(await store.throttle('u', NOW)).toEqual({ reason: 'quota_hour', resetsAt: at('2026-11-05T11:00:00Z') });
     expect(assistant_quota.docs.get('u:d:2026-11-05')!.count).toBe(30);
     expect(assistant_quota.docs.get('u:h:2026-11-05T10')!.expiresAt).toEqual(at('2026-11-05T12:15:00Z'));
-    expect(await store.take('u', 'paid', at('2026-11-05T11:00:00Z'))).toBe(true);
+    for (let hour = 11; hour < 21; hour++) for (let index = 0; index < 7; index++) await store.throttle('u', at(`2026-11-05T${hour}:00:00Z`));
+    expect(assistant_quota.docs.get('u:d:2026-11-05')!.count).toBe(DAY_MAX);
+    expect(await store.throttle('u', at('2026-11-05T21:00:00Z'))).toEqual({ reason: 'quota_day', resetsAt: at('2026-11-06T00:00:00Z') });
+    // Le jour, compté en premier, refuse : l'heure n'est pas entamée.
+    expect(assistant_quota.docs.has('u:h:2026-11-05T21')).toBe(false);
+    expect(await store.throttle('u', at('2026-11-06T00:00:00Z'))).toBeNull();
+    expect(await store.throttle('autre', at('2026-11-05T21:00:00Z'))).toBeNull();
   });
 
   it('budget : cumule le mois, alerte une seule fois au franchissement', async () => {

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { connectMongo, createAlert, createScoreEdit, MongoLifecycle } from './app.module';
+import { connectMongo, createAlert, createAssistant, MongoLifecycle } from './app.module';
 import type { AssistantConfig } from './config';
 
 const CONFIG_VALUE: AssistantConfig = {
@@ -29,15 +29,16 @@ describe('câblage', () => {
     await expect(connectMongo(CONFIG_VALUE)).rejects.toThrow('ECONNREFUSED');
   });
 
-  it('createScoreEdit lit sa seule base, pose les index, et juge un corps invalide sans appel réseau', async () => {
+  it('createAssistant lit sa seule base, pose les index, et juge un corps invalide sans appel réseau', async () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
     try {
       const { client, db, createIndex } = fakeClient();
-      const handle = await createScoreEdit(CONFIG_VALUE, client);
+      const handlers = await createAssistant(CONFIG_VALUE, client);
       expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant']);
       expect(createIndex).toHaveBeenCalledTimes(3);
-      expect(await handle({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

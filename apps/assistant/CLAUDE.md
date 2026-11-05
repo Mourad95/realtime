@@ -24,15 +24,29 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
    `401` anonyme, `403 support_session`, `503 assistant_unavailable` si le HUB
    ne répond pas. Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET` ;
 4. plafond mensuel atteint → `503 assistant_paused` ;
-5. quota (20/jour gratuit, 200/jour payant, 30/heure) → `429 quota_exceeded` ;
-6. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
+5. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
+6. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
+7. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
    échéance 20 s), jugement de la réponse contre le catalogue
-   (`apps/assistant/src/judge.ts`), journal, dépense.
+   (`apps/assistant/src/judge.ts`), journal, dépense. Seule une réponse
+   porteuse de `commands` compte au forfait, dédupliquée par `requestId` ;
+   la réponse 200 porte la jauge `quota`.
+
+`GET /api/assistant/quota` rend la jauge du bouton Forfait
+(`{plan, limit, used, renewsAt}`).
+
+Forfait (`apps/assistant/src/store.ts`, `MONTHLY`) : 10 gratuit, 100 Solo,
+500 Galaxy, 2000 Universe. La période se cale sur la recharge des crédits de
+transcription : le HUB rend `renewsAt` dans l'identité (même calcul que le
+plugin desktop, `nextCreditsResetAt`). Quand le HUB recharge, la date change,
+la clé du compteur aussi : aucun cron ici. Sans recharge (gratuit, essai,
+pause), la période finit le 1er du mois suivant, UTC. Un changement de plan
+qui déplace la date de recharge remet le compteur à zéro.
 
 ## Données
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
-`assistant_quota` (TTL), `assistant_budget` (un document par mois),
+`assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
 `assistant_journal` (TTL 30 jours). L'alerte à 80 % du plafond part une fois
 par mois sur le webhook des erreurs.
 

@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
 import { anthropicClient } from './anthropic';
-import { AssistantController, SCORE_EDIT, type ScoreEditHandler } from './assistant.controller';
+import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
 import { identityClient } from './identity';
-import { scoreEdit } from './service';
+import { readQuota, scoreEdit } from './service';
 import { postToSlack } from './slack/slack-webhook';
 import { AssistantStore } from './store';
 
@@ -34,7 +34,7 @@ export function createAlert(config: AssistantConfig, logger: Logger) {
   };
 }
 
-export async function createScoreEdit(config: AssistantConfig, client: MongoClient): Promise<ScoreEditHandler> {
+export async function createAssistant(config: AssistantConfig, client: MongoClient): Promise<AssistantHandlers> {
   const store = new AssistantStore(client.db(config.db));
   await store.ensureIndexes();
   const deps = {
@@ -47,7 +47,7 @@ export async function createScoreEdit(config: AssistantConfig, client: MongoClie
     now: () => new Date(),
     clock: () => performance.now(),
   };
-  return (raw, cookie) => scoreEdit(deps, raw, cookie);
+  return { scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie), quota: (cookie) => readQuota(deps, cookie) };
 }
 
 @Module({
@@ -56,7 +56,7 @@ export async function createScoreEdit(config: AssistantConfig, client: MongoClie
     { provide: CONFIG, useFactory: () => readConfig(process.env) },
     { provide: MongoClient, useFactory: connectMongo, inject: [CONFIG] },
     MongoLifecycle,
-    { provide: SCORE_EDIT, useFactory: createScoreEdit, inject: [CONFIG, MongoClient] },
+    { provide: ASSISTANT, useFactory: createAssistant, inject: [CONFIG, MongoClient] },
   ],
 })
 export class AppModule {}

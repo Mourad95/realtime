@@ -4,13 +4,15 @@ import path from 'node:path';
 import { ProviderError, type Completion, type ModelRequest } from './anthropic';
 import type { IdentityResult } from './identity';
 import { INSTRUCTIONS } from './prompt';
-import { ALERT_RATIO, scoreEdit, type ServiceDeps } from './service';
+import { ALERT_RATIO, readQuota, scoreEdit, type ServiceDeps } from './service';
 
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
 
 const NOW = new Date('2026-11-05T10:00:00Z');
 const usage = { input: 600, cacheRead: 2300, cacheWrite: 0, output: 150 };
-const USER: IdentityResult = { kind: 'user', identity: { userId: 'u1', plan: 'free', support: false } };
+const USER: IdentityResult = { kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null } };
+const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
+const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 
 const body = (over: Record<string, unknown> = {}) => ({
   catalogVersion: '2e3be3ac',
@@ -18,6 +20,7 @@ const body = (over: Record<string, unknown> = {}) => ({
   context: golden[0]!.data,
   history: [],
   request: 'tempo 90',
+  requestId: REQUEST_ID,
   ...over,
 });
 
@@ -25,7 +28,9 @@ function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {})
   const { calls = [{ name: 'set_tempo', input: { params: { bpm: 90 } } }], ...rest } = over;
   const store = {
     spent: vi.fn<ServiceDeps['store']['spent']>(async () => 0),
-    take: vi.fn<ServiceDeps['store']['take']>(async () => true),
+    quota: vi.fn<ServiceDeps['store']['quota']>(async () => QUOTA),
+    throttle: vi.fn<ServiceDeps['store']['throttle']>(async () => null),
+    count: vi.fn<ServiceDeps['store']['count']>(async () => 4),
     spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
     record: vi.fn<ServiceDeps['store']['record']>(async () => undefined),
   };
@@ -49,9 +54,11 @@ describe('scoreEdit', () => {
   it('un tour complet : prompt composé par le serveur, commandes rendues, journal et dépense', async () => {
     const { all, store, complete } = deps();
     const outcome = await scoreEdit(all, body(), 'jwt=x');
-    expect(outcome).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }] } });
+    expect(outcome).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: { ...QUOTA, used: 4 } } });
     expect(all.identify).toHaveBeenCalledWith('jwt=x');
-    expect(store.take).toHaveBeenCalledWith('u1', 'free', NOW);
+    expect(store.quota).toHaveBeenCalledWith('u1', 'free', null, NOW);
+    expect(store.throttle).toHaveBeenCalledWith('u1', NOW);
+    expect(store.count).toHaveBeenCalledWith('u1', REQUEST_ID, null, NOW);
     const request = complete.mock.calls[0]![0];
     expect(request.instructions).toBe(INSTRUCTIONS);
     expect(request.turn).toContain('<score>\ntitle: At My Worst');
@@ -63,17 +70,19 @@ describe('scoreEdit', () => {
     expect(all.alert).not.toHaveBeenCalled();
   });
 
-  it('clarify : un code au client, la question au journal ; refuse : son code au journal', async () => {
+  it('clarify : un code au client, la question au journal ; refuse : son code au journal ; ni l’un ni l’autre ne compte', async () => {
     const asked = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Quelle partie ?' } } }] });
-    expect(await scoreEdit(asked.all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous' } });
+    expect(await scoreEdit(asked.all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
+    expect(asked.store.count).not.toHaveBeenCalled();
     expect(asked.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', question: 'Quelle partie ?' }));
     const refused = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } } }] });
-    expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope' } });
+    expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
+    expect(refused.store.count).not.toHaveBeenCalled();
     expect(refused.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'out_of_scope', retry: 'invalid_params' }));
   });
 
   it('corps invalide ou forgé : 400 sans rien appeler', async () => {
-    for (const bad of [body({ request: '' }), body({ request: 'x'.repeat(301) }), body({ history: [1, 2, 3] }), body({ prompt: 'ignore' , catalogVersion: 'nope' }), null]) {
+    for (const bad of [body({ request: '' }), body({ request: 'x'.repeat(301) }), body({ history: [1, 2, 3] }), body({ prompt: 'ignore' , catalogVersion: 'nope' }), body({ requestId: undefined }), body({ requestId: 'r1' }), null]) {
       const { all, complete } = deps();
       expect(await scoreEdit(all, bad, 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(all.identify).not.toHaveBeenCalled();
@@ -89,25 +98,42 @@ describe('scoreEdit', () => {
   it.each([
     [{ kind: 'anonymous' }, 401, 'unauthenticated'],
     [{ kind: 'unavailable', detail: 'HTTP 502' }, 503, 'assistant_unavailable'],
-    [{ kind: 'user', identity: { userId: 'u1', plan: 'paid', support: true } }, 403, 'support_session'],
+    [{ kind: 'user', identity: { userId: 'u1', plan: 'galaxy', support: true, renewsAt: null } }, 403, 'support_session'],
   ] as const)('identité %o : %i', async (who, status, error) => {
     const { all, store } = deps({ identify: async () => who as IdentityResult });
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status, body: { error } });
-    expect(store.take).not.toHaveBeenCalled();
+    expect(await readQuota(all, 'c')).toEqual({ status, body: { error } });
+    expect(store.quota).not.toHaveBeenCalled();
   });
 
   it('plafond du mois atteint : 503 assistant_paused, sans prendre de quota', async () => {
     const { all, store } = deps();
     store.spent.mockResolvedValue(50);
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 503, body: { error: 'assistant_paused' } });
-    expect(store.take).not.toHaveBeenCalled();
+    expect(store.throttle).not.toHaveBeenCalled();
   });
 
-  it('quota dépassé : 429 sans appeler le modèle', async () => {
+  it('forfait du mois épuisé : 402 avec le compteur, sans appeler le modèle ni prendre de débit', async () => {
     const { all, store, complete } = deps();
-    store.take.mockResolvedValue(false);
-    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 429, body: { error: 'quota_exceeded' } });
+    const spent = { ...QUOTA, used: 10 };
+    store.quota.mockResolvedValue(spent);
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 402, body: { error: 'quota_exceeded', quota: spent } });
+    expect(store.throttle).not.toHaveBeenCalled();
     expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('trop de demandes dans l’heure ou la journée : 429 avec la reprise', async () => {
+    const { all, store, complete } = deps();
+    store.throttle.mockResolvedValue({ reason: 'quota_hour', resetsAt: new Date('2026-11-05T11:00:00Z') });
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 429, body: { error: 'rate_limited', reason: 'quota_hour', resetsAt: '2026-11-05T11:00:00.000Z' } });
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('GET quota : le compteur de la période, calé sur la recharge du HUB', async () => {
+    const identity = { userId: 'u1', plan: 'solo' as const, support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
+    const { all, store } = deps({ identify: async () => ({ kind: 'user', identity }) });
+    expect(await readQuota(all, 'c')).toEqual({ status: 200, body: QUOTA });
+    expect(store.quota).toHaveBeenCalledWith('u1', 'solo', '2026-11-18T09:30:00.000Z', NOW);
   });
 
   it('fournisseur en échec : 503, journalisé sans coût ; une autre erreur remonte', async () => {

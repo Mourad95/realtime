@@ -6,12 +6,13 @@ import { ERROR_CODES, MAX_COMMANDS, type ScoreEditReply } from './contract';
 import type { Identity, IdentityResult } from './identity';
 import { judge } from './judge';
 import { composeTurn, HISTORY_MAX, INSTRUCTIONS, REQUEST_MAX } from './prompt';
-import type { AssistantStore, JournalEntry } from './store';
+import type { AssistantStore, JournalEntry, Quota, Throttled } from './store';
 
 /**
  * Un tour `score.edit` (spec Chopy §5, §7) : corps borné, version du
- * catalogue, identité jugée par le HUB, plafond du mois, quota, puis le
- * modèle et le juge. Le client n'envoie jamais de prompt : le serveur le
+ * catalogue, identité jugée par le HUB, plafond du mois, forfait du plan,
+ * débit, puis le modèle et le juge. Seule une réponse `commands` compte au
+ * forfait (maquette v2 §4 bis). Le client n'envoie jamais de prompt : le serveur le
  * compose.
  */
 
@@ -31,16 +32,23 @@ export const bodySchema = z.object({
   context: contextSchema,
   history: z.array(z.object({ request: z.string().max(REQUEST_MAX), commands: commandsSchema })).max(HISTORY_MAX),
   request: z.string().trim().min(1).max(REQUEST_MAX),
+  /** Porté par la demande et son nouvel essai : ils comptent une fois. */
+  requestId: z.uuid(),
   retry: z.object({ commands: commandsSchema, error: z.enum(ERROR_CODES) }).optional(),
 });
 export type ScoreEditBody = z.infer<typeof bodySchema>;
 
-export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'quota_exceeded' | 'assistant_paused' | 'assistant_unavailable';
-export type Outcome = { status: 200; body: ScoreEditReply } | { status: 400 | 401 | 403 | 409 | 429 | 503; body: { error: ErrorName } };
+export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'assistant_paused' | 'assistant_unavailable';
+export type Failure =
+  | { status: 400 | 401 | 403 | 409 | 503; body: { error: ErrorName } }
+  | { status: 402; body: { error: 'quota_exceeded'; quota: Quota } }
+  | { status: 429; body: { error: 'rate_limited'; reason: Throttled['reason']; resetsAt: string } };
+export type Outcome = { status: 200; body: ScoreEditReply & { quota: Quota } } | Failure;
+export type QuotaOutcome = { status: 200; body: Quota } | Failure;
 
 export interface ServiceDeps {
   identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  store: Pick<AssistantStore, 'spent' | 'take' | 'spend' | 'record'>;
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'throttle' | 'count' | 'spend' | 'record'>;
   model: ModelClient;
   modelName: string;
   monthlyBudgetUsd: number;
@@ -52,24 +60,42 @@ export interface ServiceDeps {
 
 export const ALERT_RATIO = 0.8;
 
-const fail = (status: Exclude<Outcome['status'], 200>, error: ErrorName): Outcome => ({ status, body: { error } });
+const fail = (status: 400 | 401 | 403 | 409 | 503, error: ErrorName): Failure => ({ status, body: { error } });
 
-type Admitted = { identity: Identity; exported: CatalogExport; body: ScoreEditBody };
+type Admitted = { identity: Identity; exported: CatalogExport; body: ScoreEditBody; quota: Quota };
 
-/** Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. */
-async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Outcome | Admitted> {
-  const parsed = bodySchema.safeParse(raw);
-  if (!parsed.success) return fail(400, 'invalid_body');
-  const exported = CATALOGS.get(parsed.data.catalogVersion);
-  if (!exported) return fail(409, 'catalog_outdated');
+async function identify(deps: ServiceDeps, cookie: string | undefined): Promise<Failure | Identity> {
   const who = await deps.identify(cookie);
   if (who.kind === 'anonymous') return fail(401, 'unauthenticated');
   if (who.kind === 'unavailable') return fail(503, 'assistant_unavailable');
   if (who.identity.support) return fail(403, 'support_session');
+  return who.identity;
+}
+
+const quotaOf = (deps: ServiceDeps, { userId, plan, renewsAt }: Identity) => deps.store.quota(userId, plan, renewsAt, deps.now());
+
+/** `GET /api/assistant/quota` : la jauge du bouton Forfait. */
+export async function readQuota(deps: ServiceDeps, cookie: string | undefined): Promise<QuotaOutcome> {
+  const identity = await identify(deps, cookie);
+  if ('status' in identity) return identity;
+  return { status: 200, body: await quotaOf(deps, identity) };
+}
+
+/** Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. */
+async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
+  const parsed = bodySchema.safeParse(raw);
+  if (!parsed.success) return fail(400, 'invalid_body');
+  const exported = CATALOGS.get(parsed.data.catalogVersion);
+  if (!exported) return fail(409, 'catalog_outdated');
+  const identity = await identify(deps, cookie);
+  if ('status' in identity) return identity;
   const now = deps.now();
   if ((await deps.store.spent(now)) >= deps.monthlyBudgetUsd) return fail(503, 'assistant_paused');
-  if (!(await deps.store.take(who.identity.userId, who.identity.plan, now))) return fail(429, 'quota_exceeded');
-  return { identity: who.identity, exported, body: parsed.data };
+  const quota = await quotaOf(deps, identity);
+  if (quota.used >= quota.limit) return { status: 402, body: { error: 'quota_exceeded', quota } };
+  const throttled = await deps.store.throttle(identity.userId, now);
+  if (throttled) return { status: 429, body: { error: 'rate_limited', reason: throttled.reason, resetsAt: throttled.resetsAt.toISOString() } };
+  return { identity, exported, body: parsed.data, quota };
 }
 
 async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<{ completion: Completion; tools: ReturnType<typeof catalogFor>['tools'] } | ProviderError> {
@@ -95,7 +121,7 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   const start = deps.clock();
   const result = await complete(deps, admitted);
   const now = deps.now();
-  const { body, identity } = admitted;
+  const { body, identity, quota } = admitted;
   const base = { at: now, userId: identity.userId, catalogVersion: body.catalogVersion, model: deps.modelName, latencyMs: Math.round(deps.clock() - start), request: body.request, ...(body.retry ? { retry: body.retry.error } : {}) };
   if (result instanceof ProviderError) {
     await deps.store.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail });
@@ -106,5 +132,6 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.question ? { question: judged.question } : {}), ...('refuse' in judged.reply ? { code: judged.reply.refuse } : {}) };
   await deps.store.record(entry);
   await spend(deps, cost, now);
-  return { status: 200, body: judged.reply };
+  const used = 'commands' in judged.reply ? await deps.store.count(identity.userId, body.requestId, identity.renewsAt, now) : quota.used;
+  return { status: 200, body: { ...judged.reply, quota: { ...quota, used } } };
 }

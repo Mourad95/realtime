@@ -6,10 +6,25 @@ import type { Collection, Db } from 'mongodb';
  * base du HUB.
  */
 
-export const QUOTAS = { free: { day: 20, hour: 30 }, paid: { day: 200, hour: 30 } } as const;
+/** Modifications Chopy par mois et par plan (spec §7.1, maquette v2 §4 bis). */
+export const MONTHLY = { free: 10, solo: 100, galaxy: 500, universe: 2000 } as const;
+/** Appels au modèle, tous plans : un script ne vide pas un quota en une soirée. */
+export const HOUR_MAX = 30;
+export const DAY_MAX = 100;
 export const JOURNAL_TTL_S = 30 * 24 * 3600;
+const REQUEST_TTL_MS = 24 * 3600_000;
 
-export type Plan = keyof typeof QUOTAS;
+export type Plan = keyof typeof MONTHLY;
+
+export interface Quota {
+  plan: Plan;
+  limit: number;
+  used: number;
+  /** La remise à zéro (ISO) : la recharge des crédits de transcription, sinon le 1er du mois. */
+  renewsAt: string;
+}
+
+export type Throttled = { reason: 'quota_hour' | 'quota_day'; resetsAt: Date };
 
 interface Counter {
   _id: string;
@@ -43,6 +58,17 @@ export interface JournalEntry {
 const isoDay = (now: Date) => now.toISOString().slice(0, 10);
 const isoHour = (now: Date) => now.toISOString().slice(0, 13);
 export const monthKey = (now: Date) => now.toISOString().slice(0, 7);
+const MONTH_MS = 30 * 24 * 3600_000;
+
+/**
+ * La fin de la période du quota : la prochaine recharge des crédits de
+ * transcription que rend le HUB (`renewsAt` de l'identité), pour que Chopy et
+ * les crédits repartent le même jour. Sans recharge (gratuit, essai, pause) :
+ * le 1er du mois suivant (UTC).
+ */
+export function periodEnd(renewsAt: string | null, now: Date): Date {
+  return renewsAt ? new Date(renewsAt) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+}
 
 export class AssistantStore {
   private readonly counters: Collection<Counter>;
@@ -61,29 +87,52 @@ export class AssistantStore {
     await this.journal.createIndex({ userId: 1, at: -1 });
   }
 
+  /** La période porte le nom de sa fin : le HUB recharge, la date change, le compteur repart de zéro. */
+  async quota(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Quota> {
+    const end = periodEnd(renewsAt, now);
+    const counter = await this.counters.findOne({ _id: `${userId}:p:${end.toISOString()}` });
+    return { plan, limit: MONTHLY[plan], used: counter?.count ?? 0, renewsAt: end.toISOString() };
+  }
+
   /**
-   * Prend une place dans le quota du jour et de l'heure (UTC). Un dépassement
-   * rend la place prise : un client refusé ne consomme rien.
+   * Compte une modification au mois et rend le total. `requestId` est porté
+   * par la demande et son nouvel essai (spec §5.4) : ils comptent une fois.
    */
-  async take(userId: string, plan: Plan, now: Date): Promise<boolean> {
+  async count(userId: string, requestId: string, renewsAt: string | null, now: Date): Promise<number> {
+    const request = await this.bump(`${userId}:r:${requestId}`, new Date(now.getTime() + REQUEST_TTL_MS));
+    const end = periodEnd(renewsAt, now);
+    const periodId = `${userId}:p:${end.toISOString()}`;
+    if (request.count > 1) return (await this.counters.findOne({ _id: periodId }))?.count ?? 0;
+    return (await this.bump(periodId, new Date(end.getTime() + MONTH_MS))).count;
+  }
+
+  /**
+   * Prend une place dans les limites du jour et de l'heure (UTC), pour tout
+   * appel au modèle. Un dépassement rend la place prise : un client refusé ne
+   * consomme rien.
+   */
+  async throttle(userId: string, now: Date): Promise<Throttled | null> {
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+    const hour = new Date(Math.floor(now.getTime() / 3600_000) * 3600_000 + 3600_000);
     const windows = [
-      { id: `${userId}:d:${isoDay(now)}`, limit: QUOTAS[plan].day, ttlMs: 26 * 3600_000 },
-      { id: `${userId}:h:${isoHour(now)}`, limit: QUOTAS[plan].hour, ttlMs: 2 * 3600_000 },
+      { id: `${userId}:d:${isoDay(now)}`, limit: DAY_MAX, ttlMs: 26 * 3600_000, reason: 'quota_day' as const, resetsAt: day },
+      { id: `${userId}:h:${isoHour(now)}`, limit: HOUR_MAX, ttlMs: 2 * 3600_000, reason: 'quota_hour' as const, resetsAt: hour },
     ];
     const taken: string[] = [];
-    for (const { id, limit, ttlMs } of windows) {
-      const counter = await this.counters.findOneAndUpdate(
-        { _id: id },
-        { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(now.getTime() + ttlMs) } },
-        { upsert: true, returnDocument: 'after' },
-      );
+    for (const { id, limit, ttlMs, reason, resetsAt } of windows) {
+      const counter = await this.bump(id, new Date(now.getTime() + ttlMs));
       taken.push(id);
-      if ((counter?.count ?? 0) > limit) {
+      if (counter.count > limit) {
         await this.counters.updateMany({ _id: { $in: taken } }, { $inc: { count: -1 } });
-        return false;
+        return { reason, resetsAt };
       }
     }
-    return true;
+    return null;
+  }
+
+  private async bump(_id: string, expiresAt: Date): Promise<Counter> {
+    const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt } }, { upsert: true, returnDocument: 'after' });
+    return counter ?? { _id, count: 1, expiresAt };
   }
 
   async spent(now: Date): Promise<number> {
