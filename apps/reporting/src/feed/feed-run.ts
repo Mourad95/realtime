@@ -40,9 +40,9 @@ export interface FeedDeps {
   store: FeedStore;
   post: (message: string | SlackMessage) => Promise<PostOutcome>;
   alerts: FeedAlerts;
-  /** `[PREPROD] ` hors prod : le rapport ignore ces messages. */
+  /** `[PREPROD] ` hors prod, vide en prod. */
   prefix: string;
-  /** L'environnement d'une notification store : `[PREPROD]` dans son en-tête, rien en prod ; toujours dans son pied. */
+  /** L'environnement d'une notification store : `[PREPROD]` et `env PREPROD` dans son message, rien en prod. */
   envTag: 'PROD' | 'PREPROD';
   /** Annoncer aussi les `store.event`. */
   storeEvents: boolean;

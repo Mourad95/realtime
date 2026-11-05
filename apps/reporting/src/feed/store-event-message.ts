@@ -4,12 +4,11 @@
  * champ pour champ. Avec `FEED_STORE_EVENTS=true` et hub/api en `queue`
  * (`notifyAppNews` muet), le fil est le seul à annoncer ces notifications.
  *
- * La prod ne porte d'étiquette ni dans l'en-tête et le texte, ni dans le pied,
- * comme le reste du fil (retiré le 2026-11-05). Deux autres écarts voulus, parce que le fait
- * n'est pas l'objet de l'annonce :
- * l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
- * compte est absent ou inconnu), et la date du pied est celle de l'écriture
- * du fait, non celle de la réception.
+ * Trois écarts voulus :
+ * - la prod ne porte aucune étiquette, comme le reste du fil ;
+ * - l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
+ *   compte est absent ou inconnu) ;
+ * - la date du pied est celle de l'écriture du fait, non celle de la réception.
  *
  * Une notification orpheline (aucun compte ne porte l'achat) n'avait pas de
  * message : hub/api ne l'annonçait pas. Son en-tête le dit.

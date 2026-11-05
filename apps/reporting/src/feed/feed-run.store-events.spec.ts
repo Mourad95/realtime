@@ -80,7 +80,7 @@ describe('le fil et les store.event', () => {
     it('annonce une notification Apple réelle sans compte : Apple n’alimente pas les deux environnements', async () => {
       const { store, posted, deps, tick, primed } = setup([]);
       deps.envTag = 'PREPROD';
-      await primed(storeEvent('apple', after(30), { orphan: true, userId: undefined }));
+      await primed(storeEvent('apple', after(30), { store: 'apple', orphan: true, userId: undefined }));
       await tick();
       expect(textOf(posted[0])).toBe('🔁 [PREPROD] Renouvellement (rebill) — (no email)');
       expect(store.posts.get('apple')?.status).toBe('sent');
