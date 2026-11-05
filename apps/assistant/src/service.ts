@@ -1,0 +1,176 @@
+import { z } from 'zod';
+import { costUsd, ProviderError, type Completion, type ModelClient } from './anthropic';
+import { CATALOGS, catalogFor, type CatalogExport } from './catalog/catalog';
+import { contextSchema, renderAssistantContext } from './context/context';
+import { ERROR_CODES, MAX_COMMANDS, type ScoreEditReply } from './contract';
+import type { Identity, IdentityResult } from './identity';
+import { judge } from './judge';
+import { composeTurn, HISTORY_MAX, INSTRUCTIONS, REQUEST_MAX } from './prompt';
+import type { AssistantStore, JournalEntry, Quota, Throttled } from './store';
+
+/**
+ * Un tour `score.edit` (spec Chopy §5, §7) : corps borné, version du
+ * catalogue, identité jugée par le HUB, plafond du mois, forfait du plan,
+ * débit, puis le modèle et le juge. Seule une réponse `commands` compte au
+ * forfait (maquette v2 §4 bis) : la place se réserve avant le modèle et se rend
+ * quand la réponse ne modifie rien. Le client n'envoie jamais de prompt : le serveur le
+ * compose.
+ */
+
+const targetSchema = z.object({
+  scope: z.enum(['selection', 'measures', 'part', 'all']),
+  fromMeasure: z.int().positive().optional(),
+  toMeasure: z.int().positive().optional(),
+  part: z.int().positive().optional(),
+  staff: z.int().positive().optional(),
+});
+const commandSchema = z.object({ command: z.string().min(1).max(64), target: targetSchema.optional(), params: z.record(z.string(), z.unknown()).optional() });
+const commandsSchema = z.array(commandSchema).max(MAX_COMMANDS);
+
+/** En caractères, comme le compteur du navigateur (un emoji en vaut un) ; `max` en UTF-16 borne d'abord le coût. */
+const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
+
+export const bodySchema = z.object({
+  catalogVersion: z.string().regex(/^[0-9a-f]{8}$/),
+  partKinds: z.array(z.string().min(1).max(32)).max(64),
+  context: contextSchema,
+  history: z.array(z.object({ request: z.string().max(2 * REQUEST_MAX).refine(fits), commands: commandsSchema })).max(HISTORY_MAX),
+  request: z.string().trim().min(1).max(2 * REQUEST_MAX).refine(fits),
+  /** Porté par la demande et son nouvel essai : ils comptent une fois. */
+  requestId: z.uuid(),
+  retry: z.object({ commands: commandsSchema, error: z.enum(ERROR_CODES) }).optional(),
+});
+export type ScoreEditBody = z.infer<typeof bodySchema>;
+
+export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'assistant_paused' | 'assistant_unavailable';
+export type Failure =
+  | { status: 400 | 401 | 403 | 409 | 503; body: { error: ErrorName } }
+  | { status: 402; body: { error: 'quota_exceeded'; quota: Quota } }
+  | { status: 429; body: { error: 'rate_limited'; reason: Throttled['reason']; resetsAt: string } };
+export type Outcome = { status: 200; body: ScoreEditReply & { quota: Quota } } | Failure;
+export type QuotaOutcome = { status: 200; body: Quota } | Failure;
+
+export interface ServiceDeps {
+  identify: (cookie: string | undefined) => Promise<IdentityResult>;
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'spend' | 'record'>;
+  model: ModelClient;
+  modelName: string;
+  monthlyBudgetUsd: number;
+  /** Alerte à 80 % du plafond ; ne lève pas. */
+  alert: (text: string) => Promise<unknown>;
+  now: () => Date;
+  clock: () => number;
+}
+
+export const ALERT_RATIO = 0.8;
+
+const fail = (status: 400 | 401 | 403 | 409 | 503, error: ErrorName): Failure => ({ status, body: { error } });
+
+/** `slot` : une place du forfait réservée ; `retry` : le nouvel essai d'une demande déjà comptée. */
+type Hold = { hold: 'slot' | 'retry'; quota: Quota };
+type Admitted = Hold & { identity: Identity; exported: CatalogExport; body: ScoreEditBody; now: Date };
+
+async function identify(deps: ServiceDeps, cookie: string | undefined): Promise<Failure | Identity> {
+  const who = await deps.identify(cookie);
+  if (who.kind === 'anonymous') return fail(401, 'unauthenticated');
+  if (who.kind === 'unavailable') return fail(503, 'assistant_unavailable');
+  if (who.identity.support) return fail(403, 'support_session');
+  return who.identity;
+}
+
+const quotaOf = (deps: ServiceDeps, { userId, plan, renewsAt }: Identity) => deps.store.quota(userId, plan, renewsAt, deps.now());
+
+/** `GET /api/assistant/quota` : la jauge du bouton Forfait. */
+export async function readQuota(deps: ServiceDeps, cookie: string | undefined): Promise<QuotaOutcome> {
+  const identity = await identify(deps, cookie);
+  if ('status' in identity) return identity;
+  return { status: 200, body: await quotaOf(deps, identity) };
+}
+
+/** Le nouvel essai d'une demande déjà comptée ne reprend pas de place : le forfait épuisé ne le bloque pas. */
+async function hold(deps: ServiceDeps, { userId, plan, renewsAt }: Identity, { retry, requestId, request }: ScoreEditBody, now: Date): Promise<Failure | Hold> {
+  if (retry && (await deps.store.claimRetry(userId, { requestId, request }))) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+  const quota = await deps.store.reserve(userId, plan, renewsAt, now);
+  if (quota) return { hold: 'slot', quota };
+  return { status: 402, body: { error: 'quota_exceeded', quota: await deps.store.quota(userId, plan, renewsAt, now) } };
+}
+
+/** Rend ce que `hold` a pris, pour une demande qui ne compte pas. */
+const release = (deps: ServiceDeps, { hold, identity, body, now }: Admitted) =>
+  hold === 'retry' ? deps.store.releaseRetry(identity.userId, body.requestId) : deps.store.releaseSlot(identity.userId, identity.renewsAt, now);
+
+/** Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. */
+async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
+  const parsed = bodySchema.safeParse(raw);
+  if (!parsed.success) return fail(400, 'invalid_body');
+  const exported = CATALOGS.get(parsed.data.catalogVersion);
+  if (!exported) return fail(409, 'catalog_outdated');
+  const identity = await identify(deps, cookie);
+  if ('status' in identity) return identity;
+  const now = deps.now();
+  // Le plafond ne se réserve pas : des tours simultanés peuvent le dépasser, d'au plus un tour chacun (MAX_TOKENS en sortie).
+  if ((await deps.store.spent(now)) >= deps.monthlyBudgetUsd) return fail(503, 'assistant_paused');
+  const held = await hold(deps, identity, parsed.data, now);
+  if ('status' in held) return held;
+  const admitted: Admitted = { ...held, identity, exported, body: parsed.data, now };
+  const throttled = await deps.store.throttle(identity.userId, now);
+  if (!throttled) return admitted;
+  await release(deps, admitted);
+  return { status: 429, body: { error: 'rate_limited', reason: throttled.reason, resetsAt: throttled.resetsAt.toISOString() } };
+}
+
+async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<{ completion: Completion; tools: ReturnType<typeof catalogFor>['tools'] } | ProviderError> {
+  const catalog = catalogFor(exported, new Set(body.partKinds));
+  const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
+  try {
+    return { completion: await deps.model.complete({ instructions: INSTRUCTIONS, catalog: catalog.text, tools: catalog.tools, turn }), tools: catalog.tools };
+  } catch (error) {
+    if (error instanceof ProviderError) return error;
+    throw error;
+  }
+}
+
+/** Ajoute le coût au mois et alerte une fois au franchissement de 80 %, sans attendre l'alerte : la réponse n'en dépend pas. */
+async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
+  if (!(await deps.store.spend(usd, now, ALERT_RATIO * deps.monthlyBudgetUsd))) return;
+  void deps.alert(`Assistant Chopy : ${Math.round(ALERT_RATIO * 100)} % du plafond mensuel de ${deps.monthlyBudgetUsd} $ atteint. Au plafond, la route rend 503 assistant_paused.`).catch(() => undefined);
+}
+
+/** Le modèle, le juge et le journal ; `counted` dit si la demande garde ce que `hold` a pris. */
+async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; counted: boolean }> {
+  const start = deps.clock();
+  const result = await complete(deps, admitted);
+  const now = deps.now();
+  const { body, identity, quota } = admitted;
+  const base = { at: now, userId: identity.userId, catalogVersion: body.catalogVersion, model: deps.modelName, latencyMs: Math.round(deps.clock() - start), request: body.request, ...(body.retry ? { retry: body.retry.error } : {}) };
+  if (result instanceof ProviderError) {
+    await deps.store.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail });
+    return { outcome: fail(503, 'assistant_unavailable'), counted: false };
+  }
+  const judged = judge(result.completion, result.tools);
+  const cost = costUsd(deps.modelName, result.completion.usage);
+  const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.question ? { question: judged.question } : {}), ...('refuse' in judged.reply ? { code: judged.reply.refuse } : {}) };
+  await deps.store.record(entry);
+  await spend(deps, cost, now);
+  const counted = 'commands' in judged.reply;
+  // La place réservée et rendue ne compte pas ; le nouvel essai n'en a pas pris.
+  const used = counted || admitted.hold === 'retry' ? quota.used : quota.used - 1;
+  return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, counted };
+}
+
+export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Outcome> {
+  const admitted = await admit(deps, raw, cookie);
+  if ('status' in admitted) return admitted;
+  let answered: Awaited<ReturnType<typeof answer>>;
+  try {
+    answered = await answer(deps, admitted);
+  } catch (error) {
+    // L'erreur d'origine dit la cause de la panne : un échec du rendu ne la remplace pas.
+    await release(deps, admitted).catch(() => undefined);
+    throw error;
+  }
+  if (!answered.counted) await release(deps, admitted);
+  // Les commandes sont comptées et payées : une demande non retenue les rend quand même, son nouvel essai prendra une place.
+  else if (admitted.hold === 'slot') await deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now).catch(() => undefined);
+  return answered.outcome;
+}

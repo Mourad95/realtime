@@ -1,0 +1,73 @@
+import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
+import type { Db, MongoClient } from 'mongodb';
+import { describe, expect, it, vi } from 'vitest';
+import { connectMongo, createAlert, createAssistant, MongoLifecycle } from './app.module';
+import type { AssistantConfig } from './config';
+
+const CONFIG_VALUE: AssistantConfig = {
+  mongoUri: 'mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100',
+  db: 'db_assistant',
+  hubApiUrl: 'https://hub.test/api',
+  anthropicKey: 'sk-test',
+  model: 'claude-haiku-5-5',
+  monthlyBudgetUsd: 50,
+  alertWebhook: 'https://hooks.slack.test/error',
+  envTag: 'PREPROD',
+  port: 1341,
+};
+
+function fakeClient() {
+  const createIndex = vi.fn<() => Promise<string>>(async () => 'ok');
+  const db = vi.fn<(name: string) => Db>(() => ({ collection: () => ({ createIndex }) }) as unknown as Db);
+  const close = vi.fn<() => Promise<void>>(async () => {});
+  return { client: { db, close } as unknown as MongoClient, db, createIndex, close };
+}
+
+describe('câblage', () => {
+  it('connectMongo attend la connexion : un cluster injoignable fait échouer le démarrage', async () => {
+    await expect(connectMongo(CONFIG_VALUE)).rejects.toThrow('ECONNREFUSED');
+  });
+
+  it('createAssistant lit sa seule base, pose les index, et juge un corps invalide sans appel réseau', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { client, db, createIndex } = fakeClient();
+      const handlers = await createAssistant(CONFIG_VALUE, client);
+      expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant']);
+      expect(createIndex).toHaveBeenCalledTimes(3);
+      expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('createAlert préfixe hors production et journalise un envoi raté sans lever', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
+    vi.stubGlobal('fetch', fetchMock);
+    const logger = new Logger('test');
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      await createAlert(CONFIG_VALUE, logger)('80 %');
+      await createAlert({ ...CONFIG_VALUE, envTag: 'PROD' }, logger)('80 %');
+      const texts = fetchMock.mock.calls.map(([, init]) => JSON.parse(init?.body as string).text);
+      expect(texts).toEqual(['[PREPROD] 80 %', '80 %']);
+      expect(fetchMock.mock.calls[0][0]).toBe('https://hooks.slack.test/error');
+      expect(error).not.toHaveBeenCalled();
+      fetchMock.mockResolvedValueOnce(new Response('invalid_payload', { status: 400 }));
+      await createAlert(CONFIG_VALUE, logger)('80 %');
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('rejected HTTP 400'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("MongoLifecycle ferme le client à l'arrêt", async () => {
+    const { client, close } = fakeClient();
+    await new MongoLifecycle(client).onApplicationShutdown();
+    expect(close).toHaveBeenCalledOnce();
+  });
+});

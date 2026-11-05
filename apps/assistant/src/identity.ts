@@ -1,0 +1,41 @@
+import { z } from 'zod';
+import type { FetchLike } from './anthropic';
+
+/**
+ * Qui parle, demandé au HUB à chaque tour (ADR-0045) : `GET
+ * /api/v1/assistant/identity` (hub/api `api/controllers/assistant/identity.js`)
+ * avec le cookie du navigateur, relayé tel quel. L'assistant ne vérifie aucun
+ * jeton et ne reçoit jamais `JWT_SECRET`.
+ */
+
+/** Avec `DEADLINE_MS` du modèle : 17 s au plus, sous les 20 s du navigateur. */
+export const IDENTITY_TIMEOUT_MS = 3_000;
+
+/** `renewsAt` : la prochaine recharge des crédits de transcription, où le quota de Chopy repart ; nul sans abonnement qui recharge. */
+const identitySchema = z.object({
+  userId: z.string().min(1),
+  plan: z.enum(['free', 'solo', 'galaxy', 'universe']),
+  support: z.boolean(),
+  renewsAt: z.iso.datetime().nullable(),
+});
+export type Identity = z.infer<typeof identitySchema>;
+
+/** `anonymous` : le HUB ne reconnaît pas le cookie. `unavailable` : il n'a pas su répondre. */
+export type IdentityResult = { kind: 'user'; identity: Identity } | { kind: 'anonymous' } | { kind: 'unavailable'; detail: string };
+
+export function identityClient(hubApiUrl: string, fetchImpl: FetchLike = fetch) {
+  const url = `${hubApiUrl}/v1/assistant/identity`;
+  return async (cookie: string | undefined): Promise<IdentityResult> => {
+    if (!cookie) return { kind: 'anonymous' };
+    let response: Response;
+    try {
+      response = await fetchImpl(url, { method: 'GET', headers: { cookie, accept: 'application/json' }, signal: AbortSignal.timeout(IDENTITY_TIMEOUT_MS) });
+    } catch (error) {
+      return { kind: 'unavailable', detail: error instanceof Error ? error.name : 'Error' };
+    }
+    if (response.status === 401 || response.status === 403) return { kind: 'anonymous' };
+    if (!response.ok) return { kind: 'unavailable', detail: `HTTP ${response.status}` };
+    const parsed = identitySchema.safeParse(await response.json().catch(() => null));
+    return parsed.success ? { kind: 'user', identity: parsed.data } : { kind: 'unavailable', detail: 'réponse illisible' };
+  };
+}

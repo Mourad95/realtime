@@ -1,0 +1,83 @@
+import { z } from 'zod';
+
+/**
+ * Le contexte de partition du prompt. Le client envoie une structure, jamais
+ * du texte de prompt (spec Chopy §5.1) ; le serveur la borne puis la met en
+ * texte. Rendu copié de `hub/front`
+ * `src/containers/score-editor/model/commands/context.ts`
+ * (`renderAssistantContext`), figé des deux côtés par le même golden
+ * (`test/fixtures/context/golden.json`, copie de `commands/__export__`).
+ */
+
+export const CONTEXT_MAX = 1600;
+const NAME_MAX = 24;
+/** Bornes du corps : larges devant une vraie partition, étroites devant un client forgé. */
+const FIELD_MAX = 200;
+const PARTS_MAX = 64;
+
+const count = (max: number) => z.number().int().min(0).max(max);
+
+export const contextSchema = z.object({
+  title: z.string().max(FIELD_MAX),
+  composer: z.string().max(FIELD_MAX),
+  time: z.object({ beats: count(64), beatType: count(64) }),
+  tempo: z.object({ bpm: z.number().min(0).max(1000), beatUnit: z.string().max(16), dotted: z.boolean() }),
+  keyFifths: z.number().int().min(-7).max(7),
+  measureCount: count(10_000),
+  parts: z
+    .array(
+      z.object({
+        name: z.string().max(FIELD_MAX),
+        type: z.string().max(16),
+        clefs: z.array(z.string().max(16)).max(4),
+        tab: z.object({ mode: z.string().max(16), tuning: z.string().max(64), capo: count(24) }).nullable(),
+        hidden: z.boolean(),
+      }),
+    )
+    .max(PARTS_MAX),
+  selection: z
+    .object({ notes: count(1_000_000), fromMeasure: count(10_000), toMeasure: count(10_000), parts: z.array(count(PARTS_MAX)).max(PARTS_MAX) })
+    .nullable(),
+});
+
+export type AssistantContextData = z.infer<typeof contextSchema>;
+type ContextPart = AssistantContextData['parts'][number];
+
+const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1)}…` : text);
+
+function partLine(part: ContextPart, index: number): string {
+  const tab = part.tab ? `tab ${part.tab.mode}, tuning ${part.tab.tuning}, capo ${part.tab.capo}` : null;
+  const fields = [`${index + 1} ${clip(part.name)}`, part.type, `staves ${part.clefs.join(',')}`, tab, part.hidden ? 'hidden' : null];
+  return fields.filter((field) => field !== null).join(' | ');
+}
+
+function selectionLine({ selection }: AssistantContextData): string {
+  if (!selection) return 'selection: none';
+  return `selection: ${selection.notes} notes; measures ${selection.fromMeasure}-${selection.toMeasure}; parts ${selection.parts.join(',')}`;
+}
+
+/** Les parties tant qu'elles tiennent dans le plafond, puis « +N parts ». */
+function fitParts(lines: string[], head: string[], tail: string[]): string[] {
+  const fixed = [...head, ...tail].join('\n').length;
+  let length = fixed;
+  const kept: string[] = [];
+  for (const [index, line] of lines.entries()) {
+    const more = `\n+${lines.length - index} parts`;
+    if (length + line.length + 1 + (index < lines.length - 1 ? more.length : 0) > CONTEXT_MAX) return [...kept, more.slice(1)];
+    kept.push(line);
+    length += line.length + 1;
+  }
+  return kept;
+}
+
+export function renderAssistantContext(data: AssistantContextData): string {
+  const { time, tempo } = data;
+  const head = [
+    `title: ${clip(data.title)}`,
+    `composer: ${clip(data.composer)}`,
+    `time ${time.beats}/${time.beatType}; tempo ${tempo.bpm} ${tempo.beatUnit}${tempo.dotted ? ' dotted' : ''}; key ${data.keyFifths}; measures ${data.measureCount}`,
+    'parts:',
+  ];
+  const tail = [selectionLine(data)];
+  return [...head, ...fitParts(data.parts.map(partLine), head, tail), ...tail].join('\n');
+}

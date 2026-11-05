@@ -16,6 +16,7 @@ ses fichiers.
 |---|---|---|
 | `apps/realtime` | `@ltm/realtime` | Canal temps réel : pub/sub Redis de `hub/api` → SSE navigateur |
 | `apps/reporting` | `@ltm/reporting` | Lecteur du journal `facts` de `hub/api` : fil `#ltm-app-news` (rapport du matin à venir). Pipeline et image propres (`apps/reporting/azure-pipelines.yml`) |
+| `apps/assistant` | `@ltm/assistant` | Assistants LLM du HUB (ADR-0045) : `score.edit`, l'assistant Chopy de l'éditeur de partition. Image et pipeline à venir |
 
 La racine ne porte que ce qui est commun : toolchain (`oxlint`), lockfile,
 garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
@@ -32,7 +33,7 @@ l'hôte : rien n'y est buildé.
 
 - **Node ≥ 24.22.1**, **pnpm@12.16.1** (`packageManager` + `engines` fixés dans
   `package.json`). La CI lit la version de Node dans `.nvmrc` : une montée de
-  Node touche `.nvmrc`, les `engines` des trois `package.json` (racine et
+  Node touche `.nvmrc`, les `engines` de chaque `package.json` (racine et
   `apps/*`) et le `FROM` des deux Dockerfiles, tag **et** digest. Jamais
   `npm install`.
 - **TypeScript 7** (compilateur natif), **Vitest** (pas Jest), **oxlint** (pas
