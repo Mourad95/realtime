@@ -17,6 +17,21 @@ ses fichiers.
 | `apps/realtime` | `@ltm/realtime` | Canal temps réel : pub/sub Redis de `hub/api` → SSE navigateur |
 | `apps/reporting` | `@ltm/reporting` | Lecteur du journal `facts` de `hub/api` : fil `#ltm-app-news` (rapport du matin à venir). Pipeline et image propres (`apps/reporting/azure-pipelines.yml`) |
 
+**App prévue, pas encore créée : `apps/assistant`**, le cœur de l'assistant LLM
+commun aux surfaces (ADR-0045, **proposée** : `wiki/07-decisions/0045-assistant-musical-transversal.md` ;
+conception : `wiki/09-plans/2026-11-05-assistant-musical-transversal-design.md`).
+Deux contraintes touchent déjà ce dépôt :
+
+- **Aucun SDK de fournisseur LLM** : la passerelle appelle le fournisseur en HTTP
+  direct. Le lockfile est partagé, et toute dépendance ajoutée relance le pipeline
+  de realtime, dont le déploiement ferme les flux SSE.
+- **Aucune vérification locale de jeton** : `hub/api` juge l'identité à chaque
+  tour ; `apps/assistant` ne reçoit pas `JWT_SECRET`, contrairement à
+  `apps/realtime`.
+
+Rien ne s'écrit sous `apps/assistant` avant l'acceptation de l'ADR et le plan de
+la phase P0.
+
 La racine ne porte que ce qui est commun : toolchain (`oxlint`), lockfile,
 garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
 `package.json` (`pnpm --filter <paquet> add …`). Un paquet partagé n'entre dans
