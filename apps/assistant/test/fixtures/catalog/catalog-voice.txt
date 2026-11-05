@@ -1,0 +1,34 @@
+commands: name(params); ? = optional; int a..b = bounds included; a|b = one of
+target: S=selection (when absent), M=measures {fromMeasure, toMeasure?}, P=part {part}, A=all; staff? narrows to one staff
+parts, measures, staves and beats count from 1, hidden parts included
+transpose(target:S|M|P; semitones:int -24..24) — semitones ≠ 0
+step_diatonic(target:S|M|P; steps:int -14..14) — steps ≠ 0 ; la note prend l'altération de l'armure
+set_accidental(target:S|M; accidental:sharp|flat) — une note naturelle monte (sharp) ou descend (flat) d'un demi-ton ; une note altérée de l'autre signe change d'orthographe sans changer de son
+set_duration(target:S|M; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — la voix reste remplie : la note suivante raccourcit ou un silence comble
+set_tie(target:S|M; on:bool) — liaison de prolongation vers la note suivante de la voix ; sans même hauteur à la suite, rien ne change ; pas sur la batterie
+set_alter(target:S|M; alter:int -2..2) — altération posée sur le degré écrit (-2 double bémol, -1 bémol, 0 bécarre, 1 dièse, 2 double dièse), la hauteur suit ; pas sur la batterie
+to_rest(target:S|M)
+to_note(target:S|M) — le silence prend la hauteur de la note qui le précède ; pas sur la batterie
+delete(target:S|M) — une note vidée devient un silence ; un silence se cache
+set_mark(target:S|M; mark:harm|harmA|open|spicc|down|up|stacc|ten|acc|marc|breath|ferm|trill|fall|scoop|mord|toe|heel; on:bool) — les signes de la famille de la partie (cordes frottées, vents, orgue), sinon stacc, ten, acc, marc, ferm ; pas sur la batterie ; down/up et harm/harmA s'excluent
+set_technique(target:S|M; text:text 1..40; on:bool) — le texte de jeu se pose sur la PREMIÈRE note visée seulement ; en mesures, `part` est requis
+move_notes(target:S|M; toPart:int >=1; toStaff:int >=1) — instant, durée et hauteur gardés ; tout ou rien : si une note ne se pose pas entière, refus
+insert_note(part:int >=1; measure:int >=1; beat:num >=1; staff:int >=1; step:C|D|E|F|G|A|B; octave:int 0..8; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — beat en unités du dénominateur, base 1, fraction permise (2.5 = la croche après le 2e temps) ; la note prend l'altération de l'armure et remplace ce qui la couvre ; pas sur la batterie (insert_drum)
+set_title(text:text 1..120)
+set_composer(text:text 0..120) — texte vide : retire le compositeur
+set_tempo(bpm:int 30..240) — battements par minute dans l'unité de temps de la partition
+set_time_signature(beats:int 1..32; beatType:2|4|8|16) — rebarre toute la partition ; demande toujours la confirmation de l'utilisateur
+set_clef(part:int >=1; staff:int >=1; clef:treble|treble8|bass) — ni batterie, ni partie masquée, ni tablature affichée seule
+transpose_score(semitones:int -12..12) — semitones ≠ 0 ; toutes les parties hors batterie et l'armure
+transpose_to_key(tonic:C|B#|C#|Db|D|D#|Eb|E|Fb|E#|F|F#|Gb|G|G#|Ab|A|A#|Bb|B|Cb; mode?:major|minor; direction?:nearest|up|down) — toutes les parties hors batterie et l'armure ; le mode du morceau est inconnu : sans mode précisé par l'utilisateur, major ; minor : armure du relatif majeur ; défaut nearest (triton : up) ; déjà en place avec up/down : une octave ; Gb majeur s'écrit F# ; « clé de fa » = set_clef
+add_part(name:text 1..60) — ajoute un violon en dernière position, un silence par mesure ; change_part_type en change le type
+remove_part(part:int >=1) — la dernière partie ne se supprime pas
+rename_part(part:int >=1; name:text 1..60)
+reorder_part(part:int >=1; direction:-1|1) — -1 monte d'un rang, 1 descend ; sans effet en tête ou en queue
+set_part_visible(part:int >=1; visible:bool) — masquer garde les notes ; la dernière partie affichée reste affichée
+change_part_type(part:int >=1; type:piano|voice|choir|violin|flute|sax|gtrA|gtrE|bass|cbass|trumpet|organ|drums) — réécrit la partie : clés, portées, tablature et hauteurs de batterie suivent le nouveau type
+simplify_rhythm(grid:16th|8th|quarter) — toutes les parties visibles hors batterie, recalées sur la grille
+clean_short_notes() — les notes plus courtes qu'une double croche, hors triolets, deviennent des silences
+distribute_lyrics(part:int >=1; text:text 1..4000) — remplace toutes les paroles de la partie : une syllabe par note de sa première voix, « - » sépare les syllabes d'un mot ; pas sur la batterie
+clarify(question:text 1..200) — seule dans la demande : une question à l'utilisateur, rien n'est exécuté
+refuse(reason:out_of_scope|unsupported|ambiguous) — seule dans la demande : l'éditeur ne sait pas le faire, rien n'est exécuté
