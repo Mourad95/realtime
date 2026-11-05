@@ -38,7 +38,7 @@ function parsed(testCase: GoldenCase): StoreEventFact {
   return fact;
 }
 
-describe('storeEventMessage, format de notifyAppNews', () => {
+describe('storeEventMessage, format de buildPayload (hub/api)', () => {
   it('le fichier doré couvre les onze cas, dont un en préprod', () => {
     expect(golden.cases).toHaveLength(11);
     expect(golden.cases.some((c) => c.envTag === 'PREPROD')).toBe(true);
@@ -66,7 +66,7 @@ describe('storeEventMessage, hors fichier doré', () => {
     expect(header(storeEventMessage(fact({}), { email: 'a@b.fr', envTag: 'PROD', now: NOW }))).not.toContain('sans compte');
   });
 
-  it('un kind hors catalogue s’affiche tel quel, en jaune, comme le repli de notifyAppNews', () => {
+  it('un kind hors catalogue s’affiche tel quel, en jaune, comme le repli de buildPayload', () => {
     const message = storeEventMessage(fact({ kind: 'NOUVEAU_TYPE' }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
     expect(message.text).toBe('ℹ️ [PROD] NOUVEAU_TYPE — a@b.fr');
     expect((message.attachments[0] as { color: string }).color).toBe('#f2c744');

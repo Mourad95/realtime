@@ -54,7 +54,7 @@ function setup(facts: RawFact[], options: { storeEvents?: boolean; checkpoint?: 
 const textOf = (message: string | SlackMessage | undefined) => (typeof message === 'string' ? message : (message?.text ?? ''));
 
 describe('le fil et les store.event', () => {
-  it('annonce une notification store, au format de notifyAppNews', async () => {
+  it('annonce une notification store, au format de buildPayload (hub/api)', async () => {
     const { store, posted, tick, primed } = setup([]);
     await primed(storeEvent('s1', after(30)));
     await tick();
@@ -117,7 +117,7 @@ describe('le fil et les store.event', () => {
     expect(store.posts.get('vieux')).toMatchObject({ status: 'skipped', reason: 'stale' });
   });
 
-  it('annonce comme notifyAppNews : sans garde du sujet, adresse « — » si le compte est inconnu', async () => {
+  it('annonce comme hub/api : sans garde du sujet, adresse « — » si le compte est inconnu', async () => {
     const { posted, tick, primed, store } = setup([]);
     store.users.set(USER, { email: 'a@b.fr', marketingExcluded: true });
     await primed(

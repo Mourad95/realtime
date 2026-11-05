@@ -1,8 +1,8 @@
 'use strict';
 /**
  * Régénère les fichiers dorés du message d'une notification store à partir de
- * `hub/api`, référence du portage (`src/feed/store-event-message.ts`) tant que
- * `notifyAppNews` existe :
+ * `buildPayload` de `hub/api` (`services/slackAppNews.js`), référence du
+ * portage (`src/feed/store-event-message.ts`) :
  *
  *   TZ=Europe/Paris node apps/reporting/test/fixtures/store-event/generate.cjs <chemin de hub/api>
  *
@@ -106,7 +106,7 @@ const pre = base({ eventType: 'DID_RENEW', subtype: undefined, brevo: undefined 
 const preFact = buildStoreFact({ type: 'store.event', announcement: pre, occurredAt: RECEIVED });
 out.push({ name: 'Apple, renouvellement en préprod', envTag: 'PREPROD', email: pre.user.email, recordedAt: RECEIVED.toISOString(), fact: preFact, expected: JSON.parse(JSON.stringify(buildPayload(pre))) });
 
-// La carte de chaque kind que hub/api peut écrire ; `null` = le repli de notifyAppNews.
+// La carte de chaque kind que hub/api peut écrire ; `null` = le repli de `buildPayload`.
 const storeEventMeta = Object.fromEntries(STORE_EVENT_KINDS.map((kind) => [kind, EVENT_META[kind] ?? null]));
 fs.writeFileSync(path.join(__dirname, 'golden.json'), `${JSON.stringify({ now: NOW.toISOString(), refundReasonLabels: REFUND_REASON_LABELS, storeEventMeta, cases: out }, null, 2)}\n`);
 console.log(`${out.length} cas écrits`);

@@ -31,9 +31,13 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   dans le même canal : les reprendre ferait doublon.
 - **`store.event`** (notifications Apple/Google, `store-event-message.ts`) :
   lu aussi, **quel que soit le relais** (`journal`), mais seulement si
-  `FEED_STORE_EVENTS=true`. À activer avant `ACCOUNT_EVENTS_SINK=queue` côté
-  `hub/api`, qui rend alors `notifyAppNews` muet. Format repris de
-  `hub/api/services/slackAppNews.js` (golden :
+  `FEED_STORE_EVENTS=true` (posé en prod et en préprod, `printenv` de
+  `ltm-reporting` du 2026-11-05 12:55Z). Prérequis : `hub/api` en
+  `ACCOUNT_EVENTS_SINK=queue` (seul mode une fois sa PR 2124 mergée ; relevé en
+  prod et en préprod le même jour), où `notifyAppNews` est muet ; sinon chaque
+  notification est postée deux fois (wiki
+  `03-bounded-contexts/notifications/README.md`, « Fil #ltm-app-news »). Format
+  repris de `hub/api/services/slackAppNews.js` (golden :
   `test/fixtures/store-event/golden.json`, régénéré par `generate.cjs`). Pas de
   garde du sujet (comme `notifyAppNews`) ; l'e-mail vient de `users` (« — » si
   le compte n'est pas résolu). Un `store.event` sandbox reste étiqueté `PREPROD`.
