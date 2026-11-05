@@ -13,7 +13,7 @@
 # Rapport du matin, facultatif (les deux ou aucune, en secret) :
 # STRIPE_KEY_HUB, STRIPE_KEY_LEGACY ; REPORT_SLACK=false le calcule sans le
 # poster (défaut hors prod). FEED_STORE_EVENTS=true : le fil annonce les
-# notifications Apple et Google, que hub/api n'annonce pas.
+# notifications Apple et Google ; prérequis : hub/api en ACCOUNT_EVENTS_SINK=queue.
 # =============================================================================
 parameters:
   - name: sshEndpoint
