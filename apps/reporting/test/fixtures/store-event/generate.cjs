@@ -11,8 +11,8 @@
  * ajoutent les libellés des motifs de remboursement et la carte de chaque kind
  * de `STORE_EVENT_KINDS`. L'horloge
  * est figée, l'environnement est `prod` (ou `preprod` pour le cas qui le dit).
- * `buildPayload` étiquette la prod `[PROD]` ; le fil ne le fait plus (retiré
- * du canal le 2026-11-05), le seul écart admis avec cette référence.
+ * `buildPayload` étiquette la prod `[PROD]` et `env PROD` ; le fil ne le fait
+ * plus (retiré du canal le 2026-11-05), le seul écart admis avec cette référence.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -98,7 +98,8 @@ const CASES = [
   ['Apple, caractères Slack à échapper dans l’UAI', base({ eventType: 'EXPIRED', user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'a&b<c>@d.fr', language: 'fr_FR', isB2b: true, garUai: 'A&B<1>' }, brevo: undefined })],
 ];
 
-const withoutProdTag = (payload) => JSON.parse(JSON.stringify(payload).replaceAll('[PROD] ', ''));
+const withoutProdTag = (payload) =>
+  JSON.parse(JSON.stringify(payload).replaceAll('[PROD] ', '').replaceAll(' · env PROD', ''));
 
 const out = CASES.map(([name, event]) => {
   const fact = buildStoreFact({ type: 'store.event', announcement: event, occurredAt: RECEIVED });

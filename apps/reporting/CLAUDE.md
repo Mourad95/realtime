@@ -45,8 +45,8 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   `hub-rtdn-preprod`. La préprod ne trouve pas le compte d'un achat réel et
   journalise un fait `orphan` non sandbox : le fil l'écarte (`feed_posts`,
   raison `prod_echo`). Les achats de test (sandbox) y restent annoncés.
-- **Étiquette** : `[PREPROD]` seule ; la prod n'en porte pas (`envPrefix`), le
-  pied du message d'un `store.event` garde `env PROD`.
+- **Étiquette** : `[PREPROD]` seule ; la prod n'en porte pas (`envPrefix`), pas
+  plus dans le pied du message d'un `store.event`.
 - **Pas de rafale d'historique** : le premier passage avec le drapeau ouvert
   pose `feed_store_events_since` (`feed_checkpoint`, une seule fois) ; seuls les
   `store.event` dont `recordedAt >=` cette date sont lus, plus la garde 24 h.

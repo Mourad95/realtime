@@ -213,7 +213,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "SUBSCRIBED · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "SUBSCRIBED · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }
@@ -313,7 +313,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "DID_RENEW · 20 oct. 2026, 10:42 · uuid gpa-5521 · env PROD"
+                    "text": "DID_RENEW · 20 oct. 2026, 10:42 · uuid gpa-5521"
                   }
                 ]
               }
@@ -419,7 +419,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "EXPIRED · VOLUNTARY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "EXPIRED · VOLUNTARY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }
@@ -618,7 +618,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "TRIAL_START · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "TRIAL_START · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }
@@ -709,7 +709,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "REVOKE · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "REVOKE · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }
@@ -810,7 +810,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "DID_FAIL_TO_RENEW · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "DID_FAIL_TO_RENEW · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }
@@ -915,7 +915,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "REFUND_REQUESTED · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "REFUND_REQUESTED · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }
@@ -1015,7 +1015,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "REFUND_DECLINED · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "REFUND_DECLINED · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }
@@ -1121,7 +1121,7 @@
                 "elements": [
                   {
                     "type": "mrkdwn",
-                    "text": "EXPIRED · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a · env PROD"
+                    "text": "EXPIRED · INITIAL_BUY · 20 oct. 2026, 10:42 · uuid 8f3a2c41…7c0a"
                   }
                 ]
               }

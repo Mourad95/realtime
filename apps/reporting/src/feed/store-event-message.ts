@@ -4,8 +4,8 @@
  * champ pour champ. Avec `FEED_STORE_EVENTS=true` et hub/api en `queue`
  * (`notifyAppNews` muet), le fil est le seul à annoncer ces notifications.
  *
- * La prod ne porte pas `[PROD]` dans l'en-tête et le texte, comme le reste du
- * fil (retiré le 2026-11-05). Deux autres écarts voulus, parce que le fait
+ * La prod ne porte d'étiquette ni dans l'en-tête et le texte, ni dans le pied,
+ * comme le reste du fil (retiré le 2026-11-05). Deux autres écarts voulus, parce que le fait
  * n'est pas l'objet de l'annonce :
  * l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
  * compte est absent ou inconnu), et la date du pied est celle de l'écriture
@@ -146,11 +146,12 @@ function brevoBlocks(brevo: NonNullable<Payload['brevo']>): object[] {
   return [{ type: 'divider' }, { type: 'section', text: { type: 'mrkdwn', text: `📝 *Brevo* — ${parts.join(' ')}` } }];
 }
 
-function footer(fact: StoreEventFact, envTag: string): object[] {
+function footer(fact: StoreEventFact, envTag: StoreMessageContext['envTag']): object[] {
   const { payload } = fact;
   const parts = [payload.kind];
   if (payload.subtype) parts.push(payload.subtype);
-  parts.push(formatDate(fact.recordedAt), `uuid ${shortId(payload.externalEventId)}`, `env ${envTag}`);
+  parts.push(formatDate(fact.recordedAt), `uuid ${shortId(payload.externalEventId)}`);
+  if (envTag !== 'PROD') parts.push(`env ${envTag}`);
   return [{ type: 'divider' }, { type: 'context', elements: [{ type: 'mrkdwn', text: parts.join(' · ') }] }];
 }
 
