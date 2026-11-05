@@ -40,9 +40,9 @@ export interface FeedDeps {
   store: FeedStore;
   post: (message: string | SlackMessage) => Promise<PostOutcome>;
   alerts: FeedAlerts;
-  /** `[PREPROD] ` hors prod : le rapport ignore ces messages. */
+  /** `[PREPROD] ` hors prod, vide en prod. */
   prefix: string;
-  /** Le tag du message d'une notification store, qui porte déjà son environnement dans l'en-tête. */
+  /** L'environnement du processus : il étiquette une notification store (`envTagOf`) et décide de l'écho Google. */
   envTag: 'PROD' | 'PREPROD';
   /** Annoncer aussi les `store.event`. */
   storeEvents: boolean;
@@ -66,6 +66,13 @@ export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'pre
 }
 
 /**
+ * Le topic RTDN Google alimente les deux environnements : un achat réel qui ne
+ * trouve aucun compte en préprod est celui que la prod annonce déjà.
+ */
+const isProdEcho = ({ payload }: StoreEventFact, envTag: FeedDeps['envTag']) =>
+  envTag === 'PREPROD' && payload.store === 'google' && payload.orphan === true && !payload.sandbox;
+
+/**
  * Une notification store se poste sans garde du sujet : `notifyAppNews` de
  * hub/api les annonçait toutes, y compris celles d'un compte sans adresse (« — »).
  */
@@ -74,6 +81,7 @@ export async function decideStoreEvent(
   deps: Pick<FeedDeps, 'store' | 'envTag' | 'now'>,
 ): Promise<Decision> {
   if (deps.now().getTime() - fact.occurredAt.getTime() > FEED_MAX_AGE_MS) return { kind: 'skip', reason: 'stale' };
+  if (isProdEcho(fact, deps.envTag)) return { kind: 'skip', reason: 'prod_echo' };
   const { userId } = fact.payload;
   const user = userId ? await deps.store.findUser(userId) : null;
   const email = typeof user?.email === 'string' && user.email.trim() ? user.email.trim() : null;
