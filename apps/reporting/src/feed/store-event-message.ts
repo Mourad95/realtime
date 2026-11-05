@@ -5,7 +5,8 @@
  * (`notifyAppNews` muet), le fil est le seul à annoncer ces notifications.
  *
  * Trois écarts voulus :
- * - la prod ne porte aucune étiquette, comme le reste du fil ;
+ * - la prod ne porte pas d'étiquette, comme le reste du fil ; un achat sandbox y
+ *   reste marqué `[PREPROD]` ;
  * - l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
  *   compte est absent ou inconnu) ;
  * - la date du pied est celle de l'écriture du fait, non celle de la réception.

@@ -42,7 +42,7 @@ export interface FeedDeps {
   alerts: FeedAlerts;
   /** `[PREPROD] ` hors prod, vide en prod. */
   prefix: string;
-  /** L'environnement d'une notification store : `[PREPROD]` et `env PREPROD` dans son message, rien en prod. */
+  /** L'environnement du processus : il étiquette une notification store (`envTagOf`) et décide de l'écho Google. */
   envTag: 'PROD' | 'PREPROD';
   /** Annoncer aussi les `store.event`. */
   storeEvents: boolean;
