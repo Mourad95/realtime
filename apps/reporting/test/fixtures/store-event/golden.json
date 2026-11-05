@@ -142,7 +142,7 @@
         }
       },
       "expected": {
-        "text": "🎉 [PROD] Nouveau client payant — alice@example.com",
+        "text": "🎉 Nouveau client payant — alice@example.com",
         "attachments": [
           {
             "color": "#36a64f",
@@ -151,7 +151,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "🎉 [PROD] Nouveau client payant · Apple App Store",
+                  "text": "🎉 Nouveau client payant · Apple App Store",
                   "emoji": true
                 }
               },
@@ -252,7 +252,7 @@
         }
       },
       "expected": {
-        "text": "🔁 [PROD] Renouvellement (rebill) — bob@example.com",
+        "text": "🔁 Renouvellement (rebill) — bob@example.com",
         "attachments": [
           {
             "color": "#36a64f",
@@ -261,7 +261,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "🔁 [PROD] Renouvellement (rebill) · Google Play Store",
+                  "text": "🔁 Renouvellement (rebill) · Google Play Store",
                   "emoji": true
                 }
               },
@@ -354,7 +354,7 @@
         }
       },
       "expected": {
-        "text": "😢 [PROD] Désinscription effective — prof@ecole.fr",
+        "text": "😢 Désinscription effective — prof@ecole.fr",
         "attachments": [
           {
             "color": "#d93636",
@@ -363,7 +363,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "😢 [PROD] Désinscription effective · Apple App Store · 🏫 B2B école UAI 0750001A",
+                  "text": "😢 Désinscription effective · Apple App Store · 🏫 B2B école UAI 0750001A",
                   "emoji": true
                 }
               },
@@ -551,7 +551,7 @@
         }
       },
       "expected": {
-        "text": "🎁 [PROD] Démarrage essai gratuit — (no email)",
+        "text": "🎁 Démarrage essai gratuit — (no email)",
         "attachments": [
           {
             "color": "#36a64f",
@@ -560,7 +560,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "🎁 [PROD] Démarrage essai gratuit · Apple App Store",
+                  "text": "🎁 Démarrage essai gratuit · Apple App Store",
                   "emoji": true
                 }
               },
@@ -654,7 +654,7 @@
         }
       },
       "expected": {
-        "text": "🚫 [PROD] Révocation — alice@example.com",
+        "text": "🚫 Révocation — alice@example.com",
         "attachments": [
           {
             "color": "#d93636",
@@ -663,7 +663,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "🚫 [PROD] Révocation · Apple App Store",
+                  "text": "🚫 Révocation · Apple App Store",
                   "emoji": true
                 }
               },
@@ -749,7 +749,7 @@
         }
       },
       "expected": {
-        "text": "⚠️ [PROD] Échec rebill (grace period) — alice@example.com",
+        "text": "⚠️ Échec rebill (grace period) — alice@example.com",
         "attachments": [
           {
             "color": "#f2c744",
@@ -758,7 +758,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "⚠️ [PROD] Échec rebill (grace period) · Apple App Store",
+                  "text": "⚠️ Échec rebill (grace period) · Apple App Store",
                   "emoji": true
                 }
               },
@@ -850,7 +850,7 @@
         }
       },
       "expected": {
-        "text": "🙋 [PROD] Demande de remboursement — alice@example.com",
+        "text": "🙋 Demande de remboursement — alice@example.com",
         "attachments": [
           {
             "color": "#f29e44",
@@ -859,7 +859,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "🙋 [PROD] Demande de remboursement · Apple App Store",
+                  "text": "🙋 Demande de remboursement · Apple App Store",
                   "emoji": true
                 }
               },
@@ -954,7 +954,7 @@
         }
       },
       "expected": {
-        "text": "🙅 [PROD] Remboursement refusé — alice@example.com",
+        "text": "🙅 Remboursement refusé — alice@example.com",
         "attachments": [
           {
             "color": "#36a64f",
@@ -963,7 +963,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "🙅 [PROD] Remboursement refusé · Apple App Store",
+                  "text": "🙅 Remboursement refusé · Apple App Store",
                   "emoji": true
                 }
               },
@@ -1056,7 +1056,7 @@
         }
       },
       "expected": {
-        "text": "😢 [PROD] Désinscription effective — a&b<c>@d.fr",
+        "text": "😢 Désinscription effective — a&b<c>@d.fr",
         "attachments": [
           {
             "color": "#d93636",
@@ -1065,7 +1065,7 @@
                 "type": "header",
                 "text": {
                   "type": "plain_text",
-                  "text": "😢 [PROD] Désinscription effective · Apple App Store · 🏫 B2B école UAI A&amp;B&lt;1&gt;",
+                  "text": "😢 Désinscription effective · Apple App Store · 🏫 B2B école UAI A&amp;B&lt;1&gt;",
                   "emoji": true
                 }
               },

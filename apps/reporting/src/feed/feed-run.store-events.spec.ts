@@ -59,10 +59,46 @@ describe('le fil et les store.event', () => {
     await primed(storeEvent('s1', after(30)));
     await tick();
     expect(posted).toHaveLength(1);
-    expect(textOf(posted[0])).toBe('🔁 [PROD] Renouvellement (rebill) — a@b.fr');
+    expect(textOf(posted[0])).toBe('🔁 Renouvellement (rebill) — a@b.fr');
     expect(posted[0]).toMatchObject({ attachments: [{ color: '#36a64f' }] });
     expect(store.posts.get('s1')?.status).toBe('sent');
     expect(store.checkpoint).toEqual(after(30));
+  });
+
+  describe('en préprod, sur le topic Google partagé avec la prod', () => {
+    const orphan = { store: 'google', orphan: true, userId: undefined };
+
+    it('écarte une notification réelle sans compte, écho de la prod', async () => {
+      const { store, posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('echo', after(30), orphan));
+      await tick();
+      expect(posted).toHaveLength(0);
+      expect(store.posts.get('echo')).toMatchObject({ status: 'skipped', reason: 'prod_echo' });
+    });
+
+    it('annonce un achat de test sans compte', async () => {
+      const { posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('test', after(30), { ...orphan, sandbox: true }));
+      await tick();
+      expect(textOf(posted[0])).toBe('🔁 [PREPROD] Renouvellement (rebill) — (no email)');
+    });
+
+    it('annonce une notification rattachée à un compte de la préprod', async () => {
+      const { posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('compte', after(30), { store: 'google' }));
+      await tick();
+      expect(textOf(posted[0])).toBe('🔁 [PREPROD] Renouvellement (rebill) — a@b.fr');
+    });
+  });
+
+  it('en prod, une notification réelle sans compte reste annoncée', async () => {
+    const { posted, tick, primed } = setup([]);
+    await primed(storeEvent('orpheline', after(30), { store: 'google', orphan: true, userId: undefined }));
+    await tick();
+    expect(textOf(posted[0])).toBe('🔁 Renouvellement (rebill) — (no email)');
   });
 
   it('premier passage : aucun store.event antérieur n’est annoncé, même récent, et la date de début est posée', async () => {
@@ -127,9 +163,9 @@ describe('le fil et les store.event', () => {
     );
     await tick();
     expect(posted.map(textOf)).toEqual([
-      '🔁 [PROD] Renouvellement (rebill) — a@b.fr',
-      '🔁 [PROD] Renouvellement (rebill) — (no email)',
-      '🔁 [PROD] Renouvellement (rebill) — (no email)',
+      '🔁 Renouvellement (rebill) — a@b.fr',
+      '🔁 Renouvellement (rebill) — (no email)',
+      '🔁 Renouvellement (rebill) — (no email)',
     ]);
   });
 

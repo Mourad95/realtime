@@ -12,6 +12,7 @@
  * Une notification orpheline (aucun compte ne porte l'achat) n'avait pas de
  * message : hub/api ne l'annonçait pas. Son en-tête le dit.
  */
+import { envPrefix } from '../config';
 import type { SlackMessage } from '../slack/slack-webhook';
 import { escapeMrkdwn, formatDate, formatLanguage, formatPrice, formatRelativeAge, productLabel, providerLabel, shortId } from './store-event-format';
 import type { StoreEventFact } from './store-event-fact';
@@ -60,7 +61,7 @@ type Field = { type: 'mrkdwn'; text: string };
 const field = (text: string): Field => ({ type: 'mrkdwn', text });
 
 /** Une notification sandbox porte `[PREPROD]` même en prod, comme `getEnvTag`. */
-const envTagOf = (payload: Payload, ctx: StoreMessageContext) => (payload.sandbox ? 'PREPROD' : ctx.envTag);
+const envTagOf = (payload: Payload, ctx: StoreMessageContext): StoreMessageContext['envTag'] => (payload.sandbox ? 'PREPROD' : ctx.envTag);
 
 function cohort(payload: Payload): { suffix: string; color: string | null; field: Field | null } {
   if (!payload.b2b) return { suffix: '', color: null, field: null };
@@ -157,7 +158,7 @@ export function storeEventMessage(fact: StoreEventFact, ctx: StoreMessageContext
   const envTag = envTagOf(payload, ctx);
   const { suffix, color, field: cohortField } = cohort(payload);
   const orphan = payload.orphan ? ' · 🔗 sans compte rattaché' : '';
-  const header = `${meta.emoji} [${envTag}] ${meta.title} · ${providerLabel(payload.store)}${suffix}${orphan}`;
+  const header = `${meta.emoji} ${envPrefix(envTag)}${meta.title} · ${providerLabel(payload.store)}${suffix}${orphan}`;
   const blocks = [
     { type: 'header', text: { type: 'plain_text', text: header, emoji: true } },
     { type: 'divider' },
@@ -166,7 +167,7 @@ export function storeEventMessage(fact: StoreEventFact, ctx: StoreMessageContext
     ...footer(fact, envTag),
   ];
   return {
-    text: `${meta.emoji} [${envTag}] ${meta.title} — ${ctx.email || '(no email)'}`,
+    text: `${meta.emoji} ${envPrefix(envTag)}${meta.title} — ${ctx.email || '(no email)'}`,
     attachments: [{ color: color ?? meta.color, blocks }],
   };
 }

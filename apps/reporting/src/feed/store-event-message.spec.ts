@@ -61,20 +61,20 @@ describe('storeEventMessage, hors fichier doré', () => {
 
   it('une notification orpheline le dit dans son en-tête', () => {
     const message = storeEventMessage(fact({ orphan: true, userId: undefined }), { email: null, envTag: 'PROD', now: NOW });
-    expect(header(message)).toContain('🎉 [PROD] Nouveau client payant · Apple App Store · 🔗 sans compte rattaché');
+    expect(header(message)).toContain('🎉 Nouveau client payant · Apple App Store · 🔗 sans compte rattaché');
     expect(header(message)).toContain('*🆔 HUB userId*\\n`—`');
     expect(header(storeEventMessage(fact({}), { email: 'a@b.fr', envTag: 'PROD', now: NOW }))).not.toContain('sans compte');
   });
 
   it('un kind hors catalogue s’affiche tel quel, en jaune, comme le repli de buildPayload', () => {
     const message = storeEventMessage(fact({ kind: 'NOUVEAU_TYPE' }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
-    expect(message.text).toBe('ℹ️ [PROD] NOUVEAU_TYPE — a@b.fr');
+    expect(message.text).toBe('ℹ️ NOUVEAU_TYPE — a@b.fr');
     expect((message.attachments[0] as { color: string }).color).toBe('#f2c744');
   });
 
   it.each(Object.entries(golden.storeEventMeta))('%s : même carte que hub/api', (kind, meta) => {
     const message = storeEventMessage(fact({ kind }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
-    expect(message.text).toBe(`${meta?.emoji ?? 'ℹ️'} [PROD] ${meta?.title ?? kind} — a@b.fr`);
+    expect(message.text).toBe(`${meta?.emoji ?? 'ℹ️'} ${meta?.title ?? kind} — a@b.fr`);
     expect((message.attachments[0] as { color: string }).color).toBe(meta?.color ?? '#f2c744');
   });
 
@@ -95,7 +95,7 @@ describe('storeEventMessage, hors fichier doré', () => {
     ['A&B<1>', 'A&amp;B&lt;1&gt;'],
   ])('une demande de remboursement %s affiche le motif « %s », comme hub/api', (refundReason, label) => {
     const message = storeEventMessage(fact({ kind: 'REFUND_REQUESTED', refundReason }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
-    expect(message.text).toBe('🙋 [PROD] Demande de remboursement — a@b.fr');
+    expect(message.text).toBe('🙋 Demande de remboursement — a@b.fr');
     expect(header(message)).toContain(`*🙋 Motif*\\n${label}`);
   });
 
@@ -131,7 +131,7 @@ describe('storeEventMessage, hors fichier doré', () => {
 
   it('sans adresse, le texte de repli le dit', () => {
     const message = storeEventMessage(fact({}), { email: null, envTag: 'PROD', now: NOW });
-    expect(message.text).toBe('🎉 [PROD] Nouveau client payant — (no email)');
+    expect(message.text).toBe('🎉 Nouveau client payant — (no email)');
     expect(header(message)).toContain('*👤 Email*\\n—');
   });
 

@@ -66,6 +66,13 @@ export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'pre
 }
 
 /**
+ * Le topic RTDN Google alimente les deux environnements : un achat réel qui ne
+ * trouve aucun compte en préprod est celui que la prod annonce déjà.
+ */
+const isProdEcho = ({ payload }: StoreEventFact, envTag: FeedDeps['envTag']) =>
+  envTag === 'PREPROD' && payload.orphan === true && !payload.sandbox;
+
+/**
  * Une notification store se poste sans garde du sujet : `notifyAppNews` de
  * hub/api les annonçait toutes, y compris celles d'un compte sans adresse (« — »).
  */
@@ -74,6 +81,7 @@ export async function decideStoreEvent(
   deps: Pick<FeedDeps, 'store' | 'envTag' | 'now'>,
 ): Promise<Decision> {
   if (deps.now().getTime() - fact.occurredAt.getTime() > FEED_MAX_AGE_MS) return { kind: 'skip', reason: 'stale' };
+  if (isProdEcho(fact, deps.envTag)) return { kind: 'skip', reason: 'prod_echo' };
   const { userId } = fact.payload;
   const user = userId ? await deps.store.findUser(userId) : null;
   const email = typeof user?.email === 'string' && user.email.trim() ? user.email.trim() : null;
