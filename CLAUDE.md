@@ -17,21 +17,6 @@ ses fichiers.
 | `apps/realtime` | `@ltm/realtime` | Canal temps réel : pub/sub Redis de `hub/api` → SSE navigateur |
 | `apps/reporting` | `@ltm/reporting` | Lecteur du journal `facts` de `hub/api` : fil `#ltm-app-news` (rapport du matin à venir). Pipeline et image propres (`apps/reporting/azure-pipelines.yml`) |
 
-**App prévue, pas encore créée : `apps/assistant`**, le cœur de l'assistant LLM
-commun aux surfaces (ADR-0045, **proposée** : `wiki/07-decisions/0045-assistant-musical-transversal.md` ;
-conception : `wiki/09-plans/2026-11-05-assistant-musical-transversal-design.md`).
-Deux contraintes touchent déjà ce dépôt :
-
-- **Aucun SDK de fournisseur LLM** : la passerelle appelle le fournisseur en HTTP
-  direct. Le lockfile est partagé, et toute dépendance ajoutée relance le pipeline
-  de realtime, dont le déploiement ferme les flux SSE.
-- **Aucune vérification locale de jeton** : `hub/api` juge l'identité à chaque
-  tour ; `apps/assistant` ne reçoit pas `JWT_SECRET`, contrairement à
-  `apps/realtime`.
-
-Rien ne s'écrit sous `apps/assistant` avant l'acceptation de l'ADR et le plan de
-la phase P0.
-
 La racine ne porte que ce qui est commun : toolchain (`oxlint`), lockfile,
 garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
 `package.json` (`pnpm --filter <paquet> add …`). Un paquet partagé n'entre dans
@@ -42,6 +27,31 @@ pour realtime, `apps/reporting/Dockerfile` pour reporting. `pnpm deploy` en
 extrait l'app avec ses seules dépendances de production. Les deux sont
 construites et scannées par Trivy en CI, puis chargées telles quelles sur
 l'hôte : rien n'y est buildé.
+
+### App prévue : `apps/assistant`
+
+Le cœur de l'assistant LLM commun aux surfaces n'existe pas encore. Décision :
+ADR-0045, **proposée**, dans le dépôt `wiki`
+(`07-decisions/0045-assistant-musical-transversal.md` ; conception :
+`09-plans/2026-11-05-assistant-musical-transversal-design.md`). Rien ne s'écrit
+sous `apps/assistant` avant l'acceptation de l'ADR et le plan de la phase P0.
+
+Ce que l'ADR prévoit pour ce dépôt. Ce sont des règles de conception, pas encore
+un état ; si l'ADR change, ce bloc change dans la même unité de travail.
+
+- **Pas de SDK de fournisseur LLM** : la passerelle appelle le fournisseur en
+  HTTP direct. Le but est de rendre rares les changements du lockfile partagé :
+  `pnpm-lock.yaml` figure dans les `trigger.paths` d'`azure-pipelines.yml` et
+  d'`apps/reporting/azure-pipelines.yml`. Toute dépendance ajoutée redéploie
+  donc realtime, ce qui ferme les flux SSE, **et** reporting. Une dépendance
+  d'`apps/assistant` se justifie par ce coût, SDK ou non.
+- **Pas de vérification locale de jeton** : `hub/api` juge l'identité à chaque
+  tour, et `apps/assistant` ne doit pas recevoir `JWT_SECRET`, contrairement à
+  `apps/realtime`. Le plan P0 rend la règle vérifiable : variables du service
+  listées une à une, sans reprendre l'interpolation de realtime.
+- **À la création de l'app** : sa ligne dans le tableau ci-dessus, et les
+  décomptes de ce fichier mis à jour (« les deux » images, les `engines` des
+  `package.json` et les `FROM` des Dockerfiles de la section Toolchain).
 
 ## Toolchain
 
