@@ -69,6 +69,20 @@ describe('anthropicClient', () => {
     await expect(anthropicClient({ key: 'k', model: 'm', fetch: busy.fetchImpl, sleep: busy.sleep }).complete(request)).rejects.toThrow(new ProviderError('HTTP 429'));
   });
 
+  it('sortie coupée par max_tokens : aucun appel rendu, l’usage reste compté', async () => {
+    const http = fake(reply(200, { ...ok, stop_reason: 'max_tokens' }));
+    const completion = await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl }).complete(request);
+    expect(completion).toEqual({ calls: [], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 } });
+  });
+
+  it('le corps d’une réponse en échec est libéré avant le nouvel essai et avant l’échec', async () => {
+    const cancelled: number[] = [];
+    const stream = (status: number) => new Response(new ReadableStream({ cancel: () => void cancelled.push(status) }), { status });
+    const http = fake(stream(529), stream(400));
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete(request)).rejects.toThrow('fournisseur : HTTP 400');
+    expect(cancelled).toEqual([529, 400]);
+  });
+
   it('une requête refusée ne se rejoue pas ; une erreur réseau rend son nom, jamais la clé', async () => {
     const bad = fake(reply(400, { error: 'schema' }));
     await expect(anthropicClient({ key: 'k', model: 'm', fetch: bad.fetchImpl }).complete(request)).rejects.toThrow('fournisseur : HTTP 400');

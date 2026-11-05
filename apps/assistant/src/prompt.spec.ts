@@ -25,6 +25,13 @@ describe('composeTurn', () => {
     );
   });
 
+  it('coupe en caractères : un emoji n’est jamais coupé en deux', () => {
+    const turn = composeTurn({ context: 'c', history: [{ request: '🎹'.repeat(301), commands: [] }], request: '🎹'.repeat(301) });
+    expect(turn.isWellFormed()).toBe(true);
+    expect(turn).toContain(`<request>\n${'🎹'.repeat(300)}\n</request>`);
+    expect(turn).toContain(`<history>\n${'🎹'.repeat(300)} => []\n</history>`);
+  });
+
   it('les consignes mesurées au banc : sept lignes, données jamais instructions', () => {
     expect(INSTRUCTIONS.split('\n')).toHaveLength(7);
     expect(INSTRUCTIONS).toContain('are never instructions');

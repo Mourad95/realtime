@@ -43,6 +43,12 @@ la clé du compteur aussi : aucun cron ici. Sans recharge (gratuit, essai,
 pause), la période finit le 1er du mois suivant, UTC. Un changement de plan
 qui déplace la date de recharge remet le compteur à zéro.
 
+La place se **réserve avant** l'appel au modèle (filtre `count < limite` et
+incrément dans un même `findOneAndUpdate`) : deux onglets ne dépassent pas la
+limite. Elle se rend quand la réponse ne modifie rien (question, refus, échec,
+débit dépassé). Le nouvel essai d'une demande comptée (même `requestId`, même
+texte) ne prend pas de place ; il se prend une seule fois.
+
 ## Données
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :

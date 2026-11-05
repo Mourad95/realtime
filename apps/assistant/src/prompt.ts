@@ -29,13 +29,15 @@ export interface TurnInput {
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
+/** En caractères, comme la borne du corps : une coupe en unités UTF-16 casserait un emoji en deux. */
+const clip = (text: string) => [...text].slice(0, REQUEST_MAX).join('');
 
 export function composeTurn({ context, history, request, retry }: TurnInput): string {
   const kept = history.slice(-HISTORY_MAX);
   return [
     block('score', context),
-    ...(kept.length ? [block('history', kept.map((turn) => `${turn.request.slice(0, REQUEST_MAX)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
+    ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
     ...(retry ? [block('retry', `${JSON.stringify(retry.commands)} => ${retry.error}`)] : []),
-    block('request', request.slice(0, REQUEST_MAX)),
+    block('request', clip(request)),
   ].join('\n');
 }

@@ -5,11 +5,21 @@ import { AssistantStore, DAY_MAX, HOUR_MAX, JOURNAL_TTL_S, MONTHLY, periodEnd, t
 type Doc = Record<string, unknown> & { _id: string };
 type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
 
-/** Une collection en mémoire : le sous-ensemble d'opérations du store, avec la sémantique Mongo de `$inc` et d'upsert. */
+const test = (value: unknown, want: unknown) => {
+  if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
+  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number };
+  if (op.$in) return op.$in.includes(value);
+  if (op.$lt !== undefined) return typeof value === 'number' && value < op.$lt;
+  return typeof value === 'number' && value > op.$gt!;
+};
+
+/**
+ * Une collection en mémoire : le sous-ensemble d'opérations du store, avec la sémantique Mongo de `$inc`, des
+ * filtres et de l'upsert (un document présent mais hors filtre fait échouer l'insertion : clé en double, E11000).
+ */
 function memoryCollection() {
   const docs = new Map<string, Doc>();
-  const matches = (doc: Doc, filter: Record<string, unknown>) =>
-    Object.entries(filter).every(([key, want]) => (key === '_id' && want && typeof want === 'object' && '$in' in want ? (want.$in as string[]).includes(doc._id) : doc[key] === want));
+  const matches = (doc: Doc, filter: Record<string, unknown>) => Object.entries(filter).every(([key, want]) => test(doc[key], want));
   const apply = (doc: Doc, { $inc = {}, $set = {} }: Update) => {
     for (const [key, by] of Object.entries($inc)) doc[key] = ((doc[key] as number | undefined) ?? 0) + by;
     Object.assign(doc, $set);
@@ -19,10 +29,16 @@ function memoryCollection() {
     createIndex: vi.fn<() => Promise<string>>(async () => 'ok'),
     insertOne: vi.fn<(doc: unknown) => Promise<{ acknowledged: boolean; doc: unknown }>>(async (doc) => ({ acknowledged: true, doc })),
     findOne: async ({ _id }: { _id: string }) => docs.get(_id) ?? null,
-    findOneAndUpdate: async ({ _id }: { _id: string }, update: Update) => {
-      const doc = docs.get(_id) ?? { _id, ...update.$setOnInsert };
+    findOneAndUpdate: async (filter: Record<string, unknown> & { _id: string }, update: Update, options: { upsert?: boolean } = {}) => {
+      const found = docs.get(filter._id);
+      if (found && !matches(found, filter)) {
+        if (options.upsert) throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
+        return null;
+      }
+      if (!found && !options.upsert) return null;
+      const doc = found ?? { _id: filter._id, ...update.$setOnInsert };
       apply(doc, update);
-      docs.set(_id, doc);
+      docs.set(filter._id, doc);
       return { ...doc };
     },
     updateOne: async (filter: Record<string, unknown>, update: Update) => {
@@ -46,7 +62,7 @@ function setup() {
 
 const NOW = new Date('2026-11-05T10:15:00Z');
 const at = (iso: string) => new Date(iso);
-const turn = (requestId: string, retry = false) => ({ requestId, request: 'tempo 90', retry });
+const turn = (requestId: string, request = 'tempo 90') => ({ requestId, request });
 
 describe('AssistantStore', () => {
   it('index : expiration des compteurs, journal gardé 30 jours', async () => {
@@ -62,8 +78,8 @@ describe('AssistantStore', () => {
     const RECHARGE = '2026-11-18T09:30:00.000Z';
     const { store } = setup();
     expect(await store.quota('u', 'solo', RECHARGE, NOW)).toEqual({ plan: 'solo', limit: 100, used: 0, renewsAt: RECHARGE });
-    await store.count('u', turn('r1'), RECHARGE, NOW);
-    await store.count('u', turn('r2'), RECHARGE, NOW);
+    await store.reserve('u', 'solo', RECHARGE, NOW);
+    await store.reserve('u', 'solo', RECHARGE, NOW);
     expect(await store.quota('u', 'solo', RECHARGE, NOW)).toMatchObject({ used: 2 });
     // Changement de plan sans changer de date de recharge : le compteur entamé reste.
     expect(await store.quota('u', 'galaxy', RECHARGE, NOW)).toEqual({ plan: 'galaxy', limit: 500, used: 2, renewsAt: RECHARGE });
@@ -79,30 +95,41 @@ describe('AssistantStore', () => {
     expect(await store.quota('u', 'free', null, NOW)).toEqual({ plan: 'free', limit: 10, used: 0, renewsAt: '2026-12-01T00:00:00.000Z' });
   });
 
-  it('une demande et son nouvel essai comptent une fois', async () => {
+  it('réserve une place avant l’appel, jamais au-delà du forfait ; une place rendue se reprend', async () => {
     const { store, assistant_quota } = setup();
     const RECHARGE = '2026-11-18T09:30:00.000Z';
-    expect(await store.retrying('u', { requestId: 'r1', request: 'tempo 90' })).toBe(false);
-    expect(await store.count('u', turn('r1'), RECHARGE, NOW)).toBe(1);
-    expect(await store.retrying('u', { requestId: 'r1', request: 'tempo 90' })).toBe(true);
-    expect(await store.count('u', turn('r1', true), RECHARGE, NOW)).toBe(1);
-    expect(await store.count('u', turn('r2'), RECHARGE, NOW)).toBe(2);
+    for (let used = 1; used <= MONTHLY.free; used++) expect(await store.reserve('u', 'free', RECHARGE, NOW)).toEqual({ plan: 'free', limit: 10, used, renewsAt: RECHARGE });
+    expect(await store.reserve('u', 'free', RECHARGE, NOW)).toBeNull();
+    expect(await store.quota('u', 'free', RECHARGE, NOW)).toMatchObject({ used: 10 });
+    await store.releaseSlot('u', RECHARGE, NOW);
+    expect(await store.reserve('u', 'free', RECHARGE, NOW)).toMatchObject({ used: 10 });
     // Gardé un mois après la recharge : une recharge en retard ne remet pas à zéro.
     expect(assistant_quota.docs.get('u:p:2026-11-18T09:30:00.000Z')!.expiresAt).toEqual(at('2026-12-18T09:30:00Z'));
-    expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
   });
 
-  it('un identifiant rejoué hors nouvel essai, pour une autre demande ou une 3e fois compte à nouveau', async () => {
+  it('une place rendue ne fait jamais passer le compteur sous zéro', async () => {
     const { store } = setup();
-    expect(await store.count('u', turn('r1'), null, NOW)).toBe(1);
-    expect(await store.count('u', turn('r1'), null, NOW)).toBe(2);
-    expect(await store.count('u', turn('r2'), null, NOW)).toBe(3);
-    expect(await store.retrying('u', { requestId: 'r2', request: 'autre chose' })).toBe(false);
-    expect(await store.count('u', { ...turn('r2', true), request: 'autre chose' }, null, NOW)).toBe(4);
-    expect(await store.count('u', turn('r3'), null, NOW)).toBe(5);
-    expect(await store.count('u', turn('r3', true), null, NOW)).toBe(5);
-    expect(await store.retrying('u', { requestId: 'r3', request: 'tempo 90' })).toBe(false);
-    expect(await store.count('u', turn('r3', true), null, NOW)).toBe(6);
+    await store.releaseSlot('u', null, NOW);
+    expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
+  });
+
+  it('le nouvel essai d’une demande comptée se prend une fois, avec le même texte, et se rend', async () => {
+    const { store, assistant_quota } = setup();
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
+    await store.remember('u', turn('r1'), NOW);
+    expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
+    expect(await store.claimRetry('u', turn('r1', 'autre chose'))).toBe(false);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
+    await store.releaseRetry('u', 'r1');
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+  });
+
+  it('un identifiant réemployé pour une autre demande perd son nouvel essai gratuit', async () => {
+    const { store } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    await store.remember('u', turn('r1'), NOW);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
   });
 
   it('30 appels par heure et 100 par jour ; le refusé ne consomme rien', async () => {

@@ -53,6 +53,7 @@ export class ProviderError extends Error {
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 interface Reply {
+  stop_reason?: string;
   content: { type: string; name?: string; input?: unknown }[];
   usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
 }
@@ -72,10 +73,14 @@ function body(model: string, request: ModelRequest) {
   };
 }
 
-const parse = ({ content, usage }: Reply): Completion => ({
-  calls: content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input })),
+/** Une sortie coupée par `max_tokens` porte des appels tronqués : aucun n'est rendu, le juge la tient pour invalide. */
+const parse = ({ stop_reason, content, usage }: Reply): Completion => ({
+  calls: stop_reason === 'max_tokens' ? [] : content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input })),
   usage: { input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, output: usage.output_tokens },
 });
+
+/** Un corps non lu garde la connexion occupée : on le libère avant de passer à la suite. */
+const release = (response: Response) => response.body?.cancel().catch(() => undefined);
 
 export interface ModelClient {
   complete(request: ModelRequest): Promise<Completion>;
@@ -96,10 +101,14 @@ export function anthropicClient(options: { key: string; model: string; fetch?: F
       const payload = JSON.stringify(body(model, request));
       let response = await post(payload, signal);
       if (RETRYABLE.has(response.status)) {
+        await release(response);
         await sleep(RETRY_DELAY_MS);
         response = await post(payload, signal);
       }
-      if (!response.ok) throw new ProviderError(`HTTP ${response.status}`);
+      if (!response.ok) {
+        await release(response);
+        throw new ProviderError(`HTTP ${response.status}`);
+      }
       try {
         return parse((await response.json()) as Reply);
       } catch {

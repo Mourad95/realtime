@@ -30,8 +30,11 @@ function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {})
     spent: vi.fn<ServiceDeps['store']['spent']>(async () => 0),
     quota: vi.fn<ServiceDeps['store']['quota']>(async () => QUOTA),
     throttle: vi.fn<ServiceDeps['store']['throttle']>(async () => null),
-    count: vi.fn<ServiceDeps['store']['count']>(async () => 4),
-    retrying: vi.fn<ServiceDeps['store']['retrying']>(async () => false),
+    reserve: vi.fn<ServiceDeps['store']['reserve']>(async () => ({ ...QUOTA, used: 4 })),
+    releaseSlot: vi.fn<ServiceDeps['store']['releaseSlot']>(async () => undefined),
+    claimRetry: vi.fn<ServiceDeps['store']['claimRetry']>(async () => false),
+    releaseRetry: vi.fn<ServiceDeps['store']['releaseRetry']>(async () => undefined),
+    remember: vi.fn<ServiceDeps['store']['remember']>(async () => undefined),
     spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
     record: vi.fn<ServiceDeps['store']['record']>(async () => undefined),
   };
@@ -57,9 +60,10 @@ describe('scoreEdit', () => {
     const outcome = await scoreEdit(all, body(), 'jwt=x');
     expect(outcome).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: { ...QUOTA, used: 4 } } });
     expect(all.identify).toHaveBeenCalledWith('jwt=x');
-    expect(store.quota).toHaveBeenCalledWith('u1', 'free', null, NOW);
+    expect(store.reserve).toHaveBeenCalledWith('u1', 'free', null, NOW);
     expect(store.throttle).toHaveBeenCalledWith('u1', NOW);
-    expect(store.count).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90', retry: false }, null, NOW);
+    expect(store.remember).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' }, NOW);
+    expect(store.releaseSlot).not.toHaveBeenCalled();
     const request = complete.mock.calls[0]![0];
     expect(request.instructions).toBe(INSTRUCTIONS);
     expect(request.turn).toContain('<score>\ntitle: At My Worst');
@@ -74,11 +78,12 @@ describe('scoreEdit', () => {
   it('clarify : un code au client, la question au journal ; refuse : son code au journal ; ni l’un ni l’autre ne compte', async () => {
     const asked = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Quelle partie ?' } } }] });
     expect(await scoreEdit(asked.all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
-    expect(asked.store.count).not.toHaveBeenCalled();
+    expect(asked.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
+    expect(asked.store.remember).not.toHaveBeenCalled();
     expect(asked.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', question: 'Quelle partie ?' }));
     const refused = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } } }] });
     expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
-    expect(refused.store.count).not.toHaveBeenCalled();
+    expect(refused.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(refused.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'out_of_scope', retry: 'invalid_params' }));
   });
 
@@ -117,23 +122,36 @@ describe('scoreEdit', () => {
   it('forfait du mois épuisé : 402 avec le compteur, sans appeler le modèle ni prendre de débit', async () => {
     const { all, store, complete } = deps();
     const spent = { ...QUOTA, used: 10 };
+    store.reserve.mockResolvedValue(null);
     store.quota.mockResolvedValue(spent);
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 402, body: { error: 'quota_exceeded', quota: spent } });
     expect(store.throttle).not.toHaveBeenCalled();
     expect(complete).not.toHaveBeenCalled();
   });
 
-  it('forfait épuisé par la demande elle-même : son nouvel essai passe, un autre envoi non', async () => {
+  it('forfait épuisé par la demande elle-même : son nouvel essai passe sans réserver, un autre envoi non', async () => {
     const { all, store, complete } = deps();
-    store.quota.mockResolvedValue({ ...QUOTA, used: 10 });
-    store.retrying.mockResolvedValue(true);
+    const spent = { ...QUOTA, used: 10 };
+    store.reserve.mockResolvedValue(null);
+    store.quota.mockResolvedValue(spent);
+    store.claimRetry.mockResolvedValue(true);
     const retry = { commands: [{ command: 'set_tempo' }], error: 'invalid_params' };
-    expect((await scoreEdit(all, body({ retry }), 'c')).status).toBe(200);
-    expect(store.retrying).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' });
+    expect(await scoreEdit(all, body({ retry }), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: spent } });
+    expect(store.claimRetry).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' });
+    expect(store.reserve).not.toHaveBeenCalled();
+    expect(store.remember).not.toHaveBeenCalled();
     expect(complete).toHaveBeenCalledTimes(1);
     expect((await scoreEdit(all, body(), 'c')).status).toBe(402);
-    store.retrying.mockResolvedValue(false);
+    store.claimRetry.mockResolvedValue(false);
     expect((await scoreEdit(all, body({ retry }), 'c')).status).toBe(402);
+  });
+
+  it('un nouvel essai qui ne modifie rien rend son droit : il pourra resservir', async () => {
+    const { all, store } = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } } }] });
+    store.claimRetry.mockResolvedValue(true);
+    await scoreEdit(all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c');
+    expect(store.releaseRetry).toHaveBeenCalledWith('u1', REQUEST_ID);
+    expect(store.releaseSlot).not.toHaveBeenCalled();
   });
 
   it('la longueur se compte en caractères, pas en unités UTF-16', async () => {
@@ -147,6 +165,7 @@ describe('scoreEdit', () => {
     store.throttle.mockResolvedValue({ reason: 'quota_hour', resetsAt: new Date('2026-11-05T11:00:00Z') });
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 429, body: { error: 'rate_limited', reason: 'quota_hour', resetsAt: '2026-11-05T11:00:00.000Z' } });
     expect(complete).not.toHaveBeenCalled();
+    expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
   });
 
   it('GET quota : le compteur de la période, calé sur la recharge du HUB', async () => {
@@ -162,8 +181,10 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
     expect(store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0 }));
     expect(store.spend).not.toHaveBeenCalled();
+    expect(store.releaseSlot).toHaveBeenCalledTimes(1);
     complete.mockRejectedValueOnce(new TypeError('bug'));
     await expect(scoreEdit(all, body(), 'c')).rejects.toThrow('bug');
+    expect(store.releaseSlot).toHaveBeenCalledTimes(2);
   });
 
   it('franchissement des 80 % : une alerte', async () => {
@@ -171,5 +192,11 @@ describe('scoreEdit', () => {
     store.spend.mockResolvedValue(true);
     await scoreEdit(all, body(), 'c');
     expect(all.alert).toHaveBeenCalledWith(expect.stringContaining('80 % du plafond mensuel de 50 $'));
+  });
+
+  it('une alerte qui ne répond pas ne retient pas la réponse', async () => {
+    const { all, store } = deps({ alert: () => new Promise(() => undefined) });
+    store.spend.mockResolvedValue(true);
+    expect((await scoreEdit(all, body(), 'c')).status).toBe(200);
   });
 });

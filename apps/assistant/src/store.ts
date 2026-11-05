@@ -35,14 +35,14 @@ interface Counter {
   digest?: string;
 }
 
-/** Une demande comptée : son identifiant, son texte, et si c'est le nouvel essai après des commandes invalides. */
+/** Une demande comptée : son identifiant et son texte. */
 export interface CountedTurn {
   requestId: string;
   request: string;
-  retry: boolean;
 }
 
 const digestOf = (request: string) => createHash('sha256').update(request).digest('hex');
+const isDuplicateKey = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
 
 interface Budget {
   _id: string;
@@ -100,30 +100,59 @@ export class AssistantStore {
   }
 
   /** La période porte le nom de sa fin : le HUB recharge, la date change, le compteur repart de zéro. */
-  async quota(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Quota> {
+  private period(userId: string, renewsAt: string | null, now: Date) {
     const end = periodEnd(renewsAt, now);
-    const counter = await this.counters.findOne({ _id: `${userId}:p:${end.toISOString()}` });
+    return { _id: `${userId}:p:${end.toISOString()}`, end };
+  }
+
+  async quota(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Quota> {
+    const { _id, end } = this.period(userId, renewsAt, now);
+    const counter = await this.counters.findOne({ _id });
     return { plan, limit: MONTHLY[plan], used: counter?.count ?? 0, renewsAt: end.toISOString() };
   }
 
   /**
-   * Compte une demande qui modifie la partition et rend le total du mois. Son nouvel essai (même
-   * identifiant, même texte, une seule fois, spec §5.4) ne recompte pas ; tout autre
-   * réemploi d'un identifiant compte, pour qu'il ne contourne pas le forfait.
+   * Réserve une place du forfait avant l'appel au modèle et rend le forfait, cette demande comprise ; `null` s'il
+   * est épuisé. Le filtre et l'incrément vont dans la même opération : deux onglets ne dépassent pas la limite.
+   * Au forfait plein, le filtre écarte le document et l'upsert bute sur la clé (E11000).
    */
-  async count(userId: string, turn: CountedTurn, renewsAt: string | null, now: Date): Promise<number> {
-    const digest = digestOf(turn.request);
-    const request = await this.bump(`${userId}:r:${turn.requestId}`, new Date(now.getTime() + REQUEST_TTL_MS), { digest });
-    const end = periodEnd(renewsAt, now);
-    const periodId = `${userId}:p:${end.toISOString()}`;
-    if (turn.retry && request.count === 2 && request.digest === digest) return (await this.counters.findOne({ _id: periodId }))?.count ?? 0;
-    return (await this.bump(periodId, new Date(end.getTime() + MONTH_MS))).count;
+  async reserve(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Quota | null> {
+    const { _id, end } = this.period(userId, renewsAt, now);
+    try {
+      const counter = await this.counters.findOneAndUpdate(
+        { _id, count: { $lt: MONTHLY[plan] } },
+        { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(end.getTime() + MONTH_MS) } },
+        { upsert: true, returnDocument: 'after' },
+      );
+      return counter && { plan, limit: MONTHLY[plan], used: counter.count, renewsAt: end.toISOString() };
+    } catch (error) {
+      if (isDuplicateKey(error)) return null;
+      throw error;
+    }
   }
 
-  /** La demande a déjà été comptée une fois, et une seule : son nouvel essai passe même au forfait épuisé. */
-  async retrying(userId: string, turn: Omit<CountedTurn, 'retry'>): Promise<boolean> {
-    const counter = await this.counters.findOne({ _id: `${userId}:r:${turn.requestId}` });
-    return counter?.count === 1 && counter.digest === digestOf(turn.request);
+  /** Rend la place d'une demande qui ne compte pas (refus, question, échec). */
+  async releaseSlot(userId: string, renewsAt: string | null, now: Date): Promise<void> {
+    await this.counters.updateOne({ _id: this.period(userId, renewsAt, now)._id, count: { $gt: 0 } }, { $inc: { count: -1 } });
+  }
+
+  /** Retient une demande comptée, pour que son nouvel essai (même identifiant, même texte, spec §5.4) ne recompte pas. */
+  async remember(userId: string, turn: CountedTurn, now: Date): Promise<void> {
+    await this.bump(`${userId}:r:${turn.requestId}`, new Date(now.getTime() + REQUEST_TTL_MS), { digest: digestOf(turn.request) });
+  }
+
+  /**
+   * Prend le nouvel essai d'une demande comptée une fois, et une seule : il passe même au forfait épuisé. Un
+   * identifiant réemployé (compteur à 2) ou un autre texte n'y a pas droit et prend une place.
+   */
+  async claimRetry(userId: string, turn: CountedTurn): Promise<boolean> {
+    const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request) }, { $inc: { count: 1 } });
+    return claimed !== null;
+  }
+
+  /** Rend le nouvel essai pris par une demande qui n'a rien modifié. */
+  async releaseRetry(userId: string, requestId: string): Promise<void> {
+    await this.counters.updateOne({ _id: `${userId}:r:${requestId}`, count: 2 }, { $inc: { count: -1 } });
   }
 
   /**
