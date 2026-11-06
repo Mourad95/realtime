@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import v2e3be3ac from './catalogs/2e3be3ac.json';
+import v31778462 from './catalogs/31778462.json';
 import type { JsonSchema } from './schema';
 
 /**
@@ -47,7 +48,7 @@ export interface Catalog {
 const asSchema = (schema: Record<string, unknown>) => schema as JsonSchema;
 
 export const CATALOGS: ReadonlyMap<string, CatalogExport> = new Map(
-  [v2e3be3ac].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
+  [v2e3be3ac, v31778462].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
 );
 
 /** Le haché du front (`catalog.ts`, `CATALOG_VERSION`) : FNV-1a 32 bits du catalogue canonique. */

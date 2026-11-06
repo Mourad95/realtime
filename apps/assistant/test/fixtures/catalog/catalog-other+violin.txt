@@ -31,6 +31,8 @@ change_part_type(part:int >=1; type:piano|voice|choir|violin|flute|sax|gtrA|gtrE
 simplify_rhythm(grid:16th|8th|quarter) — toutes les parties visibles hors batterie, recalées sur la grille
 clean_short_notes() — les notes plus courtes qu'une double croche, hors triolets, deviennent des silences
 distribute_lyrics(part:int >=1; text:text 1..4000) — remplace toutes les paroles de la partie : une syllabe par note de sa première voix, « - » sépare les syllabes d'un mot ; pas sur la batterie
-clarify(question:text 1..200) — seule dans la demande : une question à l'utilisateur, rien n'est exécuté
+replace_lyric(measure:int >=1; from:text 1..100; to:text 0..100; part?:int >=1; occurrence?:int >=1) — remplace un mot chanté de cette mesure, retrouvé par son texte : from = le mot tel que l'utilisateur le donne, to = le nouveau (« - » entre syllabes, vide le retire) ; un mot par commande ; part facultatif, occurrence seulement si l'utilisateur dit lequel
+set_lyrics(target:S|M; text:text 0..4000; beat?:int >=1) — écrit le texte donné sur les notes visées, une syllabe par note (espace entre mots, « - » entre syllabes), comme la saisie sous les notes ; vide retire leurs paroles ; beat = à partir de ce temps de la première mesure ; jamais un texte que l'utilisateur n'a pas donné
+clarify(missing:lyric_change|note_position|which_part|which_notes|which_value|other) — seule dans la demande : ce qu'il faut préciser, par son code ; rien n'est exécuté
 refuse(reason:out_of_scope|unsupported|ambiguous) — seule dans la demande : l'éditeur ne sait pas le faire, rien n'est exécuté
 marks bowed: down, up, harm, harmA, open, spicc, stacc, ten, acc

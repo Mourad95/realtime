@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ProviderError, type Completion, type ModelRequest } from './anthropic';
 import type { IdentityResult } from './identity';
-import { INSTRUCTIONS } from './prompt';
+import { INSTRUCTIONS, instructionsFor } from './prompt';
 import { ALERT_RATIO, applied, readQuota, scoreEdit, type ServiceDeps } from './service';
 
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
@@ -15,7 +15,7 @@ const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
 const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 
 const body = (over: Record<string, unknown> = {}) => ({
-  catalogVersion: '2e3be3ac',
+  catalogVersion: '31778462',
   partKinds: ['piano'],
   context: golden[0]!.data,
   history: [],
@@ -74,17 +74,17 @@ describe('scoreEdit', () => {
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
-    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: '2e3be3ac', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
+    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: '31778462', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
     expect(store.spend).toHaveBeenCalledWith(cost, NOW, ALERT_RATIO * 50);
     expect(all.alert).not.toHaveBeenCalled();
   });
 
-  it('clarify : un code au client, la question au journal ; refuse : son code au journal ; ni l’un ni l’autre ne compte', async () => {
-    const asked = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Quelle partie ?' } } }] });
-    expect(await scoreEdit(asked.all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
+  it('clarify : un code au client et au journal ; refuse : son code au journal ; ni l’un ni l’autre ne compte', async () => {
+    const asked = deps({ calls: [{ name: 'clarify', input: { params: { missing: 'which_part' } } }] });
+    expect(await scoreEdit(asked.all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'which_part', quota: QUOTA } });
     expect(asked.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(asked.store.remember).not.toHaveBeenCalled();
-    expect(asked.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', question: 'Quelle partie ?' }));
+    expect(asked.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', code: 'which_part' }));
     const refused = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } } }] });
     expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
     expect(refused.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
@@ -164,6 +164,40 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(all, body({ request: '🎹'.repeat(301) }), 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
   });
 
+  it('un front resté sur l’ancien catalogue garde sa consigne et sa réponse : question au journal, code général au client', async () => {
+    const { all, store, complete } = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Quelle partie ?' } } }] });
+    expect(await scoreEdit(all, body({ catalogVersion: '2e3be3ac' }), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
+    expect(complete.mock.calls[0]![0].instructions).toBe(instructionsFor('2e3be3ac'));
+    expect(store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', code: 'ambiguous', question: 'Quelle partie ?' }));
+  });
+
+  it('le limiteur en panne après la réservation : la place se rend, la panne remonte', async () => {
+    const { all, store, complete } = deps();
+    const mongo = new Error('mongo');
+    store.throttle.mockRejectedValue(mongo);
+    await expect(scoreEdit(all, body(), 'c')).rejects.toBe(mongo);
+    expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('le limiteur et la place en panne : la panne du limiteur remonte, la place perdue laisse une trace', async () => {
+    const { all, store } = deps();
+    const mongo = new Error('mongo');
+    store.throttle.mockRejectedValue(new Error('limiteur'));
+    store.releaseSlot.mockRejectedValue(mongo);
+    await expect(scoreEdit(all, body(), 'c')).rejects.toThrow('limiteur');
+    expect(all.logFailure).toHaveBeenCalledWith('place non rendue, utilisateur u1', mongo);
+  });
+
+  it('le 429 dont la place ne se rend pas reste un 429, avec une trace', async () => {
+    const { all, store } = deps();
+    const mongo = new Error('mongo');
+    store.throttle.mockResolvedValue({ reason: 'quota_hour', resetsAt: new Date('2026-11-05T11:00:00Z') });
+    store.releaseSlot.mockRejectedValue(mongo);
+    expect((await scoreEdit(all, body(), 'c')).status).toBe(429);
+    expect(all.logFailure).toHaveBeenCalledWith('place non rendue, utilisateur u1', mongo);
+  });
+
   it('trop de demandes dans l’heure ou la journée : 429 avec la reprise', async () => {
     const { all, store, complete } = deps();
     store.throttle.mockResolvedValue({ reason: 'quota_hour', resetsAt: new Date('2026-11-05T11:00:00Z') });
@@ -236,9 +270,9 @@ describe('scoreEdit', () => {
   });
 
   it('une place qui ne se rend pas après une question ne perd pas la réponse non plus', async () => {
-    const { all, store } = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Laquelle ?' } } }] });
+    const { all, store } = deps({ calls: [{ name: 'clarify', input: { params: { missing: 'other' } } }] });
     store.releaseSlot.mockRejectedValueOnce(new Error('mongo'));
-    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'other', quota: QUOTA } });
   });
 
   it('le nouvel essai qui rend des commandes garde son droit : ni place rendue, ni nouvelle demande retenue', async () => {
