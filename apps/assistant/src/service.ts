@@ -5,7 +5,7 @@ import { contextSchema, renderAssistantContext } from './context/context';
 import { ERROR_CODES, MAX_COMMANDS, type ScoreEditReply } from './contract';
 import type { Identity, IdentityResult } from './identity';
 import { judge } from './judge';
-import { composeTurn, HISTORY_MAX, INSTRUCTIONS, REQUEST_MAX } from './prompt';
+import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
 import type { AssistantStore, JournalEntry, Quota, Throttled } from './store';
 
 /**
@@ -117,6 +117,16 @@ const release = (deps: ServiceDeps, { hold, identity, body, now }: Admitted) =>
 /** La réponse ne dépend pas de cette écriture : son échec ne remonte pas, il se trace. */
 const traced = (deps: ServiceDeps, what: string, { identity }: Admitted, write: Promise<void>) => write.catch((error: unknown) => deps.logFailure(`${what}, utilisateur ${identity.userId}`, error));
 
+/** La place vient d'être réservée : une panne du limiteur la rend avant de remonter. */
+async function throttle(deps: ServiceDeps, admitted: Admitted) {
+  try {
+    return await deps.store.throttle(admitted.identity.userId, admitted.now);
+  } catch (error) {
+    await traced(deps, 'place non rendue', admitted, release(deps, admitted));
+    throw error;
+  }
+}
+
 /** Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. */
 async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
   const parsed = bodySchema.safeParse(raw);
@@ -131,9 +141,9 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   const held = await hold(deps, identity, parsed.data, now);
   if ('status' in held) return held;
   const admitted: Admitted = { ...held, identity, exported, body: parsed.data, now };
-  const throttled = await deps.store.throttle(identity.userId, now);
+  const throttled = await throttle(deps, admitted);
   if (!throttled) return admitted;
-  await release(deps, admitted);
+  await traced(deps, 'place non rendue', admitted, release(deps, admitted));
   return { status: 429, body: { error: 'rate_limited', reason: throttled.reason, resetsAt: throttled.resetsAt.toISOString() } };
 }
 
@@ -141,7 +151,7 @@ async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promis
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
   try {
-    return { completion: await deps.model.complete({ instructions: INSTRUCTIONS, catalog: catalog.text, tools: catalog.tools, turn }), tools: catalog.tools };
+    return { completion: await deps.model.complete({ instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn }), tools: catalog.tools };
   } catch (error) {
     if (error instanceof ProviderError) return error;
     throw error;
@@ -153,6 +163,12 @@ async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
   if (!(await deps.store.spend(usd, now, ALERT_RATIO * deps.monthlyBudgetUsd))) return;
   void deps.alert(`Assistant Chopy : ${Math.round(ALERT_RATIO * 100)} % du plafond mensuel de ${deps.monthlyBudgetUsd} $ atteint. Au plafond, la route rend 503 assistant_paused.`).catch(() => undefined);
 }
+
+/** Le code rendu au client, pour le journal. */
+const codeOf = (reply: ScoreEditReply) => {
+  if ('refuse' in reply) return { code: reply.refuse };
+  return 'clarify' in reply ? { code: reply.clarify } : {};
+};
 
 /** Le modèle, le juge et le journal ; `edits` dit si la réponse porte des commandes. */
 async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; edits: boolean }> {
@@ -167,7 +183,7 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
   }
   const judged = judge(result.completion, result.tools);
   const cost = costUsd(deps.modelName, result.completion.usage);
-  const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.question ? { question: judged.question } : {}), ...('refuse' in judged.reply ? { code: judged.reply.refuse } : {}) };
+  const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.question ? { question: judged.question } : {}), ...codeOf(judged.reply) };
   await deps.store.record(entry);
   await spend(deps, cost, now);
   // La place réservée se rend ; le nouvel essai n'en a pas pris.

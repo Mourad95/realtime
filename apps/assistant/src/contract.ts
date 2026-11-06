@@ -26,8 +26,11 @@ export interface AssistantCommand {
   params?: Record<string, unknown>;
 }
 
+/** Ce qu'il faut préciser (catalogue `31778462`) ; `ambiguous` : un front resté sur l'ancien catalogue. */
+export type ClarifyCode = 'lyric_change' | 'note_position' | 'which_part' | 'which_notes' | 'which_value' | 'other' | 'ambiguous';
+
 /**
  * Jamais de texte du modèle dans la réponse (spec §5.1) : des commandes, ou un
  * code. `not_understood` : sortie du modèle inexploitable.
  */
-export type ScoreEditReply = { commands: AssistantCommand[] } | { refuse: RefuseReason | 'not_understood' } | { clarify: 'ambiguous' };
+export type ScoreEditReply = { commands: AssistantCommand[] } | { refuse: RefuseReason | 'not_understood' } | { clarify: ClarifyCode };

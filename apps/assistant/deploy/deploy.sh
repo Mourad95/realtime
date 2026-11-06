@@ -98,8 +98,10 @@ rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
   start_and_check && fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
-  holds && fail "image précédente rétablie, mais elle échoue à la même sonde : la cause est hors de l'image (voir le message de la sonde ci-dessus)"
-  fail "le retour arrière ne tient pas non plus : l'image précédente s'arrête"
+  holds || fail "le retour arrière ne tient pas non plus : l'image précédente s'arrête"
+  [ "$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$REPO:rollback")" ] \
+    || fail "retour arrière impossible : $CONTAINER tourne encore sur l'image en échec"
+  fail "image précédente rétablie, mais elle échoue à la même sonde : la cause est hors de l'image (voir le message de la sonde ci-dessus)"
 }
 
 echo "--- Déploiement $REPO:$IMAGE_TAG ---"

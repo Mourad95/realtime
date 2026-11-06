@@ -63,7 +63,7 @@ export interface JournalEntry {
   result: 'commands' | 'refuse' | 'clarify' | 'invalid' | 'provider_error';
   /** Le code rendu, ou l'erreur du fournisseur. */
   code?: string;
-  /** La question de `clarify`, jamais renvoyée au client. */
+  /** La question libre de `clarify` sur l'ancien catalogue, jamais renvoyée au client. */
   question?: string;
   retry?: string;
   request: string;
