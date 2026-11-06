@@ -15,7 +15,7 @@ const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
 const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 
 const body = (over: Record<string, unknown> = {}) => ({
-  catalogVersion: '31778462',
+  catalogVersion: '089ae4a7',
   partKinds: ['piano'],
   context: golden[0]!.data,
   history: [],
@@ -74,7 +74,7 @@ describe('scoreEdit', () => {
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
-    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: '31778462', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
+    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: '089ae4a7', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
     expect(store.spend).toHaveBeenCalledWith(cost, NOW, ALERT_RATIO * 50);
     expect(all.alert).not.toHaveBeenCalled();
   });
@@ -89,6 +89,17 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
     expect(refused.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(refused.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'out_of_scope', retry: 'invalid_params' }));
+  });
+
+  it('une sortie refusée par le juge : le journal garde sa forme, bornée, pour la comprendre ; une sortie admise ne la garde pas', async () => {
+    const bad = deps({ calls: [{ name: 'set_tempo', input: { params: { bpm: 'x'.repeat(2000) } } }] });
+    expect(await scoreEdit(bad.all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
+    const entry = bad.store.record.mock.calls[0]![0];
+    expect(entry).toMatchObject({ result: 'invalid', calls: expect.stringContaining('"name":"set_tempo"') });
+    expect(entry.calls).toHaveLength(1000);
+    const good = deps({ calls: [{ name: 'clarify', input: { params: { missing: 'which_part' } } }] });
+    await scoreEdit(good.all, body(), 'c');
+    expect(good.store.record.mock.calls[0]![0]).not.toHaveProperty('calls');
   });
 
   it('corps invalide ou forgé : 400 sans rien appeler', async () => {

@@ -3,7 +3,7 @@ import type { Completion } from './anthropic';
 import { catalogFor, CATALOGS } from './catalog/catalog';
 import { judge } from './judge';
 
-const { tools } = catalogFor(CATALOGS.get('31778462')!, new Set(['piano']));
+const { tools } = catalogFor(CATALOGS.get('089ae4a7')!, new Set(['piano']));
 const usage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 const run = (...calls: Completion['calls']) => judge({ calls, usage }, tools);
 const tempo = { name: 'set_tempo', input: { params: { bpm: 90 } } };
@@ -50,4 +50,37 @@ describe('judge', () => {
     expect(run(tempo, { name: 'refuse', input: { params: { reason: 'unsupported' } } })).toEqual(invalid);
   });
 
+
+  it('une commande sans paramètre sort avec params vide, la forme que le front valide', () => {
+    const target = { scope: 'measures', fromMeasure: 1, toMeasure: 1 };
+    expect(run({ name: 'delete', input: { target } })).toEqual({ reply: { commands: [{ command: 'delete', target, params: {} }] }, result: 'commands' });
+    expect(run({ name: 'clean_short_notes', input: {} })).toEqual({ reply: { commands: [{ command: 'clean_short_notes', params: {} }] }, result: 'commands' });
+  });
+  it('la cible rangée dans params revient à sa place, vu au vrai modèle sur delete et set_lyrics', () => {
+    const target = { scope: 'measures', fromMeasure: 3, toMeasure: 3, part: 1 };
+    expect(run({ name: 'delete', input: { params: { target } } })).toEqual({ reply: { commands: [{ command: 'delete', target, params: {} }] }, result: 'commands' });
+    expect(run({ name: 'set_lyrics', input: { params: { target, text: 'amour', beat: 1 } } })).toEqual({
+      reply: { commands: [{ command: 'set_lyrics', target, params: { text: 'amour', beat: 1 } }] },
+      result: 'commands',
+    });
+  });
+
+  it('un params vide passe sur un outil qui n’en déclare pas, et sur lui seulement', () => {
+    const target = { scope: 'measures', fromMeasure: 4 };
+    expect(run({ name: 'delete', input: { target, params: {} } }).result).toBe('commands');
+    expect(run({ name: 'set_tempo', input: { params: {} } })).toEqual({ reply: { refuse: 'not_understood' }, result: 'invalid' });
+  });
+
+  it('le catalogue du front : la cible par note et merge_rests passent', () => {
+    const target = { scope: 'measures', fromMeasure: 38, fromNote: 1, toNote: 2 };
+    expect(run({ name: 'set_tie', input: { target, params: { on: true } } })).toEqual({ reply: { commands: [{ command: 'set_tie', target, params: { on: true } }] }, result: 'commands' });
+    expect(run({ name: 'merge_rests', input: { target } })).toEqual({ reply: { commands: [{ command: 'merge_rests', target, params: {} }] }, result: 'commands' });
+  });
+
+  it('deux cibles, ou une cible malformée : le schéma refuse, rien n’est deviné', () => {
+    const target = { scope: 'measures', fromMeasure: 4 };
+    const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
+    expect(run({ name: 'set_lyrics', input: { target, params: { target, text: 'a' } } })).toEqual(invalid);
+    expect(run({ name: 'delete', input: { params: { target: { scope: 'nulle part' } } } })).toEqual(invalid);
+  });
 });

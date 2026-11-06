@@ -66,6 +66,8 @@ export interface JournalEntry {
   /** La question libre de `clarify` sur l'ancien catalogue, jamais renvoyée au client. */
   question?: string;
   retry?: string;
+  /** Les appels du modèle quand le juge les refuse, bornés : la seule trace de ce qu'il a voulu faire. */
+  calls?: string;
   request: string;
 }
 

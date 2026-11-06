@@ -22,6 +22,8 @@ const targetSchema = z.object({
   scope: z.enum(['selection', 'measures', 'part', 'all']),
   fromMeasure: z.int().positive().optional(),
   toMeasure: z.int().positive().optional(),
+  fromNote: z.int().positive().optional(),
+  toNote: z.int().positive().optional(),
   part: z.int().positive().optional(),
   staff: z.int().positive().optional(),
 });
@@ -164,6 +166,8 @@ async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
   void deps.alert(`Assistant Chopy : ${Math.round(ALERT_RATIO * 100)} % du plafond mensuel de ${deps.monthlyBudgetUsd} $ atteint. Au plafond, la route rend 503 assistant_paused.`).catch(() => undefined);
 }
 
+const CALLS_MAX = 1000;
+
 /** Le code rendu au client, pour le journal. */
 const codeOf = (reply: ScoreEditReply) => {
   if ('refuse' in reply) return { code: reply.refuse };
@@ -183,7 +187,7 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
   }
   const judged = judge(result.completion, result.tools);
   const cost = costUsd(deps.modelName, result.completion.usage);
-  const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.question ? { question: judged.question } : {}), ...codeOf(judged.reply) };
+  const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.result === 'invalid' ? { calls: JSON.stringify(result.completion.calls).slice(0, CALLS_MAX) } : {}), ...(judged.question ? { question: judged.question } : {}), ...codeOf(judged.reply) };
   await deps.store.record(entry);
   await spend(deps, cost, now);
   // La place réservée se rend ; le nouvel essai n'en a pas pris.

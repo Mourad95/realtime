@@ -1,22 +1,23 @@
 commands: name(params); ? = optional; int a..b = bounds included; a|b = one of
-target: S=selection (when absent), M=measures {fromMeasure, toMeasure?}, P=part {part}, A=all; staff? narrows to one staff
+target: S=selection (when absent), M=measures {fromMeasure, toMeasure?, fromNote?, toNote?}, P=part {part}, A=all; staff? narrows to one staff
 parts, measures, staves and beats count from 1, hidden parts included
 transpose(target:S|M|P; semitones:int -24..24) — semitones ≠ 0
 step_diatonic(target:S|M|P; steps:int -14..14) — steps ≠ 0 ; la note prend l'altération de l'armure
 set_accidental(target:S|M; accidental:sharp|flat) — une note naturelle monte (sharp) ou descend (flat) d'un demi-ton ; une note altérée de l'autre signe change d'orthographe sans changer de son
 set_duration(target:S|M; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — la voix reste remplie : la note suivante raccourcit ou un silence comble
-set_tie(target:S|M; on:bool) — liaison de prolongation vers la note suivante de la voix ; sans même hauteur à la suite, rien ne change ; pas sur la batterie
+set_tie(target:S|M; on:bool; across?:bool) — liaison de prolongation vers la note suivante de la voix ; sans même hauteur à la suite, refus si aucune liaison n'est possible ; retirer vise la note de départ ou d'arrivée ; across : seulement celles qui traversent une barre de mesure de la cible, celle de deux mesures entre elles, sinon celle qui sort de la mesure ou y arrive ; pas sur la batterie
 set_alter(target:S|M; alter:int -2..2) — altération posée sur le degré écrit (-2 double bémol, -1 bémol, 0 bécarre, 1 dièse, 2 double dièse), la hauteur suit ; pas sur la batterie
 to_rest(target:S|M)
 to_note(target:S|M) — le silence prend la hauteur de la note qui le précède ; pas sur la batterie
 delete(target:S|M) — une note vidée devient un silence ; un silence se cache
+merge_rests(target:S|M) — les silences bout à bout de chaque voix s'écrivent avec le moins de figures possible ; les notes ne bougent pas
 set_mark(target:S|M; mark:harm|harmA|open|spicc|down|up|stacc|ten|acc|marc|breath|ferm|trill|fall|scoop|mord|toe|heel; on:bool) — les signes de la famille de la partie (cordes frottées, vents, orgue), sinon stacc, ten, acc, marc, ferm ; pas sur la batterie ; down/up et harm/harmA s'excluent
 set_technique(target:S|M; text:text 1..40; on:bool) — le texte de jeu se pose sur la PREMIÈRE note visée seulement ; en mesures, `part` est requis
 move_notes(target:S|M; toPart:int >=1; toStaff:int >=1) — instant, durée et hauteur gardés ; tout ou rien : si une note ne se pose pas entière, refus
 insert_note(part:int >=1; measure:int >=1; beat:num >=1; staff:int >=1; step:C|D|E|F|G|A|B; octave:int 0..8; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — beat en unités du dénominateur, base 1, fraction permise (2.5 = la croche après le 2e temps) ; la note prend l'altération de l'armure et remplace ce qui la couvre ; pas sur la batterie (insert_drum)
-set_string(target:S; string:int >=1) — une seule note ; corde 1 = la plus aiguë ; la case se recalcule, une corde qui ne joue pas la note est refusée
+set_string(target:S|M; string:int >=1) — une seule note ; corde 1 = la plus aiguë ; la case se recalcule, une corde qui ne joue pas la note est refusée
 set_drum_piece(target:S|M; piece:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash) — un élément déjà joué dans l'accord n'est pas doublé
-step_drum_piece(target:S; direction:-1|1) — l'élément voisin dans l'ordre du kit, du grave à l'aigu
+step_drum_piece(target:S|M; direction:-1|1) — l'élément voisin dans l'ordre du kit, du grave à l'aigu
 set_hihat(target:S|M; open:bool) — seuls les charlestons visés basculent
 set_drum_mark(target:S|M; mark:accent|ghost|flam|roll; on:bool)
 insert_drum(part:int >=1; measure:int >=1; beat:num >=1; piece:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash; figure:32nd|16th|8th|quarter|half|whole) — beat comme insert_note ; un coup s'ajoute à l'accord du même instant, sans remplacer ; le même élément déjà frappé à cet instant est refusé
@@ -40,7 +41,7 @@ set_tuning(part:int >=1; preset?:gstd|gdrop|ghalf|gd|gdropc|gopeng|gopend|gopene
 simplify_rhythm(grid:16th|8th|quarter) — toutes les parties visibles hors batterie, recalées sur la grille
 clean_short_notes() — les notes plus courtes qu'une double croche, hors triolets, deviennent des silences
 distribute_lyrics(part:int >=1; text:text 1..4000) — remplace toutes les paroles de la partie : une syllabe par note de sa première voix, « - » sépare les syllabes d'un mot ; pas sur la batterie
-replace_lyric(measure:int >=1; from:text 1..100; to:text 0..100; part?:int >=1; occurrence?:int >=1) — remplace un mot chanté de cette mesure, retrouvé par son texte : from = le mot tel que l'utilisateur le donne, to = le nouveau (« - » entre syllabes, vide le retire) ; un mot par commande ; part facultatif, occurrence seulement si l'utilisateur dit lequel
+replace_lyric(measure:int >=1; from:text 1..100; to:text 0..100; part?:int >=1; occurrence?:int >=1) — remplace un mot chanté de cette mesure, ou plusieurs qui se suivent, retrouvés par leur texte : from = les mots tels que l'utilisateur les donne, to = les nouveaux (« - » entre syllabes, vide les retire) ; part facultatif, occurrence seulement si l'utilisateur dit lequel
 set_lyrics(target:S|M; text:text 0..4000; beat?:int >=1) — écrit le texte donné sur les notes visées, une syllabe par note (espace entre mots, « - » entre syllabes), comme la saisie sous les notes ; vide retire leurs paroles ; beat = à partir de ce temps de la première mesure ; jamais un texte que l'utilisateur n'a pas donné
 clarify(missing:lyric_change|note_position|which_part|which_notes|which_value|other) — seule dans la demande : ce qu'il faut préciser, par son code ; rien n'est exécuté
 refuse(reason:out_of_scope|unsupported|ambiguous) — seule dans la demande : l'éditeur ne sait pas le faire, rien n'est exécuté

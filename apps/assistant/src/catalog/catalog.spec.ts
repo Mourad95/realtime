@@ -5,7 +5,7 @@ import { canonicalKinds, catalogFor, CATALOGS, fnv1a } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
 const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
-const exported = CATALOGS.get('31778462')!;
+const exported = CATALOGS.get('089ae4a7')!;
 
 describe('catalogue', () => {
   it('chaque version connue est le haché de son catalogue canonique', () => {
@@ -34,5 +34,19 @@ describe('catalogue', () => {
   it('FNV-1a 32 bits : valeurs de référence', () => {
     expect(fnv1a('')).toBe('811c9dc5');
     expect(fnv1a('a')).toBe('e40c292c');
+  });
+
+  it('un outil sans paramètre ne montre pas de params au modèle : il y rangeait la cible (« delete the notes of the first measure », 3 fois sur 3)', () => {
+    const { tools } = catalogFor(exported, new Set(['piano']));
+    const schema = (name: string) => tools.find((tool) => tool.name === name)!.input_schema as { properties: Record<string, unknown>; required?: string[] };
+    for (const name of ['delete', 'to_rest', 'to_note']) {
+      expect(Object.keys(schema(name).properties)).toEqual(['target']);
+      expect(schema(name).required).toEqual([]);
+    }
+    expect(schema('clean_short_notes').properties).toEqual({});
+    const before = catalogFor(CATALOGS.get('31778462')!, new Set(['piano'])).tools.find((tool) => tool.name === 'delete')!;
+    expect(Object.keys((before.input_schema as { properties: object }).properties)).toEqual(['target']);
+    expect(Object.keys(schema('transpose').properties)).toEqual(['target', 'params']);
+    expect(schema('set_tempo').required).toEqual(['params']);
   });
 });

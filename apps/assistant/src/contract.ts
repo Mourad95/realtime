@@ -16,6 +16,8 @@ export interface Target {
   scope: 'selection' | 'measures' | 'part' | 'all';
   fromMeasure?: number;
   toMeasure?: number;
+  fromNote?: number;
+  toNote?: number;
   part?: number;
   staff?: number;
 }
