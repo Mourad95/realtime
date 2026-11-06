@@ -20,7 +20,7 @@ const identitySchema = z.object({
 });
 export type Identity = z.infer<typeof identitySchema>;
 
-/** `anonymous` : le HUB ne reconnaît pas le cookie. `unavailable` : il n'a pas su répondre. */
+/** `anonymous` : le HUB ne reconnaît pas le cookie (401). `unavailable` : il n'a pas su répondre. */
 export type IdentityResult = { kind: 'user'; identity: Identity } | { kind: 'anonymous' } | { kind: 'unavailable'; detail: string };
 
 export function identityClient(hubApiUrl: string, fetchImpl: FetchLike = fetch) {
@@ -33,7 +33,8 @@ export function identityClient(hubApiUrl: string, fetchImpl: FetchLike = fetch) 
     } catch (error) {
       return { kind: 'unavailable', detail: error instanceof Error ? error.name : 'Error' };
     }
-    if (response.status === 401 || response.status === 403) return { kind: 'anonymous' };
+    // 401 seul : hub/api ne rend que 401 ou 500 sur cette route. Un 403 vient d'un intermédiaire (nginx, WAF), pas du HUB : ce n'est pas un visiteur anonyme.
+    if (response.status === 401) return { kind: 'anonymous' };
     if (!response.ok) return { kind: 'unavailable', detail: `HTTP ${response.status}` };
     const parsed = identitySchema.safeParse(await response.json().catch(() => null));
     return parsed.success ? { kind: 'user', identity: parsed.data } : { kind: 'unavailable', detail: 'réponse illisible' };

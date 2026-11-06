@@ -76,6 +76,25 @@ describe('application', () => {
     await app.close();
   });
 
+  it('un arrêt (SIGTERM) laisse finir la demande en vol, puis ferme sa connexion keep-alive : l\'arrêt aboutit', async () => {
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => (started = resolve));
+    handle.mockImplementation(async () => {
+      started();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { status: 503, body: { error: 'assistant_paused' } };
+    });
+    const app = await buildApp(TestModule);
+    await app.listen(0, '127.0.0.1');
+    const response = fetch(`${await app.getUrl()}/api/assistant/score-edit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: 'x' }) });
+    await inFlight;
+    const closing = app.close();
+    const res = await response;
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'assistant_paused' });
+    await closing;
+  });
+
   it('bootstrap sort en 1 sur une configuration absente, en ne nommant que les variables', async () => {
     vi.stubEnv('MONGO_URI', '');
     const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
