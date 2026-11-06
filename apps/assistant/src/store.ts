@@ -14,6 +14,8 @@ export const HOUR_MAX = 30;
 export const DAY_MAX = 100;
 export const JOURNAL_TTL_S = 30 * 24 * 3600;
 const REQUEST_TTL_MS = 24 * 3600_000;
+/** Le compteur d'un `requestId` : 1 retenue, 2 nouvel essai pris ou identifiant réemployé, 3 réglée. */
+const SETTLED = 3;
 
 export type Plan = keyof typeof MONTHLY;
 
@@ -108,12 +110,13 @@ export class AssistantStore {
   async quota(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Quota> {
     const { _id, end } = this.period(userId, renewsAt, now);
     const counter = await this.counters.findOne({ _id });
-    return { plan, limit: MONTHLY[plan], used: counter?.count ?? 0, renewsAt: end.toISOString() };
+    return { plan, limit: MONTHLY[plan], used: Math.min(counter?.count ?? 0, MONTHLY[plan]), renewsAt: end.toISOString() };
   }
 
   /**
-   * Réserve une place du forfait avant l'appel au modèle et rend le forfait, cette demande comprise ; `null` s'il
-   * est épuisé. Le filtre et l'incrément vont dans la même opération : deux onglets ne dépassent pas la limite.
+   * Réserve une place du forfait le temps de l'appel au modèle et rend le forfait, cette demande comprise ; `null`
+   * s'il est épuisé. Le filtre et l'incrément vont dans la même opération : deux demandes simultanées ne dépassent
+   * pas la limite.
    * Au forfait plein, le filtre écarte le document et l'upsert bute sur la clé (E11000).
    */
   async reserve(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Quota | null> {
@@ -131,19 +134,19 @@ export class AssistantStore {
     }
   }
 
-  /** Rend la place d'une demande qui ne compte pas (refus, question, échec). */
+  /** Rend la place réservée : la demande ne comptera qu'une fois réglée (`settle`). */
   async releaseSlot(userId: string, renewsAt: string | null, now: Date): Promise<void> {
     await this.counters.updateOne({ _id: this.period(userId, renewsAt, now)._id, count: { $gt: 0 } }, { $inc: { count: -1 } });
   }
 
-  /** Retient une demande comptée, pour que son nouvel essai (même identifiant, même texte, spec §5.4) ne recompte pas. */
+  /** Retient une demande qui a rendu des commandes : son nouvel essai (même identifiant, même texte, spec §5.4) reste gratuit, et le front pourra la régler. */
   async remember(userId: string, turn: CountedTurn, now: Date): Promise<void> {
     await this.bump(`${userId}:r:${turn.requestId}`, new Date(now.getTime() + REQUEST_TTL_MS), { digest: digestOf(turn.request) });
   }
 
   /**
-   * Prend le nouvel essai d'une demande comptée une fois, et une seule : il passe même au forfait épuisé. Un
-   * identifiant réemployé (compteur à 2) ou un autre texte n'y a pas droit et prend une place.
+   * Prend le nouvel essai d'une demande retenue une fois, et une seule : il passe même au forfait épuisé. Un
+   * identifiant réemployé (compteur à 2), une demande réglée ou un autre texte n'y a pas droit et prend une place.
    */
   async claimRetry(userId: string, turn: CountedTurn): Promise<boolean> {
     const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request) }, { $inc: { count: 1 } });
@@ -153,6 +156,20 @@ export class AssistantStore {
   /** Rend le nouvel essai pris par une demande qui n'a rien modifié. */
   async releaseRetry(userId: string, requestId: string): Promise<void> {
     await this.counters.updateOne({ _id: `${userId}:r:${requestId}`, count: 2 }, { $inc: { count: -1 } });
+  }
+
+  /**
+   * La modification d'une demande retenue s'est appliquée : elle compte, une seule fois. Un identifiant inconnu ou
+   * déjà réglé ne compte rien. Sans filtre de limite : l'action est faite, deux onglets peuvent dépasser la limite,
+   * et `quota` borne l'affichage.
+   */
+  async settle({ userId, plan, renewsAt }: { userId: string; plan: Plan; renewsAt: string | null }, requestId: string, now: Date): Promise<Quota> {
+    const settled = await this.counters.updateOne({ _id: `${userId}:r:${requestId}`, count: { $lt: SETTLED } }, { $set: { count: SETTLED } });
+    if (settled.modifiedCount === 1) {
+      const { _id, end } = this.period(userId, renewsAt, now);
+      await this.bump(_id, new Date(end.getTime() + MONTH_MS));
+    }
+    return this.quota(userId, plan, renewsAt, now);
   }
 
   /**

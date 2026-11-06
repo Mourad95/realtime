@@ -39,6 +39,7 @@ describe('câblage', () => {
       expect(createIndex).toHaveBeenCalledTimes(3);
       expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
+      expect(await handlers.applied({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

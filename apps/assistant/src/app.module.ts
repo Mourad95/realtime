@@ -4,7 +4,7 @@ import { anthropicClient } from './anthropic';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
 import { identityClient } from './identity';
-import { readQuota, scoreEdit } from './service';
+import { applied, readQuota, scoreEdit } from './service';
 import { postToSlack } from './slack/slack-webhook';
 import { AssistantStore } from './store';
 
@@ -47,7 +47,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     now: () => new Date(),
     clock: () => performance.now(),
   };
-  return { scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie), quota: (cookie) => readQuota(deps, cookie) };
+  return { scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie), quota: (cookie) => readQuota(deps, cookie), applied: (raw, cookie) => applied(deps, raw, cookie) };
 }
 
 @Module({

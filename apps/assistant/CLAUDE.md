@@ -28,12 +28,19 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
 6. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
 7. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
    échéance 20 s), jugement de la réponse contre le catalogue
-   (`apps/assistant/src/judge.ts`), journal, dépense. Seule une réponse
-   porteuse de `commands` compte au forfait, dédupliquée par `requestId` ;
-   la réponse 200 porte la jauge `quota`.
+   (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
+   jauge `quota`.
 
 `GET /api/assistant/quota` rend la jauge du bouton Forfait
 (`{plan, limit, used, renewsAt}`).
+
+`POST /api/assistant/applied` (`{requestId}`) : le front signale qu'une
+modification rendue s'est appliquée à la partition. **C'est le seul geste qui
+compte au forfait** (maquette v2 §4 bis), une fois par `requestId` ; il rend la
+jauge à jour. Une réponse `commands` qui ne change rien, une simulation en échec
+ou une confirmation jamais donnée ne comptent pas. Ce service ne voit pas la
+partition : le règlement repose sur la parole du client. Un client modifié qui
+ne l'envoie pas reste borné par le débit (30/heure, 100/jour) et le plafond mensuel.
 
 Forfait (`apps/assistant/src/store.ts`, `MONTHLY`) : 10 gratuit, 100 Solo,
 500 Galaxy, 2000 Universe. La période se cale sur la recharge des crédits de
@@ -44,15 +51,17 @@ pause), la période finit le 1er du mois suivant, UTC. Un changement de plan
 qui déplace la date de recharge remet le compteur à zéro.
 
 La place se **réserve avant** l'appel au modèle (filtre `count < limite` et
-incrément dans un même `findOneAndUpdate`) : deux onglets ne dépassent pas la
-limite. Elle se rend quand la réponse ne modifie rien (question, refus, échec,
-débit dépassé). Le nouvel essai d'une demande comptée (même `requestId`, même
-texte) ne prend pas de place ; il se prend une seule fois.
+incrément dans un même `findOneAndUpdate`) et **se rend toujours** après : le
+forfait épuisé refuse la demande avant de payer le modèle. Une réponse `commands`
+retient sa demande (`requestId` + empreinte du texte, 24 h) : son nouvel essai
+(même `requestId`, même texte) ne prend pas de place, une seule fois, et le front
+peut la régler. Une demande réglée n'a plus de nouvel essai.
 
 Contrepartie voulue : la place reste prise pendant l'appel au modèle. À une
 place de la limite, une demande lancée pendant qu'une autre attend sa réponse
-reçoit 402, même si la première finit par rendre sa place (question, refus).
-Le dépassement du forfait, lui, n'arrive plus.
+reçoit 402, même si la première rend sa place. Le règlement, lui, n'a pas de
+filtre de limite : l'action est faite. Deux onglets peuvent donc dépasser le
+forfait, d'autant de modifications en cours ; la jauge affichée reste bornée à la limite.
 
 ## Données
 

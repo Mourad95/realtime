@@ -132,6 +132,58 @@ describe('AssistantStore', () => {
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
   });
 
+  it('régler une demande retenue compte une fois au forfait et rend la jauge', async () => {
+    const { store } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
+    expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toEqual({ plan: 'free', limit: 10, used: 1, renewsAt: '2026-12-01T00:00:00.000Z' });
+    expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 1 });
+    expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 1 });
+  });
+
+  it('régler après le nouvel essai pris compte aussi une fois', async () => {
+    const { store } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 1 });
+  });
+
+  it('un identifiant inconnu ou celui d’un autre utilisateur ne compte rien', async () => {
+    const { store } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'inconnu', NOW)).toMatchObject({ used: 0 });
+    expect(await store.settle({ userId: 'autre', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 0 });
+    expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
+  });
+
+  it('une demande réglée n’a plus de nouvel essai, et ne recompte pas si son identifiant revient', async () => {
+    const { store } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
+    await store.releaseRetry('u', 'r1');
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
+    await store.remember('u', turn('r1'), NOW);
+    expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 1 });
+  });
+
+  it('une modification déjà faite compte même forfait plein ; la jauge reste bornée à la limite', async () => {
+    const { store, assistant_quota } = setup();
+    for (let index = 0; index < MONTHLY.free; index++) await store.reserve('u', 'free', null, NOW);
+    await store.remember('u', turn('r1'), NOW);
+    expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 10 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')!.count).toBe(11);
+    expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 10 });
+    expect(await store.reserve('u', 'free', null, NOW)).toBeNull();
+  });
+
+  it('le compteur créé par un règlement expire comme celui d’une réservation', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    await store.settle({ userId: 'u', plan: 'free', renewsAt: '2026-11-18T09:30:00.000Z' }, 'r1', NOW);
+    expect(assistant_quota.docs.get('u:p:2026-11-18T09:30:00.000Z')!.expiresAt).toEqual(at('2026-12-18T09:30:00Z'));
+  });
+
   it('30 appels par heure et 100 par jour ; le refusé ne consomme rien', async () => {
     expect([HOUR_MAX, DAY_MAX]).toEqual([30, 100]);
     const { store, assistant_quota } = setup();
