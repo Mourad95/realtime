@@ -12,8 +12,13 @@
 #    service s'arrête sinon (code 1) ;
 #  - GET /api/assistant/quota avec un cookie sans valeur doit répondre 401 : le
 #    HUB a été joint et ne reconnaît pas ce cookie. 503 : `HUB_API_URL` ne répond
-#    pas. Sans cookie, le service répondrait 401 sans interroger le HUB
-#    (`src/identity.ts`) : la sonde ne prouverait rien.
+#    pas, ou répond autre chose que 401 ou 200 (un 403 d'un intermédiaire, un 5xx :
+#    `src/identity.ts`). Sans cookie, le service répondrait 401 sans interroger le
+#    HUB : la sonde ne prouverait rien. Le HUB peut démarrer après le conteneur :
+#    la sonde se répète, comme celle de /health, jusqu'à SMOKE_TIMEOUT.
+#  - Après succès, GET `${HUB_API_URL}/assistant/quota` (la route publique) doit
+#    aussi répondre 401 : sinon la route nginx `/api/assistant/` manque et le
+#    trafic part vers hub/api. Simple AVERTISSEMENT : le déploiement reste valide.
 # =============================================================================
 set -euo pipefail
 
@@ -25,7 +30,9 @@ TARBALL="${TARBALL:-assistant-image.tar.gz}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-60}"
 RETAIN_IMAGES="${RETAIN_IMAGES:-5}"
 
-fail() { echo "::error::$1"; exit 1; }
+# Annotations Azure Pipelines (`##vso[task.logissue]`), comme `azure-pipelines.yml`.
+fail() { echo "##vso[task.logissue type=error]$1"; exit 1; }
+warn() { echo "##vso[task.logissue type=warning]$1"; }
 
 check_tarball() {
   [ -s "$TARBALL" ] || fail "archive absente ou vide : $TARBALL"
@@ -56,9 +63,29 @@ start_and_check() {
     waited=$((waited + 2))
   done
   local quota
-  quota=$(status_of /api/assistant/quota || true)
-  [ "$quota" = "401" ] || { echo "/api/assistant/quota rend $quota, 401 attendu : le HUB n'est pas joint"; return 1; }
+  waited=0
+  until quota=$(status_of /api/assistant/quota || true); [ "$quota" = "401" ]; do
+    holds || { echo "$CONTAINER s'est arrêté"; return 1; }
+    [ "$waited" -lt "$SMOKE_TIMEOUT" ] || { echo "/api/assistant/quota rend $quota après ${SMOKE_TIMEOUT} s, 401 attendu : le HUB n'est pas joint"; return 1; }
+    sleep 2
+    waited=$((waited + 2))
+  done
   holds
+}
+
+# Route publique, depuis le conteneur : 401 si nginx l'envoie au service. Rend le statut (0 : injoignable).
+public_quota_status() {
+  docker exec "$CONTAINER" node -e "
+    fetch(process.env.HUB_API_URL + '/assistant/quota', { headers: { cookie: 'sonde-deploiement=1' }, signal: AbortSignal.timeout(10000) })
+      .then((r) => console.log(r.status))
+      .catch(() => console.log(0));
+  " 2>/dev/null || echo 0
+}
+
+warn_if_nginx_route_missing() {
+  local code
+  code=$(public_quota_status)
+  [ "$code" = "401" ] || warn "route publique /api/assistant/quota : HTTP $code, 401 attendu. La route nginx /api/assistant/ vers 127.0.0.1:1341 manque sans doute sur cet hôte : poser le bloc nginx du runbook (wiki 06-runbooks/deployer-assistant.md). Le déploiement reste valide."
 }
 
 retain_recent_images() {
@@ -85,10 +112,11 @@ rm -f "$TARBALL"
 docker tag "$REPO:$IMAGE_TAG" "$REPO:latest"
 
 if start_and_check; then
+  warn_if_nginx_route_missing
   retain_recent_images
   echo "--- $CONTAINER répond ($IMAGE_TAG) ---"
   exit 0
 fi
-echo "::error::$CONTAINER ne tient pas ; journal :"
+echo "##vso[task.logissue type=error]$CONTAINER ne tient pas ; journal :"
 docker logs --tail 50 "$CONTAINER" 2>&1 || true
 rollback

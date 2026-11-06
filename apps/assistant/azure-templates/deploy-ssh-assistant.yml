@@ -38,7 +38,7 @@ steps:
           apps/assistant package.json .nvmrc pnpm-lock.yaml pnpm-workspace.yaml .dockerignore \
           azure-templates/trivy-scan.yml \
           ':!apps/assistant/**/*.md'; then
-        echo "::error::Run périmé : origin/${{ parameters.branch }} porte une version plus récente de assistant. Rien n'est déployé ; le run de cette version s'en charge."
+        echo "##vso[task.logissue type=error]Run périmé : origin/${{ parameters.branch }} porte une version plus récente de assistant. Rien n'est déployé ; le run de cette version s'en charge."
         exit 1
       fi
     displayName: "Run à jour avec la branche"
@@ -54,6 +54,9 @@ steps:
   # Une variable absente du groupe arrive sous la forme littérale `$(NOM)` :
   # le service la prendrait pour une valeur (un nom de base, par exemple).
   # Elle fait donc échouer le run, nommée, sans valeur.
+  # Valeurs entre guillemets simples : `env_file` de Compose interpole `$` et
+  # coupe à ` #`, ce qui altérerait un secret (mot de passe Mongo, clé). Une
+  # valeur portant elle-même `'` ne s'écrit pas ainsi : le run échoue, nommée.
   - bash: |
       set -euo pipefail
       umask 077
@@ -62,14 +65,21 @@ steps:
       # `dotenv` sans point : le filtre de CopyFilesOverSSH ignore les fichiers cachés.
       : > "$OUT/dotenv"
       missing=()
+      quoted=()
       for name in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
         value="${!name-}"
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
-        printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"
+        if [[ "$value" == *"'"* ]]; then quoted+=("$name"); continue; fi
+        printf "%s='%s'\n" "$name" "$value" >> "$OUT/dotenv"
       done
       if [ "${#missing[@]}" -gt 0 ]; then
         rm -f "$OUT/dotenv"
-        echo "::error::Variables absentes du groupe Library : ${missing[*]}"
+        echo "##vso[task.logissue type=error]Variables absentes du groupe Library : ${missing[*]}"
+        exit 1
+      fi
+      if [ "${#quoted[@]}" -gt 0 ]; then
+        rm -f "$OUT/dotenv"
+        echo "##vso[task.logissue type=error]Valeur avec une apostrophe, non écrivable dans le .env : ${quoted[*]}"
         exit 1
       fi
     env:
@@ -81,6 +91,19 @@ steps:
       SLACK_WEBHOOK_URL_ERROR: $(SLACK_WEBHOOK_URL_ERROR)
       ENV_TAG: $(ENV_TAG)
     displayName: "Préparer .env, compose et script"
+
+  # Le dépôt crée le dossier avec le umask de l'hôte (755) : on le crée fermé
+  # avant, pour que `.env` n'y soit jamais lisible par les autres comptes.
+  - task: SSH@0
+    displayName: "Créer le dossier de déploiement"
+    inputs:
+      sshEndpoint: ${{ parameters.sshEndpoint }}
+      runOptions: inline
+      failOnStdErr: false
+      interpreterCommand: /bin/bash
+      inline: |
+        set -euo pipefail
+        install -d -m 700 "$(DEPLOY_DIR)"
 
   - task: CopyFilesOverSSH@0
     displayName: "Déposer sur l'hôte"

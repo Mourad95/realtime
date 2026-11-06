@@ -22,7 +22,8 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
 3. identité demandée au HUB, cookie relayé tel quel
    (`GET /api/v1/assistant/identity`, `apps/assistant/src/identity.ts`) :
    `401` anonyme, `403 support_session`, `503 assistant_unavailable` si le HUB
-   ne répond pas. Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET` ;
+   ne répond pas ou répond autre chose que 200 ou 401 (un 403 du HUB est celui
+   d'un intermédiaire, jamais de `hub/api` : il compte comme indisponible). Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET` ;
 4. plafond mensuel atteint → `503 assistant_paused` ;
 5. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
 6. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
@@ -89,11 +90,17 @@ Conteneur `ltm-assistant`, port 1341 lié à la boucle locale, dossier
 `/home/deploy/ltm-assistant`. Pas de réseau partagé avec le HUB : `HUB_API_URL` est
 son URL publique. Le `.env` est généré par
 `apps/assistant/azure-templates/deploy-ssh-assistant.yml`, qui échoue en nommant une
-variable absente ; groupes Library `ltm-assistant-preprod` et `ltm-assistant-prod`.
+variable absente ou contenant `'`. Les valeurs y sont écrites entre guillemets simples
+(`env_file` de Compose interpole `$` et coupe à ` #`), et le dossier est créé en 700
+avant le dépôt ; groupes Library `ltm-assistant-preprod` et `ltm-assistant-prod`.
 
 Contrôle de démarrage (`deploy.sh`) : `/health` en 200, puis
 `/api/assistant/quota` en 401 avec un cookie factice, ce qui prouve que le HUB a été
-joint. Sinon, retour à l'image précédente. Sans cookie, `identity.ts` rend
+joint (les deux sondes se répètent jusqu'à `SMOKE_TIMEOUT`, 60 s). Sinon, retour à
+l'image précédente. Après succès, la même route est sondée par `HUB_API_URL` (la route
+publique) : une autre réponse que 401 émet un avertissement Azure
+(`##vso[task.logissue type=warning]`) qui renvoie au bloc nginx du runbook, sans faire
+échouer ni annuler le déploiement. Sans cookie, `identity.ts` rend
 `anonymous` sans interroger le HUB : le cookie fait partie de la sonde.
 
 Hors dépôt : la route nginx `location ^~ /api/assistant/` vers `127.0.0.1:1341` se
