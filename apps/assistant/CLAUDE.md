@@ -62,6 +62,7 @@ place de la limite, une demande lancée pendant qu'une autre attend sa réponse
 reçoit 402, même si la première rend sa place. Le règlement, lui, n'a pas de
 filtre de limite : l'action est faite. Deux onglets peuvent donc dépasser le
 forfait, d'autant de modifications en cours ; la jauge affichée reste bornée à la limite.
+Une lecture de la jauge pendant un appel au modèle compte la place réservée : le front ne relit pas pendant sa propre demande, et la réponse suivante rétablit le compte.
 
 ## Données
 

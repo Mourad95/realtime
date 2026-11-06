@@ -204,11 +204,17 @@ describe('scoreEdit', () => {
     expect(store.releaseSlot).toHaveBeenCalledTimes(1);
   });
 
-  it('une place qui ne se rend pas après des commandes retient quand même la demande, et l’erreur remonte', async () => {
+  it('une place qui ne se rend pas après une réponse ne perd pas la réponse déjà payée', async () => {
     const { all, store } = deps();
     store.releaseSlot.mockRejectedValueOnce(new Error('mongo'));
-    await expect(scoreEdit(all, body(), 'c')).rejects.toThrow('mongo');
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
     expect(store.remember).toHaveBeenCalledTimes(1);
+  });
+
+  it('une place qui ne se rend pas après une question ne perd pas la réponse non plus', async () => {
+    const { all, store } = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Laquelle ?' } } }] });
+    store.releaseSlot.mockRejectedValueOnce(new Error('mongo'));
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
   });
 
   it('le nouvel essai qui rend des commandes garde son droit : ni place rendue, ni nouvelle demande retenue', async () => {

@@ -183,6 +183,7 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   }
   // Les commandes sont payées : une demande non retenue les rend quand même, son nouvel essai prendra une place et son règlement ne comptera rien.
   if (answered.edits && admitted.hold === 'slot') await deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now).catch(() => undefined);
-  if (!answered.edits || admitted.hold === 'slot') await release(deps, admitted);
+  // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
+  if (!answered.edits || admitted.hold === 'slot') await release(deps, admitted).catch(() => undefined);
   return answered.outcome;
 }
