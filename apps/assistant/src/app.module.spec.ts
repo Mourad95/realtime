@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { connectMongo, createAlert, createAssistant, MongoLifecycle } from './app.module';
+import { connectMongo, createAlert, createAssistant, createFailureLog, MongoLifecycle } from './app.module';
 import type { AssistantConfig } from './config';
 
 const CONFIG_VALUE: AssistantConfig = {
@@ -39,10 +39,19 @@ describe('câblage', () => {
       expect(createIndex).toHaveBeenCalledTimes(3);
       expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
+      expect(await handlers.applied({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('createFailureLog journalise le motif, erreur ou valeur', () => {
+    const logger = new Logger('test');
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    createFailureLog(logger)('place non rendue', new Error('mongo'));
+    createFailureLog(logger)('place non rendue', 'panne');
+    expect(error.mock.calls).toEqual([['place non rendue : mongo'], ['place non rendue : panne']]);
   });
 
   it('createAlert préfixe hors production et journalise un envoi raté sans lever', async () => {

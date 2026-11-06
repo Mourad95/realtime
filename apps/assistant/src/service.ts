@@ -11,10 +11,11 @@ import type { AssistantStore, JournalEntry, Quota, Throttled } from './store';
 /**
  * Un tour `score.edit` (spec Chopy §5, §7) : corps borné, version du
  * catalogue, identité jugée par le HUB, plafond du mois, forfait du plan,
- * débit, puis le modèle et le juge. Seule une réponse `commands` compte au
- * forfait (maquette v2 §4 bis) : la place se réserve avant le modèle et se rend
- * quand la réponse ne modifie rien. Le client n'envoie jamais de prompt : le serveur le
- * compose.
+ * débit, puis le modèle et le juge. La place du forfait se réserve le temps de
+ * l'appel au modèle, puis se rend toujours : seule une action réussie compte
+ * (maquette v2 §4 bis). Une réponse `commands` retient sa demande, et le front la
+ * règle par `POST /api/assistant/applied` quand la partition a changé. Le client
+ * n'envoie jamais de prompt : le serveur le compose.
  */
 
 const targetSchema = z.object({
@@ -42,6 +43,8 @@ export const bodySchema = z.object({
 });
 export type ScoreEditBody = z.infer<typeof bodySchema>;
 
+const appliedSchema = z.object({ requestId: z.uuid() });
+
 export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'assistant_paused' | 'assistant_unavailable';
 export type Failure =
   | { status: 400 | 401 | 403 | 409 | 503; body: { error: ErrorName } }
@@ -52,12 +55,14 @@ export type QuotaOutcome = { status: 200; body: Quota } | Failure;
 
 export interface ServiceDeps {
   identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  store: Pick<AssistantStore, 'spent' | 'quota' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'spend' | 'record'>;
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'record'>;
   model: ModelClient;
   modelName: string;
   monthlyBudgetUsd: number;
   /** Alerte à 80 % du plafond ; ne lève pas. */
   alert: (text: string) => Promise<unknown>;
+  /** Trace une écriture de compteur en échec : la réponse part quand même, la jauge en sera faussée. Ne lève pas. */
+  logFailure: (what: string, error: unknown) => void;
   now: () => Date;
   clock: () => number;
 }
@@ -66,7 +71,7 @@ export const ALERT_RATIO = 0.8;
 
 const fail = (status: 400 | 401 | 403 | 409 | 503, error: ErrorName): Failure => ({ status, body: { error } });
 
-/** `slot` : une place du forfait réservée ; `retry` : le nouvel essai d'une demande déjà comptée. */
+/** `slot` : une place du forfait réservée ; `retry` : le nouvel essai d'une demande retenue. */
 type Hold = { hold: 'slot' | 'retry'; quota: Quota };
 type Admitted = Hold & { identity: Identity; exported: CatalogExport; body: ScoreEditBody; now: Date };
 
@@ -87,7 +92,17 @@ export async function readQuota(deps: ServiceDeps, cookie: string | undefined): 
   return { status: 200, body: await quotaOf(deps, identity) };
 }
 
-/** Le nouvel essai d'une demande déjà comptée ne reprend pas de place : le forfait épuisé ne le bloque pas. */
+/** `POST /api/assistant/applied` : la modification de cette demande s'est appliquée, elle compte une fois. */
+export async function applied(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<QuotaOutcome> {
+  const parsed = appliedSchema.safeParse(raw);
+  if (!parsed.success) return fail(400, 'invalid_body');
+  const identity = await identify(deps, cookie);
+  if ('status' in identity) return identity;
+  const { userId, plan, renewsAt } = identity;
+  return { status: 200, body: await deps.store.settle({ userId, plan, renewsAt }, parsed.data.requestId, deps.now()) };
+}
+
+/** Le nouvel essai d'une demande retenue ne reprend pas de place : le forfait épuisé ne le bloque pas. */
 async function hold(deps: ServiceDeps, { userId, plan, renewsAt }: Identity, { retry, requestId, request }: ScoreEditBody, now: Date): Promise<Failure | Hold> {
   if (retry && (await deps.store.claimRetry(userId, { requestId, request }))) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
   const quota = await deps.store.reserve(userId, plan, renewsAt, now);
@@ -95,9 +110,12 @@ async function hold(deps: ServiceDeps, { userId, plan, renewsAt }: Identity, { r
   return { status: 402, body: { error: 'quota_exceeded', quota: await deps.store.quota(userId, plan, renewsAt, now) } };
 }
 
-/** Rend ce que `hold` a pris, pour une demande qui ne compte pas. */
+/** Rend ce que `hold` a pris. */
 const release = (deps: ServiceDeps, { hold, identity, body, now }: Admitted) =>
   hold === 'retry' ? deps.store.releaseRetry(identity.userId, body.requestId) : deps.store.releaseSlot(identity.userId, identity.renewsAt, now);
+
+/** La réponse ne dépend pas de cette écriture : son échec ne remonte pas, il se trace. */
+const traced = (deps: ServiceDeps, what: string, { identity }: Admitted, write: Promise<void>) => write.catch((error: unknown) => deps.logFailure(`${what}, utilisateur ${identity.userId}`, error));
 
 /** Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. */
 async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
@@ -136,8 +154,8 @@ async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
   void deps.alert(`Assistant Chopy : ${Math.round(ALERT_RATIO * 100)} % du plafond mensuel de ${deps.monthlyBudgetUsd} $ atteint. Au plafond, la route rend 503 assistant_paused.`).catch(() => undefined);
 }
 
-/** Le modèle, le juge et le journal ; `counted` dit si la demande garde ce que `hold` a pris. */
-async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; counted: boolean }> {
+/** Le modèle, le juge et le journal ; `edits` dit si la réponse porte des commandes. */
+async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; edits: boolean }> {
   const start = deps.clock();
   const result = await complete(deps, admitted);
   const now = deps.now();
@@ -145,17 +163,16 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
   const base = { at: now, userId: identity.userId, catalogVersion: body.catalogVersion, model: deps.modelName, latencyMs: Math.round(deps.clock() - start), request: body.request, ...(body.retry ? { retry: body.retry.error } : {}) };
   if (result instanceof ProviderError) {
     await deps.store.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail });
-    return { outcome: fail(503, 'assistant_unavailable'), counted: false };
+    return { outcome: fail(503, 'assistant_unavailable'), edits: false };
   }
   const judged = judge(result.completion, result.tools);
   const cost = costUsd(deps.modelName, result.completion.usage);
   const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.question ? { question: judged.question } : {}), ...('refuse' in judged.reply ? { code: judged.reply.refuse } : {}) };
   await deps.store.record(entry);
   await spend(deps, cost, now);
-  const counted = 'commands' in judged.reply;
-  // La place réservée et rendue ne compte pas ; le nouvel essai n'en a pas pris.
-  const used = counted || admitted.hold === 'retry' ? quota.used : quota.used - 1;
-  return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, counted };
+  // La place réservée se rend ; le nouvel essai n'en a pas pris.
+  const used = admitted.hold === 'slot' ? quota.used - 1 : quota.used;
+  return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply };
 }
 
 export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Outcome> {
@@ -166,11 +183,12 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
     answered = await answer(deps, admitted);
   } catch (error) {
     // L'erreur d'origine dit la cause de la panne : un échec du rendu ne la remplace pas.
-    await release(deps, admitted).catch(() => undefined);
+    await traced(deps, 'place non rendue', admitted, release(deps, admitted));
     throw error;
   }
-  if (!answered.counted) await release(deps, admitted);
-  // Les commandes sont comptées et payées : une demande non retenue les rend quand même, son nouvel essai prendra une place.
-  else if (admitted.hold === 'slot') await deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now).catch(() => undefined);
+  // Les commandes sont payées : une demande non retenue les rend quand même, son nouvel essai prendra une place et son règlement ne comptera rien.
+  if (answered.edits && admitted.hold === 'slot') await traced(deps, 'demande non retenue', admitted, deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now));
+  // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
+  if (!answered.edits || admitted.hold === 'slot') await traced(deps, 'place non rendue', admitted, release(deps, admitted));
   return answered.outcome;
 }

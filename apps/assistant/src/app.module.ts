@@ -4,7 +4,7 @@ import { anthropicClient } from './anthropic';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
 import { identityClient } from './identity';
-import { readQuota, scoreEdit } from './service';
+import { applied, readQuota, scoreEdit } from './service';
 import { postToSlack } from './slack/slack-webhook';
 import { AssistantStore } from './store';
 
@@ -34,6 +34,11 @@ export function createAlert(config: AssistantConfig, logger: Logger) {
   };
 }
 
+/** Une écriture de compteur en échec : le journal seul, sans alerte, une panne Mongo en produirait une par tour. */
+export function createFailureLog(logger: Logger) {
+  return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
+}
+
 export async function createAssistant(config: AssistantConfig, client: MongoClient): Promise<AssistantHandlers> {
   const store = new AssistantStore(client.db(config.db));
   await store.ensureIndexes();
@@ -44,10 +49,11 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     modelName: config.model,
     monthlyBudgetUsd: config.monthlyBudgetUsd,
     alert: createAlert(config, new Logger('budget')),
+    logFailure: createFailureLog(new Logger('quota')),
     now: () => new Date(),
     clock: () => performance.now(),
   };
-  return { scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie), quota: (cookie) => readQuota(deps, cookie) };
+  return { scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie), quota: (cookie) => readQuota(deps, cookie), applied: (raw, cookie) => applied(deps, raw, cookie) };
 }
 
 @Module({

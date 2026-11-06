@@ -2,11 +2,12 @@ import 'reflect-metadata';
 import { Logger, Module } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
-import { AssistantController, ASSISTANT, type QuotaHandler, type ScoreEditHandler } from './assistant.controller';
+import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type ScoreEditHandler } from './assistant.controller';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
 
 const handle = vi.fn<ScoreEditHandler>();
 const quota = vi.fn<QuotaHandler>();
+const applied = vi.fn<AppliedHandler>();
 
 // Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
 class TestModule {}
@@ -14,7 +15,7 @@ Module({
   controllers: [AssistantController],
   providers: [
     { provide: CONFIG, useValue: { port: 0 } },
-    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied } },
   ],
 })(TestModule);
 
@@ -23,6 +24,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   handle.mockReset();
   quota.mockReset();
+  applied.mockReset();
 });
 
 describe('application', () => {
@@ -52,6 +54,17 @@ describe('application', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual(body);
     expect(quota).toHaveBeenCalledWith('token=abc');
+    await app.close();
+  });
+
+  it('POST applied rend le statut et la jauge du service, cookie relayé', async () => {
+    const body = { plan: 'solo' as const, limit: 100, used: 38, renewsAt: '2026-11-18T09:30:00.000Z' };
+    applied.mockResolvedValue({ status: 200, body });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/applied', headers: { cookie: 'token=abc' }, payload: { requestId: 'r1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual(body);
+    expect(applied).toHaveBeenCalledWith({ requestId: 'r1' }, 'token=abc');
     await app.close();
   });
 

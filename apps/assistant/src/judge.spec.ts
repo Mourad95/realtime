@@ -17,6 +17,23 @@ describe('judge', () => {
     });
   });
 
+  it('création de notes : plusieurs insert_note du vrai catalogue passent, dans l’ordre', () => {
+    const note = (measure: number, step: string) => ({ part: 1, measure, beat: 1, staff: 1, step, octave: 4, figure: 'quarter' });
+    const insert = (measure: number, step: string) => ({ name: 'insert_note', input: { params: note(measure, step) } });
+    expect(run(insert(3, 'C'), insert(3, 'E'), insert(5, 'G'))).toEqual({
+      reply: { commands: [{ command: 'insert_note', params: note(3, 'C') }, { command: 'insert_note', params: note(3, 'E') }, { command: 'insert_note', params: note(5, 'G') }] },
+      result: 'commands',
+    });
+  });
+
+  it('création de notes : une note sans mesure, ou une sixième note, ne passe pas', () => {
+    const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
+    const params = { part: 1, measure: 3, beat: 1, staff: 1, step: 'C', octave: 4, figure: 'quarter' };
+    const { measure: _measure, ...sansMesure } = params;
+    expect(run({ name: 'insert_note', input: { params: sansMesure } })).toEqual(invalid);
+    expect(run(...Array.from({ length: 6 }, () => ({ name: 'insert_note', input: { params } })))).toEqual(invalid);
+  });
+
   it('refuse et clarify seuls : un code, jamais le texte du modèle', () => {
     expect(run({ name: 'refuse', input: { params: { reason: 'out_of_scope' } } })).toEqual({ reply: { refuse: 'out_of_scope' }, result: 'refuse' });
     expect(run({ name: 'clarify', input: { params: { question: 'Quelle partie ?' } } })).toEqual({ reply: { clarify: 'ambiguous' }, result: 'clarify', question: 'Quelle partie ?' });

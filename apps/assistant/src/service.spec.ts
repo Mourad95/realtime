@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ProviderError, type Completion, type ModelRequest } from './anthropic';
 import type { IdentityResult } from './identity';
 import { INSTRUCTIONS } from './prompt';
-import { ALERT_RATIO, readQuota, scoreEdit, type ServiceDeps } from './service';
+import { ALERT_RATIO, applied, readQuota, scoreEdit, type ServiceDeps } from './service';
 
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
 
@@ -35,6 +35,7 @@ function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {})
     claimRetry: vi.fn<ServiceDeps['store']['claimRetry']>(async () => false),
     releaseRetry: vi.fn<ServiceDeps['store']['releaseRetry']>(async () => undefined),
     remember: vi.fn<ServiceDeps['store']['remember']>(async () => undefined),
+    settle: vi.fn<ServiceDeps['store']['settle']>(async () => ({ ...QUOTA, used: 4 })),
     spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
     record: vi.fn<ServiceDeps['store']['record']>(async () => undefined),
   };
@@ -47,6 +48,7 @@ function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {})
     modelName: 'claude-haiku-5-5',
     monthlyBudgetUsd: 50,
     alert: vi.fn<ServiceDeps['alert']>(async () => undefined),
+    logFailure: vi.fn<ServiceDeps['logFailure']>(),
     now: () => NOW,
     clock: () => (clock += 250),
     ...rest,
@@ -58,12 +60,14 @@ describe('scoreEdit', () => {
   it('un tour complet : prompt composé par le serveur, commandes rendues, journal et dépense', async () => {
     const { all, store, complete } = deps();
     const outcome = await scoreEdit(all, body(), 'jwt=x');
-    expect(outcome).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: { ...QUOTA, used: 4 } } });
+    expect(outcome).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
     expect(all.identify).toHaveBeenCalledWith('jwt=x');
     expect(store.reserve).toHaveBeenCalledWith('u1', 'free', null, NOW);
     expect(store.throttle).toHaveBeenCalledWith('u1', NOW);
+    // Rendre des commandes ne compte pas encore : le front règle quand la partition a vraiment changé.
     expect(store.remember).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' }, NOW);
-    expect(store.releaseSlot).not.toHaveBeenCalled();
+    expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
+    expect(store.settle).not.toHaveBeenCalled();
     const request = complete.mock.calls[0]![0];
     expect(request.instructions).toBe(INSTRUCTIONS);
     expect(request.turn).toContain('<score>\ntitle: At My Worst');
@@ -194,11 +198,83 @@ describe('scoreEdit', () => {
     await expect(scoreEdit(all, body(), 'c')).rejects.toThrow('bug');
   });
 
-  it('une demande comptée qui ne se retient pas rend quand même ses commandes', async () => {
+  it('une demande qui ne se retient pas rend quand même ses commandes et sa place', async () => {
     const { all, store } = deps();
     store.remember.mockRejectedValueOnce(new Error('mongo'));
-    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: { ...QUOTA, used: 4 } } });
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
+    expect(store.releaseSlot).toHaveBeenCalledTimes(1);
+  });
+
+  it('une place qui ne se rend pas après une réponse ne perd pas la réponse déjà payée', async () => {
+    const { all, store } = deps();
+    store.releaseSlot.mockRejectedValueOnce(new Error('mongo'));
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
+    expect(store.remember).toHaveBeenCalledTimes(1);
+  });
+
+  it('une écriture de compteur en échec laisse une trace : la jauge en sera faussée, sans quoi rien ne le dirait', async () => {
+    const mongo = new Error('mongo');
+    const slot = deps();
+    slot.store.releaseSlot.mockRejectedValueOnce(mongo);
+    await scoreEdit(slot.all, body(), 'c');
+    expect(slot.all.logFailure).toHaveBeenCalledWith('place non rendue, utilisateur u1', mongo);
+    const remembered = deps();
+    remembered.store.remember.mockRejectedValueOnce(mongo);
+    await scoreEdit(remembered.all, body(), 'c');
+    expect(remembered.all.logFailure).toHaveBeenCalledWith('demande non retenue, utilisateur u1', mongo);
+    const broken = deps();
+    broken.complete.mockRejectedValueOnce(new TypeError('bug'));
+    broken.store.releaseSlot.mockRejectedValueOnce(mongo);
+    await expect(scoreEdit(broken.all, body(), 'c')).rejects.toThrow('bug');
+    expect(broken.all.logFailure).toHaveBeenCalledWith('place non rendue, utilisateur u1', mongo);
+  });
+
+  it('une demande sans panne de compteur ne journalise rien', async () => {
+    const { all } = deps();
+    await scoreEdit(all, body(), 'c');
+    expect(all.logFailure).not.toHaveBeenCalled();
+  });
+
+  it('une place qui ne se rend pas après une question ne perd pas la réponse non plus', async () => {
+    const { all, store } = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Laquelle ?' } } }] });
+    store.releaseSlot.mockRejectedValueOnce(new Error('mongo'));
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
+  });
+
+  it('le nouvel essai qui rend des commandes garde son droit : ni place rendue, ni nouvelle demande retenue', async () => {
+    const { all, store } = deps();
+    store.claimRetry.mockResolvedValue(true);
+    expect(await scoreEdit(all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
+    expect(store.releaseRetry).not.toHaveBeenCalled();
     expect(store.releaseSlot).not.toHaveBeenCalled();
+    expect(store.remember).not.toHaveBeenCalled();
+  });
+
+  it('applied : règle la demande pour cet utilisateur et rend la jauge à jour', async () => {
+    const identity = { userId: 'u1', plan: 'solo' as const, support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
+    const { all, store, complete } = deps({ identify: async () => ({ kind: 'user', identity }) });
+    expect(await applied(all, { requestId: REQUEST_ID }, 'c')).toEqual({ status: 200, body: { ...QUOTA, used: 4 } });
+    expect(store.settle).toHaveBeenCalledWith({ userId: 'u1', plan: 'solo', renewsAt: '2026-11-18T09:30:00.000Z' }, REQUEST_ID, NOW);
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('applied : corps invalide, 400 sans demander l’identité', async () => {
+    for (const bad of [{}, { requestId: 'pas-un-uuid' }, null, 'x']) {
+      const { all, store } = deps();
+      expect(await applied(all, bad, 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(all.identify).not.toHaveBeenCalled();
+      expect(store.settle).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    [{ kind: 'anonymous' }, 401, 'unauthenticated'],
+    [{ kind: 'unavailable', detail: 'HTTP 502' }, 503, 'assistant_unavailable'],
+    [{ kind: 'user', identity: { userId: 'u1', plan: 'galaxy', support: true, renewsAt: null } }, 403, 'support_session'],
+  ] as const)('applied, identité %o : %i, rien de réglé', async (who, status, error) => {
+    const { all, store } = deps({ identify: async () => who as IdentityResult });
+    expect(await applied(all, { requestId: REQUEST_ID }, 'c')).toEqual({ status, body: { error } });
+    expect(store.settle).not.toHaveBeenCalled();
   });
 
   it('franchissement des 80 % : une alerte', async () => {
