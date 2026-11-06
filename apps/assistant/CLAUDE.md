@@ -80,5 +80,22 @@ une constante (`MODEL`), retenu au banc : en changer repasse par le banc et
 
 ## Déploiement
 
-Pas encore d'image ni de pipeline : Dockerfile, pipeline, route nginx
-`/api/assistant/` et variables de déploiement font un lot à part.
+Image propre (`apps/assistant/Dockerfile`, construite depuis la racine), pipeline
+propre (`apps/assistant/azure-pipelines.yml`), scan Trivy, puis chargement tel quel
+sur l'hôte par `apps/assistant/deploy/deploy.sh` : rien n'y est buildé. `develop`
+déploie en préprod, `main` en prod derrière approbation.
+
+Conteneur `ltm-assistant`, port 1341 lié à la boucle locale, dossier
+`/home/deploy/ltm-assistant`. Pas de réseau partagé avec le HUB : `HUB_API_URL` est
+son URL publique. Le `.env` est généré par
+`apps/assistant/azure-templates/deploy-ssh-assistant.yml`, qui échoue en nommant une
+variable absente ; groupes Library `ltm-assistant-preprod` et `ltm-assistant-prod`.
+
+Contrôle de démarrage (`deploy.sh`) : `/health` en 200, puis
+`/api/assistant/quota` en 401 avec un cookie factice, ce qui prouve que le HUB a été
+joint. Sinon, retour à l'image précédente. Sans cookie, `identity.ts` rend
+`anonymous` sans interroger le HUB : le cookie fait partie de la sonde.
+
+Hors dépôt : la route nginx `location ^~ /api/assistant/` vers `127.0.0.1:1341` se
+pose à la main sur chaque hôte, sinon `/api/assistant/*` part vers `hub/api` et rend
+404. Runbook du wiki : `06-runbooks/deployer-assistant.md`.

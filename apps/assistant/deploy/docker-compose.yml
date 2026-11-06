@@ -1,0 +1,25 @@
+# Conteneur `ltm-assistant` sur l'hôte. Copié par le pipeline dans le dossier de
+# déploiement, à côté du `.env` qu'il génère : aucun clone du dépôt sur l'hôte.
+# L'image est chargée par `deploy.sh` (`docker load`), jamais buildée ici.
+#
+# Port lié à la boucle locale : seul nginx de l'hôte l'atteint, par la route
+# `/api/assistant/`. Pas de réseau partagé : le service ne parle qu'à Atlas, à
+# Anthropic, à Slack et au HUB, par son URL publique (`HUB_API_URL`). Il ne
+# rejoint pas `ltm-hub-network`, où vivent Redis et l'API.
+services:
+  assistant:
+    image: ltm-assistant:latest
+    container_name: ltm-assistant
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:1341:1341"
+    # Un appel au modèle en cours se borne à 20 s (`DEADLINE_MS`) ; `docker stop`
+    # n'attend que 10 s par défaut avant son SIGKILL.
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

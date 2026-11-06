@@ -1,9 +1,10 @@
 # Scan Trivy d'une image locale : une CVE HIGH/CRITICAL corrigeable fait
-# échouer le job. Partagé par les deux pipelines de ce dépôt (realtime à la
-# racine, apps/reporting) ; hub/mcp en garde une copie, un template d'un autre
-# dépôt demandant une ressource `repositories` et un accès croisé. Le
-# pipeline de reporting liste ce fichier dans son trigger et dans sa garde
-# « Run à jour », celui de realtime dans sa garde : à garder si on le renomme.
+# échouer le job. Partagé par les trois pipelines de ce dépôt (realtime à la
+# racine, apps/reporting, apps/assistant) ; hub/mcp en garde une copie, un
+# template d'un autre dépôt demandant une ressource `repositories` et un accès
+# croisé. Les pipelines de reporting et de l'assistant listent ce fichier dans
+# leur trigger et dans leur garde « Run à jour », celui de realtime dans sa
+# garde : à garder si on le renomme.
 #
 # Binaire : l'archive de la release, gardée sur l'agent et comparée à la somme
 # épinglée ici à CHAQUE run, puis extraite dans le dossier temporaire du job.

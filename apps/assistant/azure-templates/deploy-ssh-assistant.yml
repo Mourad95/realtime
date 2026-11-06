@@ -1,0 +1,113 @@
+# =============================================================================
+# Template : déploiement de ltm-assistant (préprod et prod, même script).
+# Modèle : `apps/reporting/azure-templates/deploy-ssh-reporting.yml`.
+#
+# Aucun clone sur l'hôte : le pipeline y dépose tout ce qu'il faut, pris dans
+# le commit du run (`.env` généré, `docker-compose.yml`, `deploy.sh`, image),
+# dans `DEPLOY_DIR`. `/home` appartient à root sur les deux hôtes et `deploy`
+# n'a pas sudo en prod : le dossier vit donc dans le home de `deploy`.
+#
+# Variables du groupe Library `ltm-assistant-{preprod,prod}` : MONGO_URI et
+# ANTHROPIC_API_KEY en secret ; ASSISTANT_DB, HUB_API_URL (inclut `/api`),
+# ASSISTANT_MONTHLY_BUDGET_USD, ENV_TAG en clair. SLACK_WEBHOOK_URL_ERROR : groupe
+# `ltm-hub-common`, ou secret du groupe s'il faut le distinguer.
+# =============================================================================
+parameters:
+  - name: sshEndpoint
+    type: string
+  - name: branch
+    type: string
+  - name: displayName
+    type: string
+
+steps:
+  # Le garde ci-dessous refait un `git fetch` : sans le jeton laissé par le
+  # checkout (absent par défaut), il échoue en « could not read Password ».
+  - checkout: self
+    fetchDepth: 1
+    persistCredentials: true
+
+  # Les runs passent sur les Mac de l'équipe : un run resté en file peut passer
+  # après un plus récent, et son image écraserait la plus récente. Il est
+  # périmé si la branche a reçu depuis un changement qui déclenche ce pipeline
+  # (même liste que `trigger.paths`) : ce changement a son propre run.
+  - bash: |
+      set -euo pipefail
+      git fetch --quiet --depth=1 origin "${{ parameters.branch }}"
+      if ! git diff --quiet "$(Build.SourceVersion)" FETCH_HEAD -- \
+          apps/assistant package.json .nvmrc pnpm-lock.yaml pnpm-workspace.yaml .dockerignore \
+          azure-templates/trivy-scan.yml \
+          ':!apps/assistant/**/*.md'; then
+        echo "::error::Run périmé : origin/${{ parameters.branch }} porte une version plus récente de assistant. Rien n'est déployé ; le run de cette version s'en charge."
+        exit 1
+      fi
+    displayName: "Run à jour avec la branche"
+
+  - task: DownloadPipelineArtifact@2
+    displayName: "Télécharger l'image"
+    inputs:
+      artifact: assistant-image
+      path: $(Agent.TempDirectory)/assistant-deploy
+
+  # Secrets passés en variables d'environnement, jamais interpolés dans le
+  # texte d'un script : SSH@0 écrit son `inline` sur le disque de l'agent.
+  # Une variable absente du groupe arrive sous la forme littérale `$(NOM)` :
+  # le service la prendrait pour une valeur (un nom de base, par exemple).
+  # Elle fait donc échouer le run, nommée, sans valeur.
+  - bash: |
+      set -euo pipefail
+      umask 077
+      OUT="$(Agent.TempDirectory)/assistant-deploy"
+      cp apps/assistant/deploy/docker-compose.yml apps/assistant/deploy/deploy.sh "$OUT/"
+      # `dotenv` sans point : le filtre de CopyFilesOverSSH ignore les fichiers cachés.
+      : > "$OUT/dotenv"
+      missing=()
+      for name in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
+        value="${!name-}"
+        if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
+        printf '%s=%s\n' "$name" "$value" >> "$OUT/dotenv"
+      done
+      if [ "${#missing[@]}" -gt 0 ]; then
+        rm -f "$OUT/dotenv"
+        echo "::error::Variables absentes du groupe Library : ${missing[*]}"
+        exit 1
+      fi
+    env:
+      MONGO_URI: $(MONGO_URI)
+      ASSISTANT_DB: $(ASSISTANT_DB)
+      HUB_API_URL: $(HUB_API_URL)
+      ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+      ASSISTANT_MONTHLY_BUDGET_USD: $(ASSISTANT_MONTHLY_BUDGET_USD)
+      SLACK_WEBHOOK_URL_ERROR: $(SLACK_WEBHOOK_URL_ERROR)
+      ENV_TAG: $(ENV_TAG)
+    displayName: "Préparer .env, compose et script"
+
+  - task: CopyFilesOverSSH@0
+    displayName: "Déposer sur l'hôte"
+    inputs:
+      sshEndpoint: ${{ parameters.sshEndpoint }}
+      sourceFolder: $(Agent.TempDirectory)/assistant-deploy
+      contents: "**"
+      targetFolder: $(DEPLOY_DIR)
+      overwrite: true
+      failOnEmptySource: true
+
+  - bash: rm -rf "$(Agent.TempDirectory)/assistant-deploy"
+    condition: always()
+    displayName: "Effacer les fichiers temporaires de l'agent"
+
+  - task: SSH@0
+    displayName: ${{ parameters.displayName }}
+    inputs:
+      sshEndpoint: ${{ parameters.sshEndpoint }}
+      runOptions: inline
+      failOnStdErr: false
+      interpreterCommand: /bin/bash
+      inline: |
+        set -euo pipefail
+        cd "$(DEPLOY_DIR)"
+        # Dossier fermé aux autres comptes : le `.env` porte les identifiants.
+        chmod 700 .
+        mv -f dotenv .env
+        chmod 600 .env
+        IMAGE_TAG="$(Build.SourceVersion)" bash deploy.sh

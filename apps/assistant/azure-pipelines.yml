@@ -1,0 +1,245 @@
+# =============================================================================
+# apps/assistant — pipeline CI/CD (conteneur ltm-assistant)
+# =============================================================================
+# Modèle : `apps/reporting/azure-pipelines.yml`. `develop` → préprod, `main` →
+# prod. Le service a ses propres secrets (groupe Library
+# `ltm-assistant-{preprod,prod}`, `.env` généré à chaque déploiement) ; son image
+# est construite et scannée ici, puis chargée telle quelle sur l'hôte.
+#
+# À créer une fois avant le premier run : le groupe Library de chaque
+# environnement (variables : `azure-templates/deploy-ssh-assistant.yml`), ce
+# pipeline dans Azure DevOps (fichier `apps/assistant/azure-pipelines.yml`), son
+# autorisation sur le dépôt ltm-workspace, et la route nginx `/api/assistant/` de
+# l'hôte (`apps/assistant/CLAUDE.md`, « Déploiement »).
+# =============================================================================
+
+trigger:
+  batch: true
+  branches:
+    include:
+      - develop
+      - main
+  # Ce qui change l'image : l'app et ce qu'elle partage avec la racine ; et le
+  # scan partagé avec realtime, pour qu'une montée de Trivy passe par les deux
+  # pipelines. Même liste dans la garde « Run à jour » du template de
+  # déploiement.
+  paths:
+    include:
+      - apps/assistant/**
+      - package.json
+      - .nvmrc
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .dockerignore
+      - azure-templates/trivy-scan.yml
+    exclude:
+      - "**/*.md"
+
+# Le stage Package part sur le Mac de qui a déclenché le run : la demande
+# `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
+# amendement du 2026-10-07 ; même forme que hub/mcp). `n-importe-lequel`
+# (lancement manuel) débloque un run quand ce Mac est éteint.
+parameters:
+  - name: agent
+    displayName: "Mac qui construit l'image"
+    type: string
+    default: lanceur
+    values:
+      - lanceur
+      - n-importe-lequel
+
+# Template de la file des suites lourdes, partagé par les pipelines du pool ltm-ci :
+# raisons et couplage avec `main` de ltm-workspace dans `azure-pipelines.yml` à la
+# racine du dépôt. Ce pipeline doit être autorisé sur le dépôt ltm-workspace.
+resources:
+  repositories:
+    - repository: ltm-workspace
+      type: git
+      name: LTM-HUB/ltm-workspace
+
+variables:
+  - group: ltm-hub-common
+  # Store pnpm de l'agent hors du workspace : raisons dans
+  # `azure-pipelines.yml` à la racine du dépôt.
+  - name: pnpm_config_cache
+    value: $(Agent.WorkFolder)/.ltm-cache/pnpm-store
+  - name: DEPLOY_DIR
+    value: /home/deploy/ltm-assistant
+  # Azure n'admet pas d'insertion conditionnelle dans `demands` : la condition
+  # se résout ici, à la compilation. `Agent.Name` existe sur tout agent : il ne
+  # filtre rien.
+  - name: demandeAgent
+    ${{ if eq(parameters.agent, 'lanceur') }}:
+      value: LTM_OWNER -equals ${{ variables['Build.RequestedForEmail'] }}
+    ${{ else }}:
+      value: Agent.Name
+
+stages:
+  - stage: CI
+    displayName: "CI (lint, build, tests)"
+    jobs:
+      - job: ci
+        displayName: "CI assistant"
+        pool:
+          name: ltm-ci
+        workspace:
+          clean: all
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: UseNode@1
+            displayName: "Install Node.js"
+            inputs:
+              versionSource: fromFile
+              versionFilePath: $(Build.SourcesDirectory)/.nvmrc
+
+          - script: |
+              PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]")
+              corepack enable
+              corepack prepare pnpm@${PNPM_VERSION} --activate
+            displayName: "Setup pnpm (version depuis package.json)"
+            retryCountOnTaskFailure: 2
+
+          # Store déclaré par variable d'environnement, pas par `pnpm config
+          # set` : celle-ci écrit la configuration GLOBALE du Mac (doc pnpm,
+          # `--location` vaut `global`), qui pointait encore le 2026-10-22 vers
+          # un workspace de CI, effacé à chaque run.
+          - script: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+            displayName: "Install dependencies"
+            retryCountOnTaskFailure: 1
+            env:
+              pnpm_config_store_dir: $(pnpm_config_cache)
+
+          # File des suites lourdes, prise avant le lint et rendue après les tests, comme
+          # dans `azure-pipelines.yml` à la racine du dépôt.
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: prendre
+
+          # Lint de tout le workspace : la config oxlint est commune, et un
+          # avertissement ailleurs casserait aussi le pipeline de realtime.
+          - script: pnpm run lint
+            displayName: "Lint + types (oxlint)"
+          - script: pnpm --filter @ltm/assistant run build
+            displayName: "Build (tsc)"
+          - script: pnpm --filter @ltm/assistant run test:coverage
+            displayName: "Tests (vitest, avec couverture)"
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: rendre
+          - task: PublishCodeCoverageResults@2
+            displayName: "Publish code coverage"
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: apps/assistant/coverage/cobertura-coverage.xml
+
+  - stage: Package
+    displayName: "Image (build, Trivy, artefact)"
+    dependsOn: CI
+    jobs:
+      - job: package
+        displayName: "Image assistant"
+        pool:
+          name: ltm-ci
+          demands:
+            - docker
+            - ${{ variables.demandeAgent }}
+        workspace:
+          clean: all
+        # 15 min de build et de scan, plus les 10 min d'attente de la file au plus.
+        timeoutInMinutes: 25
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - script: |
+              docker info > /dev/null 2>&1 || {
+                echo "##vso[task.logissue type=error]Docker ne répond pas sur l'agent $(Agent.Name) : lancer Docker Desktop, puis relancer le run."
+                exit 1
+              }
+            displayName: "Docker disponible"
+
+          # Build et scan Trivy chargent le poste comme une suite : même file que le job ci.
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: prendre
+
+          # Les hôtes Scaleway sont en x86_64 (`uname -m`, relevé le 2026-10-19),
+          # les agents sont des Mac.
+          - script: |
+              docker build --platform linux/amd64 \
+                --build-arg BUILD_SHA=$(Build.SourceVersion) \
+                -f apps/assistant/Dockerfile \
+                -t ltm-assistant:$(Build.SourceVersion) .
+            displayName: "Build image (linux/amd64)"
+            env:
+              DOCKER_BUILDKIT: "1"
+
+          # Version épinglée, somme vérifiée, base fraîche : raisons dans le
+          # template, partagé avec le pipeline de realtime.
+          - template: /azure-templates/trivy-scan.yml
+            parameters:
+              image: ltm-assistant:$(Build.SourceVersion)
+
+          - script: |
+              set -euo pipefail
+              docker save ltm-assistant:$(Build.SourceVersion) \
+                | gzip > "$(Build.ArtifactStagingDirectory)/assistant-image.tar.gz"
+              docker rmi ltm-assistant:$(Build.SourceVersion) > /dev/null
+            displayName: "docker save → archive"
+          - template: azure-templates/file-lourde.yml@ltm-workspace
+            parameters:
+              action: rendre
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publier l'image"
+            inputs:
+              targetPath: $(Build.ArtifactStagingDirectory)/assistant-image.tar.gz
+              artifact: assistant-image
+
+  - stage: DeployPreprod
+    displayName: "Deploy PRE-PROD assistant"
+    dependsOn: Package
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/develop'))
+    variables:
+      - group: ltm-assistant-preprod
+    jobs:
+      - deployment: deploy_preprod
+        displayName: "PRE-PROD assistant"
+        environment: preprod
+        timeoutInMinutes: 15
+        pool:
+          name: ltm-ci
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: azure-templates/deploy-ssh-assistant.yml
+                  parameters:
+                    sshEndpoint: scw-ssh-dev
+                    branch: develop
+                    displayName: "PRE-PROD Deploy assistant"
+
+  - stage: DeployProd
+    displayName: "Deploy PROD assistant"
+    dependsOn: Package
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: ltm-assistant-prod
+    jobs:
+      - deployment: deploy_prod
+        displayName: "PROD assistant"
+        environment: prod
+        timeoutInMinutes: 15
+        pool:
+          name: ltm-ci
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: azure-templates/deploy-ssh-assistant.yml
+                  parameters:
+                    sshEndpoint: scw-ssh-prod
+                    branch: main
+                    displayName: "PROD Deploy assistant"
