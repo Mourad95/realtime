@@ -3,7 +3,7 @@ import type { Completion } from './anthropic';
 import { catalogFor, CATALOGS } from './catalog/catalog';
 import { judge } from './judge';
 
-const { tools } = catalogFor(CATALOGS.get('31778462')!, new Set(['piano']));
+const { tools } = catalogFor(CATALOGS.get('089ae4a7')!, new Set(['piano']));
 const usage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 const run = (...calls: Completion['calls']) => judge({ calls, usage }, tools);
 const tempo = { name: 'set_tempo', input: { params: { bpm: 90 } } };
@@ -69,6 +69,12 @@ describe('judge', () => {
     const target = { scope: 'measures', fromMeasure: 4 };
     expect(run({ name: 'delete', input: { target, params: {} } }).result).toBe('commands');
     expect(run({ name: 'set_tempo', input: { params: {} } })).toEqual({ reply: { refuse: 'not_understood' }, result: 'invalid' });
+  });
+
+  it('le catalogue du front : la cible par note et merge_rests passent', () => {
+    const target = { scope: 'measures', fromMeasure: 38, fromNote: 1, toNote: 2 };
+    expect(run({ name: 'set_tie', input: { target, params: { on: true } } })).toEqual({ reply: { commands: [{ command: 'set_tie', target, params: { on: true } }] }, result: 'commands' });
+    expect(run({ name: 'merge_rests', input: { target } })).toEqual({ reply: { commands: [{ command: 'merge_rests', target, params: {} }] }, result: 'commands' });
   });
 
   it('deux cibles, ou une cible malformée : le schéma refuse, rien n’est deviné', () => {
