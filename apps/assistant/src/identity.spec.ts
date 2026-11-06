@@ -30,12 +30,15 @@ describe('identityClient', () => {
     }
   });
 
-  it('sans cookie, ou cookie refusé : anonyme, sans appel inutile', async () => {
+  it('sans cookie, ou cookie refusé (401) : anonyme, sans appel inutile', async () => {
     const none = fake(Response.json(user));
     expect(await none.identify(undefined)).toEqual({ kind: 'anonymous' });
     expect(none.sent).toHaveLength(0);
     expect(await fake(new Response('', { status: 401 })).identify('c')).toEqual({ kind: 'anonymous' });
-    expect(await fake(new Response('', { status: 403 })).identify('c')).toEqual({ kind: 'anonymous' });
+  });
+
+  it('403 : jamais rendu par hub/api sur cette route, donc un intermédiaire : indisponible', async () => {
+    expect(await fake(new Response('', { status: 403 })).identify('c')).toEqual({ kind: 'unavailable', detail: 'HTTP 403' });
   });
 
   it('HUB en panne, injoignable ou réponse hors contrat : indisponible', async () => {
