@@ -55,20 +55,19 @@ status_of() {
 
 start_and_check() {
   docker compose up -d --force-recreate || return 1
-  local waited=0
+  # SECONDS compte le temps réel : une sonde sans réponse dure jusqu'à 10 s.
+  SECONDS=0
   until [ "$(status_of /health || true)" = "200" ]; do
     holds || { echo "$CONTAINER s'est arrêté"; return 1; }
-    [ "$waited" -lt "$SMOKE_TIMEOUT" ] || { echo "/health sans réponse après ${SMOKE_TIMEOUT} s"; return 1; }
+    [ "$SECONDS" -lt "$SMOKE_TIMEOUT" ] || { echo "/health sans réponse après ${SECONDS} s"; return 1; }
     sleep 2
-    waited=$((waited + 2))
   done
   local quota
-  waited=0
+  SECONDS=0
   until quota=$(status_of /api/assistant/quota || true); [ "$quota" = "401" ]; do
     holds || { echo "$CONTAINER s'est arrêté"; return 1; }
-    [ "$waited" -lt "$SMOKE_TIMEOUT" ] || { echo "/api/assistant/quota rend $quota après ${SMOKE_TIMEOUT} s, 401 attendu : le HUB n'est pas joint"; return 1; }
+    [ "$SECONDS" -lt "$SMOKE_TIMEOUT" ] || { echo "/api/assistant/quota rend $quota après ${SECONDS} s, 401 attendu : le HUB n'est pas joint"; return 1; }
     sleep 2
-    waited=$((waited + 2))
   done
   holds
 }
@@ -76,7 +75,7 @@ start_and_check() {
 # Route publique, depuis le conteneur : 401 si nginx l'envoie au service. Rend le statut (0 : injoignable).
 public_quota_status() {
   docker exec "$CONTAINER" node -e "
-    fetch(process.env.HUB_API_URL + '/assistant/quota', { headers: { cookie: 'sonde-deploiement=1' }, signal: AbortSignal.timeout(10000) })
+    fetch(process.env.HUB_API_URL.replace(/\\/+\$/, '') + '/assistant/quota', { headers: { cookie: 'sonde-deploiement=1' }, signal: AbortSignal.timeout(10000) })
       .then((r) => console.log(r.status))
       .catch(() => console.log(0));
   " 2>/dev/null || echo 0
@@ -98,8 +97,9 @@ retain_recent_images() {
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
-  start_and_check || fail "le retour arrière ne tient pas non plus"
-  fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
+  start_and_check && fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
+  holds && fail "image précédente rétablie, mais elle échoue à la même sonde : la cause est hors de l'image (voir le message de la sonde ci-dessus)"
+  fail "le retour arrière ne tient pas non plus : l'image précédente s'arrête"
 }
 
 echo "--- Déploiement $REPO:$IMAGE_TAG ---"

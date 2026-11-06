@@ -8,15 +8,6 @@ import { readConfig } from './config';
 /** Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, historique ≤ 2 tours ; le schéma borne le reste. */
 export const BODY_LIMIT = 32 * 1024;
 
-/**
- * Pas de `forceCloseConnections`, contrairement à realtime (`apps/realtime/src/main.ts`),
- * qui n'y recourt que pour ses flux SSE, jamais finis : ici, il couperait au SIGTERM
- * l'appel au modèle en vol (20 s au plus), alors que `deploy/docker-compose.yml` laisse
- * 30 s pour l'achever. Les connexions en vol se ferment à la fin de leur réponse (`closeKeepAliveAfterShutdown`).
- * `bodyLimit` va au constructeur de l'adaptateur, option de Fastify et non de Nest.
- * `abortOnError: false` : une fabrique qui lève (Mongo injoignable) rejette au lieu de
- * terminer le processus hors de `bootstrap`.
- */
 /** Ce qu'il faut de l'instance Fastify : le paquet n'est pas une dépendance directe de l'app. */
 interface Hookable {
   addHook(name: 'preClose', hook: () => Promise<void>): unknown;
@@ -39,6 +30,15 @@ function closeKeepAliveAfterShutdown(fastify: Hookable): void {
   });
 }
 
+/**
+ * Pas de `forceCloseConnections`, contrairement à realtime (`apps/realtime/src/main.ts`),
+ * qui n'y recourt que pour ses flux SSE, jamais finis : ici, il couperait au SIGTERM
+ * l'appel au modèle en vol (20 s au plus), alors que `deploy/docker-compose.yml` laisse
+ * 30 s pour l'achever. Les connexions en vol se ferment à la fin de leur réponse (`closeKeepAliveAfterShutdown`).
+ * `bodyLimit` va au constructeur de l'adaptateur, option de Fastify et non de Nest.
+ * `abortOnError: false` : une fabrique qui lève (Mongo injoignable) rejette au lieu de
+ * terminer le processus hors de `bootstrap`.
+ */
 export async function buildApp(module: Type = AppModule): Promise<NestFastifyApplication> {
   const app = await NestFactory.create<NestFastifyApplication>(module, new FastifyAdapter({ bodyLimit: BODY_LIMIT }), { abortOnError: false });
   app.enableShutdownHooks();

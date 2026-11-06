@@ -69,7 +69,7 @@ steps:
       for name in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
         value="${!name-}"
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
-        if [[ "$value" == *"'"* ]]; then quoted+=("$name"); continue; fi
+        if [[ "$value" == *"'"* || "$value" == *'\' ]]; then quoted+=("$name"); continue; fi
         printf "%s='%s'\n" "$name" "$value" >> "$OUT/dotenv"
       done
       if [ "${#missing[@]}" -gt 0 ]; then
@@ -79,7 +79,7 @@ steps:
       fi
       if [ "${#quoted[@]}" -gt 0 ]; then
         rm -f "$OUT/dotenv"
-        echo "##vso[task.logissue type=error]Valeur avec une apostrophe, non écrivable dans le .env : ${quoted[*]}"
+        echo "##vso[task.logissue type=error]Valeur avec une apostrophe ou finie par une barre oblique inverse, non écrivable dans le .env : ${quoted[*]}"
         exit 1
       fi
     env:
