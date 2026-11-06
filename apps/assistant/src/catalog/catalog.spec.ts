@@ -35,4 +35,16 @@ describe('catalogue', () => {
     expect(fnv1a('')).toBe('811c9dc5');
     expect(fnv1a('a')).toBe('e40c292c');
   });
+
+  it('un outil sans paramètre ne montre pas de params au modèle : il y rangeait la cible (« delete the notes of the first measure », 3 fois sur 3)', () => {
+    const { tools } = catalogFor(CATALOGS.get('31778462')!, new Set(['piano']));
+    const schema = (name: string) => tools.find((tool) => tool.name === name)!.input_schema as { properties: Record<string, unknown>; required?: string[] };
+    for (const name of ['delete', 'to_rest', 'to_note']) {
+      expect(Object.keys(schema(name).properties)).toEqual(['target']);
+      expect(schema(name).required).toEqual([]);
+    }
+    expect(schema('clean_short_notes').properties).toEqual({});
+    expect(Object.keys(schema('transpose').properties)).toEqual(['target', 'params']);
+    expect(schema('set_tempo').required).toEqual(['params']);
+  });
 });

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import v2e3be3ac from './catalogs/2e3be3ac.json';
 import v31778462 from './catalogs/31778462.json';
+import v089ae4a7 from './catalogs/089ae4a7.json';
 import type { JsonSchema } from './schema';
 
 /**
@@ -47,8 +48,27 @@ export interface Catalog {
 
 const asSchema = (schema: Record<string, unknown>) => schema as JsonSchema;
 
+interface ToolInput {
+  properties: { params?: { properties?: object } } & Record<string, unknown>;
+  required?: string[];
+}
+
+/**
+ * Le schéma montré au modèle. Un `params` sans propriété (delete, to_rest…) le
+ * poussait à y ranger la cible (6 suppressions sur 7 refusées, mesuré le
+ * 2026-11-06) : l'outil ne le montre pas, et le juge rend `params: {}` au front.
+ * La version du catalogue, hachée sur le texte, ne change pas.
+ */
+function modelSchema(schema: Record<string, unknown>): JsonSchema {
+  const { properties, required = [] } = schema as unknown as ToolInput;
+  const declared = properties.params?.properties;
+  if (!declared || Object.keys(declared).length > 0) return asSchema(schema);
+  const { params: _hidden, ...shown } = properties;
+  return asSchema({ ...schema, properties: shown, required: required.filter((name) => name !== 'params') });
+}
+
 export const CATALOGS: ReadonlyMap<string, CatalogExport> = new Map(
-  [v2e3be3ac, v31778462].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
+  [v2e3be3ac, v31778462, v089ae4a7].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
 );
 
 /** Le haché du front (`catalog.ts`, `CATALOG_VERSION`) : FNV-1a 32 bits du catalogue canonique. */
@@ -70,7 +90,7 @@ export function catalogFor(exported: CatalogExport, kinds: ReadonlySet<string>):
   const commands = exported.commands.filter((command) => applies(command.appliesTo, kinds));
   return {
     text: [...exported.header, ...commands.map((command) => command.line), ...closedLists(exported, kinds)].join('\n'),
-    tools: commands.map(({ name, line, input_schema }) => ({ name, description: line, input_schema: asSchema(input_schema) })),
+    tools: commands.map(({ name, line, input_schema }) => ({ name, description: line, input_schema: modelSchema(input_schema) })),
   };
 }
 
