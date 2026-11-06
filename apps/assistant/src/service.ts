@@ -61,6 +61,8 @@ export interface ServiceDeps {
   monthlyBudgetUsd: number;
   /** Alerte à 80 % du plafond ; ne lève pas. */
   alert: (text: string) => Promise<unknown>;
+  /** Trace une écriture de compteur en échec : la réponse part quand même, la jauge en sera faussée. Ne lève pas. */
+  logFailure: (what: string, error: unknown) => void;
   now: () => Date;
   clock: () => number;
 }
@@ -111,6 +113,9 @@ async function hold(deps: ServiceDeps, { userId, plan, renewsAt }: Identity, { r
 /** Rend ce que `hold` a pris. */
 const release = (deps: ServiceDeps, { hold, identity, body, now }: Admitted) =>
   hold === 'retry' ? deps.store.releaseRetry(identity.userId, body.requestId) : deps.store.releaseSlot(identity.userId, identity.renewsAt, now);
+
+/** La réponse ne dépend pas de cette écriture : son échec ne remonte pas, il se trace. */
+const traced = (deps: ServiceDeps, what: string, { identity }: Admitted, write: Promise<void>) => write.catch((error: unknown) => deps.logFailure(`${what}, utilisateur ${identity.userId}`, error));
 
 /** Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. */
 async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
@@ -178,12 +183,12 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
     answered = await answer(deps, admitted);
   } catch (error) {
     // L'erreur d'origine dit la cause de la panne : un échec du rendu ne la remplace pas.
-    await release(deps, admitted).catch(() => undefined);
+    await traced(deps, 'place non rendue', admitted, release(deps, admitted));
     throw error;
   }
   // Les commandes sont payées : une demande non retenue les rend quand même, son nouvel essai prendra une place et son règlement ne comptera rien.
-  if (answered.edits && admitted.hold === 'slot') await deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now).catch(() => undefined);
+  if (answered.edits && admitted.hold === 'slot') await traced(deps, 'demande non retenue', admitted, deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now));
   // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
-  if (!answered.edits || admitted.hold === 'slot') await release(deps, admitted).catch(() => undefined);
+  if (!answered.edits || admitted.hold === 'slot') await traced(deps, 'place non rendue', admitted, release(deps, admitted));
   return answered.outcome;
 }

@@ -48,6 +48,7 @@ function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {})
     modelName: 'claude-haiku-5-5',
     monthlyBudgetUsd: 50,
     alert: vi.fn<ServiceDeps['alert']>(async () => undefined),
+    logFailure: vi.fn<ServiceDeps['logFailure']>(),
     now: () => NOW,
     clock: () => (clock += 250),
     ...rest,
@@ -209,6 +210,29 @@ describe('scoreEdit', () => {
     store.releaseSlot.mockRejectedValueOnce(new Error('mongo'));
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
     expect(store.remember).toHaveBeenCalledTimes(1);
+  });
+
+  it('une écriture de compteur en échec laisse une trace : la jauge en sera faussée, sans quoi rien ne le dirait', async () => {
+    const mongo = new Error('mongo');
+    const slot = deps();
+    slot.store.releaseSlot.mockRejectedValueOnce(mongo);
+    await scoreEdit(slot.all, body(), 'c');
+    expect(slot.all.logFailure).toHaveBeenCalledWith('place non rendue, utilisateur u1', mongo);
+    const remembered = deps();
+    remembered.store.remember.mockRejectedValueOnce(mongo);
+    await scoreEdit(remembered.all, body(), 'c');
+    expect(remembered.all.logFailure).toHaveBeenCalledWith('demande non retenue, utilisateur u1', mongo);
+    const broken = deps();
+    broken.complete.mockRejectedValueOnce(new TypeError('bug'));
+    broken.store.releaseSlot.mockRejectedValueOnce(mongo);
+    await expect(scoreEdit(broken.all, body(), 'c')).rejects.toThrow('bug');
+    expect(broken.all.logFailure).toHaveBeenCalledWith('place non rendue, utilisateur u1', mongo);
+  });
+
+  it('une demande sans panne de compteur ne journalise rien', async () => {
+    const { all } = deps();
+    await scoreEdit(all, body(), 'c');
+    expect(all.logFailure).not.toHaveBeenCalled();
   });
 
   it('une place qui ne se rend pas après une question ne perd pas la réponse non plus', async () => {

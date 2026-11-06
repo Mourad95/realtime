@@ -34,6 +34,11 @@ export function createAlert(config: AssistantConfig, logger: Logger) {
   };
 }
 
+/** Une écriture de compteur en échec : le journal seul, sans alerte, une panne Mongo en produirait une par tour. */
+export function createFailureLog(logger: Logger) {
+  return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
+}
+
 export async function createAssistant(config: AssistantConfig, client: MongoClient): Promise<AssistantHandlers> {
   const store = new AssistantStore(client.db(config.db));
   await store.ensureIndexes();
@@ -44,6 +49,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     modelName: config.model,
     monthlyBudgetUsd: config.monthlyBudgetUsd,
     alert: createAlert(config, new Logger('budget')),
+    logFailure: createFailureLog(new Logger('quota')),
     now: () => new Date(),
     clock: () => performance.now(),
   };
