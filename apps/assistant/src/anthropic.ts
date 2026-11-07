@@ -83,9 +83,13 @@ const system = (request: ModelRequest) => [
 ];
 
 function body(model: string, request: ModelRequest) {
+  return { ...countBody(model, request), max_tokens: MAX_TOKENS };
+}
+
+/** Le corps de `count_tokens` : celui de l'appel sans `max_tokens`, pour compter exactement ce qui part. */
+export function countBody(model: string, request: ModelRequest) {
   return {
     model,
-    max_tokens: MAX_TOKENS,
     system: system(request),
     tools: request.tools,
     tool_choice: { type: 'any' },
