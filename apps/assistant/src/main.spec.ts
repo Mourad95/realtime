@@ -79,9 +79,9 @@ describe('application', () => {
 
   it("laisse passer une relance d'écriture au plus long : notes lues au plafond, écriture de MAX_TOKENS jetons, deux tours d'historique pareils", async () => {
     const app = await buildApp(TestModule);
-    // 64 octets de JSON par entrée de notes, 4 caractères par jeton de sortie, 6 000 pour le reste du contexte.
-    const size = NOTES_MAX + NOTES_ENTRIES * 64 + 3 * MAX_TOKENS * 4 + 6000;
-    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ request: 'x'.repeat(size) }) });
+    // Les notes dans leur forme JSON réelle, aux plafonds ; 4 caractères par jeton de sortie, 6 000 pour le reste du contexte.
+    const notes = Array.from({ length: NOTES_ENTRIES }, () => ({ measure: 9999, part: 99, staff: 9, text: 'x'.repeat(Math.ceil(NOTES_MAX / NOTES_ENTRIES)) }));
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ notes, request: 'x'.repeat(3 * MAX_TOKENS * 4 + 6000) }) });
     expect(res.statusCode).not.toBe(413);
     await app.close();
   });
