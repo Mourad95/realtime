@@ -37,8 +37,9 @@ describe('catalogue', () => {
       const described = new Set(tools.map((tool) => tool.description));
       expect(prompt).toBe(text.split('\n').filter((line) => !described.has(line)).join('\n'));
       expect(prompt.split('\n').slice(0, exported.header.length)).toEqual(exported.header);
-      if (kinds.has('drums')) expect(prompt).toContain(exported.drumLine);
     }
+    expect(catalogFor(exported, new Set(['drums', 'guitar'])).prompt).toContain(exported.drumLine);
+    expect(catalogFor(exported, new Set(['piano'])).prompt).not.toContain(exported.drumLine);
   });
 
   it('FNV-1a 32 bits : valeurs de référence', () => {
