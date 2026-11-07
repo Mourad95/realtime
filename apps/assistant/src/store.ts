@@ -12,6 +12,9 @@ export const MONTHLY = { free: 10, solo: 100, galaxy: 500, universe: 2000 } as c
 /** Appels au modèle, tous plans : un script ne vide pas un quota en une soirée. */
 export const HOUR_MAX = 30;
 export const DAY_MAX = 100;
+/** Refus hors sujet dans l'heure qui bloquent le compte (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes). */
+export const OFFENSE_MAX = 5;
+export const BLOCK_MS = 3600_000;
 const REQUEST_TTL_MS = 24 * 3600_000;
 /** Le compteur d'un `requestId` : 1 retenue, 2 identifiant réemployé, 3 réglée. */
 const SETTLED = 3;
@@ -28,7 +31,7 @@ export interface Quota {
   renewsAt: string;
 }
 
-export type Throttled = { reason: 'quota_hour' | 'quota_day'; resetsAt: Date };
+export type Throttled = { reason: 'quota_hour' | 'quota_day' | 'abuse'; resetsAt: Date };
 
 interface Counter {
   _id: string;
@@ -178,6 +181,32 @@ export class AssistantStore {
       }
     }
     return null;
+  }
+
+  /** Le blocage en cours du compte. Le TTL de Mongo supprime en différé : l'échéance se relit ici. */
+  async blocked(userId: string, now: Date): Promise<Throttled | null> {
+    const block = await this.counters.findOne({ _id: `${userId}:b` });
+    return block && block.expiresAt > now ? { reason: 'abuse', resetsAt: block.expiresAt } : null;
+  }
+
+  /**
+   * Compte un refus hors sujet dans l'heure (UTC). Dès le `OFFENSE_MAX`-ième, un compte sans blocage en cours est
+   * bloqué `BLOCK_MS` et la fin du blocage rendue : l'appelant alerte. Un blocage dont l'écriture a échoué se pose
+   * donc au refus suivant de la même heure ; l'heure suivante repart de zéro. La pose est atomique : un blocage en cours écarte le document du filtre et l'upsert bute
+   * sur la clé (E11000), si bien que deux refus concurrents n'alertent qu'une fois. Un compte bloqué n'atteint plus
+   * le modèle, et le blocage dure au moins jusqu'à l'heure suivante : il ne se relance pas sur la même fenêtre.
+   */
+  async offend(userId: string, now: Date): Promise<Date | null> {
+    const counter = await this.bump(`${userId}:x:${isoHour(now)}`, new Date(now.getTime() + 2 * 3600_000));
+    if (counter.count < OFFENSE_MAX) return null;
+    const until = new Date(now.getTime() + BLOCK_MS);
+    try {
+      await this.counters.findOneAndUpdate({ _id: `${userId}:b`, expiresAt: { $lte: now } }, { $set: { expiresAt: until }, $setOnInsert: { count: 1 } }, { upsert: true });
+    } catch (error) {
+      if (isDuplicateKey(error)) return null;
+      throw error;
+    }
+    return until;
   }
 
   private async bump(_id: string, expiresAt: Date, extra: Pick<Counter, 'digest' | 'retries'> = {}): Promise<Counter> {

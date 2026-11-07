@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { body, deps, NOW, QUOTA, REQUEST_ID, usage } from '../test/service-deps';
-import { ProviderError } from './anthropic';
+import { prefixOf, ProviderError } from './anthropic';
 import type { IdentityResult } from './identity';
 import { INSTRUCTIONS, instructionsFor } from './prompt';
 import { ALERT_RATIO, applied, readQuota, scoreEdit } from './service';
@@ -51,6 +51,7 @@ describe('scoreEdit', () => {
       shape: { measures: 65, parts: ['gtrA'], selection: { notes: 3, measures: 1 }, notesSent: 0 },
       latencyMs: 250,
       request: 'tempo 90',
+      prefix: prefixOf(request),
       usage,
       costUsd: cost,
       result: 'commands',
@@ -71,6 +72,17 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
     expect(refused.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(refused.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'out_of_scope', retry: 'invalid_params' }));
+  });
+
+  it('refus du modèle : hors sujet à l’écran, sa catégorie au journal (`none` sans catégorie), rien ne compte', async () => {
+    const { all, store, journal, complete } = deps();
+    complete.mockResolvedValueOnce({ calls: [], usage, refusal: 'cyber' }).mockResolvedValueOnce({ calls: [], usage, refusal: null });
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
+    expect(journal.record).toHaveBeenLastCalledWith(expect.objectContaining({ result: 'refusal', code: 'cyber' }));
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record).toHaveBeenLastCalledWith(expect.objectContaining({ result: 'refusal', code: 'none' }));
+    expect(store.remember).not.toHaveBeenCalled();
+    expect(store.releaseSlot).toHaveBeenCalledTimes(2);
   });
 
   it('une sortie refusée par le juge : le journal garde sa forme, bornée, pour la comprendre ; une sortie admise ne la garde pas', async () => {
@@ -199,6 +211,13 @@ describe('scoreEdit', () => {
     expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
   });
 
+  it('une erreur du fournisseur sans request_id : journalisée sans le champ', async () => {
+    const { all, journal, complete } = deps();
+    complete.mockRejectedValueOnce(new ProviderError('TimeoutError'));
+    expect((await scoreEdit(all, body(), 'c')).status).toBe(503);
+    expect(journal.record.mock.calls[0]![0]).not.toHaveProperty('providerRequestId');
+  });
+
   it('GET quota : le compteur de la période, calé sur la recharge du HUB', async () => {
     const identity = { userId: 'u1', plan: 'solo' as const, support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
     const { all, store } = deps({ identify: async () => ({ kind: 'user', identity }) });
@@ -208,9 +227,9 @@ describe('scoreEdit', () => {
 
   it('fournisseur en échec : 503, journalisé sans coût ; une autre erreur remonte', async () => {
     const { all, store, journal, complete } = deps();
-    complete.mockRejectedValueOnce(new ProviderError('HTTP 529'));
+    complete.mockRejectedValueOnce(new ProviderError('HTTP 529', 'req_011'));
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
-    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0 }));
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'HTTP 529', providerRequestId: 'req_011', prefix: expect.stringMatching(/^[0-9a-f]{12}$/), usage: null, costUsd: 0 }));
     expect(store.spend).not.toHaveBeenCalled();
     expect(store.releaseSlot).toHaveBeenCalledTimes(1);
     complete.mockRejectedValueOnce(new TypeError('bug'));

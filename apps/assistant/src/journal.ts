@@ -13,8 +13,11 @@ export const JOURNAL_TTL_S = 30 * 24 * 3600;
 /** La réponse rendue, en JSON compact : 2 000 caractères couvrent toute réponse sans notes, et le début d'une écriture. */
 export const ANSWER_MAX = 2000;
 
-/** `blocked` : refusée avant le modèle, `code` en dit la raison (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`). */
-export type JournalResult = 'commands' | 'refuse' | 'clarify' | 'invalid' | 'provider_error' | 'blocked';
+/**
+ * `refusal` : le modèle a refusé (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le
+ * modèle, `code` en dit la raison (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`).
+ */
+export type JournalResult = 'commands' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
 
 /** Ce que l'utilisateur avait sous les yeux, sans le contenu : la taille de la partition, ses instruments, sa sélection. */
 export interface ScoreShape {
@@ -46,8 +49,12 @@ export interface JournalEntry {
   costUsd: number;
   latencyMs: number;
   result: JournalResult;
-  /** Le code rendu, l'erreur du fournisseur, ou la raison du refus. */
+  /** Le code rendu, la catégorie d'un refus du modèle (`none` sans catégorie), l'erreur du fournisseur, ou la raison du blocage. */
   code?: string;
+  /** Le `request_id` d'une erreur du fournisseur : la référence à donner au support d'Anthropic. */
+  providerRequestId?: string;
+  /** L'empreinte du préfixe mis en cache (`prefixOf`) : les écritures du cache se lisent par empreinte. */
+  prefix?: string;
   /** La question libre de `clarify` sur l'ancien catalogue, jamais renvoyée au client. */
   question?: string;
   retry?: string;

@@ -5,8 +5,7 @@ import type { Completion, ModelRequest } from '../src/anthropic';
 import type { IdentityResult } from '../src/identity';
 import type { ServiceDeps } from '../src/service';
 
-/** Les dépendances du service en doublures, partagées par ses fichiers de tests. */
-
+/** Les doublures de `scoreEdit` : chaque dépendance en `vi.fn`, un tour qui rend `set_tempo` par défaut. */
 const golden = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
 
 export const NOW = new Date('2026-11-05T10:00:00Z');
@@ -30,6 +29,8 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
   const store = {
     spent: vi.fn<ServiceDeps['store']['spent']>(async () => 0),
     quota: vi.fn<ServiceDeps['store']['quota']>(async () => QUOTA),
+    blocked: vi.fn<ServiceDeps['store']['blocked']>(async () => null),
+    offend: vi.fn<ServiceDeps['store']['offend']>(async () => null),
     throttle: vi.fn<ServiceDeps['store']['throttle']>(async () => null),
     reserve: vi.fn<ServiceDeps['store']['reserve']>(async () => ({ ...QUOTA, used: 4 })),
     releaseSlot: vi.fn<ServiceDeps['store']['releaseSlot']>(async () => undefined),

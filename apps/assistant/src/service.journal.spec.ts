@@ -23,7 +23,7 @@ describe('journal des tours', () => {
     expect(await scoreEdit(all, body({ lang: 'zh-Hant' }), 'c')).toMatchObject({ status: 200 });
   });
 
-  it('refusée avant le modèle (plafond, forfait, débit) : un tour « blocked » sans coût, sa raison en code', async () => {
+  it('refusée avant le modèle (plafond, forfait, débit, compte bloqué) : un tour « blocked » sans coût, sa raison en code', async () => {
     const blocked = { result: 'blocked', usage: null, costUsd: 0, latencyMs: 0, requestId: REQUEST_ID, request: 'tempo 90', plan: 'free' };
     const paused = deps();
     paused.store.spent.mockResolvedValue(50);
@@ -37,7 +37,12 @@ describe('journal des tours', () => {
     fast.store.throttle.mockResolvedValue({ reason: 'quota_hour', resetsAt: NOW });
     expect(await scoreEdit(fast.all, body(), 'c')).toMatchObject({ status: 429 });
     expect(fast.journal.record).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'quota_hour' }));
-    for (const { complete } of [paused, spent, fast]) expect(complete).not.toHaveBeenCalled();
+    const abuser = deps();
+    abuser.store.blocked.mockResolvedValue({ reason: 'abuse', resetsAt: NOW });
+    expect(await scoreEdit(abuser.all, body(), 'c')).toMatchObject({ status: 429, body: { reason: 'abuse' } });
+    expect(abuser.journal.record).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'abuse' }));
+    expect(abuser.store.reserve).not.toHaveBeenCalled();
+    for (const { complete } of [paused, spent, fast, abuser]) expect(complete).not.toHaveBeenCalled();
   });
 
   it('refusée sans identité ni catalogue : rien au journal, personne à qui l’attribuer', async () => {
