@@ -44,6 +44,8 @@ describe('composeTurn', () => {
     expect(INSTRUCTIONS).toContain('Never stop at add_measures');
     expect(INSTRUCTIONS).toContain('is limit_chords');
     expect(INSTRUCTIONS).toContain('(remove bar 4) is remove_measures');
+    expect(INSTRUCTIONS).toContain('(remove_measures excepted)');
+    expect(instructionsFor('e9654071')).not.toContain('(remove_measures excepted)');
     expect(INSTRUCTIONS).toContain('a bar past the end, without a wish to add bars, is an edit');
     // Un onglet resté sur le catalogue d'avant n'a pas ces commandes, et son exécuteur s'arrête à 5.
     expect(instructionsFor('e9654071')).toContain('in order (at most 5)');
