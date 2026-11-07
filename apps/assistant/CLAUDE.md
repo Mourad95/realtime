@@ -36,7 +36,8 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
 
 Nouveaux essais : deux au plus sur 429, 500, 502, 503, 529 et sur une erreur réseau
 autre que l'échéance ; attente de 500 ms puis 1 s, ou `retry-after` s'il est plus
-long ; une attente qui finirait après l'échéance n'est pas tentée (conduite des SDK
+long ; un essai qui n'aurait plus 3 s avant l'échéance (`MIN_ATTEMPT_MS`, porte p95
+de la spec Chopy §8.4) n'est pas tenté (conduite des SDK
 officiels, skill claude-api `error-codes.md`). Un refus du modèle
 (`stop_reason: "refusal"`) se lit avant le contenu : le client reçoit
 `refuse: out_of_scope`, le journal `result: refusal` et la catégorie dans `code`

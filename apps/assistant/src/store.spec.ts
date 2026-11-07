@@ -215,6 +215,16 @@ describe('AssistantStore', () => {
     expect(await store.blocked('autre', NOW)).toBeNull();
   });
 
+  it('récidive : un blocage dont l’écriture a échoué au seuil se pose au refus suivant', async () => {
+    const { store, assistant_quota } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
+    vi.spyOn(assistant_quota, 'updateOne').mockRejectedValueOnce(new Error('mongo indisponible'));
+    await expect(store.offend('u', NOW)).rejects.toThrow('mongo indisponible');
+    expect(await store.blocked('u', NOW)).toBeNull();
+    expect(await store.offend('u', NOW)).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.blocked('u', NOW)).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
+  });
+
   it('récidive : les refus se comptent par heure UTC', async () => {
     const { store } = setup();
     for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);

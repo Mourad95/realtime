@@ -212,13 +212,14 @@ export class AssistantStore {
   }
 
   /**
-   * Compte un refus hors sujet dans l'heure (UTC). Le `OFFENSE_MAX`-ième bloque le compte `BLOCK_MS` et rend la fin
-   * du blocage, une seule fois : l'appelant alerte. Un compte bloqué n'atteint plus le modèle, et le blocage dure
-   * au moins jusqu'à l'heure suivante : il ne se relance pas sur la même fenêtre.
+   * Compte un refus hors sujet dans l'heure (UTC). Dès le `OFFENSE_MAX`-ième, un compte sans blocage en cours est
+   * bloqué `BLOCK_MS` et la fin du blocage rendue : l'appelant alerte. Un blocage dont l'écriture a échoué se pose
+   * donc au refus suivant. Un compte bloqué n'atteint plus le modèle, et le blocage dure au moins jusqu'à l'heure
+   * suivante : il ne se relance pas sur la même fenêtre.
    */
   async offend(userId: string, now: Date): Promise<Date | null> {
     const counter = await this.bump(`${userId}:x:${isoHour(now)}`, new Date(now.getTime() + 2 * 3600_000));
-    if (counter.count !== OFFENSE_MAX) return null;
+    if (counter.count < OFFENSE_MAX || (await this.blocked(userId, now))) return null;
     const until = new Date(now.getTime() + BLOCK_MS);
     await this.counters.updateOne({ _id: `${userId}:b` }, { $set: { expiresAt: until }, $setOnInsert: { count: 1 } }, { upsert: true });
     return until;

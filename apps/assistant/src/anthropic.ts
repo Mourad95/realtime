@@ -31,10 +31,12 @@ export const DEADLINE_MS = 14_000;
 /**
  * Deux nouveaux essais, attente doublée à chaque fois, `retry-after` respecté :
  * la conduite des SDK officiels (skill claude-api, `error-codes.md`, 429 et
- * 500/529). Une attente qui dépasse l'échéance n'est pas tentée.
+ * 500/529). Un essai qui n'aurait pas `MIN_ATTEMPT_MS` avant l'échéance n'est pas tenté.
  */
 export const RETRIES = 2;
 const RETRY_BASE_MS = 500;
+/** Le temps laissé à un nouvel essai : la porte de latence p95 du banc (spec assistant Chopy §8.4, 3 s). */
+export const MIN_ATTEMPT_MS = 3000;
 const RETRYABLE: ReadonlySet<number> = new Set([429, 500, 502, 503, 529]);
 /** L'échéance coupe l'appel : un nouvel essai n'aurait plus le temps d'aboutir. */
 const FINAL_NETWORK_ERRORS: ReadonlySet<string> = new Set(['TimeoutError', 'AbortError']);
@@ -167,10 +169,10 @@ export function anthropicClient(options: ClientOptions): ModelClient {
     }
   };
   const retryable = (attempt: Attempt) => ('response' in attempt ? RETRYABLE.has(attempt.response.status) : attempt.retryable);
-  /** L'attente avant le nouvel essai `retry` (1 pour le premier), ou `null` si elle n'a plus le temps d'aboutir avant l'échéance. */
+  /** L'attente avant le nouvel essai `retry` (1 pour le premier), ou `null` si l'essai n'aurait plus `MIN_ATTEMPT_MS` avant l'échéance. */
   const delay = (retry: number, last: Attempt, deadline: number): number | null => {
     const wait = Math.max(RETRY_BASE_MS * 2 ** (retry - 1), 'response' in last ? retryAfterMs(last.response) : 0);
-    return clock() + wait < deadline ? wait : null;
+    return clock() + wait + MIN_ATTEMPT_MS <= deadline ? wait : null;
   };
   return {
     async complete(request) {

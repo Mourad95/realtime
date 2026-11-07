@@ -1,62 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { prefixOf, ProviderError, type Completion, type ModelRequest } from './anthropic';
+import { describe, expect, it } from 'vitest';
+import { prefixOf, ProviderError } from './anthropic';
 import type { IdentityResult } from './identity';
 import { INSTRUCTIONS, instructionsFor } from './prompt';
-import { ALERT_RATIO, applied, readQuota, scoreEdit, type ServiceDeps } from './service';
-
-const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
-
-const NOW = new Date('2026-11-05T10:00:00Z');
-const usage = { input: 600, cacheRead: 2300, cacheWrite: 0, output: 150 };
-const USER: IdentityResult = { kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null } };
-const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
-const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
-
-const body = (over: Record<string, unknown> = {}) => ({
-  catalogVersion: 'e9654071',
-  partKinds: ['piano'],
-  context: golden[0]!.data,
-  history: [],
-  request: 'tempo 90',
-  requestId: REQUEST_ID,
-  ...over,
-});
-
-function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {}) {
-  const { calls = [{ name: 'set_tempo', input: { params: { bpm: 90 } } }], ...rest } = over;
-  const store = {
-    spent: vi.fn<ServiceDeps['store']['spent']>(async () => 0),
-    quota: vi.fn<ServiceDeps['store']['quota']>(async () => QUOTA),
-    blocked: vi.fn<ServiceDeps['store']['blocked']>(async () => null),
-    offend: vi.fn<ServiceDeps['store']['offend']>(async () => null),
-    throttle: vi.fn<ServiceDeps['store']['throttle']>(async () => null),
-    reserve: vi.fn<ServiceDeps['store']['reserve']>(async () => ({ ...QUOTA, used: 4 })),
-    releaseSlot: vi.fn<ServiceDeps['store']['releaseSlot']>(async () => undefined),
-    claimRetry: vi.fn<ServiceDeps['store']['claimRetry']>(async () => false),
-    releaseRetry: vi.fn<ServiceDeps['store']['releaseRetry']>(async () => undefined),
-    remember: vi.fn<ServiceDeps['store']['remember']>(async () => undefined),
-    settle: vi.fn<ServiceDeps['store']['settle']>(async () => ({ ...QUOTA, used: 4 })),
-    spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
-    record: vi.fn<ServiceDeps['store']['record']>(async () => undefined),
-  };
-  const complete = vi.fn<(request: ModelRequest) => Promise<Completion>>(async () => ({ calls, usage }));
-  let clock = 0;
-  const all: ServiceDeps = {
-    identify: vi.fn<ServiceDeps['identify']>(async () => USER),
-    store,
-    model: { complete },
-    modelName: 'claude-haiku-5-5',
-    monthlyBudgetUsd: 50,
-    alert: vi.fn<ServiceDeps['alert']>(async () => undefined),
-    logFailure: vi.fn<ServiceDeps['logFailure']>(),
-    now: () => NOW,
-    clock: () => (clock += 250),
-    ...rest,
-  };
-  return { all, store, complete };
-}
+import { ALERT_RATIO, applied, readQuota, scoreEdit } from './service';
+import { body, deps, NOW, QUOTA, REQUEST_ID, usage } from '../test/service-deps';
 
 describe('scoreEdit', () => {
   it('un tour complet : prompt composé par le serveur, commandes rendues, journal et dépense', async () => {
@@ -228,51 +175,6 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 429, body: { error: 'rate_limited', reason: 'quota_hour', resetsAt: '2026-11-05T11:00:00.000Z' } });
     expect(complete).not.toHaveBeenCalled();
     expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
-  });
-
-  it('compte bloqué pour récidive : 429 abuse avant le plafond, la réservation et le modèle', async () => {
-    const { all, store, complete } = deps();
-    store.blocked.mockResolvedValue({ reason: 'abuse', resetsAt: new Date('2026-11-05T11:00:00Z') });
-    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 429, body: { error: 'rate_limited', reason: 'abuse', resetsAt: '2026-11-05T11:00:00.000Z' } });
-    expect(store.blocked).toHaveBeenCalledWith('u1', NOW);
-    expect(store.spent).not.toHaveBeenCalled();
-    expect(store.reserve).not.toHaveBeenCalled();
-    expect(complete).not.toHaveBeenCalled();
-  });
-
-  it('récidive : seuls les refus hors sujet comptent, refus du modèle compris ; au seuil, une alerte', async () => {
-    const offTopic = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } } }] });
-    offTopic.store.offend.mockResolvedValue(new Date('2026-11-05T11:00:00Z'));
-    expect((await scoreEdit(offTopic.all, body(), 'c')).status).toBe(200);
-    expect(offTopic.store.offend).toHaveBeenCalledWith('u1', NOW);
-    expect(offTopic.all.alert).toHaveBeenCalledWith(expect.stringContaining("utilisateur u1 bloqué jusqu'à 2026-11-05T11:00:00.000Z après 5 refus hors sujet"));
-
-    const refusal = deps();
-    refusal.complete.mockResolvedValueOnce({ calls: [], usage, refusal: null });
-    await scoreEdit(refusal.all, body(), 'c');
-    expect(refusal.store.offend).toHaveBeenCalledTimes(1);
-    expect(refusal.all.alert).not.toHaveBeenCalled();
-
-    for (const calls of [[{ name: 'refuse', input: { params: { reason: 'unsupported' } } }], [{ name: 'clarify', input: { params: { missing: 'which_part' } } }], undefined]) {
-      const other = deps(calls ? { calls } : {});
-      await scoreEdit(other.all, body(), 'c');
-      expect(other.store.offend).not.toHaveBeenCalled();
-    }
-  });
-
-  it('un refus qui ne se compte pas laisse une trace, la réponse part', async () => {
-    const { all, store } = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } } }] });
-    const mongo = new Error('mongo');
-    store.offend.mockRejectedValue(mongo);
-    expect((await scoreEdit(all, body(), 'c')).status).toBe(200);
-    expect(all.logFailure).toHaveBeenCalledWith('refus non compté, utilisateur u1', mongo);
-  });
-
-  it('une alerte de blocage en échec ne retient ni ne casse la réponse', async () => {
-    const { all, store } = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } } }], alert: async () => Promise.reject(new Error('slack')) });
-    store.offend.mockResolvedValue(new Date('2026-11-05T11:00:00Z'));
-    expect((await scoreEdit(all, body(), 'c')).status).toBe(200);
-    expect(all.logFailure).not.toHaveBeenCalled();
   });
 
   it('une erreur du fournisseur sans request_id : journalisée sans le champ', async () => {

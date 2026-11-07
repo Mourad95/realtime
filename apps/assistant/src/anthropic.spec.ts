@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -76,11 +76,19 @@ describe('anthropicClient', () => {
     expect(busy.sleep.mock.calls).toEqual([[500], [1000]]);
   });
 
-  it('429 : retry-after respecté ; une attente qui dépasse l’échéance n’est pas tentée', async () => {
+  it('429 : retry-after respecté ; un essai qui n’aurait plus 3 s avant l’échéance n’est pas tenté', async () => {
     const limited = (seconds: string) => new Response('{}', { status: 429, headers: { 'retry-after': seconds } });
     const waits = fake(limited('3'), reply(200, ok));
     await anthropicClient({ key: 'k', model: 'm', fetch: waits.fetchImpl, sleep: waits.sleep, clock: () => 0 }).complete(request);
     expect(waits.sleep.mock.calls).toEqual([[3000]]);
+
+    const noRoom = fake(limited(String((DEADLINE_MS - MIN_ATTEMPT_MS) / 1000 + 1)));
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: noRoom.fetchImpl, sleep: noRoom.sleep, clock: () => 0 }).complete(request)).rejects.toThrow('fournisseur : HTTP 429');
+    expect(noRoom.sent).toHaveLength(1);
+
+    const lastRoom = fake(limited(String((DEADLINE_MS - MIN_ATTEMPT_MS) / 1000)), reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: lastRoom.fetchImpl, sleep: lastRoom.sleep, clock: () => 0 }).complete(request);
+    expect(lastRoom.sleep.mock.calls).toEqual([[DEADLINE_MS - MIN_ATTEMPT_MS]]);
 
     const tooLong = fake(limited(String(DEADLINE_MS / 1000)));
     await expect(anthropicClient({ key: 'k', model: 'm', fetch: tooLong.fetchImpl, sleep: tooLong.sleep, clock: () => 0 }).complete(request)).rejects.toThrow('fournisseur : HTTP 429');
