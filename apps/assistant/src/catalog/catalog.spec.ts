@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BY_VERSION } from '../prompt';
 import { canonicalKinds, catalogFor, CATALOGS, fnv1a, VARIANT_D } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
@@ -32,19 +33,27 @@ describe('catalogue', () => {
   });
 
   it('le catalogue envoyé au modèle est la variante D du banc : le texte canonique sans les descriptions des outils', () => {
-    for (const kinds of [new Set(['piano']), new Set(['drums', 'guitar']), canonicalKinds(exported)]) {
-      const { text, prompt, tools } = catalogFor(exported, kinds);
-      const described = new Set(tools.map((tool) => tool.description));
-      expect(prompt).toBe(text.split('\n').filter((line) => !described.has(line)).join('\n'));
-      expect(prompt.split('\n').slice(0, exported.header.length)).toEqual(exported.header);
-      for (const command of exported.commands) expect(prompt).not.toContain(command.line);
+    const measured = [...VARIANT_D].map((version) => CATALOGS.get(version)!);
+    for (const catalog of measured) {
+      for (const kinds of [new Set(['piano']), new Set(['drums', 'guitar']), canonicalKinds(catalog)]) {
+        const { text, prompt, tools } = catalogFor(catalog, kinds);
+        const described = new Set(tools.map((tool) => tool.description));
+        expect(prompt).toBe(text.split('\n').filter((line) => !described.has(line)).join('\n'));
+        expect(prompt.split('\n').slice(0, catalog.header.length)).toEqual(catalog.header);
+        for (const command of catalog.commands) expect(prompt).not.toContain(command.line);
+      }
     }
     expect(catalogFor(exported, new Set(['drums', 'guitar'])).prompt).toContain(exported.drumLine);
     expect(catalogFor(exported, new Set(['piano'])).prompt).not.toContain(exported.drumLine);
   });
 
+  it('chaque version servie est appariée comme à son banc : D avec les dernières consignes, ou ses consignes avec le texte canonique', () => {
+    for (const version of CATALOGS.keys()) expect(`${version} ${VARIANT_D.has(version)}`).toBe(`${version} ${!(version in BY_VERSION)}`);
+    expect(VARIANT_D.size).toBeGreaterThan(0);
+    for (const version of VARIANT_D) expect(CATALOGS.has(version)).toBe(true);
+  });
+
   it('une version non mesurée avec la variante D garde le catalogue canonique de son banc', () => {
-    expect([...VARIANT_D]).toEqual(['8b3343ec']);
     const older = [...CATALOGS].filter(([version]) => !VARIANT_D.has(version)).map(([, catalog]) => catalog);
     expect(older.length).toBeGreaterThan(0);
     for (const catalog of older) {

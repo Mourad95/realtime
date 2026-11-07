@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CATALOGS, fnv1a } from './catalog/catalog';
 import { composeTurn, guarded, INSTRUCTIONS, instructionsFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
@@ -86,6 +87,15 @@ describe('consignes', () => {
     expect(guarded('a b. c', [['b.', 'b. d.']])).toBe('a b. d. c');
     expect(() => guarded('a c', [['b.', 'x']])).toThrow('ancre absente ou répétée « b. »');
     expect(() => guarded('b. b.', [['b.', 'x']])).toThrow('ancre absente ou répétée');
+    expect(() => guarded('a b c', [['b', 'b d'], ['d', 'e']])).toThrow('ancre absente ou répétée « d »');
+    expect(guarded('a b', [['b', 'cost $& $1']])).toBe('a cost $& $1');
+  });
+
+  it('les consignes de chaque version servie restent celles de son banc : une dérivation qui ne prend plus est vue', () => {
+    expect(Object.fromEntries([...CATALOGS.keys()].map((version) => [version, fnv1a(instructionsFor(version))]))).toEqual({
+      '2e3be3ac': '120ead96', '31778462': '11a78d89', '089ae4a7': 'c1f3f136', e9654071: 'c85f8e0c', '85c8d3b3': '27e25057', '0199ed58': '22ddc33d',
+      '8b3343ec': '63f90135',
+    });
   });
 
   it.each(['e9654071', '8b3343ec'])('copie au caractère près les consignes %s mesurées au banc du front (`commands/__export__`)', (version) => {

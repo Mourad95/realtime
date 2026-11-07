@@ -117,11 +117,16 @@ const GUARD: readonly (readonly [string, string])[] = [
   [RETRY, `${RETRY.slice(0, -1)}; invalid_params on a reply holding clarify or refuse means it was not alone: send it alone.`],
 ];
 
-/** Chaque ancre de la garde doit figurer une fois : une ancre reformulée laisserait partir les consignes sans garde. */
+const once = (text: string, anchor: string) => text.split(anchor).length === 2;
+
+/**
+ * Chaque ancre de la garde figure une fois dans le texte de base et encore une fois au moment de son tour : une ancre
+ * reformulée, ou reprise par un ajout précédent, laisserait partir les consignes sans garde ou la poserait ailleurs.
+ */
 export function guarded(text: string, guard: readonly (readonly [string, string])[]): string {
   return guard.reduce((patched, [from, to]) => {
-    if (patched.split(from).length !== 2) throw new Error(`garde des consignes : ancre absente ou répétée « ${from} »`);
-    return patched.replace(from, to);
+    if (!once(text, from) || !once(patched, from)) throw new Error(`garde des consignes : ancre absente ou répétée « ${from} »`);
+    return patched.replace(from, () => to);
   }, text);
 }
 
@@ -142,7 +147,7 @@ const WITHOUT_NOTE_TARGET = [
 ].join('\n');
 
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
-const BY_VERSION: Readonly<Record<string, string>> = {
+export const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY,
 };
