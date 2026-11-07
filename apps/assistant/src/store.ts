@@ -14,8 +14,10 @@ export const HOUR_MAX = 30;
 export const DAY_MAX = 100;
 export const JOURNAL_TTL_S = 30 * 24 * 3600;
 const REQUEST_TTL_MS = 24 * 3600_000;
-/** Le compteur d'un `requestId` : 1 retenue, 2 nouvel essai pris ou identifiant réemployé, 3 réglée. */
+/** Le compteur d'un `requestId` : 1 retenue, 2 identifiant réemployé, 3 réglée. */
 const SETTLED = 3;
+/** Le front relance au plus trois fois (`hub/front` `chopyRun.ts`, `attempt`) : la place créée seule, la lecture des notes, la correction de l'écriture. */
+const RETRIES_MAX = 3;
 
 export type Plan = keyof typeof MONTHLY;
 
@@ -35,6 +37,8 @@ interface Counter {
   expiresAt: Date;
   /** Empreinte de la demande, sur le compteur d'un `requestId` : jamais le texte. */
   digest?: string;
+  /** Nouveaux essais gratuits pris par cette demande. */
+  retries?: number;
 }
 
 /** Une demande comptée : son identifiant et son texte. */
@@ -143,21 +147,22 @@ export class AssistantStore {
 
   /** Retient une demande qui a rendu des commandes : son nouvel essai (même identifiant, même texte, spec §5.4) reste gratuit, et le front pourra la régler. */
   async remember(userId: string, turn: CountedTurn, now: Date): Promise<void> {
-    await this.bump(`${userId}:r:${turn.requestId}`, new Date(now.getTime() + REQUEST_TTL_MS), { digest: digestOf(turn.request) });
+    await this.bump(`${userId}:r:${turn.requestId}`, new Date(now.getTime() + REQUEST_TTL_MS), { digest: digestOf(turn.request), retries: 0 });
   }
 
   /**
-   * Prend le nouvel essai d'une demande retenue une fois, et une seule : il passe même au forfait épuisé. Un
-   * identifiant réemployé (compteur à 2), une demande réglée ou un autre texte n'y a pas droit et prend une place.
+   * Prend un nouvel essai d'une demande retenue, `RETRIES_MAX` fois au plus (la place créée seule, la lecture des notes,
+   * puis la correction de ce qui en est sorti) : il passe même au forfait épuisé. Un identifiant réemployé (compteur à 2), une demande
+   * réglée ou un autre texte n'y a pas droit et prend une place.
    */
   async claimRetry(userId: string, turn: CountedTurn): Promise<boolean> {
-    const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request) }, { $inc: { count: 1 } });
+    const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request), retries: { $lt: RETRIES_MAX } }, { $inc: { retries: 1 } });
     return claimed !== null;
   }
 
   /** Rend le nouvel essai pris par une demande qui n'a rien modifié. */
   async releaseRetry(userId: string, requestId: string): Promise<void> {
-    await this.counters.updateOne({ _id: `${userId}:r:${requestId}`, count: 2 }, { $inc: { count: -1 } });
+    await this.counters.updateOne({ _id: `${userId}:r:${requestId}`, retries: { $gt: 0 } }, { $inc: { retries: -1 } });
   }
 
   /**
@@ -198,7 +203,7 @@ export class AssistantStore {
     return null;
   }
 
-  private async bump(_id: string, expiresAt: Date, extra: Pick<Counter, 'digest'> = {}): Promise<Counter> {
+  private async bump(_id: string, expiresAt: Date, extra: Pick<Counter, 'digest' | 'retries'> = {}): Promise<Counter> {
     const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt, ...extra } }, { upsert: true, returnDocument: 'after' });
     return counter ?? { _id, count: 1, expiresAt, ...extra };
   }

@@ -15,7 +15,7 @@ const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
 const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 
 const body = (over: Record<string, unknown> = {}) => ({
-  catalogVersion: 'e9654071',
+  catalogVersion: '85c8d3b3',
   partKinds: ['piano'],
   context: golden[0]!.data,
   history: [],
@@ -57,6 +57,23 @@ function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {})
 }
 
 describe('scoreEdit', () => {
+  it('après une lecture de notes, le nouvel essai ne peut plus qu’écrire', async () => {
+    const { all, complete } = deps();
+    const commands = [{ command: 'read_notes' }];
+    await scoreEdit(all, body({ retry: { commands, error: 'notes_added_to_score_now_write_them' } }), 'c');
+    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ forcedTool: 'write_notes' }));
+    await scoreEdit(all, body({ retry: { commands, error: 'invalid_params' } }), 'c');
+    expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ forcedTool: undefined }));
+    await scoreEdit(all, body({ retry: { commands, error: 'write_refused_write_real_notes_that_fit_each_bar' } }), 'c');
+    expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ forcedTool: 'write_notes' }));
+    const filled = await scoreEdit(all, body({ retry: { commands, error: 'new_part_needs_pitched_notes_in_every_bar_not_rests' } }), 'd');
+    expect(filled.status).not.toBe(400);
+    expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ forcedTool: 'write_notes' }));
+    const staves = await scoreEdit(all, body({ retry: { commands, error: 'new_bars_need_notes_on_every_staff_except_drums' } }), 'e');
+    expect(staves.status).not.toBe(400);
+    expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ forcedTool: 'write_notes' }));
+  });
+
   it('un tour complet : prompt composé par le serveur, commandes rendues, journal et dépense', async () => {
     const { all, store, complete } = deps();
     const outcome = await scoreEdit(all, body(), 'jwt=x');
@@ -74,7 +91,7 @@ describe('scoreEdit', () => {
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
-    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: 'e9654071', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
+    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: '85c8d3b3', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
     expect(store.spend).toHaveBeenCalledWith(cost, NOW, ALERT_RATIO * 50);
     expect(all.alert).not.toHaveBeenCalled();
   });

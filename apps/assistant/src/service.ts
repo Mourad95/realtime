@@ -149,11 +149,16 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   return { status: 429, body: { error: 'rate_limited', reason: throttled.reason, resetsAt: throttled.resetsAt.toISOString() } };
 }
 
+/** Le front a joint les notes demandées par `read_notes` : relire ne servirait à rien, reste à écrire. */
+const NOTES_READ = 'notes_added_to_score_now_write_them';
+/** Sa correction, notes toujours là : relire tournerait en rond, seule une écriture peut répondre. */
+const WRITE_ONLY = new Set<string>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
+
 async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<{ completion: Completion; tools: ReturnType<typeof catalogFor>['tools'] } | ProviderError> {
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
   try {
-    return { completion: await deps.model.complete({ instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn }), tools: catalog.tools };
+    return { completion: await deps.model.complete({ instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined }), tools: catalog.tools };
   } catch (error) {
     if (error instanceof ProviderError) return error;
     throw error;

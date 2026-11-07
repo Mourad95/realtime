@@ -31,8 +31,15 @@ function fake(...responses: (Response | Error)[]) {
 }
 
 describe('anthropicClient', () => {
-  it('laisse de quoi écrire seize mesures à deux mains : 2 644 jetons au pire cas mesuré', () => {
-    expect(MAX_TOKENS).toBeGreaterThanOrEqual(2644);
+  it('laisse de quoi écrire 126 mesures d’une portée : 65 jetons par mesure, relevé du 2026-11-07', () => {
+    expect(MAX_TOKENS).toBeGreaterThanOrEqual(126 * 65);
+  });
+
+  it('un outil imposé remplace le choix libre, sans toucher au reste du corps', async () => {
+    const http = fake(reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, forcedTool: 'write_notes' });
+    const { init } = http.sent[0]!;
+    expect(JSON.parse(init.body as string)).toMatchObject({ tool_choice: { type: 'tool', name: 'write_notes' }, tools: request.tools });
   });
 
   it('envoie le corps mesuré au banc et rend appels et usage', async () => {
@@ -106,7 +113,7 @@ describe('costUsd', () => {
   });
 
   it('le tour tient sous le délai du navigateur, identité comprise', () => {
-    expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(18_000);
+    expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(33_000);
   });
 
   it('somme les quatre postes au prix Haiku', () => {

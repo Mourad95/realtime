@@ -113,12 +113,14 @@ describe('AssistantStore', () => {
     expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
   });
 
-  it('le nouvel essai d’une demande comptée se prend une fois, avec le même texte, et se rend', async () => {
+  it('les nouveaux essais d’une demande comptée se prennent trois fois (place créée, lecture, correction), avec le même texte, et se rendent', async () => {
     const { store, assistant_quota } = setup();
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.remember('u', turn('r1'), NOW);
     expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
     expect(await store.claimRetry('u', turn('r1', 'autre chose'))).toBe(false);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.releaseRetry('u', 'r1');
