@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONTEXT_MAX, contextSchema, renderAssistantContext, type AssistantContextData } from './context';
+import { CONTEXT_MAX, contextSchema, NOTES_ENTRIES, renderAssistantContext, type AssistantContextData } from './context';
 
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context/golden.json'), 'utf8')) as { data: AssistantContextData; text: string }[];
 
@@ -26,6 +26,49 @@ describe('contexte', () => {
     expect(text).toMatch(/\n\+\d+ parts\nselection: none$/);
   });
 
+  it.each<[string, string]>([
+    ['a\tb', '"a\\tb"'],
+    ['a\u0000b', '"a\\u0000b"'],
+    ['a\u007fb', '"a\\u007fb"'],
+    ['a\u0085b', '"a\\u0085b"'],
+    ['a\u2028b', '"a\\u2028b"'],
+    ['a\u2029b', '"a\\u2029b"'],
+    ['a"b', '"a\\"b"'],
+    ['a\\b', '"a\\\\b"'],
+    ['a<b', '"a\\u003cb"'],
+    ['a>b', '"a\\u003eb"'],
+    ['a|b', '"a|b"'],
+    ['a\u202eb', '"a\\u202eb"'],
+    ['a\u2066b', '"a\\u2066b"'],
+    ['a\u200bb', '"a\\u200bb"'],
+    ['a\ufeffb', '"a\\ufeffb"'],
+    ['a\u{e0041}b', '"a\\udb40\\udc41b"'],
+    ['a\u00adb', '"a\\u00adb"'],
+    ['a\u061cb', '"a\\u061cb"'],
+    ['a\u2069b', '"a\\u2069b"'],
+    ['a\ufe0fb', '"a\\ufe0fb"'],
+    ['a\u{e007f}b', '"a\\udb40\\udc7fb"'],
+    ['a\u{e0100}b', '"a\\udb40\\udd00b"'],
+    ['Famille 👨\u200d👩\u200d👧', '"Famille 👨\\u200d👩\\u200d👧"'],
+  ])('cite %j en %s en titre, compositeur et nom de partie', (text, cited) => {
+    const lines = renderAssistantContext({ ...base, title: text, composer: text, parts: [part(text)] }).split('\n');
+    expect(lines).toHaveLength(6);
+    expect([lines[0], lines[1], lines[4]]).toEqual([`title: ${cited}`, `composer: ${cited}`, `1 ${cited} | piano | staves treble,bass`]);
+  });
+
+  it('laisse nu un nom ordinaire, même coupé au milieu d\'un emoji', () => {
+    const lines = renderAssistantContext({ ...base, title: `${'x'.repeat(22)}🎹yy`, parts: [part('Violon «I» – été 🎻')] }).split('\n');
+    expect(lines[0]).toBe(`title: ${'x'.repeat(22)}…`);
+    expect(lines[4]).toBe('1 Violon «I» – été 🎻 | piano | staves treble,bass');
+  });
+
+  it('tient sous le plafond avec des noms entièrement échappés', () => {
+    const tags = '<'.repeat(60);
+    const text = renderAssistantContext({ ...base, title: tags, composer: tags, parts: Array.from({ length: 60 }, () => part(tags)) });
+    expect(text.length).toBeLessThanOrEqual(CONTEXT_MAX);
+    expect(text).not.toMatch(/[<>]/);
+  });
+
   it('rend les notes après la sélection, hors du plafond de la base', () => {
     const notes = [{ measure: 7, part: 2, staff: 1, text: '1@1:A4~,C5f2/e+C4/w 2@1.5:Bb4/q. r@3/h' }, { measure: 8, part: 2, staff: 1, text: 'rest' }];
     expect(renderAssistantContext({ ...base, notes })).toBe(`${renderAssistantContext(base)}\nnotes:\nm7 p2 s1: 1@1:A4~,C5f2/e+C4/w 2@1.5:Bb4/q. r@3/h\nm8 p2 s1: rest`);
@@ -41,10 +84,10 @@ describe('contexte', () => {
 
   it('borne les notes en nombre et en taille totale, comme le front', () => {
     const entry = { measure: 1, part: 1, staff: 1, text: '1@1:C4/q' };
-    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: 97 }, () => entry) }).success).toBe(false);
+    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: NOTES_ENTRIES + 1 }, () => entry) }).success).toBe(false);
     const long = { ...entry, text: Array.from({ length: 40 }, (_, index) => `${index + 1}@1:C4/q`).join(' ') };
     expect(long.text.length).toBeLessThanOrEqual(400);
-    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: 24 }, () => long) }).success).toBe(false);
+    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: NOTES_ENTRIES }, () => long) }).success).toBe(false);
   });
 
   it('refuse un champ hors bornes', () => {

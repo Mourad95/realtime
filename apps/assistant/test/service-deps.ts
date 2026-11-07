@@ -15,7 +15,7 @@ export const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
 export const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 
 export const body = (over: Record<string, unknown> = {}) => ({
-  catalogVersion: 'e9654071',
+  catalogVersion: '8b3343ec',
   partKinds: ['piano'],
   context: golden[0]!.data,
   history: [],

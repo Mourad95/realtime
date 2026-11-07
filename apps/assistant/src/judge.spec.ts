@@ -3,12 +3,19 @@ import type { Completion } from './anthropic';
 import { catalogFor, CATALOGS } from './catalog/catalog';
 import { judge } from './judge';
 
-const { tools } = catalogFor(CATALOGS.get('e9654071')!, new Set(['piano']));
+const { tools } = catalogFor(CATALOGS.get('8b3343ec')!, new Set(['piano']));
 const usage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 const run = (...calls: Completion['calls']) => judge({ calls, usage }, tools);
 const tempo = { name: 'set_tempo', input: { params: { bpm: 90 } } };
 
 describe('judge', () => {
+  it('add_measures puis une écriture par portée : jusqu’à 17 commandes, pas une de plus', () => {
+    const add = { name: 'add_measures', input: { params: { after: 37, count: 2 } } };
+    const reply = run(add, ...Array.from({ length: 16 }, () => tempo));
+    expect(reply.result).toBe('commands');
+    expect(run(add, ...Array.from({ length: 17 }, () => tempo)).result).not.toBe('commands');
+  });
+
   it('rend les commandes valides dans l’ordre, cible comprise', () => {
     const transpose = { name: 'transpose_score', input: { params: { semitones: 2 } } };
     expect(run(tempo, transpose)).toEqual({
@@ -26,12 +33,12 @@ describe('judge', () => {
     });
   });
 
-  it('création de notes : une note sans mesure, ou une sixième note, ne passe pas', () => {
+  it('création de notes : une note sans mesure, ou une dix-huitième note, ne passe pas', () => {
     const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
     const params = { part: 1, measure: 3, beat: 1, staff: 1, step: 'C', octave: 4, figure: 'quarter' };
     const { measure: _measure, ...sansMesure } = params;
     expect(run({ name: 'insert_note', input: { params: sansMesure } })).toEqual(invalid);
-    expect(run(...Array.from({ length: 6 }, () => ({ name: 'insert_note', input: { params } })))).toEqual(invalid);
+    expect(run(...Array.from({ length: 18 }, () => ({ name: 'insert_note', input: { params } })))).toEqual(invalid);
   });
 
   it('refus du modèle : hors sujet, même si des appels l’accompagnent, la catégorie gardée pour le journal', () => {
@@ -47,7 +54,7 @@ describe('judge', () => {
   it('sortie inexploitable : vide, trop longue, outil inconnu ou hors variante, entrée hors schéma, méta accompagnée', () => {
     const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
     expect(run()).toEqual(invalid);
-    expect(run(...Array.from({ length: 6 }, () => tempo))).toEqual(invalid);
+    expect(run(...Array.from({ length: 18 }, () => tempo))).toEqual(invalid);
     expect(run({ name: 'rm_rf', input: {} })).toEqual(invalid);
     expect(run({ name: 'set_hihat', input: { params: {} } })).toEqual(invalid);
     expect(run({ name: 'set_tempo', input: { params: { bpm: 999 } } })).toEqual(invalid);

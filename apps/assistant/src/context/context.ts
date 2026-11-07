@@ -17,9 +17,9 @@ const PARTS_MAX = 64;
 
 const count = (max: number) => z.number().int().min(0).max(max);
 
-/** Plafonds de `commands/scoreNotes.ts` et `commands/barNotation.ts` : les notes ne comptent pas dans `CONTEXT_MAX`. */
-export const NOTES_ENTRIES = 96;
-export const NOTES_MAX = 6000;
+/** Plafonds d'une lecture, les plus hauts (`commands/readNotes.ts`), et de `commands/barNotation.ts` : les notes ne comptent pas dans `CONTEXT_MAX`. */
+export const NOTES_ENTRIES = 360;
+export const NOTES_MAX = 24_000;
 const BAR_MAX = 400;
 const STAVES_MAX = 4;
 
@@ -54,6 +54,8 @@ export const contextSchema = z.object({
         clefs: z.array(word()).max(4),
         tab: z.object({ mode: word(), tuning: z.string().max(64).regex(TUNING), capo: count(24) }).nullable(),
         hidden: z.boolean(),
+        /** La partie que la demande vient d'ajouter, marquée par le front à la relance. */
+        added: z.boolean().optional(),
       }),
     )
     .max(PARTS_MAX),
@@ -70,11 +72,37 @@ export const contextSchema = z.object({
 export type AssistantContextData = z.infer<typeof contextSchema>;
 type ContextPart = AssistantContextData['parts'][number];
 
-const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1)}…` : text);
+/** Coupé à `NAME_MAX` unités UTF-16, sans laisser de moitié de paire de substitution, que JSON échapperait. */
+const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1).replace(/[\ud800-\udbff]$/, '')}…` : text);
+
+/**
+ * Ce que JSON.stringify laisse brut et qui ferait sortir un texte de sa ligne ou du bloc `<score>`, ou y cacherait du texte :
+ * tout ce qu'Unicode tient pour invisible (Default_Ignorable_Code_Point : sens d'écriture, largeur nulle, ZWJ, sélecteurs de
+ * variation, étiquettes). Échappé en `\uXXXX` par unité UTF-16, comme le fait JSON (RFC 8259 §7).
+ */
+const RAW = /[\u007f-\u009f\u2028\u2029<>\p{Default_Ignorable_Code_Point}]/gu;
+
+/**
+ * Titre, compositeur et noms de parties viennent du fichier, souvent d'un tiers (Anthropic, « Mitigate jailbreaks »).
+ * Un nom que JSON échapperait (contrôles, `"`, `\`), ou porteur de `|` ou d'un caractère de `RAW`, est rendu en chaîne
+ * JSON, les caractères de `RAW` échappés. Les autres restent nus : des guillemets partout déplaçaient des décisions du modèle au banc (−6 justes sur 1 101, wiki assistant).
+ * Même rendu que hub/front, tenu par le golden commun.
+ */
+const quoted = (text: string) => {
+  const clipped = clip(text);
+  const json = JSON.stringify(clipped);
+  if (json === `"${clipped}"` && !clipped.includes('|') && clipped.search(RAW) === -1) return clipped;
+  return json.replace(RAW, (match) =>
+    match
+      .split('')
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
+      .join(''),
+  );
+};
 
 function partLine(part: ContextPart, index: number): string {
   const tab = part.tab ? `tab ${part.tab.mode}, tuning ${part.tab.tuning}, capo ${part.tab.capo}` : null;
-  const fields = [`${index + 1} ${clip(part.name)}`, part.type, `staves ${part.clefs.join(',')}`, tab, part.hidden ? 'hidden' : null];
+  const fields = [`${index + 1} ${quoted(part.name)}`, part.type, `staves ${part.clefs.join(',')}`, tab, part.hidden ? 'hidden' : null, part.added ? 'new, just added' : null];
   return fields.filter((field) => field !== null).join(' | ');
 }
 
@@ -104,8 +132,8 @@ const notesLines = (notes: AssistantContextData['notes'] = []): string[] =>
 export function renderAssistantContext(data: AssistantContextData): string {
   const { time, tempo } = data;
   const head = [
-    `title: ${clip(data.title)}`,
-    `composer: ${clip(data.composer)}`,
+    `title: ${quoted(data.title)}`,
+    `composer: ${quoted(data.composer)}`,
     `time ${time.beats}/${time.beatType}; tempo ${tempo.bpm} ${tempo.beatUnit}${tempo.dotted ? ' dotted' : ''}; key ${data.keyFifths}; measures ${data.measureCount}`,
     'parts:',
   ];

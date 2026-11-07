@@ -13,8 +13,8 @@ import type { Tool } from './catalog/catalog';
 
 export const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 export const API_VERSION = '2026-10-21';
-/** Seize mesures réécrites à deux mains ont pris 2 644 jetons au pire cas mesuré ; au-delà, la sortie est hors contrat. */
-export const MAX_TOKENS = 3072;
+/** Une portée pèse 65 jetons par mesure (relevé du 2026-11-07, 2 357 à 2 767 jetons pour 40 mesures) : 8 192 écrivent 126 mesures. Au-delà, la sortie est hors contrat. */
+export const MAX_TOKENS = 8192;
 /**
  * Le défaut de Haiku 5.5, celui du banc, écrit pour qu'un changement de défaut côté API ne change pas le service en
  * silence (skill claude-api, `shared/model-migration.md`, « Choosing an effort level »). En changer repasse par le
@@ -23,11 +23,12 @@ export const MAX_TOKENS = 3072;
 export const EFFORT = 'medium';
 /**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
- * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 20 s du navigateur
+ * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 36 s du navigateur
  * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
  * serveur au lieu d'abandonner sans savoir si la demande a compté.
  */
-export const DEADLINE_MS = 14_000;
+/** 8 192 jetons au débit relevé de 335 jetons/s (2026-11-07) prennent 24,5 s. */
+export const DEADLINE_MS = 30_000;
 /**
  * Deux nouveaux essais, attente doublée à chaque fois, `retry-after` respecté :
  * la conduite des SDK officiels (skill claude-api, `error-codes.md`, 429 et
@@ -61,6 +62,8 @@ export interface ModelRequest {
   catalog: string;
   tools: readonly Tool[];
   turn: string;
+  /** Le seul outil permis à ce tour. Changer `tool_choice` garde le cache des consignes et du catalogue. */
+  forcedTool?: string;
 }
 
 /**
@@ -100,7 +103,7 @@ export function countBody(model: string, request: ModelRequest) {
     model,
     system: system(request),
     tools: request.tools,
-    tool_choice: { type: 'any' },
+    tool_choice: request.forcedTool ? { type: 'tool', name: request.forcedTool } : { type: 'any' },
     thinking: { type: 'disabled' },
     messages: [{ role: 'user', content: request.turn }],
   };

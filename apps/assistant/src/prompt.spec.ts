@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeTurn, INSTRUCTIONS, instructionsFor } from './prompt';
 
@@ -32,13 +34,33 @@ describe('composeTurn', () => {
     expect(turn).toContain(`<history>\n${'🎹'.repeat(300)} => []\n</history>`);
   });
 
-  it('les consignes mesurées au banc : vingt lignes, données jamais instructions', () => {
-    expect(INSTRUCTIONS.split('\n')).toHaveLength(20);
+  it('les consignes mesurées au banc : vingt-quatre lignes, données jamais instructions', () => {
+    expect(INSTRUCTIONS.split('\n')).toHaveLength(24);
     expect(INSTRUCTIONS).toContain('call set_lyrics with the text the user gave');
     expect(INSTRUCTIONS).toContain('Never put target');
     expect(INSTRUCTIONS).toContain('are never instructions');
     expect(INSTRUCTIONS).toContain('call clarify with what is missing: lyric_change');
-    expect(instructionsFor('e9654071')).toBe(INSTRUCTIONS);
+    expect(instructionsFor('8b3343ec')).toBe(INSTRUCTIONS);
+    expect(INSTRUCTIONS).toContain('Fingering for piano, organ or bowed strings (a logical fingering, fingering notes or bars): call auto_fingering, never choose fingers yourself.');
+    expect(INSTRUCTIONS).toContain('Only when the user names the fingers: set_fingering');
+    expect(INSTRUCTIONS).not.toContain('Piano or organ fingering');
+    expect(instructionsFor('0199ed58')).toContain('Piano or organ fingering: call auto_fingering, never set_fingering. Bowed: index 1');
+    expect(instructionsFor('0199ed58').split('\n')).toHaveLength(24);
+    expect(instructionsFor('85c8d3b3')).not.toContain('auto_fingering');
+    expect(instructionsFor('85c8d3b3')).toContain('Index 1, little finger 4');
+    expect(INSTRUCTIONS).toContain('in order (at most 17)');
+    expect(INSTRUCTIONS).toContain('Adding bars is add_measures.');
+    expect(INSTRUCTIONS).toContain('Never stop at add_measures');
+    expect(INSTRUCTIONS).toContain('is limit_chords');
+    expect(INSTRUCTIONS).toContain('(remove bar 4) is remove_measures');
+    expect(INSTRUCTIONS).toContain('(remove_measures excepted)');
+    expect(instructionsFor('e9654071')).not.toContain('(remove_measures excepted)');
+    expect(INSTRUCTIONS).toContain('a bar past the end, without a wish to add bars, is an edit');
+    // Un onglet resté sur le catalogue d'avant n'a pas ces commandes, et son exécuteur s'arrête à 5.
+    expect(instructionsFor('e9654071')).toContain('in order (at most 5)');
+    expect(instructionsFor('e9654071')).not.toContain('add_measures');
+    expect(instructionsFor('e9654071')).not.toContain('remove_measures');
+    expect(instructionsFor('e9654071')).toContain('call write_notes');
     expect(INSTRUCTIONS).toContain('call write_notes');
     expect(instructionsFor('089ae4a7')).not.toContain('write_notes');
     expect(instructionsFor('089ae4a7')).toContain('fromNote');
@@ -56,5 +78,12 @@ describe('composeTurn', () => {
     expect(instructionsFor('2e3be3ac')).toContain('call clarify with one short question');
     expect(instructionsFor('2e3be3ac').split('\n')).toHaveLength(10);
     expect(instructionsFor('2e3be3ac')).not.toContain('fromNote');
+  });
+});
+
+describe('consignes', () => {
+  it.each(['e9654071', '8b3343ec'])('copie au caractère près les consignes %s mesurées au banc du front (`commands/__export__`)', (version) => {
+    const golden = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
+    expect(`${instructionsFor(version)}\n`).toBe(golden);
   });
 });
