@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canonicalKinds, catalogFor, CATALOGS, fnv1a } from './catalog';
+import { canonicalKinds, catalogFor, CATALOGS, fnv1a, VARIANT_D } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
 const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
@@ -37,9 +37,20 @@ describe('catalogue', () => {
       const described = new Set(tools.map((tool) => tool.description));
       expect(prompt).toBe(text.split('\n').filter((line) => !described.has(line)).join('\n'));
       expect(prompt.split('\n').slice(0, exported.header.length)).toEqual(exported.header);
+      for (const command of exported.commands) expect(prompt).not.toContain(command.line);
     }
     expect(catalogFor(exported, new Set(['drums', 'guitar'])).prompt).toContain(exported.drumLine);
     expect(catalogFor(exported, new Set(['piano'])).prompt).not.toContain(exported.drumLine);
+  });
+
+  it('une version non mesurée avec la variante D garde le catalogue canonique de son banc', () => {
+    expect([...VARIANT_D]).toEqual(['8b3343ec']);
+    const older = [...CATALOGS].filter(([version]) => !VARIANT_D.has(version)).map(([, catalog]) => catalog);
+    expect(older.length).toBeGreaterThan(0);
+    for (const catalog of older) {
+      const { text, prompt } = catalogFor(catalog, canonicalKinds(catalog));
+      expect(prompt).toBe(text);
+    }
   });
 
   it('FNV-1a 32 bits : valeurs de référence', () => {

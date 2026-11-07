@@ -117,7 +117,15 @@ const GUARD: readonly (readonly [string, string])[] = [
   [RETRY, `${RETRY.slice(0, -1)}; invalid_params on a reply holding clarify or refuse means it was not alone: send it alone.`],
 ];
 
-export const INSTRUCTIONS = GUARD.reduce((text, [from, to]) => text.replace(from, to), WITH_FINGERING);
+/** Chaque ancre de la garde doit figurer une fois : une ancre reformulée laisserait partir les consignes sans garde. */
+export function guarded(text: string, guard: readonly (readonly [string, string])[]): string {
+  return guard.reduce((patched, [from, to]) => {
+    if (patched.split(from).length !== 2) throw new Error(`garde des consignes : ancre absente ou répétée « ${from} »`);
+    return patched.replace(from, to);
+  }, text);
+}
+
+export const INSTRUCTIONS = guarded(WITH_FINGERING, GUARD);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
 const WITHOUT_NOTE_TARGET = [

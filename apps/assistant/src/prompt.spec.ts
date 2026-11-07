@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { composeTurn, INSTRUCTIONS, instructionsFor } from './prompt';
+import { composeTurn, guarded, INSTRUCTIONS, instructionsFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -82,6 +82,12 @@ describe('composeTurn', () => {
 });
 
 describe('consignes', () => {
+  it('la garde refuse une ancre absente ou répétée, au lieu de partir sans elle', () => {
+    expect(guarded('a b. c', [['b.', 'b. d.']])).toBe('a b. d. c');
+    expect(() => guarded('a c', [['b.', 'x']])).toThrow('ancre absente ou répétée « b. »');
+    expect(() => guarded('b. b.', [['b.', 'x']])).toThrow('ancre absente ou répétée');
+  });
+
   it.each(['e9654071', '8b3343ec'])('copie au caractère près les consignes %s mesurées au banc du front (`commands/__export__`)', (version) => {
     const golden = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
     expect(`${instructionsFor(version)}\n`).toBe(golden);
