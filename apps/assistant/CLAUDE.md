@@ -45,7 +45,9 @@ officiels, skill claude-api `error-codes.md`). Un refus du modèle
 
 Récidive (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes ; seuil décidé
 par Dimitri le 2026-11-07) : chaque réponse `refuse: out_of_scope`, refus du modèle
-compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). Dès la 5e, un compte sans
+compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). Une demande qui joint
+`refuse` ou `clarify` à des éditions, rejouée une fois (`aloneErrors`), compte si son
+premier tour refusait hors sujet, quelle que soit l'issue du rejeu, et seulement alors. Dès la 5e, un compte sans
 blocage en cours est bloqué une heure (`BLOCK_MS`) et le webhook des erreurs alerté une
 fois avec l'identifiant du compte : la pose est atomique (E11000 sur un blocage en cours),
 et un blocage dont l'écriture a échoué se pose au refus suivant de la même heure UTC
@@ -93,7 +95,8 @@ Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`
 `assistant_journal` (TTL 30 jours ; `prefix` : empreinte des outils et du système mis
 en cache tels qu'envoyés au modèle (consignes et `Catalog.prompt`), qui lit les écritures du cache par combinaison d'instruments ;
 `providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
-d'Anthropic). L'alerte à 80 % du plafond part une fois
+d'Anthropic, celle du tour de suite d'une demande mixte comprise, l'entrée gardant alors
+le résultat du premier tour et `notAloneError`). L'alerte à 80 % du plafond part une fois
 par mois sur le webhook des erreurs.
 
 Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`, `src/archive-stats.ts`, `src/redact.ts`) :

@@ -232,7 +232,11 @@ interface Completed {
   notAlone?: Completion['calls'];
   /** L'échec du fournisseur sur le tour de suite, pour le journal. */
   notAloneError?: ProviderError;
+  /** Présent sur une demande mixte : son premier tour refusait-il hors sujet ? Lui seul décide du compteur d'abus. */
+  firstOutOfScope?: boolean;
 }
+
+const outOfScope = (reply: ReturnType<typeof judge>['reply']) => 'refuse' in reply && reply.refuse === 'out_of_scope';
 
 const added = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
 
@@ -241,16 +245,17 @@ const added = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheR
  * avant `DEADLINE_MS` et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
  * tour reste la réponse : le juge le tient pour invalide, comme sans rejeu, et le journal garde l'échec.
  */
-async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'result' | 'notAlone' | 'notAloneError'>> {
+async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'result' | 'notAlone' | 'notAloneError' | 'firstOutOfScope'>> {
   const results = aloneErrors(first);
   if (!results) return { result: first };
+  const firstOutOfScope = outOfScope(judge({ ...first, calls: first.calls.filter(({ name }) => name === 'refuse') }, request.tools).reply);
   const budgetMs = DEADLINE_MS - (deps.clock() - start);
-  if (budgetMs < MIN_ATTEMPT_MS) return { result: first };
+  if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope };
   try {
     const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
-    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls };
+    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope };
   } catch (error) {
-    if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error };
+    if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error, firstOutOfScope };
     throw error;
   }
 }
@@ -295,8 +300,6 @@ const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
   return 'clarify' in reply ? { code: reply.clarify } : {};
 };
 
-const outOfScope = (reply: ReturnType<typeof judge>['reply']) => 'refuse' in reply && reply.refuse === 'out_of_scope';
-
 /** Un refus hors sujet compte ; au seuil, le compte est bloqué et l'équipe alertée, sans attendre l'alerte. */
 async function offend(deps: ServiceDeps, { identity, now }: Admitted): Promise<void> {
   const until = await deps.store.offend(identity.userId, now);
@@ -307,7 +310,7 @@ async function offend(deps: ServiceDeps, { identity, now }: Admitted): Promise<v
 /** Le modèle, le juge et le journal ; `edits` dit si la réponse porte des commandes, `offense` si elle refuse hors sujet. */
 async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; edits: boolean; offense: boolean }> {
   const start = deps.clock();
-  const { prefix, tools, result, notAlone, notAloneError } = await complete(deps, admitted, start);
+  const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope } = await complete(deps, admitted, start);
   const now = deps.now();
   const { quota } = admitted;
   const base = { ...entryOf(deps, admitted), at: now, latencyMs: Math.round(deps.clock() - start), prefix };
@@ -329,9 +332,9 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
   await spend(deps, cost, now);
   // La place réservée se rend ; le nouvel essai n'en a pas pris.
   const used = admitted.hold === 'slot' ? quota.used - 1 : quota.used;
-  // Une demande rejouée ne compte que si son premier tour refusait déjà hors sujet : sinon un hors-sujet joint à une
-  // édition échapperait au compteur à chaque essai ; un hors-sujet venu au seul second tour reste hors du compteur.
-  const offense = outOfScope(judged.reply) && (!notAlone || notAlone.some((call) => call.name === 'refuse' && outOfScope(judge({ calls: [call], usage: result.usage }, tools).reply)));
+  // Une demande mixte compte selon son premier tour, quelle que soit l'issue du rejeu : sinon un hors-sujet joint à
+  // une édition échapperait au compteur dès que le modèle lâche le refus.
+  const offense = firstOutOfScope ?? outOfScope(judged.reply);
   return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply, offense };
 }
 

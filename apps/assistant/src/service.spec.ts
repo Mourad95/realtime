@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { body, deps, NOW, QUOTA, REQUEST_ID, usage } from '../test/service-deps';
-import { prefixOf, ProviderError } from './anthropic';
+import { prefixOf, ProviderError, type Completion } from './anthropic';
 import type { IdentityResult } from './identity';
 import { INSTRUCTIONS, instructionsFor } from './prompt';
 import { ALERT_RATIO, applied, readQuota, scoreEdit } from './service';
@@ -245,22 +245,27 @@ describe('scoreEdit', () => {
       expect(failed.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'invalid', usage, notAlone: expect.any(String), notAloneError: 'HTTP 529', providerRequestId: 'req_9' }));
     });
 
-    it('compteur d’abus : un hors-sujet du second tour compte si le premier refusait déjà hors sujet, pas sinon', async () => {
+    it('compteur d’abus : une demande mixte compte selon son premier tour, quelle que soit l’issue du rejeu', async () => {
       const outOfScope = { ...mixed, calls: [mixed.calls[0]!, { name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r' }] };
       const refuseAgain = { calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r2' }], usage };
-      const counted = deps();
-      counted.complete.mockResolvedValueOnce(outOfScope).mockResolvedValueOnce(refuseAgain);
-      expect((await scoreEdit(counted.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
-      expect(counted.store.offend).toHaveBeenCalledTimes(1);
-      const changed = deps();
-      changed.complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce(refuseAgain);
-      expect((await scoreEdit(changed.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
-      expect(changed.store.offend).not.toHaveBeenCalled();
-      const viaRefusal = deps();
-      viaRefusal.complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce({ calls: [], usage, refusal: 'cyber' });
-      expect((await scoreEdit(viaRefusal.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
-      expect(viaRefusal.store.offend).not.toHaveBeenCalled();
-      expect(viaRefusal.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refusal', code: 'cyber', usage: { input: 1200, cacheRead: 4600, cacheWrite: 0, output: 300 } }));
+      const editAlone = { calls: [mixed.calls[0]!], usage };
+      const refusal = { calls: [], usage, refusal: 'cyber' };
+      const cases: [Completion, Completion | Error, number][] = [
+        [outOfScope, refuseAgain, 1],
+        [outOfScope, editAlone, 1],
+        [outOfScope, refusal, 1],
+        [outOfScope, new ProviderError('HTTP 529'), 1],
+        [mixed, refuseAgain, 0],
+        [mixed, refusal, 0],
+      ];
+      for (const [first, second, counted] of cases) {
+        const run = deps();
+        run.complete.mockResolvedValueOnce(first);
+        if (second instanceof Error) run.complete.mockRejectedValueOnce(second);
+        else run.complete.mockResolvedValueOnce(second);
+        await scoreEdit(run.all, body(), 'c');
+        expect(run.store.offend).toHaveBeenCalledTimes(counted);
+      }
     });
 
     it('une autre erreur au second tour remonte', async () => {
@@ -269,10 +274,22 @@ describe('scoreEdit', () => {
       await expect(scoreEdit(all, body(), 'c')).rejects.toThrow('bug');
     });
 
-    it('sans MIN_ATTEMPT_MS avant l’échéance, pas de second tour', async () => {
+    it('sans MIN_ATTEMPT_MS avant l’échéance, pas de second tour ; le premier tour hors sujet compte quand même', async () => {
       let clock = 0;
       const { all, complete } = deps({ clock: () => (clock += 28_000) });
       complete.mockResolvedValueOnce(mixed);
+      expect((await scoreEdit(all, body(), 'c')).body).toMatchObject({ refuse: 'not_understood' });
+      expect(complete).toHaveBeenCalledTimes(1);
+      let late = 0;
+      const outOfScope = deps({ clock: () => (late += 28_000) });
+      outOfScope.complete.mockResolvedValueOnce({ ...mixed, calls: [mixed.calls[0]!, { name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r' }] });
+      await scoreEdit(outOfScope.all, body(), 'c');
+      expect(outOfScope.store.offend).toHaveBeenCalledTimes(1);
+    });
+
+    it('un premier tour mixte sans contenu (arrêt hors tool_use) ne part pas en rejeu', async () => {
+      const { all, complete } = deps();
+      complete.mockResolvedValueOnce({ calls: mixed.calls, usage });
       expect((await scoreEdit(all, body(), 'c')).body).toMatchObject({ refuse: 'not_understood' });
       expect(complete).toHaveBeenCalledTimes(1);
     });
