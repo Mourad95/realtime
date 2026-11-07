@@ -31,6 +31,16 @@ describe('catalogue', () => {
     for (const tool of tools) expect(text).toContain(tool.description);
   });
 
+  it('le catalogue envoyé au modèle est la variante D du banc : le texte canonique sans les descriptions des outils', () => {
+    for (const kinds of [new Set(['piano']), new Set(['drums', 'guitar']), canonicalKinds(exported)]) {
+      const { text, prompt, tools } = catalogFor(exported, kinds);
+      const described = new Set(tools.map((tool) => tool.description));
+      expect(prompt).toBe(text.split('\n').filter((line) => !described.has(line)).join('\n'));
+      expect(prompt.split('\n').slice(0, exported.header.length)).toEqual(exported.header);
+      if (kinds.has('drums')) expect(prompt).toContain(exported.drumLine);
+    }
+  });
+
   it('FNV-1a 32 bits : valeurs de référence', () => {
     expect(fnv1a('')).toBe('811c9dc5');
     expect(fnv1a('a')).toBe('e40c292c');

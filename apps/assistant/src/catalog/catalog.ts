@@ -45,8 +45,13 @@ export interface Tool {
 }
 
 export interface Catalog {
-  /** Le texte du catalogue, préfixe en cache du prompt. */
+  /** Le texte canonique du catalogue, dont la version est le haché. */
   text: string;
+  /**
+   * Le catalogue envoyé au modèle, préfixe en cache : sans les lignes de commande, déjà dans la description de
+   * chaque outil (variante D du banc, retenue le 2026-11-07 : même justesse, 12 % moins chère par réussite).
+   */
+  prompt: string;
   tools: Tool[];
 }
 
@@ -92,8 +97,10 @@ function closedLists(exported: CatalogExport, kinds: ReadonlySet<string>): strin
 
 export function catalogFor(exported: CatalogExport, kinds: ReadonlySet<string>): Catalog {
   const commands = exported.commands.filter((command) => applies(command.appliesTo, kinds));
+  const lists = closedLists(exported, kinds);
   return {
-    text: [...exported.header, ...commands.map((command) => command.line), ...closedLists(exported, kinds)].join('\n'),
+    text: [...exported.header, ...commands.map((command) => command.line), ...lists].join('\n'),
+    prompt: [...exported.header, ...lists].join('\n'),
     tools: commands.map(({ name, line, input_schema }) => ({ name, description: line, input_schema: modelSchema(input_schema) })),
   };
 }

@@ -158,7 +158,7 @@ async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promis
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
   try {
-    return { completion: await deps.model.complete({ instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined }), tools: catalog.tools };
+    return { completion: await deps.model.complete({ instructions: instructionsFor(body.catalogVersion), catalog: catalog.prompt, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined }), tools: catalog.tools };
   } catch (error) {
     if (error instanceof ProviderError) return error;
     throw error;
