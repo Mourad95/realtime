@@ -134,6 +134,14 @@ describe('anthropicClient', () => {
     expect(late.sleep).not.toHaveBeenCalled();
   });
 
+  it('des appels sans arrêt sur tool_use sont rendus, sans contenu : aucun tour de suite possible', async () => {
+    const http = fake(reply(200, { ...ok, stop_reason: 'end_turn' }), reply(200, { content: ok.content, usage: ok.usage }));
+    const client = anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl });
+    for (const completion of [await client.complete(request), await client.complete(request)]) {
+      expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't1' }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 } });
+    }
+  });
+
   it('sortie coupée par max_tokens : aucun appel rendu, l’usage reste compté', async () => {
     const http = fake(reply(200, { ...ok, stop_reason: 'max_tokens' }));
     const completion = await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl }).complete(request);

@@ -242,17 +242,22 @@ describe('scoreEdit', () => {
       const failed = deps();
       failed.complete.mockResolvedValueOnce(mixed).mockRejectedValueOnce(new ProviderError('HTTP 529', 'req_9'));
       expect(await scoreEdit(failed.all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
-      expect(failed.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'invalid', usage, notAlone: expect.any(String), notAloneError: 'HTTP 529 req_9' }));
+      expect(failed.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'invalid', usage, notAlone: expect.any(String), notAloneError: 'HTTP 529', providerRequestId: 'req_9' }));
     });
 
-    it('un hors-sujet ou un refus du modèle obtenu au second tour ne compte pas au compteur d’abus', async () => {
+    it('compteur d’abus : un hors-sujet du second tour compte si le premier refusait déjà hors sujet, pas sinon', async () => {
       const outOfScope = { ...mixed, calls: [mixed.calls[0]!, { name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r' }] };
-      const viaRefuse = deps();
-      viaRefuse.complete.mockResolvedValueOnce(outOfScope).mockResolvedValueOnce({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r2' }], usage });
-      expect((await scoreEdit(viaRefuse.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
-      expect(viaRefuse.store.offend).not.toHaveBeenCalled();
+      const refuseAgain = { calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r2' }], usage };
+      const counted = deps();
+      counted.complete.mockResolvedValueOnce(outOfScope).mockResolvedValueOnce(refuseAgain);
+      expect((await scoreEdit(counted.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
+      expect(counted.store.offend).toHaveBeenCalledTimes(1);
+      const changed = deps();
+      changed.complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce(refuseAgain);
+      expect((await scoreEdit(changed.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
+      expect(changed.store.offend).not.toHaveBeenCalled();
       const viaRefusal = deps();
-      viaRefusal.complete.mockResolvedValueOnce(outOfScope).mockResolvedValueOnce({ calls: [], usage, refusal: 'cyber' });
+      viaRefusal.complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce({ calls: [], usage, refusal: 'cyber' });
       expect((await scoreEdit(viaRefusal.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
       expect(viaRefusal.store.offend).not.toHaveBeenCalled();
       expect(viaRefusal.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refusal', code: 'cyber', usage: { input: 1200, cacheRead: 4600, cacheWrite: 0, output: 300 } }));

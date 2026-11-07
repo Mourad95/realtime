@@ -295,6 +295,8 @@ const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
   return 'clarify' in reply ? { code: reply.clarify } : {};
 };
 
+const outOfScope = (reply: ReturnType<typeof judge>['reply']) => 'refuse' in reply && reply.refuse === 'out_of_scope';
+
 /** Un refus hors sujet compte ; au seuil, le compte est bloqué et l'équipe alertée, sans attendre l'alerte. */
 async function offend(deps: ServiceDeps, { identity, now }: Admitted): Promise<void> {
   const until = await deps.store.offend(identity.userId, now);
@@ -321,14 +323,15 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
     costUsd: cost,
     ...verdictOf(judged, result.calls),
     ...(notAlone ? { notAlone: JSON.stringify(notAlone).slice(0, CALLS_MAX) } : {}),
-    ...(notAloneError ? { notAloneError: [notAloneError.detail, notAloneError.requestId].filter(Boolean).join(' ') } : {}),
+    ...(notAloneError ? { notAloneError: notAloneError.detail, ...(notAloneError.requestId ? { providerRequestId: notAloneError.requestId } : {}) } : {}),
   };
   await deps.journal.record(entry);
   await spend(deps, cost, now);
   // La place réservée se rend ; le nouvel essai n'en a pas pris.
   const used = admitted.hold === 'slot' ? quota.used - 1 : quota.used;
-  // Un refus obtenu par le rejeu d'une demande mixte ne compte pas : sans rejeu, elle rendait `not_understood`, hors du compteur.
-  const offense = !notAlone && 'refuse' in judged.reply && judged.reply.refuse === 'out_of_scope';
+  // Une demande rejouée ne compte que si son premier tour refusait déjà hors sujet : sinon un hors-sujet joint à une
+  // édition échapperait au compteur à chaque essai ; un hors-sujet venu au seul second tour reste hors du compteur.
+  const offense = outOfScope(judged.reply) && (!notAlone || notAlone.some((call) => call.name === 'refuse' && outOfScope(judge({ calls: [call], usage: result.usage }, tools).reply)));
   return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply, offense };
 }
 
