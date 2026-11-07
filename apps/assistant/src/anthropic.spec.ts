@@ -52,6 +52,7 @@ describe('anthropicClient', () => {
       tools: request.tools,
       tool_choice: { type: 'any' },
       thinking: { type: 'disabled' },
+      output_config: { effort: 'medium' },
       messages: [{ role: 'user', content: request.turn }],
     });
     expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } } }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 } });

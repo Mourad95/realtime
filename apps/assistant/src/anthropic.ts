@@ -16,6 +16,12 @@ export const API_VERSION = '2026-10-21';
 /** Seize mesures réécrites à deux mains ont pris 2 644 jetons au pire cas mesuré ; au-delà, la sortie est hors contrat. */
 export const MAX_TOKENS = 3072;
 /**
+ * Le défaut de Haiku 5.5, celui du banc, écrit pour qu'un changement de défaut côté API ne change pas le service en
+ * silence (skill claude-api, `shared/model-migration.md`, « Choosing an effort level »). En changer repasse par le
+ * banc ; `high` au plus tant que `thinking` est coupé, sinon 400.
+ */
+export const EFFORT = 'medium';
+/**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
  * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 20 s du navigateur
  * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
@@ -83,7 +89,7 @@ const system = (request: ModelRequest) => [
 ];
 
 function body(model: string, request: ModelRequest) {
-  return { ...countBody(model, request), max_tokens: MAX_TOKENS };
+  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: EFFORT } };
 }
 
 /** Le corps de `count_tokens` : celui de l'appel sans `max_tokens`, pour compter exactement ce qui part. */
