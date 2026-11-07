@@ -100,9 +100,23 @@ const KEYBOARD_ONLY = BEFORE_FINGERING.split('\n')
 const FINGERING =
   'Fingering for piano, organ or bowed strings (a logical fingering, fingering notes or bars): call auto_fingering, never choose fingers yourself. Only when the user names the fingers: set_fingering (one finger for the targeted notes) or set_fingerings (one finger per note in time order, a chord low to high, null leaves a note). Keyboard 1 thumb to 5, organ pedals none; bowed 0 open string, 1 index to 4.';
 
-export const INSTRUCTIONS = BEFORE_FINGERING.split('\n')
+/** La consigne du catalogue `8b3343ec` avant la garde du 2026-11-07. */
+const WITH_FINGERING = BEFORE_FINGERING.split('\n')
   .map((line) => (line === BOWED_FINGERING ? FINGERING : line))
   .join('\n');
+
+/**
+ * La garde mesurée au banc le 2026-11-07 (porte §8.4, application à tort = 0) : un refus ou une question est
+ * toujours seul, les nuances sont hors de l'éditeur, retirer toutes les parties est un refus entier.
+ */
+const GUARD: readonly (readonly [string, string])[] = [
+  ['(at most 17). Use only', '(at most 17). Clarify or refuse is always the only call of a reply: when part of a request is out of scope or impossible, call refuse alone, without the edits. Use only'],
+  ['call refuse with reason unsupported. If the request has two', 'call refuse with reason unsupported: dynamics (p, f, crescendo, diminuendo, hairpins) are not in the editor, never set_technique text. If the request has two'],
+  ['is remove_part. Removing, deleting', 'is remove_part; a score keeps one part, so a request that removes every part cannot be done: the whole reply is refuse unsupported, alone, even with other edits asked. Removing, deleting'],
+  [RETRY, `${RETRY.slice(0, -1)}; invalid_params on a reply holding clarify or refuse means it was not alone: send it alone.`],
+];
+
+export const INSTRUCTIONS = GUARD.reduce((text, [from, to]) => text.replace(from, to), WITH_FINGERING);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
 const WITHOUT_NOTE_TARGET = [
