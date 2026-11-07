@@ -24,13 +24,33 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
    `401` anonyme, `403 support_session`, `503 assistant_unavailable` si le HUB
    ne répond pas ou répond autre chose que 200 ou 401 (un 403 du HUB est celui
    d'un intermédiaire, jamais de `hub/api` : il compte comme indisponible). Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET` ;
-4. plafond mensuel atteint → `503 assistant_paused` ;
-5. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
-6. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
-7. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
-   échéance 20 s), jugement de la réponse contre le catalogue
+4. compte bloqué pour récidive → `429 rate_limited`, `reason: abuse`, `resetsAt` à la fin
+   du blocage ; le front l'affiche comme tout 429 ;
+5. plafond mensuel atteint → `503 assistant_paused` ;
+6. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
+7. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
+8. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
+   échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
    jauge `quota`.
+
+Nouveaux essais : deux au plus sur 429, 500, 502, 503, 529 et sur une erreur réseau
+autre que l'échéance ; attente de 500 ms puis 1 s, ou `retry-after` s'il est plus
+long ; un essai qui n'aurait plus 3 s avant l'échéance (`MIN_ATTEMPT_MS`, porte p95
+de la spec Chopy §8.4) n'est pas tenté (conduite des SDK
+officiels, skill claude-api `error-codes.md`). Un refus du modèle
+(`stop_reason: "refusal"`) se lit avant le contenu : le client reçoit
+`refuse: out_of_scope`, le journal `result: refusal` et la catégorie dans `code`
+(`none` sans catégorie).
+
+Récidive (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes ; seuil décidé
+par Dimitri le 2026-11-07) : chaque réponse `refuse: out_of_scope`, refus du modèle
+compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). Dès la 5e, un compte sans
+blocage en cours est bloqué une heure (`BLOCK_MS`) et le webhook des erreurs alerté une
+fois avec l'identifiant du compte : la pose est atomique (E11000 sur un blocage en cours),
+et un blocage dont l'écriture a échoué se pose au refus suivant de la même heure UTC
+(l'heure suivante repart de zéro). Le blocage se vérifie
+avant le plafond et le forfait, sans rien réserver.
 
 `GET /api/assistant/quota` rend la jauge du bouton Forfait
 (`{plan, limit, used, renewsAt}`).
@@ -70,7 +90,10 @@ Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la r�
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
 `assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
-`assistant_journal` (TTL 30 jours). L'alerte à 80 % du plafond part une fois
+`assistant_journal` (TTL 30 jours ; `prefix` : empreinte des outils et du système mis
+en cache, qui lit les écritures du cache par combinaison d'instruments ;
+`providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
+d'Anthropic). L'alerte à 80 % du plafond part une fois
 par mois sur le webhook des erreurs.
 
 ## Catalogue

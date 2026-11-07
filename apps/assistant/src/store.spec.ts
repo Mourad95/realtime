@@ -1,14 +1,15 @@
 import type { Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { AssistantStore, DAY_MAX, HOUR_MAX, JOURNAL_TTL_S, MONTHLY, periodEnd, type JournalEntry } from './store';
+import { AssistantStore, BLOCK_MS, DAY_MAX, HOUR_MAX, JOURNAL_TTL_S, OFFENSE_MAX, MONTHLY, periodEnd, type JournalEntry } from './store';
 
 type Doc = Record<string, unknown> & { _id: string };
 type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
 
 const test = (value: unknown, want: unknown) => {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
-  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number; $ne?: unknown };
+  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number; $lte?: Date; $ne?: unknown };
   if (op.$in) return op.$in.includes(value);
+  if (op.$lte) return value instanceof Date && value <= op.$lte;
   if ('$ne' in op) return value !== op.$ne;
   if (op.$lt !== undefined) return typeof value === 'number' && value < op.$lt;
   return typeof value === 'number' && value > op.$gt!;
@@ -42,8 +43,9 @@ function memoryCollection() {
       docs.set(filter._id, doc);
       return { ...doc };
     },
-    updateOne: async (filter: Record<string, unknown>, update: Update) => {
-      const doc = [...docs.values()].find((candidate) => matches(candidate, filter));
+    updateOne: async (filter: Record<string, unknown>, update: Update, options: { upsert?: boolean } = {}) => {
+      let doc = [...docs.values()].find((candidate) => matches(candidate, filter));
+      if (!doc && options.upsert) docs.set(filter._id as string, (doc = { _id: filter._id as string, ...update.$setOnInsert }));
       if (doc) apply(doc, update);
       return { modifiedCount: doc ? 1 : 0 };
     },
@@ -211,6 +213,60 @@ describe('AssistantStore', () => {
     expect(assistant_quota.docs.has('u:h:2026-11-05T21')).toBe(false);
     expect(await store.throttle('u', at('2026-11-06T00:00:00Z'))).toBeNull();
     expect(await store.throttle('autre', at('2026-11-05T21:00:00Z'))).toBeNull();
+  });
+
+  it('récidive : le 5e refus hors sujet de l’heure bloque le compte une heure, rendu une seule fois', async () => {
+    expect([OFFENSE_MAX, BLOCK_MS]).toEqual([5, 3_600_000]);
+    const { store, assistant_quota } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) expect(await store.offend('u', NOW)).toBeNull();
+    expect(await store.blocked('u', NOW)).toBeNull();
+    expect(await store.offend('u', NOW)).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.offend('u', NOW)).toBeNull();
+    expect(assistant_quota.docs.get('u:b')!.expiresAt).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.blocked('u', at('2026-11-05T11:14:59Z'))).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
+    // Le TTL de Mongo supprime en différé : un blocage échu encore présent ne bloque plus.
+    expect(await store.blocked('u', at('2026-11-05T11:15:00Z'))).toBeNull();
+    expect(await store.blocked('autre', NOW)).toBeNull();
+  });
+
+  it('récidive : un blocage dont l’écriture a échoué au seuil se pose au refus suivant', async () => {
+    const { store, assistant_quota } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
+    const original = assistant_quota.findOneAndUpdate;
+    let down = true;
+    vi.spyOn(assistant_quota, 'findOneAndUpdate').mockImplementation(async (filter, update, options) => {
+      if (filter._id === 'u:b' && down) {
+        down = false;
+        throw new Error('mongo indisponible');
+      }
+      return original(filter, update, options);
+    });
+    await expect(store.offend('u', NOW)).rejects.toThrow('mongo indisponible');
+    expect(await store.blocked('u', NOW)).toBeNull();
+    expect(await store.offend('u', NOW)).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.blocked('u', NOW)).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
+  });
+
+  it('récidive : deux refus concurrents au-delà du seuil, un seul blocage rendu, donc une seule alerte', async () => {
+    const { store } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
+    const both = await Promise.all([store.offend('u', NOW), store.offend('u', NOW)]);
+    expect(both.filter(Boolean)).toEqual([at('2026-11-05T11:15:00Z')]);
+  });
+
+  it('récidive : un blocage échu mais encore présent (TTL différé) se repose', async () => {
+    const { store, assistant_quota } = setup();
+    assistant_quota.docs.set('u:b', { _id: 'u:b', count: 1, expiresAt: at('2026-11-05T10:00:00Z') });
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
+    expect(await store.offend('u', NOW)).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.blocked('u', NOW)).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
+  });
+
+  it('récidive : les refus se comptent par heure UTC', async () => {
+    const { store } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
+    expect(await store.offend('u', at('2026-11-05T11:00:00Z'))).toBeNull();
+    expect(await store.blocked('u', at('2026-11-05T11:00:00Z'))).toBeNull();
   });
 
   it('budget : cumule le mois, alerte une seule fois au franchissement', async () => {

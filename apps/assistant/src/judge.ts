@@ -14,9 +14,11 @@ import { MAX_COMMANDS, type AssistantCommand, type ClarifyCode, type RefuseReaso
 export interface Judged {
   reply: ScoreEditReply;
   /** Pour le journal. */
-  result: 'commands' | 'refuse' | 'clarify' | 'invalid';
+  result: 'commands' | 'refuse' | 'clarify' | 'invalid' | 'refusal';
   /** La question libre de `clarify` sur l'ancien catalogue, journalisée seulement. */
   question?: string;
+  /** La catégorie d'un refus du modèle, journalisée seulement. */
+  refusal?: string | null;
 }
 
 const META = new Set(['clarify', 'refuse']);
@@ -60,6 +62,8 @@ function meta(name: string, params: Record<string, unknown>): Judged {
 }
 
 export function judge(completion: Completion, tools: readonly Tool[]): Judged {
+  // Le modèle a décliné la demande : l'écran le dit, comme pour une demande hors de l'éditeur.
+  if (completion.refusal !== undefined) return { reply: { refuse: 'out_of_scope' }, result: 'refusal', refusal: completion.refusal };
   const calls = completion.calls.map(({ name, input }) => ({ name, input: reshaped(input) }));
   if (calls.length === 0 || calls.length > MAX_COMMANDS) return INVALID;
   const schemas = new Map(tools.map((tool) => [tool.name, tool.input_schema]));

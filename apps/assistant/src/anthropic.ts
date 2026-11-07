@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Tool } from './catalog/catalog';
 
 /**
@@ -15,15 +16,32 @@ export const API_VERSION = '2026-10-21';
 /** Une portée pèse 65 jetons par mesure (relevé du 2026-11-07, 2 357 à 2 767 jetons pour 40 mesures) : 8 192 écrivent 126 mesures. Au-delà, la sortie est hors contrat. */
 export const MAX_TOKENS = 8192;
 /**
- * Délai de l'appel au modèle, nouvel essai compris. Avec l'identité
+ * Le défaut de Haiku 5.5, celui du banc, écrit pour qu'un changement de défaut côté API ne change pas le service en
+ * silence (skill claude-api, `shared/model-migration.md`, « Choosing an effort level »). En changer repasse par le
+ * banc ; `high` au plus tant que `thinking` est coupé, sinon 400.
+ */
+export const EFFORT = 'medium';
+/**
+ * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
  * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 36 s du navigateur
  * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
  * serveur au lieu d'abandonner sans savoir si la demande a compté.
  */
 /** 8 192 jetons au débit relevé de 335 jetons/s (2026-11-07) prennent 24,5 s. */
 export const DEADLINE_MS = 30_000;
-const RETRY_DELAY_MS = 500;
+/**
+ * Deux nouveaux essais, attente doublée à chaque fois, `retry-after` respecté :
+ * la conduite des SDK officiels (skill claude-api, `error-codes.md`, 429 et
+ * 500/529). Un essai qui n'aurait pas `MIN_ATTEMPT_MS` avant l'échéance n'est pas tenté.
+ */
+export const RETRIES = 2;
+const RETRY_BASE_MS = 500;
+/** Le temps laissé à un nouvel essai : la porte de latence p95 du banc (spec assistant Chopy §8.4, 3 s). */
+export const MIN_ATTEMPT_MS = 3000;
 const RETRYABLE: ReadonlySet<number> = new Set([429, 500, 502, 503, 529]);
+/** L'échéance coupe l'appel : un nouvel essai n'aurait plus le temps d'aboutir. */
+const FINAL_NETWORK_ERRORS: ReadonlySet<string> = new Set(['TimeoutError', 'AbortError']);
+const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface Usage {
   input: number;
@@ -35,6 +53,8 @@ export interface Usage {
 export interface Completion {
   calls: { name: string; input: unknown }[];
   usage: Usage;
+  /** Présent si le modèle a refusé (`stop_reason: "refusal"`) : la catégorie de `stop_details`, `null` si absente. */
+  refusal?: string | null;
 }
 
 export interface ModelRequest {
@@ -46,9 +66,15 @@ export interface ModelRequest {
   forcedTool?: string;
 }
 
-/** L'échec du fournisseur : statut HTTP, ou nom de l'erreur réseau. Jamais la clé ni le corps. */
+/**
+ * L'échec du fournisseur : statut HTTP, ou nom de l'erreur réseau. Jamais la clé ni le corps ; seulement le
+ * `request_id` de l'erreur, la référence que le support d'Anthropic sait retrouver.
+ */
 export class ProviderError extends Error {
-  constructor(readonly detail: string) {
+  constructor(
+    readonly detail: string,
+    readonly requestId?: string,
+  ) {
     super(`fournisseur : ${detail}`);
   }
 }
@@ -57,18 +83,25 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 interface Reply {
   stop_reason?: string;
+  stop_details?: { category?: string | null } | null;
   content: { type: string; name?: string; input?: unknown }[];
   usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
 }
 
+const system = (request: ModelRequest) => [
+  { type: 'text', text: request.instructions },
+  { type: 'text', text: request.catalog, cache_control: { type: 'ephemeral' } },
+];
+
 function body(model: string, request: ModelRequest) {
+  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: EFFORT } };
+}
+
+/** Le corps de `count_tokens` : celui de l'appel sans `max_tokens`, pour compter exactement ce qui part. */
+export function countBody(model: string, request: ModelRequest) {
   return {
     model,
-    max_tokens: MAX_TOKENS,
-    system: [
-      { type: 'text', text: request.instructions },
-      { type: 'text', text: request.catalog, cache_control: { type: 'ephemeral' } },
-    ],
+    system: system(request),
     tools: request.tools,
     tool_choice: request.forcedTool ? { type: 'tool', name: request.forcedTool } : { type: 'any' },
     thinking: { type: 'disabled' },
@@ -76,44 +109,91 @@ function body(model: string, request: ModelRequest) {
   };
 }
 
-/** Une sortie coupée par `max_tokens` porte des appels tronqués : aucun n'est rendu, le juge la tient pour invalide. */
-const parse = ({ stop_reason, content, usage }: Reply): Completion => ({
-  calls: stop_reason === 'max_tokens' ? [] : content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input })),
-  usage: { input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, output: usage.output_tokens },
-});
+/**
+ * L'empreinte du préfixe mis en cache, outils puis système (l'ordre de rendu de l'API) : deux tours de même
+ * empreinte peuvent partager le cache, deux empreintes jamais.
+ */
+export const prefixOf = (request: ModelRequest): string =>
+  createHash('sha256')
+    .update(JSON.stringify({ tools: request.tools, system: system(request) }))
+    .digest('hex')
+    .slice(0, 12);
+
+/**
+ * Une sortie coupée par `max_tokens` porte des appels tronqués : aucun n'est rendu, le juge la tient pour invalide.
+ * Un refus se lit avant le contenu (skill claude-api, `model-migration.md`, Haiku 5.5) : vide ou partiel, il ne
+ * rend aucun appel.
+ */
+const parse = ({ stop_reason, stop_details, content, usage }: Reply): Completion => {
+  const calls = content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input }));
+  const counted = { input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, output: usage.output_tokens };
+  if (stop_reason === 'refusal') return { calls: [], usage: counted, refusal: stop_details?.category ?? null };
+  return { calls: stop_reason === 'max_tokens' ? [] : calls, usage: counted };
+};
 
 /** Un corps non lu garde la connexion occupée : on le libère avant de passer à la suite. */
 const release = (response: Response) => response.body?.cancel().catch(() => undefined);
+
+/** Le corps d'erreur est lu pour son seul `request_id`, borné à sa forme connue. */
+async function failure(response: Response): Promise<ProviderError> {
+  const json: unknown = await response.json().catch(() => null);
+  const requestId = typeof json === 'object' && json !== null && 'request_id' in json ? json.request_id : undefined;
+  return new ProviderError(`HTTP ${response.status}`, typeof requestId === 'string' && REQUEST_ID.test(requestId) ? requestId : undefined);
+}
+
+/** `retry-after` en secondes ; l'absent ou l'illisible ne compte pas. */
+function retryAfterMs(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
+}
 
 export interface ModelClient {
   complete(request: ModelRequest): Promise<Completion>;
 }
 
-export function anthropicClient(options: { key: string; model: string; fetch?: FetchLike; sleep?: (ms: number) => Promise<void> }): ModelClient {
-  const { key, model, fetch: fetchImpl = fetch, sleep = (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } = options;
-  const post = async (payload: string, signal: AbortSignal): Promise<Response> => {
+export interface ClientOptions {
+  key: string;
+  model: string;
+  fetch?: FetchLike;
+  sleep?: (ms: number) => Promise<void>;
+  clock?: () => number;
+}
+
+type Attempt = { response: Response } | { error: ProviderError; retryable: boolean };
+
+export function anthropicClient(options: ClientOptions): ModelClient {
+  const { key, model, fetch: fetchImpl = fetch, sleep = (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)), clock = () => performance.now() } = options;
+  const post = async (payload: string, signal: AbortSignal): Promise<Attempt> => {
     try {
-      return await fetchImpl(MESSAGES_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': API_VERSION }, body: payload, signal });
+      return { response: await fetchImpl(MESSAGES_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': API_VERSION }, body: payload, signal }) };
     } catch (error) {
-      throw new ProviderError(error instanceof Error ? error.name : 'Error');
+      const name = error instanceof Error ? error.name : 'Error';
+      return { error: new ProviderError(name), retryable: !FINAL_NETWORK_ERRORS.has(name) };
     }
+  };
+  const retryable = (attempt: Attempt) => ('response' in attempt ? RETRYABLE.has(attempt.response.status) : attempt.retryable);
+  /** L'attente avant le nouvel essai `retry` (1 pour le premier), ou `null` si l'essai n'aurait plus `MIN_ATTEMPT_MS` avant l'échéance. */
+  const delay = (retry: number, last: Attempt, deadline: number): number | null => {
+    const wait = Math.max(RETRY_BASE_MS * 2 ** (retry - 1), 'response' in last ? retryAfterMs(last.response) : 0);
+    return clock() + wait + MIN_ATTEMPT_MS <= deadline ? wait : null;
   };
   return {
     async complete(request) {
+      const deadline = clock() + DEADLINE_MS;
       const signal = AbortSignal.timeout(DEADLINE_MS);
       const payload = JSON.stringify(body(model, request));
-      let response = await post(payload, signal);
-      if (RETRYABLE.has(response.status)) {
-        await release(response);
-        await sleep(RETRY_DELAY_MS);
-        response = await post(payload, signal);
+      let last = await post(payload, signal);
+      for (let retry = 1; retry <= RETRIES && retryable(last); retry++) {
+        const wait = delay(retry, last, deadline);
+        if (wait === null) break;
+        if ('response' in last) await release(last.response);
+        await sleep(wait);
+        last = await post(payload, signal);
       }
-      if (!response.ok) {
-        await release(response);
-        throw new ProviderError(`HTTP ${response.status}`);
-      }
+      if ('error' in last) throw last.error;
+      if (!last.response.ok) throw await failure(last.response);
       try {
-        return parse((await response.json()) as Reply);
+        return parse((await last.response.json()) as Reply);
       } catch {
         throw new ProviderError('réponse illisible');
       }

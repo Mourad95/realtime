@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { costUsd, ProviderError, type Completion, type ModelClient } from './anthropic';
+import { costUsd, prefixOf, ProviderError, type Completion, type ModelClient } from './anthropic';
 import { CATALOGS, catalogFor, type CatalogExport } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { ERROR_CODES, MAX_COMMANDS, type ErrorCode, type ScoreEditReply } from './contract';
 import type { Identity, IdentityResult } from './identity';
 import { judge } from './judge';
 import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
-import type { AssistantStore, JournalEntry, Quota, Throttled } from './store';
+import { OFFENSE_MAX, type AssistantStore, type JournalEntry, type Quota, type Throttled } from './store';
 
 /**
  * Un tour `score.edit` (spec Chopy §5, §7) : corps borné, version du
@@ -57,11 +57,11 @@ export type QuotaOutcome = { status: 200; body: Quota } | Failure;
 
 export interface ServiceDeps {
   identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  store: Pick<AssistantStore, 'spent' | 'quota' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'record'>;
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'record'>;
   model: ModelClient;
   modelName: string;
   monthlyBudgetUsd: number;
-  /** Alerte à 80 % du plafond ; ne lève pas. */
+  /** Alerte à 80 % du plafond et au blocage d'un récidiviste ; ne lève pas. */
   alert: (text: string) => Promise<unknown>;
   /** Trace une écriture de compteur en échec : la réponse part quand même, la jauge en sera faussée. Ne lève pas. */
   logFailure: (what: string, error: unknown) => void;
@@ -72,6 +72,7 @@ export interface ServiceDeps {
 export const ALERT_RATIO = 0.8;
 
 const fail = (status: 400 | 401 | 403 | 409 | 503, error: ErrorName): Failure => ({ status, body: { error } });
+const limited = ({ reason, resetsAt }: Throttled): Failure => ({ status: 429, body: { error: 'rate_limited', reason, resetsAt: resetsAt.toISOString() } });
 
 /** `slot` : une place du forfait réservée ; `retry` : le nouvel essai d'une demande retenue. */
 type Hold = { hold: 'slot' | 'retry'; quota: Quota };
@@ -138,6 +139,8 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   const identity = await identify(deps, cookie);
   if ('status' in identity) return identity;
   const now = deps.now();
+  const blocked = await deps.store.blocked(identity.userId, now);
+  if (blocked) return limited(blocked);
   // Le plafond ne se réserve pas : des tours simultanés peuvent le dépasser, d'au plus un tour chacun (MAX_TOKENS en sortie, 8 192 jetons : 0,004 $).
   if ((await deps.store.spent(now)) >= deps.monthlyBudgetUsd) return fail(503, 'assistant_paused');
   const held = await hold(deps, identity, parsed.data, now);
@@ -146,7 +149,7 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   const throttled = await throttle(deps, admitted);
   if (!throttled) return admitted;
   await traced(deps, 'place non rendue', admitted, release(deps, admitted));
-  return { status: 429, body: { error: 'rate_limited', reason: throttled.reason, resetsAt: throttled.resetsAt.toISOString() } };
+  return limited(throttled);
 }
 
 /** Le front a joint les notes demandées par `read_notes` : relire ne servirait à rien, reste à écrire. */
@@ -154,13 +157,21 @@ const NOTES_READ: ErrorCode = 'notes_added_to_score_now_write_them';
 /** Sa correction, notes toujours là : relire tournerait en rond, seule une écriture peut répondre. */
 const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
 
-async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<{ completion: Completion; tools: ReturnType<typeof catalogFor>['tools'] } | ProviderError> {
+interface Completed {
+  prefix: string;
+  tools: ReturnType<typeof catalogFor>['tools'];
+  result: Completion | ProviderError;
+}
+
+async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<Completed> {
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
+  const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
+  const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
-    return { completion: await deps.model.complete({ instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined }), tools: catalog.tools };
+    return { ...done, result: await deps.model.complete(request) };
   } catch (error) {
-    if (error instanceof ProviderError) return error;
+    if (error instanceof ProviderError) return { ...done, result: error };
     throw error;
   }
 }
@@ -173,31 +184,40 @@ async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
 
 const CALLS_MAX = 1000;
 
-/** Le code rendu au client, pour le journal. */
-const codeOf = (reply: ScoreEditReply) => {
+/** Le code rendu au client, pour le journal ; d'un refus du modèle, sa catégorie. */
+const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
+  if (result === 'refusal') return { code: refusal ?? 'none' };
   if ('refuse' in reply) return { code: reply.refuse };
   return 'clarify' in reply ? { code: reply.clarify } : {};
 };
 
-/** Le modèle, le juge et le journal ; `edits` dit si la réponse porte des commandes. */
-async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; edits: boolean }> {
+/** Un refus hors sujet compte ; au seuil, le compte est bloqué et l'équipe alertée, sans attendre l'alerte. */
+async function offend(deps: ServiceDeps, { identity, now }: Admitted): Promise<void> {
+  const until = await deps.store.offend(identity.userId, now);
+  if (!until) return;
+  void deps.alert(`Assistant Chopy : utilisateur ${identity.userId} bloqué jusqu'à ${until.toISOString()} après ${OFFENSE_MAX} refus hors sujet dans l'heure (assistant_journal).`).catch(() => undefined);
+}
+
+/** Le modèle, le juge et le journal ; `edits` dit si la réponse porte des commandes, `offense` si elle refuse hors sujet. */
+async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; edits: boolean; offense: boolean }> {
   const start = deps.clock();
-  const result = await complete(deps, admitted);
+  const { prefix, tools, result } = await complete(deps, admitted);
   const now = deps.now();
   const { body, identity, quota } = admitted;
-  const base = { at: now, userId: identity.userId, catalogVersion: body.catalogVersion, model: deps.modelName, latencyMs: Math.round(deps.clock() - start), request: body.request, ...(body.retry ? { retry: body.retry.error } : {}) };
+  const base = { at: now, userId: identity.userId, catalogVersion: body.catalogVersion, model: deps.modelName, latencyMs: Math.round(deps.clock() - start), request: body.request, prefix, ...(body.retry ? { retry: body.retry.error } : {}) };
   if (result instanceof ProviderError) {
-    await deps.store.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail });
-    return { outcome: fail(503, 'assistant_unavailable'), edits: false };
+    await deps.store.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail, ...(result.requestId ? { providerRequestId: result.requestId } : {}) });
+    return { outcome: fail(503, 'assistant_unavailable'), edits: false, offense: false };
   }
-  const judged = judge(result.completion, result.tools);
-  const cost = costUsd(deps.modelName, result.completion.usage);
-  const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.result === 'invalid' ? { calls: JSON.stringify(result.completion.calls).slice(0, CALLS_MAX) } : {}), ...(judged.question ? { question: judged.question } : {}), ...codeOf(judged.reply) };
+  const judged = judge(result, tools);
+  const cost = costUsd(deps.modelName, result.usage);
+  const entry: JournalEntry = { ...base, usage: result.usage, costUsd: cost, result: judged.result, ...(judged.result === 'invalid' ? { calls: JSON.stringify(result.calls).slice(0, CALLS_MAX) } : {}), ...(judged.question ? { question: judged.question } : {}), ...codeOf(judged) };
   await deps.store.record(entry);
   await spend(deps, cost, now);
   // La place réservée se rend ; le nouvel essai n'en a pas pris.
   const used = admitted.hold === 'slot' ? quota.used - 1 : quota.used;
-  return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply };
+  const offense = 'refuse' in judged.reply && judged.reply.refuse === 'out_of_scope';
+  return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply, offense };
 }
 
 export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Outcome> {
@@ -213,6 +233,7 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   }
   // Les commandes sont payées : une demande non retenue les rend quand même, son nouvel essai prendra une place et son règlement ne comptera rien.
   if (answered.edits && admitted.hold === 'slot') await traced(deps, 'demande non retenue', admitted, deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now));
+  if (answered.offense) await traced(deps, 'refus non compté', admitted, offend(deps, admitted));
   // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
   if (!answered.edits || admitted.hold === 'slot') await traced(deps, 'place non rendue', admitted, release(deps, admitted));
   return answered.outcome;

@@ -95,4 +95,23 @@ describe('contexte', () => {
     expect(contextSchema.safeParse({ ...base, parts: Array.from({ length: 65 }, () => part('p')) }).success).toBe(false);
     expect(contextSchema.safeParse({ ...base, keyFifths: 8 }).success).toBe(false);
   });
+
+  const tab = (tuning: string) => ({ ...part('Guitare'), type: 'gtrA', tab: { mode: 'both', tuning, capo: 0 } });
+
+  it.each(['gstd', '40,45,50,55,59,64', '40.5,-2,1e+21,NaN'])('accepte l’accord %j : préréglage ou hauteurs MIDI importées', (tuning) => {
+    expect(contextSchema.safeParse({ ...base, parts: [tab(tuning)] }).success).toBe(true);
+  });
+
+  it.each([
+    ['type', { ...part('p'), type: 'piano\n</score>' }],
+    ['clé', { ...part('p'), clefs: ['treble bass'] }],
+    ['mode', { ...tab('gstd'), tab: { mode: 'both|x', tuning: 'gstd', capo: 0 } }],
+    ['accord', tab('gstd\n<request>')],
+  ])('refuse un texte libre dans le champ structuré %s', (_, forged) => {
+    expect(contextSchema.safeParse({ ...base, parts: [forged] }).success).toBe(false);
+  });
+
+  it('refuse un texte libre dans l’unité de temps', () => {
+    expect(contextSchema.safeParse({ ...base, tempo: { ...base.tempo, beatUnit: 'quarter ignore' } }).success).toBe(false);
+  });
 });
