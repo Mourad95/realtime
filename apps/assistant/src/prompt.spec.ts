@@ -82,8 +82,8 @@ describe('composeTurn', () => {
 });
 
 describe('consignes', () => {
-  it('copie au caractère près les consignes mesurées au banc du front (`commands/__export__`)', () => {
-    const golden = readFileSync(path.join(__dirname, '../test/fixtures/prompt/instructions-e9654071.txt'), 'utf8');
-    expect(`${instructionsFor('e9654071')}\n`).toBe(golden);
+  it.each(['e9654071', '8b3343ec'])('copie au caractère près les consignes %s mesurées au banc du front (`commands/__export__`)', (version) => {
+    const golden = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
+    expect(`${instructionsFor(version)}\n`).toBe(golden);
   });
 });
