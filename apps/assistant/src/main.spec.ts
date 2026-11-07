@@ -4,8 +4,35 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
 import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type ScoreEditHandler } from './assistant.controller';
 import { MAX_TOKENS } from './anthropic';
-import { NOTES_ENTRIES, NOTES_MAX } from './context/context';
+import { NOTES_ENTRIES } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
+import { bodySchema } from './service';
+
+/**
+ * Le plus gros corps valide : chaque champ à la borne du schéma, en caractères de trois octets là où le schéma compte des
+ * caractères, notes lues au plafond, et une écriture de MAX_TOKENS jetons (4 caractères chacun) dans la relance comme
+ * dans chacun des deux tours d'historique.
+ */
+function largestBody() {
+  const wide = (length: number) => '音'.repeat(length);
+  const ascii = (length: number) => 'x'.repeat(length);
+  const write = [{ command: 'write_notes', params: { part: 1, staff: 1, bars: [{ measure: 1, notes: ascii(MAX_TOKENS * 4) }] } }];
+  const bar = `${Array.from({ length: 7 }, (_, index) => `${index + 1}@${index + 1}:C4/q`).join(' ')} …`;
+  const part = { name: wide(200), type: ascii(16), clefs: Array(4).fill(ascii(16)), tab: { mode: ascii(16), tuning: ascii(64), capo: 24 }, hidden: false, added: true };
+  const context = {
+    title: wide(200),
+    composer: wide(200),
+    time: { beats: 64, beatType: 64 },
+    tempo: { bpm: 1000, beatUnit: ascii(16), dotted: false },
+    keyFifths: -7,
+    measureCount: 10_000,
+    parts: Array(64).fill(part),
+    selection: { notes: 1_000_000, fromMeasure: 10_000, toMeasure: 10_000, parts: Array(64).fill(64) },
+    notes: Array.from({ length: NOTES_ENTRIES }, () => ({ measure: 10_000, part: 64, staff: 4, text: bar })),
+  };
+  const history = Array.from({ length: 2 }, () => ({ request: wide(300), commands: write }));
+  return { catalogVersion: '0123abcd', partKinds: Array(64).fill(ascii(32)), context, history, request: wide(300), requestId: '00000000-0000-4000-8000-000000000000', retry: { commands: write, error: 'write_refused_write_real_notes_that_fit_each_bar' } };
+}
 
 const handle = vi.fn<ScoreEditHandler>();
 const quota = vi.fn<QuotaHandler>();
@@ -77,11 +104,11 @@ describe('application', () => {
     await app.close();
   });
 
-  it("laisse passer une relance d'écriture au plus long : notes lues au plafond, écriture de MAX_TOKENS jetons, deux tours d'historique pareils", async () => {
+  it("laisse passer le plus gros corps que le schéma admet : contexte, notes, relance et historique à leurs bornes", async () => {
+    const body = largestBody();
+    expect(bodySchema.safeParse(body).success).toBe(true);
     const app = await buildApp(TestModule);
-    // Les notes dans leur forme JSON réelle, aux plafonds ; 4 caractères par jeton de sortie, 6 000 pour le reste du contexte.
-    const notes = Array.from({ length: NOTES_ENTRIES }, () => ({ measure: 9999, part: 99, staff: 9, text: 'x'.repeat(Math.ceil(NOTES_MAX / NOTES_ENTRIES)) }));
-    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ notes, request: 'x'.repeat(3 * MAX_TOKENS * 4 + 6000) }) });
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body) });
     expect(res.statusCode).not.toBe(413);
     await app.close();
   });

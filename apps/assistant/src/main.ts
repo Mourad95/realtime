@@ -8,9 +8,10 @@ import { readConfig } from './config';
 /**
  * Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, historique ≤ 2 tours. Au plus long, une relance d'écriture
  * porte les notes lues au plafond (`NOTES_MAX`, `NOTES_ENTRIES`) et l'écriture refusée, jusqu'à `MAX_TOKENS` jetons de
- * sortie, comme chacun des deux tours d'historique : environ 150 Kio. Le schéma borne le reste.
+ * sortie, comme chacun des deux tours d'historique ; le contexte aux bornes du schéma (64 parties aux noms de 200
+ * caractères de trois octets) y ajoute près de 60 Kio : environ 198 Kio en tout (`main.spec.ts`, `largestBody`).
  */
-export const BODY_LIMIT = 192 * 1024;
+export const BODY_LIMIT = 256 * 1024;
 
 /** Ce qu'il faut de l'instance Fastify : le paquet n'est pas une dépendance directe de l'app. */
 interface Hookable {
