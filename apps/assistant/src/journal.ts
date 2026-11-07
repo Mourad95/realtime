@@ -51,7 +51,7 @@ export interface JournalEntry {
   result: JournalResult;
   /** Le code rendu, la catégorie d'un refus du modèle (`none` sans catégorie), l'erreur du fournisseur, ou la raison du blocage. */
   code?: string;
-  /** Le `request_id` d'une erreur du fournisseur : la référence à donner au support d'Anthropic. */
+  /** Le `request_id` d'une erreur du fournisseur, celle du tour de suite comprise : la référence à donner au support d'Anthropic. */
   providerRequestId?: string;
   /** L'empreinte du préfixe mis en cache (`prefixOf`) : les écritures du cache se lisent par empreinte. */
   prefix?: string;
@@ -60,6 +60,10 @@ export interface JournalEntry {
   retry?: string;
   /** Les appels du modèle quand le juge les refuse, bornés : la seule trace de ce qu'il a voulu faire. */
   calls?: string;
+  /** Les appels d'un premier tour qui joignait `refuse` ou `clarify` à d'autres, bornés : il a été renvoyé une fois au modèle. */
+  notAlone?: string;
+  /** L'échec du fournisseur sur ce tour de suite (statut ou erreur réseau ; `request_id` dans `providerRequestId`) : la réponse reste le premier tour. */
+  notAloneError?: string;
   /** Les noms des commandes rendues, entiers : la base des statistiques. */
   commands?: string[];
   /** Les commandes rendues, bornées à `ANSWER_MAX`. */

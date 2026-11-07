@@ -15,6 +15,7 @@ const ok = {
     { type: 'tool_use', id: 't1', name: 'set_tempo', input: { params: { bpm: 90 } } },
   ],
   usage: { input_tokens: 600, cache_read_input_tokens: 2300, cache_creation_input_tokens: 10, output_tokens: 150 },
+  stop_reason: 'tool_use',
 };
 
 const reply = (status: number, json: unknown = {}) => new Response(JSON.stringify(json), { status });
@@ -62,12 +63,27 @@ describe('anthropicClient', () => {
       output_config: { effort: 'medium' },
       messages: [{ role: 'user', content: request.turn }],
     });
-    expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } } }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 } });
+    expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't1' }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 }, content: ok.content });
+  });
+
+  it('un tour de suite renvoie le tour du modèle tel quel, puis ses appels en erreur, dans le temps laissé', async () => {
+    const http = fake(reply(200, ok));
+    const results = [{ type: 'tool_result' as const, tool_use_id: 't1', is_error: true as const, content: 'Not applied' }];
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, followUp: { content: ok.content, results }, budgetMs: 12_000 });
+    expect(timeout).toHaveBeenCalledWith(12_000);
+    timeout.mockRestore();
+    expect(JSON.parse(http.sent[0]!.init.body as string).messages).toEqual([
+      { role: 'user', content: request.turn },
+      { role: 'assistant', content: ok.content },
+      { role: 'user', content: results },
+    ]);
   });
 
   it('un usage sans champs de cache compte zéro', async () => {
     const http = fake(reply(200, { content: [], usage: { input_tokens: 5, output_tokens: 1 } }));
     const completion = await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl }).complete(request);
+    // Sans arrêt sur `tool_use`, aucun tour de suite possible : le contenu ne sort pas.
     expect(completion).toEqual({ calls: [], usage: { input: 5, cacheRead: 0, cacheWrite: 0, output: 1 } });
   });
 
@@ -116,6 +132,14 @@ describe('anthropicClient', () => {
     const client = anthropicClient({ key: 'k', model: 'm', fetch: slow, sleep: late.sleep, clock: () => now });
     await expect(client.complete(request)).rejects.toThrow('fournisseur : HTTP 529');
     expect(late.sleep).not.toHaveBeenCalled();
+  });
+
+  it('des appels sans arrêt sur tool_use sont rendus, sans contenu : aucun tour de suite possible', async () => {
+    const http = fake(reply(200, { ...ok, stop_reason: 'end_turn' }), reply(200, { content: ok.content, usage: ok.usage }));
+    const client = anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl });
+    for (const completion of [await client.complete(request), await client.complete(request)]) {
+      expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't1' }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 } });
+    }
   });
 
   it('sortie coupée par max_tokens : aucun appel rendu, l’usage reste compté', async () => {

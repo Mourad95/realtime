@@ -51,10 +51,21 @@ export interface Usage {
 }
 
 export interface Completion {
-  calls: { name: string; input: unknown }[];
+  /** `id` : celui du bloc `tool_use`, que cite le `tool_result` d'un tour de suite. */
+  calls: { name: string; input: unknown; id?: string }[];
   usage: Usage;
   /** Présent si le modèle a refusé (`stop_reason: "refusal"`) : la catégorie de `stop_details`, `null` si absente. */
   refusal?: string | null;
+  /** Le contenu du tour tel que rendu, à renvoyer tel quel en message `assistant` d'un tour de suite. */
+  content?: readonly unknown[];
+}
+
+/** Un résultat d'outil en erreur (doc « Handle tool calls ») : le modèle corrige son appel au tour suivant. */
+export interface ToolError {
+  type: 'tool_result';
+  tool_use_id: string;
+  is_error: true;
+  content: string;
 }
 
 export interface ModelRequest {
@@ -64,6 +75,10 @@ export interface ModelRequest {
   turn: string;
   /** Le seul outil permis à ce tour. Changer `tool_choice` garde le cache des consignes et du catalogue. */
   forcedTool?: string;
+  /** Le tour précédent du modèle et ses appels rendus en erreur : la demande continue au lieu de repartir. */
+  followUp?: { content: readonly unknown[]; results: readonly ToolError[] };
+  /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut. */
+  budgetMs?: number;
 }
 
 /**
@@ -84,7 +99,7 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 interface Reply {
   stop_reason?: string;
   stop_details?: { category?: string | null } | null;
-  content: { type: string; name?: string; input?: unknown }[];
+  content: { type: string; id?: string; name?: string; input?: unknown }[];
   usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
 }
 
@@ -105,7 +120,15 @@ export function countBody(model: string, request: ModelRequest) {
     tools: request.tools,
     tool_choice: request.forcedTool ? { type: 'tool', name: request.forcedTool } : { type: 'any' },
     thinking: { type: 'disabled' },
-    messages: [{ role: 'user', content: request.turn }],
+    messages: [
+      { role: 'user', content: request.turn },
+      ...(request.followUp
+        ? [
+            { role: 'assistant', content: request.followUp.content },
+            { role: 'user', content: request.followUp.results },
+          ]
+        : []),
+    ],
   };
 }
 
@@ -122,13 +145,15 @@ export const prefixOf = (request: ModelRequest): string =>
 /**
  * Une sortie coupée par `max_tokens` porte des appels tronqués : aucun n'est rendu, le juge la tient pour invalide.
  * Un refus se lit avant le contenu (skill claude-api, `model-migration.md`, Haiku 5.5) : vide ou partiel, il ne
- * rend aucun appel.
+ * rend aucun appel. Seul un tour arrêté sur `tool_use` garde son contenu : la boucle d'outils ne continue
+ * que « while `stop_reason` is `"tool_use"` » (doc « How tool use works »), donc lui seul se reprend en tour de suite.
  */
 const parse = ({ stop_reason, stop_details, content, usage }: Reply): Completion => {
-  const calls = content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input }));
+  const calls = content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input, ...(block.id ? { id: block.id } : {}) }));
   const counted = { input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, output: usage.output_tokens };
   if (stop_reason === 'refusal') return { calls: [], usage: counted, refusal: stop_details?.category ?? null };
-  return { calls: stop_reason === 'max_tokens' ? [] : calls, usage: counted };
+  if (stop_reason === 'max_tokens') return { calls: [], usage: counted };
+  return { calls, usage: counted, ...(stop_reason === 'tool_use' ? { content } : {}) };
 };
 
 /** Un corps non lu garde la connexion occupée : on le libère avant de passer à la suite. */
@@ -179,8 +204,9 @@ export function anthropicClient(options: ClientOptions): ModelClient {
   };
   return {
     async complete(request) {
-      const deadline = clock() + DEADLINE_MS;
-      const signal = AbortSignal.timeout(DEADLINE_MS);
+      const budget = request.budgetMs ?? DEADLINE_MS;
+      const deadline = clock() + budget;
+      const signal = AbortSignal.timeout(budget);
       const payload = JSON.stringify(body(model, request));
       let last = await post(payload, signal);
       for (let retry = 1; retry <= RETRIES && retryable(last); retry++) {

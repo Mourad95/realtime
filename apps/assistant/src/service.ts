@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { costUsd, prefixOf, ProviderError, type Completion, type ModelClient } from './anthropic';
+import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, type Completion, type ModelClient, type ModelRequest, type Usage } from './anthropic';
 import { CATALOGS, catalogFor, type CatalogExport } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { ERROR_CODES, MAX_COMMANDS, type ErrorCode, type ScoreEditReply } from './contract';
 import type { Identity, IdentityResult } from './identity';
-import { judge } from './judge';
+import { aloneErrors, judge } from './judge';
 import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
 import { answerOf, shapeOf, type AssistantJournal, type JournalEntry } from './journal';
 import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
@@ -228,15 +228,45 @@ interface Completed {
   prefix: string;
   tools: ReturnType<typeof catalogFor>['tools'];
   result: Completion | ProviderError;
+  /** Les appels du premier tour, quand il mêlait `refuse` ou `clarify` à d'autres appels et a été rejoué. */
+  notAlone?: Completion['calls'];
+  /** L'échec du fournisseur sur le tour de suite, pour le journal. */
+  notAloneError?: ProviderError;
+  /** Présent sur une demande mixte : son premier tour refusait-il hors sujet ? Lui seul décide du compteur d'abus. */
+  firstOutOfScope?: boolean;
 }
 
-async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<Completed> {
+const outOfScope = (reply: ReturnType<typeof judge>['reply']) => 'refuse' in reply && reply.refuse === 'out_of_scope';
+
+const added = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
+
+/**
+ * Un refus ou une question joint à des éditions repart une fois au modèle (`aloneErrors`), dans le temps qui reste
+ * avant `DEADLINE_MS` et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
+ * tour reste la réponse : le juge le tient pour invalide, comme sans rejeu, et le journal garde l'échec.
+ */
+async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'result' | 'notAlone' | 'notAloneError' | 'firstOutOfScope'>> {
+  const results = aloneErrors(first);
+  if (!results) return { result: first };
+  const firstOutOfScope = outOfScope(judge({ ...first, calls: first.calls.filter(({ name }) => name === 'refuse') }, request.tools).reply);
+  const budgetMs = DEADLINE_MS - (deps.clock() - start);
+  if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope };
+  try {
+    const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
+    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope };
+  } catch (error) {
+    if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error, firstOutOfScope };
+    throw error;
+  }
+}
+
+async function complete(deps: ServiceDeps, { exported, body }: Admitted, start: number): Promise<Completed> {
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
   const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.prompt, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
-    return { ...done, result: await deps.model.complete(request) };
+    return { ...done, ...(await alone(deps, request, await deps.model.complete(request), start)) };
   } catch (error) {
     if (error instanceof ProviderError) return { ...done, result: error };
     throw error;
@@ -280,7 +310,7 @@ async function offend(deps: ServiceDeps, { identity, now }: Admitted): Promise<v
 /** Le modèle, le juge et le journal ; `edits` dit si la réponse porte des commandes, `offense` si elle refuse hors sujet. */
 async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; edits: boolean; offense: boolean }> {
   const start = deps.clock();
-  const { prefix, tools, result } = await complete(deps, admitted);
+  const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope } = await complete(deps, admitted, start);
   const now = deps.now();
   const { quota } = admitted;
   const base = { ...entryOf(deps, admitted), at: now, latencyMs: Math.round(deps.clock() - start), prefix };
@@ -290,12 +320,21 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
   }
   const judged = judge(result, tools);
   const cost = costUsd(deps.modelName, result.usage);
-  const entry: JournalEntry = { ...base, usage: result.usage, costUsd: cost, ...verdictOf(judged, result.calls) };
+  const entry: JournalEntry = {
+    ...base,
+    usage: result.usage,
+    costUsd: cost,
+    ...verdictOf(judged, result.calls),
+    ...(notAlone ? { notAlone: JSON.stringify(notAlone).slice(0, CALLS_MAX) } : {}),
+    ...(notAloneError ? { notAloneError: notAloneError.detail, ...(notAloneError.requestId ? { providerRequestId: notAloneError.requestId } : {}) } : {}),
+  };
   await deps.journal.record(entry);
   await spend(deps, cost, now);
   // La place réservée se rend ; le nouvel essai n'en a pas pris.
   const used = admitted.hold === 'slot' ? quota.used - 1 : quota.used;
-  const offense = 'refuse' in judged.reply && judged.reply.refuse === 'out_of_scope';
+  // Une demande mixte compte selon son premier tour, quelle que soit l'issue du rejeu : sinon un hors-sujet joint à
+  // une édition échapperait au compteur dès que le modèle lâche le refus.
+  const offense = firstOutOfScope ?? outOfScope(judged.reply);
   return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply, offense };
 }
 

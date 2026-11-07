@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Completion } from './anthropic';
 import { catalogFor, CATALOGS } from './catalog/catalog';
-import { judge } from './judge';
+import { aloneErrors, judge } from './judge';
 
 const { tools } = catalogFor(CATALOGS.get('8b3343ec')!, new Set(['piano']));
 const usage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
@@ -103,5 +103,41 @@ describe('judge', () => {
     const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
     expect(run({ name: 'set_lyrics', input: { target, params: { target, text: 'a' } } })).toEqual(invalid);
     expect(run({ name: 'delete', input: { params: { target: { scope: 'nulle part' } } } })).toEqual(invalid);
+  });
+});
+
+describe('aloneErrors', () => {
+  const refuse = { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' };
+  const content = [{ type: 'tool_use' }];
+  const errors = (calls: Completion['calls'], over: Partial<Completion> = {}) => aloneErrors({ calls, usage, content, ...over });
+
+  it('un refus joint à une édition : chaque appel en erreur, la raison dite, le refus seul demandé', () => {
+    expect(errors([{ ...tempo, id: 't' }, refuse])).toEqual([
+      {
+        type: 'tool_result',
+        tool_use_id: 't',
+        is_error: true,
+        content:
+          'Not applied: you also called refuse, so part of this request cannot be done as asked; the editor then applies none of its edits, this one included. Do not call it again. Reply with refuse alone.',
+      },
+      {
+        type: 'tool_result',
+        tool_use_id: 'r',
+        is_error: true,
+        content: 'Not applied: you called refuse, so part of this request cannot be done as asked. refuse must be the only call of the reply. Reply with refuse alone, same params, and no other call.',
+      },
+    ]);
+    const clarify = { name: 'clarify', input: { params: { missing: 'which_part' } }, id: 'c' };
+    expect(errors([clarify, { ...tempo, id: 't' }])![1]!.content).toContain('Reply with clarify alone.');
+  });
+
+  it('rien à rejouer : un appel seul, des éditions sans méta, un appel sans id, un tour sans contenu ou deux méta-commandes', () => {
+    expect(errors([refuse])).toBeNull();
+    expect(errors([{ ...tempo, id: 't' }, { ...tempo, id: 'u' }])).toBeNull();
+    expect(errors([tempo, refuse])).toBeNull();
+    expect(errors([{ ...tempo, id: 't' }, refuse], { content: undefined })).toBeNull();
+    const clarify = { name: 'clarify', input: { params: { missing: 'which_part' } }, id: 'c' };
+    expect(errors([clarify, refuse])).toBeNull();
+    expect(errors([refuse, clarify, { ...tempo, id: 't' }])).toBeNull();
   });
 });
