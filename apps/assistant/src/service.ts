@@ -233,7 +233,7 @@ interface Completed {
 async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<Completed> {
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
-  const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
+  const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.prompt, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
     return { ...done, result: await deps.model.complete(request) };

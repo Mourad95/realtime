@@ -91,7 +91,7 @@ Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la r�
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
 `assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
 `assistant_journal` (TTL 30 jours ; `prefix` : empreinte des outils et du système mis
-en cache, qui lit les écritures du cache par combinaison d'instruments ;
+en cache tels qu'envoyés au modèle (consignes et `Catalog.prompt`), qui lit les écritures du cache par combinaison d'instruments ;
 `providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
 d'Anthropic). L'alerte à 80 % du plafond part une fois
 par mois sur le webhook des erreurs.
@@ -126,6 +126,18 @@ Une nouvelle version du catalogue s'ajoute à côté de l'ancienne, pour que les
 onglets ouverts sur l'ancienne version reçoivent encore une réponse. Le rendu
 du contexte (`apps/assistant/src/context/context.ts`) est figé des deux côtés
 par le même fichier d'or.
+
+Le modèle reçoit `Catalog.prompt`, pas `Catalog.text` : pour les versions de
+`VARIANT_D` (`src/catalog/catalog.ts`), l'en-tête et les listes sans les lignes des
+commandes, déjà portées par les descriptions des outils (variante D, mesurée au banc
+v5 du front) ; pour les autres, le texte canonique de leur banc. La version reste le
+haché de `text`. Les consignes se choisissent par version (`instructionsFor`,
+`src/prompt.ts`) : une version figée (`isPinned`) garde celles de sa livraison, la
+seule autre, toujours de `VARIANT_D`, reçoit `INSTRUCTIONS`. Livrer un nouveau
+catalogue D fige d'abord celles de l'ancien. Chaque version a sa fixture
+(`test/fixtures/prompt/instructions-<version>.txt`). La garde (`guarded`) refuse au
+chargement une ancre absente ou répétée dans le texte de base, ou reprise par un
+ajout précédent.
 
 ## Configuration
 

@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canonicalKinds, catalogFor, CATALOGS, fnv1a } from './catalog';
+import { isPinned } from '../prompt';
+import { canonicalKinds, catalogFor, CATALOGS, fnv1a, VARIANT_D } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
 const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
@@ -29,6 +30,37 @@ describe('catalogue', () => {
     expect(tools.map((tool) => tool.name)).not.toContain('set_hihat');
     expect(tools.slice(-2).map((tool) => tool.name)).toEqual(['clarify', 'refuse']);
     for (const tool of tools) expect(text).toContain(tool.description);
+  });
+
+  it('le catalogue envoyé au modèle est la variante D du banc : le texte canonique sans les descriptions des outils', () => {
+    const measured = [...VARIANT_D].map((version) => CATALOGS.get(version)!);
+    for (const catalog of measured) {
+      for (const kinds of [new Set(['piano']), new Set(['drums', 'guitar']), canonicalKinds(catalog)]) {
+        const { text, prompt, tools } = catalogFor(catalog, kinds);
+        const described = new Set(tools.map((tool) => tool.description));
+        expect(prompt).toBe(text.split('\n').filter((line) => !described.has(line)).join('\n'));
+        expect(prompt.split('\n').slice(0, catalog.header.length)).toEqual(catalog.header);
+        for (const command of catalog.commands) expect(prompt).not.toContain(command.line);
+      }
+    }
+    expect(catalogFor(exported, new Set(['drums', 'guitar'])).prompt).toContain(exported.drumLine);
+    expect(catalogFor(exported, new Set(['piano'])).prompt).not.toContain(exported.drumLine);
+  });
+
+  it('seule une version D reçoit les dernières consignes ; une version D plus ancienne peut figer les siennes', () => {
+    const latest = [...CATALOGS.keys()].filter((version) => !isPinned(version));
+    expect(latest).toHaveLength(1);
+    expect([...VARIANT_D]).toContain(latest[0]);
+    expect([...CATALOGS.keys()]).toEqual(expect.arrayContaining([...VARIANT_D]));
+  });
+
+  it('une version non mesurée avec la variante D garde le catalogue canonique de son banc', () => {
+    const older = [...CATALOGS].filter(([version]) => !VARIANT_D.has(version)).map(([, catalog]) => catalog);
+    expect(older.length).toBeGreaterThan(0);
+    for (const catalog of older) {
+      const { text, prompt } = catalogFor(catalog, canonicalKinds(catalog));
+      expect(prompt).toBe(text);
+    }
   });
 
   it('FNV-1a 32 bits : valeurs de référence', () => {

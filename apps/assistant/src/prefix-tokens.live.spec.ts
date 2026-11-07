@@ -47,7 +47,7 @@ describe.skipIf(!ENV_FILE)('préfixe en cache, compté par count_tokens', () => 
       const sets: [string, string[]][] = [['aucune', []], ...types.map((type): [string, string[]] => [type, [type]]), ['toutes', types]];
       for (const [label, kinds] of sets) {
         const catalog = catalogFor(exported, new Set(kinds));
-        const tokens = await count(key, countBody(MODEL, { instructions: instructionsFor(version), catalog: catalog.text, tools: catalog.tools, turn: TURN }));
+        const tokens = await count(key, countBody(MODEL, { instructions: instructionsFor(version), catalog: catalog.prompt, tools: catalog.tools, turn: TURN }));
         smallest = Math.min(smallest, tokens);
         rows.push(`| ${version} | ${label} | ${tokens} |`);
       }

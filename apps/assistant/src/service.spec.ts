@@ -23,6 +23,14 @@ describe('scoreEdit', () => {
     expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ forcedTool: 'write_notes' }));
   });
 
+  it('le modèle reçoit le catalogue de la variante D : chaque ligne de commande ne vit que dans son outil', async () => {
+    const { all, complete } = deps();
+    await scoreEdit(all, body(), 'c');
+    const [{ catalog, tools }] = complete.mock.calls[0]!;
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) expect(catalog).not.toContain(tool.description);
+  });
+
   it('un tour complet : prompt composé par le serveur, commandes rendues, journal et dépense', async () => {
     const { all, store, journal, complete } = deps();
     const outcome = await scoreEdit(all, body(), 'jwt=x');

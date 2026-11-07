@@ -100,9 +100,38 @@ const KEYBOARD_ONLY = BEFORE_FINGERING.split('\n')
 const FINGERING =
   'Fingering for piano, organ or bowed strings (a logical fingering, fingering notes or bars): call auto_fingering, never choose fingers yourself. Only when the user names the fingers: set_fingering (one finger for the targeted notes) or set_fingerings (one finger per note in time order, a chord low to high, null leaves a note). Keyboard 1 thumb to 5, organ pedals none; bowed 0 open string, 1 index to 4.';
 
-export const INSTRUCTIONS = BEFORE_FINGERING.split('\n')
+/** La consigne du catalogue `8b3343ec` avant la garde du 2026-11-07. */
+const WITH_FINGERING = BEFORE_FINGERING.split('\n')
   .map((line) => (line === BOWED_FINGERING ? FINGERING : line))
   .join('\n');
+
+/**
+ * La garde mesurée au banc le 2026-11-07 (porte §8.4, application à tort = 0) : un refus ou une question est
+ * toujours seul, les nuances sont hors de l'éditeur (les techniques de jeu restent set_technique), retirer toutes les
+ * parties est un refus entier. La règle du refus seul vit près des champs : en tête, elle poussait à clarifier.
+ */
+const GUARD: readonly (readonly [string, string])[] = [
+  ['call refuse with reason unsupported. If the request has two', 'call refuse with reason unsupported. Dynamics (p, f, crescendo, diminuendo, hairpins) are not in the editor: refuse them, never write them as set_technique text; playing techniques (pizz., arco) are set_technique. If the request has two'],
+  ['is remove_part. Removing, deleting', 'is remove_part; a score keeps one part, so a request that removes every part cannot be done: the whole reply is refuse unsupported, alone, even with other edits asked. Removing, deleting'],
+  ['clarify and refuse: value in params.', 'clarify and refuse: value in params. A reply holding refuse holds nothing else: when part of a request is out of scope or impossible, refuse alone, without the edits.'],
+  [RETRY, `${RETRY.slice(0, -1)}; invalid_params on a reply holding clarify or refuse means it was not alone: send it alone.`],
+];
+
+const once = (text: string, anchor: string) => text.split(anchor).length === 2;
+
+/**
+ * Chaque ancre de la garde figure une fois dans le texte de base et encore une fois au moment de son tour : une ancre
+ * reformulée, ou reprise par un ajout précédent, laisserait partir les consignes sans garde ou la poserait ailleurs.
+ */
+export function guarded(text: string, guard: readonly (readonly [string, string])[]): string {
+  return guard.reduce((patched, [from, to], index) => {
+    if (!once(text, from)) throw new Error(`garde des consignes : ancre absente ou répétée dans le texte de base « ${from} »`);
+    if (!once(patched, from)) throw new Error(`garde des consignes : ancre ${index} reprise ou retirée par un ajout précédent « ${from} »`);
+    return patched.replace(from, () => to);
+  }, text);
+}
+
+export const INSTRUCTIONS = guarded(WITH_FINGERING, GUARD);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
 const WITHOUT_NOTE_TARGET = [
@@ -124,8 +153,11 @@ const BY_VERSION: Readonly<Record<string, string>> = {
   '0199ed58': KEYBOARD_ONLY,
 };
 
+/** Une version figée garde les consignes de sa livraison ; les autres reçoivent les dernières, `INSTRUCTIONS`. */
+export const isPinned = (catalogVersion: string) => Object.hasOwn(BY_VERSION, catalogVersion);
+
 /** Le service se déploie avant le front : un onglet resté sur l'ancien catalogue garde la consigne de son outil. */
-export const instructionsFor = (catalogVersion: string) => BY_VERSION[catalogVersion] ?? INSTRUCTIONS;
+export const instructionsFor = (catalogVersion: string) => (isPinned(catalogVersion) ? BY_VERSION[catalogVersion]! : INSTRUCTIONS);
 
 export const REQUEST_MAX = 300;
 export const HISTORY_MAX = 2;

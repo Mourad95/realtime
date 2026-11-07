@@ -45,10 +45,21 @@ export interface Tool {
 }
 
 export interface Catalog {
-  /** Le texte du catalogue, préfixe en cache du prompt. */
+  /** Le texte canonique du catalogue, dont la version est le haché. */
   text: string;
+  /**
+   * Le catalogue envoyé au modèle, préfixe en cache. Pour une version de `VARIANT_D`, sans les lignes de commande,
+   * déjà dans la description de chaque outil ; pour les autres, le texte canonique, celui de leur banc.
+   */
+  prompt: string;
   tools: Tool[];
 }
+
+/**
+ * Les versions mesurées au banc avec la variante D (2026-11-07, 406 phrases × 3 : même justesse que le texte
+ * canonique, 12 % moins chère par réussite). Une version plus ancienne garde le catalogue de son banc.
+ */
+export const VARIANT_D: ReadonlySet<string> = new Set(['8b3343ec']);
 
 const asSchema = (schema: Record<string, unknown>) => schema as JsonSchema;
 
@@ -92,8 +103,11 @@ function closedLists(exported: CatalogExport, kinds: ReadonlySet<string>): strin
 
 export function catalogFor(exported: CatalogExport, kinds: ReadonlySet<string>): Catalog {
   const commands = exported.commands.filter((command) => applies(command.appliesTo, kinds));
+  const lists = closedLists(exported, kinds);
+  const text = [...exported.header, ...commands.map((command) => command.line), ...lists].join('\n');
   return {
-    text: [...exported.header, ...commands.map((command) => command.line), ...closedLists(exported, kinds)].join('\n'),
+    text,
+    prompt: VARIANT_D.has(exported.version) ? [...exported.header, ...lists].join('\n') : text,
     tools: commands.map(({ name, line, input_schema }) => ({ name, description: line, input_schema: modelSchema(input_schema) })),
   };
 }

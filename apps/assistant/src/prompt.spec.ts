@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { composeTurn, INSTRUCTIONS, instructionsFor } from './prompt';
+import { CATALOGS } from './catalog/catalog';
+import { composeTurn, guarded, INSTRUCTIONS, instructionsFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -82,8 +83,22 @@ describe('composeTurn', () => {
 });
 
 describe('consignes', () => {
-  it.each(['e9654071', '8b3343ec'])('copie au caractère près les consignes %s mesurées au banc du front (`commands/__export__`)', (version) => {
-    const golden = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
-    expect(`${instructionsFor(version)}\n`).toBe(golden);
+  it('la garde refuse une ancre absente ou répétée, au lieu de partir sans elle', () => {
+    expect(guarded('a b. c', [['b.', 'b. d.']])).toBe('a b. d. c');
+    expect(() => guarded('a c', [['b.', 'x']])).toThrow('ancre absente ou répétée dans le texte de base « b. »');
+    expect(() => guarded('b. b.', [['b.', 'x']])).toThrow('ancre absente ou répétée dans le texte de base');
+    // « d » figure une fois dans la base, mais l'ajout de l'ancre 0 en remet un : la seconde vérification seule le voit.
+    expect(() => guarded('a b d', [['b', 'b d'], ['d', 'e']])).toThrow('ancre 1 reprise ou retirée par un ajout précédent « d »');
+    expect(() => guarded('a b d', [['b d', 'x'], ['d', 'e']])).toThrow('ancre 1 reprise ou retirée par un ajout précédent « d »');
+    expect(guarded('a b', [['b', 'cost $& $1']])).toBe('a cost $& $1');
+  });
+
+  /**
+   * Les fixtures de `e9654071` et `8b3343ec` sont les exports du banc du front (`commands/__export__`) ; les autres
+   * figent les consignes servies à leur livraison, dérivation de `develop` au 2026-11-07. Un écart se lit en diff.
+   */
+  it.each([...CATALOGS.keys()])('les consignes servies à la version %s restent celles de sa fixture', (version) => {
+    const fixture = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
+    expect(`${instructionsFor(version)}\n`).toBe(fixture);
   });
 });
