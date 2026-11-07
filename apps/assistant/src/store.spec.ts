@@ -7,8 +7,9 @@ type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unk
 
 const test = (value: unknown, want: unknown) => {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
-  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number };
+  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number; $lte?: Date };
   if (op.$in) return op.$in.includes(value);
+  if (op.$lte) return value instanceof Date && value <= op.$lte;
   if (op.$lt !== undefined) return typeof value === 'number' && value < op.$lt;
   return typeof value === 'number' && value > op.$gt!;
 };
@@ -218,9 +219,32 @@ describe('AssistantStore', () => {
   it('récidive : un blocage dont l’écriture a échoué au seuil se pose au refus suivant', async () => {
     const { store, assistant_quota } = setup();
     for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
-    vi.spyOn(assistant_quota, 'updateOne').mockRejectedValueOnce(new Error('mongo indisponible'));
+    const original = assistant_quota.findOneAndUpdate;
+    let down = true;
+    vi.spyOn(assistant_quota, 'findOneAndUpdate').mockImplementation(async (filter, update, options) => {
+      if (filter._id === 'u:b' && down) {
+        down = false;
+        throw new Error('mongo indisponible');
+      }
+      return original(filter, update, options);
+    });
     await expect(store.offend('u', NOW)).rejects.toThrow('mongo indisponible');
     expect(await store.blocked('u', NOW)).toBeNull();
+    expect(await store.offend('u', NOW)).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.blocked('u', NOW)).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
+  });
+
+  it('récidive : deux refus concurrents au-delà du seuil ne posent le blocage et n’alertent qu’une fois', async () => {
+    const { store } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
+    const both = await Promise.all([store.offend('u', NOW), store.offend('u', NOW)]);
+    expect(both.filter(Boolean)).toEqual([at('2026-11-05T11:15:00Z')]);
+  });
+
+  it('récidive : un blocage échu mais encore présent (TTL différé) se repose', async () => {
+    const { store, assistant_quota } = setup();
+    assistant_quota.docs.set('u:b', { _id: 'u:b', count: 1, expiresAt: at('2026-11-05T10:00:00Z') });
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
     expect(await store.offend('u', NOW)).toEqual(at('2026-11-05T11:15:00Z'));
     expect(await store.blocked('u', NOW)).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
   });

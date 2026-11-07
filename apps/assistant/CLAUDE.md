@@ -45,9 +45,11 @@ officiels, skill claude-api `error-codes.md`). Un refus du modèle
 
 Récidive (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes ; seuil décidé
 par Dimitri le 2026-11-07) : chaque réponse `refuse: out_of_scope`, refus du modèle
-compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). La 5e bloque le compte une
-heure (`BLOCK_MS`) et alerte une fois le webhook des erreurs avec l'identifiant du
-compte ; le blocage se vérifie avant le plafond et le forfait, sans rien réserver.
+compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). Dès la 5e, un compte sans
+blocage en cours est bloqué une heure (`BLOCK_MS`) et le webhook des erreurs alerté une
+fois avec l'identifiant du compte : la pose est atomique (E11000 sur un blocage en cours),
+et un blocage dont l'écriture a échoué se pose au refus suivant. Le blocage se vérifie
+avant le plafond et le forfait, sans rien réserver.
 
 `GET /api/assistant/quota` rend la jauge du bouton Forfait
 (`{plan, limit, used, renewsAt}`).

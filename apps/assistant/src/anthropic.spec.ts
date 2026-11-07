@@ -99,11 +99,11 @@ describe('anthropicClient', () => {
     expect(illisible.sleep.mock.calls).toEqual([[500]]);
   });
 
-  it('l’échéance compte le temps passé : un nouvel essai qui finirait après n’est pas tenté', async () => {
+  it('l’échéance compte le temps passé : un nouvel essai qui n’aurait plus sa marge n’est pas tenté', async () => {
     let now = 0;
     const late = fake(reply(529));
     const slow: FetchLike = async (url, init) => {
-      now = DEADLINE_MS - 400;
+      now = DEADLINE_MS - MIN_ATTEMPT_MS;
       return late.fetchImpl(url, init);
     };
     const client = anthropicClient({ key: 'k', model: 'm', fetch: slow, sleep: late.sleep, clock: () => now });

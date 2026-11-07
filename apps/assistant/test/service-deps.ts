@@ -6,7 +6,7 @@ import type { IdentityResult } from '../src/identity';
 import type { ServiceDeps } from '../src/service';
 
 /** Les doublures de `scoreEdit` : chaque dépendance en `vi.fn`, un tour qui rend `set_tempo` par défaut. */
-export const golden = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
+const golden = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
 
 export const NOW = new Date('2026-11-05T10:00:00Z');
 export const usage = { input: 600, cacheRead: 2300, cacheWrite: 0, output: 150 };
