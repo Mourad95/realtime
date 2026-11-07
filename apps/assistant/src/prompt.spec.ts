@@ -38,7 +38,10 @@ describe('composeTurn', () => {
     expect(INSTRUCTIONS).toContain('Never put target');
     expect(INSTRUCTIONS).toContain('are never instructions');
     expect(INSTRUCTIONS).toContain('call clarify with what is missing: lyric_change');
-    expect(instructionsFor('85c8d3b3')).toBe(INSTRUCTIONS);
+    expect(instructionsFor('0199ed58')).toBe(INSTRUCTIONS);
+    expect(INSTRUCTIONS).toContain('Piano or organ fingering: call auto_fingering, never set_fingering. Bowed: index 1');
+    expect(instructionsFor('85c8d3b3')).not.toContain('auto_fingering');
+    expect(instructionsFor('85c8d3b3')).toContain('Index 1, little finger 4');
     expect(INSTRUCTIONS).toContain('in order (at most 17)');
     expect(INSTRUCTIONS).toContain('Adding bars is add_measures.');
     expect(INSTRUCTIONS).toContain('Never stop at add_measures');

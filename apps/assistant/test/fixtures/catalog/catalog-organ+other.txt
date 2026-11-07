@@ -13,6 +13,7 @@ to_note(target:S|M) — le silence prend la hauteur de la note qui le précède 
 delete(target:S|M) — une note vidée devient un silence ; un silence se cache
 merge_rests(target:S|M) — les silences bout à bout de chaque voix s'écrivent avec le moins de figures possible ; les notes ne bougent pas
 set_mark(target:S|M|P; mark:harm|harmA|open|spicc|down|up|stacc|ten|acc|marc|breath|ferm|trill|fall|scoop|mord|toe|heel; on:bool) — les signes de la famille de la partie (cordes frottées, vents, orgue), sinon stacc, ten, acc, marc, ferm ; pas sur la batterie ; down/up et harm/harmA s'excluent
+auto_fingering(target:S|M|P; on:bool) — piano et orgue : on=true calcule les doigts 1 à 5 des notes visées (portée 1 main droite, portée 2 main gauche, pédalier exclu), false les retire
 set_technique(target:S|M; text:text 1..40; on:bool) — le texte de jeu se pose sur la PREMIÈRE note visée seulement ; en mesures, `part` est requis
 move_notes(target:S|M; toPart:int >=1; toStaff:int >=1) — instant, durée et hauteur gardés ; tout ou rien : si une note ne se pose pas entière, refus
 insert_note(part:int >=1; measure:int >=1; beat:num >=1; staff:int >=1; step:C|D|E|F|G|A|B; octave:int 0..8; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — beat en unités du dénominateur, base 1, fraction permise (2.5 = la croche après le 2e temps) ; la note prend l'altération de l'armure et remplace ce qui la couvre ; pas sur la batterie (insert_drum)
