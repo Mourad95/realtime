@@ -1,6 +1,6 @@
 import type { Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { AssistantStore, DAY_MAX, HOUR_MAX, JOURNAL_TTL_S, MONTHLY, periodEnd, type JournalEntry } from './store';
+import { AssistantStore, BLOCK_MS, DAY_MAX, HOUR_MAX, JOURNAL_TTL_S, OFFENSE_MAX, MONTHLY, periodEnd, type JournalEntry } from './store';
 
 type Doc = Record<string, unknown> & { _id: string };
 type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
@@ -41,8 +41,9 @@ function memoryCollection() {
       docs.set(filter._id, doc);
       return { ...doc };
     },
-    updateOne: async (filter: Record<string, unknown>, update: Update) => {
-      const doc = [...docs.values()].find((candidate) => matches(candidate, filter));
+    updateOne: async (filter: Record<string, unknown>, update: Update, options: { upsert?: boolean } = {}) => {
+      let doc = [...docs.values()].find((candidate) => matches(candidate, filter));
+      if (!doc && options.upsert) docs.set(filter._id as string, (doc = { _id: filter._id as string, ...update.$setOnInsert }));
       if (doc) apply(doc, update);
       return { modifiedCount: doc ? 1 : 0 };
     },
@@ -198,6 +199,27 @@ describe('AssistantStore', () => {
     expect(assistant_quota.docs.has('u:h:2026-11-05T21')).toBe(false);
     expect(await store.throttle('u', at('2026-11-06T00:00:00Z'))).toBeNull();
     expect(await store.throttle('autre', at('2026-11-05T21:00:00Z'))).toBeNull();
+  });
+
+  it('récidive : le 5e refus hors sujet de l’heure bloque le compte une heure, rendu une seule fois', async () => {
+    expect([OFFENSE_MAX, BLOCK_MS]).toEqual([5, 3_600_000]);
+    const { store, assistant_quota } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) expect(await store.offend('u', NOW)).toBeNull();
+    expect(await store.blocked('u', NOW)).toBeNull();
+    expect(await store.offend('u', NOW)).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.offend('u', NOW)).toBeNull();
+    expect(assistant_quota.docs.get('u:b')!.expiresAt).toEqual(at('2026-11-05T11:15:00Z'));
+    expect(await store.blocked('u', at('2026-11-05T11:14:59Z'))).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
+    // Le TTL de Mongo supprime en différé : un blocage échu encore présent ne bloque plus.
+    expect(await store.blocked('u', at('2026-11-05T11:15:00Z'))).toBeNull();
+    expect(await store.blocked('autre', NOW)).toBeNull();
+  });
+
+  it('récidive : les refus se comptent par heure UTC', async () => {
+    const { store } = setup();
+    for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
+    expect(await store.offend('u', at('2026-11-05T11:00:00Z'))).toBeNull();
+    expect(await store.blocked('u', at('2026-11-05T11:00:00Z'))).toBeNull();
   });
 
   it('budget : cumule le mois, alerte une seule fois au franchissement', async () => {

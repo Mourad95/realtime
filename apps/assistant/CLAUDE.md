@@ -24,10 +24,12 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
    `401` anonyme, `403 support_session`, `503 assistant_unavailable` si le HUB
    ne répond pas ou répond autre chose que 200 ou 401 (un 403 du HUB est celui
    d'un intermédiaire, jamais de `hub/api` : il compte comme indisponible). Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET` ;
-4. plafond mensuel atteint → `503 assistant_paused` ;
-5. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
-6. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
-7. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
+4. compte bloqué pour récidive → `429 rate_limited`, `reason: abuse`, `resetsAt` à la fin
+   du blocage ; le front l'affiche comme tout 429 ;
+5. plafond mensuel atteint → `503 assistant_paused` ;
+6. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
+7. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
+8. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
    échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
    jauge `quota`.
@@ -39,6 +41,12 @@ officiels, skill claude-api `error-codes.md`). Un refus du modèle
 (`stop_reason: "refusal"`) se lit avant le contenu : le client reçoit
 `refuse: out_of_scope`, le journal `result: refusal` et la catégorie dans `code`
 (`none` sans catégorie).
+
+Récidive (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes ; seuil décidé
+par Dimitri le 2026-11-07) : chaque réponse `refuse: out_of_scope`, refus du modèle
+compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). La 5e bloque le compte une
+heure (`BLOCK_MS`) et alerte une fois le webhook des erreurs avec l'identifiant du
+compte ; le blocage se vérifie avant le plafond et le forfait, sans rien réserver.
 
 `GET /api/assistant/quota` rend la jauge du bouton Forfait
 (`{plan, limit, used, renewsAt}`).

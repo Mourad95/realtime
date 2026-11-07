@@ -13,6 +13,9 @@ export const MONTHLY = { free: 10, solo: 100, galaxy: 500, universe: 2000 } as c
 export const HOUR_MAX = 30;
 export const DAY_MAX = 100;
 export const JOURNAL_TTL_S = 30 * 24 * 3600;
+/** Refus hors sujet dans l'heure qui bloquent le compte (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes). */
+export const OFFENSE_MAX = 5;
+export const BLOCK_MS = 3600_000;
 const REQUEST_TTL_MS = 24 * 3600_000;
 /** Le compteur d'un `requestId` : 1 retenue, 2 nouvel essai pris ou identifiant réemployé, 3 réglée. */
 const SETTLED = 3;
@@ -27,7 +30,7 @@ export interface Quota {
   renewsAt: string;
 }
 
-export type Throttled = { reason: 'quota_hour' | 'quota_day'; resetsAt: Date };
+export type Throttled = { reason: 'quota_hour' | 'quota_day' | 'abuse'; resetsAt: Date };
 
 interface Counter {
   _id: string;
@@ -200,6 +203,25 @@ export class AssistantStore {
       }
     }
     return null;
+  }
+
+  /** Le blocage en cours du compte. Le TTL de Mongo supprime en différé : l'échéance se relit ici. */
+  async blocked(userId: string, now: Date): Promise<Throttled | null> {
+    const block = await this.counters.findOne({ _id: `${userId}:b` });
+    return block && block.expiresAt > now ? { reason: 'abuse', resetsAt: block.expiresAt } : null;
+  }
+
+  /**
+   * Compte un refus hors sujet dans l'heure (UTC). Le `OFFENSE_MAX`-ième bloque le compte `BLOCK_MS` et rend la fin
+   * du blocage, une seule fois : l'appelant alerte. Un compte bloqué n'atteint plus le modèle, et le blocage dure
+   * au moins jusqu'à l'heure suivante : il ne se relance pas sur la même fenêtre.
+   */
+  async offend(userId: string, now: Date): Promise<Date | null> {
+    const counter = await this.bump(`${userId}:x:${isoHour(now)}`, new Date(now.getTime() + 2 * 3600_000));
+    if (counter.count !== OFFENSE_MAX) return null;
+    const until = new Date(now.getTime() + BLOCK_MS);
+    await this.counters.updateOne({ _id: `${userId}:b` }, { $set: { expiresAt: until }, $setOnInsert: { count: 1 } }, { upsert: true });
+    return until;
   }
 
   private async bump(_id: string, expiresAt: Date, extra: Pick<Counter, 'digest'> = {}): Promise<Counter> {
