@@ -28,9 +28,17 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
 5. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
 6. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
 7. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
-   échéance 20 s), jugement de la réponse contre le catalogue
+   échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
    jauge `quota`.
+
+Nouveaux essais : deux au plus sur 429, 500, 502, 503, 529 et sur une erreur réseau
+autre que l'échéance ; attente de 500 ms puis 1 s, ou `retry-after` s'il est plus
+long ; une attente qui finirait après l'échéance n'est pas tentée (conduite des SDK
+officiels, skill claude-api `error-codes.md`). Un refus du modèle
+(`stop_reason: "refusal"`) se lit avant le contenu : le client reçoit
+`refuse: out_of_scope`, le journal `result: refusal` et la catégorie dans `code`
+(`none` sans catégorie).
 
 `GET /api/assistant/quota` rend la jauge du bouton Forfait
 (`{plan, limit, used, renewsAt}`).
@@ -70,7 +78,10 @@ Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la r�
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
 `assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
-`assistant_journal` (TTL 30 jours). L'alerte à 80 % du plafond part une fois
+`assistant_journal` (TTL 30 jours ; `prefix` : empreinte des outils et du système mis
+en cache, qui lit les écritures du cache par combinaison d'instruments ;
+`providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
+d'Anthropic). L'alerte à 80 % du plafond part une fois
 par mois sur le webhook des erreurs.
 
 ## Catalogue

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ProviderError, type Completion, type ModelRequest } from './anthropic';
+import { prefixOf, ProviderError, type Completion, type ModelRequest } from './anthropic';
 import type { IdentityResult } from './identity';
 import { INSTRUCTIONS, instructionsFor } from './prompt';
 import { ALERT_RATIO, applied, readQuota, scoreEdit, type ServiceDeps } from './service';
@@ -74,7 +74,7 @@ describe('scoreEdit', () => {
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
-    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: 'e9654071', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
+    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: 'e9654071', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', prefix: prefixOf(request), usage, costUsd: cost, result: 'commands' });
     expect(store.spend).toHaveBeenCalledWith(cost, NOW, ALERT_RATIO * 50);
     expect(all.alert).not.toHaveBeenCalled();
   });
@@ -89,6 +89,17 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
     expect(refused.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(refused.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'out_of_scope', retry: 'invalid_params' }));
+  });
+
+  it('refus du modèle : hors sujet à l’écran, sa catégorie au journal (`none` sans catégorie), rien ne compte', async () => {
+    const { all, store, complete } = deps();
+    complete.mockResolvedValueOnce({ calls: [], usage, refusal: 'cyber' }).mockResolvedValueOnce({ calls: [], usage, refusal: null });
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
+    expect(store.record).toHaveBeenLastCalledWith(expect.objectContaining({ result: 'refusal', code: 'cyber' }));
+    await scoreEdit(all, body(), 'c');
+    expect(store.record).toHaveBeenLastCalledWith(expect.objectContaining({ result: 'refusal', code: 'none' }));
+    expect(store.remember).not.toHaveBeenCalled();
+    expect(store.releaseSlot).toHaveBeenCalledTimes(2);
   });
 
   it('une sortie refusée par le juge : le journal garde sa forme, bornée, pour la comprendre ; une sortie admise ne la garde pas', async () => {
@@ -226,9 +237,9 @@ describe('scoreEdit', () => {
 
   it('fournisseur en échec : 503, journalisé sans coût ; une autre erreur remonte', async () => {
     const { all, store, complete } = deps();
-    complete.mockRejectedValueOnce(new ProviderError('HTTP 529'));
+    complete.mockRejectedValueOnce(new ProviderError('HTTP 529', 'req_011'));
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
-    expect(store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0 }));
+    expect(store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'HTTP 529', providerRequestId: 'req_011', prefix: expect.stringMatching(/^[0-9a-f]{12}$/), usage: null, costUsd: 0 }));
     expect(store.spend).not.toHaveBeenCalled();
     expect(store.releaseSlot).toHaveBeenCalledTimes(1);
     complete.mockRejectedValueOnce(new TypeError('bug'));

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, ProviderError, type Completion, type ModelClient } from './anthropic';
+import { costUsd, prefixOf, ProviderError, type Completion, type ModelClient } from './anthropic';
 import { CATALOGS, catalogFor, type CatalogExport } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { ERROR_CODES, MAX_COMMANDS, type ScoreEditReply } from './contract';
@@ -149,13 +149,21 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   return { status: 429, body: { error: 'rate_limited', reason: throttled.reason, resetsAt: throttled.resetsAt.toISOString() } };
 }
 
-async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<{ completion: Completion; tools: ReturnType<typeof catalogFor>['tools'] } | ProviderError> {
+interface Completed {
+  prefix: string;
+  tools: ReturnType<typeof catalogFor>['tools'];
+  result: Completion | ProviderError;
+}
+
+async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<Completed> {
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
+  const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn };
+  const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
-    return { completion: await deps.model.complete({ instructions: instructionsFor(body.catalogVersion), catalog: catalog.text, tools: catalog.tools, turn }), tools: catalog.tools };
+    return { ...done, result: await deps.model.complete(request) };
   } catch (error) {
-    if (error instanceof ProviderError) return error;
+    if (error instanceof ProviderError) return { ...done, result: error };
     throw error;
   }
 }
@@ -168,8 +176,9 @@ async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
 
 const CALLS_MAX = 1000;
 
-/** Le code rendu au client, pour le journal. */
-const codeOf = (reply: ScoreEditReply) => {
+/** Le code rendu au client, pour le journal ; d'un refus du modèle, sa catégorie. */
+const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
+  if (result === 'refusal') return { code: refusal ?? 'none' };
   if ('refuse' in reply) return { code: reply.refuse };
   return 'clarify' in reply ? { code: reply.clarify } : {};
 };
@@ -177,17 +186,17 @@ const codeOf = (reply: ScoreEditReply) => {
 /** Le modèle, le juge et le journal ; `edits` dit si la réponse porte des commandes. */
 async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome: Outcome; edits: boolean }> {
   const start = deps.clock();
-  const result = await complete(deps, admitted);
+  const { prefix, tools, result } = await complete(deps, admitted);
   const now = deps.now();
   const { body, identity, quota } = admitted;
-  const base = { at: now, userId: identity.userId, catalogVersion: body.catalogVersion, model: deps.modelName, latencyMs: Math.round(deps.clock() - start), request: body.request, ...(body.retry ? { retry: body.retry.error } : {}) };
+  const base = { at: now, userId: identity.userId, catalogVersion: body.catalogVersion, model: deps.modelName, latencyMs: Math.round(deps.clock() - start), request: body.request, prefix, ...(body.retry ? { retry: body.retry.error } : {}) };
   if (result instanceof ProviderError) {
-    await deps.store.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail });
+    await deps.store.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail, ...(result.requestId ? { providerRequestId: result.requestId } : {}) });
     return { outcome: fail(503, 'assistant_unavailable'), edits: false };
   }
-  const judged = judge(result.completion, result.tools);
-  const cost = costUsd(deps.modelName, result.completion.usage);
-  const entry: JournalEntry = { ...base, usage: result.completion.usage, costUsd: cost, result: judged.result, ...(judged.result === 'invalid' ? { calls: JSON.stringify(result.completion.calls).slice(0, CALLS_MAX) } : {}), ...(judged.question ? { question: judged.question } : {}), ...codeOf(judged.reply) };
+  const judged = judge(result, tools);
+  const cost = costUsd(deps.modelName, result.usage);
+  const entry: JournalEntry = { ...base, usage: result.usage, costUsd: cost, result: judged.result, ...(judged.result === 'invalid' ? { calls: JSON.stringify(result.calls).slice(0, CALLS_MAX) } : {}), ...(judged.question ? { question: judged.question } : {}), ...codeOf(judged) };
   await deps.store.record(entry);
   await spend(deps, cost, now);
   // La place réservée se rend ; le nouvel essai n'en a pas pris.

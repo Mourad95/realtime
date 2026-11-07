@@ -60,9 +60,13 @@ export interface JournalEntry {
   usage: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;
   costUsd: number;
   latencyMs: number;
-  result: 'commands' | 'refuse' | 'clarify' | 'invalid' | 'provider_error';
-  /** Le code rendu, ou l'erreur du fournisseur. */
+  result: 'commands' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error';
+  /** Le code rendu, la catégorie d'un refus du modèle (`none` sans catégorie), ou l'erreur du fournisseur. */
   code?: string;
+  /** Le `request_id` d'une erreur du fournisseur : la référence à donner au support d'Anthropic. */
+  providerRequestId?: string;
+  /** L'empreinte du préfixe mis en cache (`prefixOf`) : les écritures du cache se lisent par empreinte. */
+  prefix?: string;
   /** La question libre de `clarify` sur l'ancien catalogue, jamais renvoyée au client. */
   question?: string;
   retry?: string;

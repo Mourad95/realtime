@@ -34,6 +34,11 @@ describe('judge', () => {
     expect(run(...Array.from({ length: 6 }, () => ({ name: 'insert_note', input: { params } })))).toEqual(invalid);
   });
 
+  it('refus du modèle : hors sujet, même si des appels l’accompagnent, la catégorie gardée pour le journal', () => {
+    expect(judge({ calls: [tempo], usage, refusal: 'cyber' }, tools)).toEqual({ reply: { refuse: 'out_of_scope' }, result: 'refusal', refusal: 'cyber' });
+    expect(judge({ calls: [], usage, refusal: null }, tools)).toEqual({ reply: { refuse: 'out_of_scope' }, result: 'refusal', refusal: null });
+  });
+
   it('refuse et clarify seuls : un code, jamais le texte du modèle', () => {
     expect(run({ name: 'refuse', input: { params: { reason: 'out_of_scope' } } })).toEqual({ reply: { refuse: 'out_of_scope' }, result: 'refuse' });
     expect(run({ name: 'clarify', input: { params: { missing: 'lyric_change' } } })).toEqual({ reply: { clarify: 'lyric_change' }, result: 'clarify' });

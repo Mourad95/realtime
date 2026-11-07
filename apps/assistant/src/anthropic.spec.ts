@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -63,14 +63,43 @@ describe('anthropicClient', () => {
     expect(completion).toEqual({ calls: [], usage: { input: 5, cacheRead: 0, cacheWrite: 0, output: 1 } });
   });
 
-  it('surcharge : un seul nouvel essai, puis échec du fournisseur avec le statut', async () => {
+  it('surcharge : deux nouveaux essais, attente doublée, puis échec du fournisseur avec le dernier statut', async () => {
     const retried = fake(reply(529), reply(200, ok));
     await anthropicClient({ key: 'k', model: 'm', fetch: retried.fetchImpl, sleep: retried.sleep }).complete(request);
     expect(retried.sent).toHaveLength(2);
-    expect(retried.sleep).toHaveBeenCalledOnce();
+    expect(retried.sleep.mock.calls).toEqual([[500]]);
 
-    const busy = fake(reply(503), reply(429));
+    const busy = fake(reply(503), reply(500), reply(429));
     await expect(anthropicClient({ key: 'k', model: 'm', fetch: busy.fetchImpl, sleep: busy.sleep }).complete(request)).rejects.toThrow(new ProviderError('HTTP 429'));
+    expect(busy.sent).toHaveLength(3);
+    expect(busy.sleep.mock.calls).toEqual([[500], [1000]]);
+  });
+
+  it('429 : retry-after respecté ; une attente qui dépasse l’échéance n’est pas tentée', async () => {
+    const limited = (seconds: string) => new Response('{}', { status: 429, headers: { 'retry-after': seconds } });
+    const waits = fake(limited('3'), reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: waits.fetchImpl, sleep: waits.sleep, clock: () => 0 }).complete(request);
+    expect(waits.sleep.mock.calls).toEqual([[3000]]);
+
+    const tooLong = fake(limited(String(DEADLINE_MS / 1000)));
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: tooLong.fetchImpl, sleep: tooLong.sleep, clock: () => 0 }).complete(request)).rejects.toThrow('fournisseur : HTTP 429');
+    expect(tooLong.sent).toHaveLength(1);
+
+    const illisible = fake(limited('demain'), reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: illisible.fetchImpl, sleep: illisible.sleep }).complete(request);
+    expect(illisible.sleep.mock.calls).toEqual([[500]]);
+  });
+
+  it('l’échéance compte le temps passé : un nouvel essai qui finirait après n’est pas tenté', async () => {
+    let now = 0;
+    const late = fake(reply(529));
+    const slow: FetchLike = async (url, init) => {
+      now = DEADLINE_MS - 400;
+      return late.fetchImpl(url, init);
+    };
+    const client = anthropicClient({ key: 'k', model: 'm', fetch: slow, sleep: late.sleep, clock: () => now });
+    await expect(client.complete(request)).rejects.toThrow('fournisseur : HTTP 529');
+    expect(late.sleep).not.toHaveBeenCalled();
   });
 
   it('sortie coupée par max_tokens : aucun appel rendu, l’usage reste compté', async () => {
@@ -79,21 +108,59 @@ describe('anthropicClient', () => {
     expect(completion).toEqual({ calls: [], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 } });
   });
 
-  it('le corps d’une réponse en échec est libéré avant le nouvel essai et avant l’échec', async () => {
-    const cancelled: number[] = [];
-    const stream = (status: number) => new Response(new ReadableStream({ cancel: () => void cancelled.push(status) }), { status });
-    const http = fake(stream(529), stream(400));
-    await expect(anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete(request)).rejects.toThrow('fournisseur : HTTP 400');
-    expect(cancelled).toEqual([529, 400]);
+  it('refus du modèle : lu avant le contenu, aucun appel rendu, la catégorie gardée (null si absente)', async () => {
+    const refused = fake(reply(200, { ...ok, stop_reason: 'refusal', stop_details: { category: 'cyber' } }), reply(200, { content: [], usage: ok.usage, stop_reason: 'refusal' }));
+    const client = anthropicClient({ key: 'k', model: 'm', fetch: refused.fetchImpl });
+    expect(await client.complete(request)).toEqual({ calls: [], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 }, refusal: 'cyber' });
+    expect(await client.complete(request)).toMatchObject({ calls: [], refusal: null });
   });
 
-  it('une requête refusée ne se rejoue pas ; une erreur réseau rend son nom, jamais la clé', async () => {
-    const bad = fake(reply(400, { error: 'schema' }));
-    await expect(anthropicClient({ key: 'k', model: 'm', fetch: bad.fetchImpl }).complete(request)).rejects.toThrow('fournisseur : HTTP 400');
+  it('le corps d’une réponse rejouée est libéré avant le nouvel essai', async () => {
+    const cancelled: number[] = [];
+    const stream = (status: number) => new Response(new ReadableStream({ cancel: () => void cancelled.push(status) }), { status });
+    const http = fake(stream(529), reply(400));
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete(request)).rejects.toThrow('fournisseur : HTTP 400');
+    expect(cancelled).toEqual([529]);
+  });
+
+  it('une requête refusée ne se rejoue pas et garde son request_id, borné à sa forme', async () => {
+    const bad = fake(reply(400, { type: 'error', error: { type: 'invalid_request_error' }, request_id: 'req_011CSHoEeqs5C35K2UUqR7Fy' }));
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: bad.fetchImpl }).complete(request)).rejects.toMatchObject({ detail: 'HTTP 400', requestId: 'req_011CSHoEeqs5C35K2UUqR7Fy' });
     expect(bad.sent).toHaveLength(1);
 
+    // Pas de clone : l'annulation d'une branche de `tee` attend l'autre.
+    for (const odd of [() => reply(400, { request_id: 'req 1 <script>' }), () => new Response('<html>', { status: 502 })]) {
+      const http = fake(odd(), odd(), odd());
+      await expect(anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete(request)).rejects.toMatchObject({ requestId: undefined });
+    }
+  });
+
+  it('erreur réseau : rejouée sauf à l’échéance ; elle rend son nom, jamais la clé', async () => {
+    const reset = fake(new TypeError('fetch failed'), reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: reset.fetchImpl, sleep: reset.sleep }).complete(request);
+    expect(reset.sent).toHaveLength(2);
+
     const down = fake(Object.assign(new Error('x'), { name: 'TimeoutError' }));
-    await expect(anthropicClient({ key: 'secret', model: 'm', fetch: down.fetchImpl }).complete(request)).rejects.toMatchObject({ detail: 'TimeoutError' });
+    await expect(anthropicClient({ key: 'secret', model: 'm', fetch: down.fetchImpl, sleep: down.sleep }).complete(request)).rejects.toMatchObject({ detail: 'TimeoutError' });
+    expect(down.sent).toHaveLength(1);
+
+    let thrown = 0;
+    const throwing: FetchLike = async () => {
+      thrown++;
+      throw 'coupé';
+    };
+    await expect(anthropicClient({ key: 'k', model: 'm', fetch: throwing, sleep: async () => undefined }).complete(request)).rejects.toMatchObject({ detail: 'Error' });
+    expect(thrown).toBe(3);
+  });
+});
+
+describe('prefixOf', () => {
+  it('ne dépend que des outils et du système : le tour de l’utilisateur ne change pas l’empreinte', () => {
+    const digest = prefixOf(request);
+    expect(digest).toMatch(/^[0-9a-f]{12}$/);
+    expect(prefixOf({ ...request, turn: 'autre chose' })).toBe(digest);
+    expect(prefixOf({ ...request, tools: [] })).not.toBe(digest);
+    expect(prefixOf({ ...request, catalog: 'autre catalogue' })).not.toBe(digest);
   });
 });
 
