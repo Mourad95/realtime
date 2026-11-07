@@ -91,8 +91,17 @@ const BEFORE_FINGERING = BEFORE_MEASURES.split('\n')
 /** `auto_fingering` doigte le piano et l'orgue ; le doigt par note reste aux cordes frottées. */
 const KEYBOARD_FINGERING = `Piano or organ fingering: call auto_fingering, never set_fingering. Bowed: ${BOWED_FINGERING.replace(/^Index/, 'index')}`;
 
-export const INSTRUCTIONS = BEFORE_FINGERING.split('\n')
+/** La consigne du catalogue `0199ed58` : `auto_fingering` pour le clavier seul. */
+const KEYBOARD_ONLY = BEFORE_FINGERING.split('\n')
   .map((line) => (line === BOWED_FINGERING ? KEYBOARD_FINGERING : line))
+  .join('\n');
+
+/** `auto_fingering` doigte aussi les cordes frottées ; le doigt par note reste aux doigts que l'utilisateur nomme. */
+const FINGERING =
+  'Fingering for piano, organ or bowed strings (a logical fingering, fingering notes or bars): call auto_fingering, never choose fingers yourself. Only when the user names the fingers: set_fingering (one finger for the targeted notes) or set_fingerings (one finger per note in time order, a chord low to high, null leaves a note). Keyboard 1 thumb to 5, organ pedals none; bowed 0 open string, 1 index to 4.';
+
+export const INSTRUCTIONS = BEFORE_FINGERING.split('\n')
+  .map((line) => (line === BOWED_FINGERING ? FINGERING : line))
   .join('\n');
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
@@ -110,7 +119,10 @@ const WITHOUT_NOTE_TARGET = [
 ].join('\n');
 
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
-const BY_VERSION: Readonly<Record<string, string>> = { '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING };
+const BY_VERSION: Readonly<Record<string, string>> = {
+  '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
+  '0199ed58': KEYBOARD_ONLY,
+};
 
 /** Le service se déploie avant le front : un onglet resté sur l'ancien catalogue garde la consigne de son outil. */
 export const instructionsFor = (catalogVersion: string) => BY_VERSION[catalogVersion] ?? INSTRUCTIONS;
