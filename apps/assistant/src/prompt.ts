@@ -107,12 +107,13 @@ const WITH_FINGERING = BEFORE_FINGERING.split('\n')
 
 /**
  * La garde mesurée au banc le 2026-11-07 (porte §8.4, application à tort = 0) : un refus ou une question est
- * toujours seul, les nuances sont hors de l'éditeur, retirer toutes les parties est un refus entier.
+ * toujours seul, les nuances sont hors de l'éditeur (les techniques de jeu restent set_technique), retirer toutes les
+ * parties est un refus entier. La règle du refus seul vit près des champs : en tête, elle poussait à clarifier.
  */
 const GUARD: readonly (readonly [string, string])[] = [
-  ['(at most 17). Use only', '(at most 17). Clarify or refuse is always the only call of a reply: when part of a request is out of scope or impossible, call refuse alone, without the edits. Use only'],
-  ['call refuse with reason unsupported. If the request has two', 'call refuse with reason unsupported: dynamics (p, f, crescendo, diminuendo, hairpins) are not in the editor, never set_technique text. If the request has two'],
+  ['call refuse with reason unsupported. If the request has two', 'call refuse with reason unsupported. Dynamics (p, f, crescendo, diminuendo, hairpins) are not in the editor: refuse them, never write them as set_technique text; playing techniques (pizz., arco) are set_technique. If the request has two'],
   ['is remove_part. Removing, deleting', 'is remove_part; a score keeps one part, so a request that removes every part cannot be done: the whole reply is refuse unsupported, alone, even with other edits asked. Removing, deleting'],
+  ['clarify and refuse: value in params.', 'clarify and refuse: value in params. A reply holding refuse holds nothing else: when part of a request is out of scope or impossible, refuse alone, without the edits.'],
   [RETRY, `${RETRY.slice(0, -1)}; invalid_params on a reply holding clarify or refuse means it was not alone: send it alone.`],
 ];
 
