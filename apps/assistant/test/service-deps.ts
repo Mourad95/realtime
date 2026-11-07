@@ -39,13 +39,18 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
     remember: vi.fn<ServiceDeps['store']['remember']>(async () => undefined),
     settle: vi.fn<ServiceDeps['store']['settle']>(async () => ({ ...QUOTA, used: 4 })),
     spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
-    record: vi.fn<ServiceDeps['store']['record']>(async () => undefined),
+  };
+  const journal = {
+    record: vi.fn<ServiceDeps['journal']['record']>(async () => undefined),
+    recordBlocked: vi.fn<ServiceDeps['journal']['recordBlocked']>(async () => undefined),
+    mark: vi.fn<ServiceDeps['journal']['mark']>(async () => undefined),
   };
   const complete = vi.fn<(request: ModelRequest) => Promise<Completion>>(async () => ({ calls, usage }));
   let clock = 0;
   const all: ServiceDeps = {
     identify: vi.fn<ServiceDeps['identify']>(async () => USER),
     store,
+    journal,
     model: { complete },
     modelName: 'claude-haiku-5-5',
     monthlyBudgetUsd: 50,
@@ -55,5 +60,6 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
     clock: () => (clock += 250),
     ...rest,
   };
-  return { all, store, complete };
+  return { all, store, journal, complete };
 }
+
