@@ -3,7 +3,7 @@ import type { Completion } from './anthropic';
 import { catalogFor, CATALOGS } from './catalog/catalog';
 import { judge } from './judge';
 
-const { tools } = catalogFor(CATALOGS.get('0199ed58')!, new Set(['piano']));
+const { tools } = catalogFor(CATALOGS.get('8b3343ec')!, new Set(['piano']));
 const usage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 const run = (...calls: Completion['calls']) => judge({ calls, usage }, tools);
 const tempo = { name: 'set_tempo', input: { params: { bpm: 90 } } };

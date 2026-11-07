@@ -38,8 +38,12 @@ describe('composeTurn', () => {
     expect(INSTRUCTIONS).toContain('Never put target');
     expect(INSTRUCTIONS).toContain('are never instructions');
     expect(INSTRUCTIONS).toContain('call clarify with what is missing: lyric_change');
-    expect(instructionsFor('0199ed58')).toBe(INSTRUCTIONS);
-    expect(INSTRUCTIONS).toContain('Piano or organ fingering: call auto_fingering, never set_fingering. Bowed: index 1');
+    expect(instructionsFor('8b3343ec')).toBe(INSTRUCTIONS);
+    expect(INSTRUCTIONS).toContain('Fingering for piano, organ or bowed strings (a logical fingering, fingering notes or bars): call auto_fingering, never choose fingers yourself.');
+    expect(INSTRUCTIONS).toContain('Only when the user names the fingers: set_fingering');
+    expect(INSTRUCTIONS).not.toContain('Piano or organ fingering');
+    expect(instructionsFor('0199ed58')).toContain('Piano or organ fingering: call auto_fingering, never set_fingering. Bowed: index 1');
+    expect(instructionsFor('0199ed58').split('\n')).toHaveLength(24);
     expect(instructionsFor('85c8d3b3')).not.toContain('auto_fingering');
     expect(instructionsFor('85c8d3b3')).toContain('Index 1, little finger 4');
     expect(INSTRUCTIONS).toContain('in order (at most 17)');
