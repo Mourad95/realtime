@@ -66,10 +66,11 @@ type ContextPart = AssistantContextData['parts'][number];
 const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1).replace(/[\ud800-\udbff]$/, '')}…` : text);
 
 /**
- * Ce que JSON.stringify laisse brut et qui ferait sortir un texte de sa ligne ou du bloc `<score>`, ou y cacherait du texte
- * (sens d'écriture, largeur nulle, étiquettes U+E0000-E007F) : échappé en `\uXXXX`. ZWJ et ZWNJ restent, emoji composés et écritures en ont besoin.
+ * Ce que JSON.stringify laisse brut et qui ferait sortir un texte de sa ligne ou du bloc `<score>`, ou y cacherait du texte :
+ * tout ce qu'Unicode tient pour invisible (Default_Ignorable_Code_Point : sens d'écriture, largeur nulle, ZWJ, sélecteurs de
+ * variation, étiquettes). Échappé en `\uXXXX` par unité UTF-16, comme le fait JSON (RFC 8259 §7).
  */
-const RAW = /[\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff<>]|\udb40[\udc00-\udc7f]/g;
+const RAW = /[\u007f-\u009f\u2028\u2029<>\p{Default_Ignorable_Code_Point}]/gu;
 
 /**
  * Titre, compositeur et noms de parties viennent du fichier, souvent d'un tiers (Anthropic, « Mitigate jailbreaks »).

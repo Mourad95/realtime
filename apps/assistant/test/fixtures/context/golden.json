@@ -1204,7 +1204,7 @@
       "measureCount": 96,
       "parts": [
         {
-          "name": "P0‮󠁁​ é",
+          "name": "P0‮󠁁​󠄀 é",
           "type": "piano",
           "clefs": [
             "treble",
@@ -1223,7 +1223,7 @@
           "hidden": false
         },
         {
-          "name": "P2‮󠁁​ é",
+          "name": "P2‮󠁁​󠄀 é",
           "type": "choir",
           "clefs": [
             "treble"
@@ -1245,7 +1245,7 @@
           "hidden": false
         },
         {
-          "name": "P4‮󠁁​ é",
+          "name": "P4‮󠁁​󠄀 é",
           "type": "bass",
           "clefs": [
             "bass"
@@ -1269,6 +1269,6 @@
       ],
       "selection": null
     },
-    "text": "title: xxxxxxxxxxxxxxxxxxxxxx…\ncomposer: \"a\\u0085b\\u2029c\\u007f|d\"\ntime 4/4; tempo 94 quarter; key 1; measures 96\nparts:\n1 \"P0\\u202e\\udb40\\udc41\\u200b é\" | piano | staves treble,treble\n2 Famille 👨‍👩‍👧 | other | staves treble\n3 \"P2\\u202e\\udb40\\udc41\\u200b é\" | choir | staves treble\n4 Famille 👨‍👩‍👧 | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n5 \"P4\\u202e\\udb40\\udc41\\u200b é\" | bass | staves bass | tab both, tuning bstd, capo 0\n6 Famille 👨‍👩‍👧 | drums | staves percussion\nselection: none"
+    "text": "title: xxxxxxxxxxxxxxxxxxxxxx…\ncomposer: \"a\\u0085b\\u2029c\\u007f|d\"\ntime 4/4; tempo 94 quarter; key 1; measures 96\nparts:\n1 \"P0\\u202e\\udb40\\udc41\\u200b\\udb40\\udd00 é\" | piano | staves treble,treble\n2 \"Famille 👨\\u200d👩\\u200d👧\" | other | staves treble\n3 \"P2\\u202e\\udb40\\udc41\\u200b\\udb40\\udd00 é\" | choir | staves treble\n4 \"Famille 👨\\u200d👩\\u200d👧\" | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n5 \"P4\\u202e\\udb40\\udc41\\u200b\\udb40\\udd00 é\" | bass | staves bass | tab both, tuning bstd, capo 0\n6 \"Famille 👨\\u200d👩\\u200d👧\" | drums | staves percussion\nselection: none"
   }
 ]
