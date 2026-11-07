@@ -62,13 +62,27 @@ describe('anthropicClient', () => {
       output_config: { effort: 'medium' },
       messages: [{ role: 'user', content: request.turn }],
     });
-    expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } } }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 } });
+    expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't1' }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 }, content: ok.content });
+  });
+
+  it('un tour de suite renvoie le tour du modèle tel quel, puis ses appels en erreur, dans le temps laissé', async () => {
+    const http = fake(reply(200, ok));
+    const results = [{ type: 'tool_result' as const, tool_use_id: 't1', is_error: true as const, content: 'Not applied' }];
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, followUp: { content: ok.content, results }, budgetMs: 12_000 });
+    expect(timeout).toHaveBeenCalledWith(12_000);
+    timeout.mockRestore();
+    expect(JSON.parse(http.sent[0]!.init.body as string).messages).toEqual([
+      { role: 'user', content: request.turn },
+      { role: 'assistant', content: ok.content },
+      { role: 'user', content: results },
+    ]);
   });
 
   it('un usage sans champs de cache compte zéro', async () => {
     const http = fake(reply(200, { content: [], usage: { input_tokens: 5, output_tokens: 1 } }));
     const completion = await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl }).complete(request);
-    expect(completion).toEqual({ calls: [], usage: { input: 5, cacheRead: 0, cacheWrite: 0, output: 1 } });
+    expect(completion).toEqual({ calls: [], usage: { input: 5, cacheRead: 0, cacheWrite: 0, output: 1 }, content: [] });
   });
 
   it('surcharge : deux nouveaux essais, attente doublée, puis échec du fournisseur avec le dernier statut', async () => {

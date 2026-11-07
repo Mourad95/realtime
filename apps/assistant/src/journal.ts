@@ -60,6 +60,8 @@ export interface JournalEntry {
   retry?: string;
   /** Les appels du modèle quand le juge les refuse, bornés : la seule trace de ce qu'il a voulu faire. */
   calls?: string;
+  /** Les appels d'un premier tour qui joignait `refuse` ou `clarify` à d'autres, bornés : il a été renvoyé une fois au modèle. */
+  notAlone?: string;
   /** Les noms des commandes rendues, entiers : la base des statistiques. */
   commands?: string[];
   /** Les commandes rendues, bornées à `ANSWER_MAX`. */

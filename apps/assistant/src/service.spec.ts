@@ -219,6 +219,41 @@ describe('scoreEdit', () => {
     expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
   });
 
+  describe('un refus joint à une édition repart une fois au modèle', () => {
+    const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }] };
+    const alone = { calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r2' }], usage };
+
+    it('le second tour rend le refus seul : à l’écran, coûts additionnés, premier tour au journal', async () => {
+      const { all, journal, complete } = deps();
+      complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce(alone);
+      expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'unsupported', quota: QUOTA } });
+      expect(complete).toHaveBeenCalledTimes(2);
+      const [first, second] = complete.mock.calls.map(([request]) => request);
+      expect(second).toEqual({ ...first, followUp: { content: mixed.content, results: [expect.objectContaining({ tool_use_id: 't', is_error: true }), expect.objectContaining({ tool_use_id: 'r', is_error: true })] }, budgetMs: expect.any(Number) });
+      expect(second!.budgetMs).toBeLessThan(30_000);
+      expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'unsupported', usage: { input: 1200, cacheRead: 4600, cacheWrite: 0, output: 300 }, notAlone: expect.stringContaining('"name":"set_tempo"') }));
+    });
+
+    it('un second tour encore mêlé, ou en échec chez le fournisseur : « pas compris », sans troisième tour', async () => {
+      const again = deps();
+      again.complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce(mixed);
+      expect(await scoreEdit(again.all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
+      expect(again.complete).toHaveBeenCalledTimes(2);
+      const failed = deps();
+      failed.complete.mockResolvedValueOnce(mixed).mockRejectedValueOnce(new ProviderError('HTTP 529'));
+      expect(await scoreEdit(failed.all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
+      expect(failed.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'invalid', usage, notAlone: expect.any(String) }));
+    });
+
+    it('sans MIN_ATTEMPT_MS avant l’échéance, pas de second tour', async () => {
+      let clock = 0;
+      const { all, complete } = deps({ clock: () => (clock += 28_000) });
+      complete.mockResolvedValueOnce(mixed);
+      expect((await scoreEdit(all, body(), 'c')).body).toMatchObject({ refuse: 'not_understood' });
+      expect(complete).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('une erreur du fournisseur sans request_id : journalisée sans le champ', async () => {
     const { all, journal, complete } = deps();
     complete.mockRejectedValueOnce(new ProviderError('TimeoutError'));
