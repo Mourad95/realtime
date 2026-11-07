@@ -1,10 +1,12 @@
-import { Inject, Injectable, Logger, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap, type OnApplicationShutdown, type OnModuleDestroy } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
 import { anthropicClient } from './anthropic';
+import { JournalArchive, scheduleArchive } from './archive';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
 import { identityClient } from './identity';
-import { applied, readQuota, scoreEdit } from './service';
+import { AssistantJournal } from './journal';
+import { applied, readQuota, scoreEdit, undone } from './service';
 import { postToSlack } from './slack/slack-webhook';
 import { AssistantStore } from './store';
 
@@ -17,6 +19,28 @@ export class MongoLifecycle implements OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
     await this.client.close();
   }
+}
+
+/** L'archive du journal : ses index au démarrage, un passage tout de suite puis toutes les six heures, arrêtée avant la fermeture du client. */
+@Injectable()
+export class ArchiveLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
+  private stop?: () => void;
+
+  constructor(@Inject(JournalArchive) private readonly archive: JournalArchive) {}
+
+  onApplicationBootstrap(): void {
+    this.stop = scheduleArchive(this.archive, new Logger('archive'));
+  }
+
+  onModuleDestroy(): void {
+    this.stop?.();
+  }
+}
+
+export async function createArchive(config: AssistantConfig, client: MongoClient): Promise<JournalArchive> {
+  const archive = new JournalArchive(client.db(config.db));
+  await archive.ensureIndexes();
+  return archive;
 }
 
 export async function connectMongo(config: AssistantConfig): Promise<MongoClient> {
@@ -34,17 +58,21 @@ export function createAlert(config: AssistantConfig, logger: Logger) {
   };
 }
 
-/** Une écriture de compteur en échec : le journal seul, sans alerte, une panne Mongo en produirait une par tour. */
+/** Une écriture de compteur ou de journal en échec : le log seul, sans alerte, une panne Mongo en produirait une par tour. */
 export function createFailureLog(logger: Logger) {
   return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
 }
 
 export async function createAssistant(config: AssistantConfig, client: MongoClient): Promise<AssistantHandlers> {
-  const store = new AssistantStore(client.db(config.db));
+  const db = client.db(config.db);
+  const store = new AssistantStore(db);
+  const journal = new AssistantJournal(db);
   await store.ensureIndexes();
+  await journal.ensureIndexes();
   const deps = {
     identify: identityClient(config.hubApiUrl),
     store,
+    journal,
     model: anthropicClient({ key: config.anthropicKey, model: config.model }),
     modelName: config.model,
     monthlyBudgetUsd: config.monthlyBudgetUsd,
@@ -53,7 +81,12 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     now: () => new Date(),
     clock: () => performance.now(),
   };
-  return { scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie), quota: (cookie) => readQuota(deps, cookie), applied: (raw, cookie) => applied(deps, raw, cookie) };
+  return {
+    scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie),
+    quota: (cookie) => readQuota(deps, cookie),
+    applied: (raw, cookie) => applied(deps, raw, cookie),
+    undone: (raw, cookie) => undone(deps, raw, cookie),
+  };
 }
 
 @Module({
@@ -62,6 +95,8 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     { provide: CONFIG, useFactory: () => readConfig(process.env) },
     { provide: MongoClient, useFactory: connectMongo, inject: [CONFIG] },
     MongoLifecycle,
+    { provide: JournalArchive, useFactory: createArchive, inject: [CONFIG, MongoClient] },
+    ArchiveLifecycle,
     { provide: ASSISTANT, useFactory: createAssistant, inject: [CONFIG, MongoClient] },
   ],
 })

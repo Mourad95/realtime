@@ -1,0 +1,104 @@
+import type { Db } from 'mongodb';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import type { AssistantContextData } from './context/context';
+import { ANSWER_MAX, AssistantJournal, answerOf, JOURNAL_TTL_S, shapeOf, type JournalEntry } from './journal';
+
+const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: AssistantContextData }[];
+const at = (iso: string) => new Date(iso);
+
+const entry = (over: Partial<JournalEntry> = {}): JournalEntry => ({
+  at: at('2026-11-05T10:00:00Z'),
+  userId: 'u',
+  requestId: 'r1',
+  history: 0,
+  plan: 'free',
+  catalogVersion: '8b3343ec',
+  model: 'm',
+  shape: { measures: 4, parts: ['piano'], selection: null, notesSent: 0 },
+  usage: null,
+  costUsd: 0,
+  latencyMs: 3,
+  result: 'commands',
+  request: 'tempo 90',
+  ...over,
+});
+
+type Doc = JournalEntry & { _id: number };
+
+/** Le journal en mémoire : insertion, index, et la mise à jour du plus récent des documents filtrés. */
+function memoryJournal() {
+  const docs: Doc[] = [];
+  const matches = (doc: Doc, filter: Record<string, unknown>) => Object.entries(filter).every(([key, want]) => doc[key as keyof Doc] === want);
+  const collection = {
+    createIndex: vi.fn<(keys: unknown, options?: unknown) => Promise<string>>(async () => 'ok'),
+    insertOne: async (doc: JournalEntry) => {
+      docs.push({ ...doc, _id: docs.length });
+      return { acknowledged: true };
+    },
+    findOneAndUpdate: async (filter: Record<string, unknown>, update: { $set: Record<string, unknown> }, options: { sort: { at: -1 } }) => {
+      expect(options.sort).toEqual({ at: -1 });
+      const latest = docs.filter((doc) => matches(doc, filter)).sort((one, other) => other.at.getTime() - one.at.getTime())[0];
+      if (latest) Object.assign(latest, update.$set);
+      return latest ?? null;
+    },
+  };
+  const db = { collection: (name: string) => (name === 'assistant_journal' ? collection : undefined) } as unknown as Db;
+  return { journal: new AssistantJournal(db), docs, collection };
+}
+
+describe('AssistantJournal', () => {
+  it('index : 30 jours à chaud, les tours d’un utilisateur, et la demande qu’un signal du front vient marquer', async () => {
+    const { journal, collection } = memoryJournal();
+    await journal.ensureIndexes();
+    expect(JOURNAL_TTL_S).toBe(30 * 24 * 3600);
+    expect(collection.createIndex.mock.calls).toEqual([
+      [{ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S }],
+      [{ userId: 1, at: -1 }],
+      [{ userId: 1, requestId: 1, at: -1 }],
+    ]);
+  });
+
+  it('un document par tour', async () => {
+    const { journal, docs } = memoryJournal();
+    await journal.record(entry());
+    expect(docs).toEqual([{ ...entry(), _id: 0 }]);
+  });
+
+  it('appliquée puis annulée : le dernier essai qui a rendu des commandes est marqué, pas un autre tour ni un autre utilisateur', async () => {
+    const { journal, docs } = memoryJournal();
+    await journal.record(entry({ result: 'invalid', at: at('2026-11-05T10:00:00Z') }));
+    await journal.record(entry({ at: at('2026-11-05T10:00:01Z') }));
+    await journal.record(entry({ retry: 'invalid_params', at: at('2026-11-05T10:00:02Z') }));
+    await journal.record(entry({ userId: 'autre' }));
+    await journal.record(entry({ requestId: 'r2' }));
+    await journal.mark('u', 'r1', 'appliedAt', at('2026-11-05T10:00:03Z'));
+    await journal.mark('u', 'r1', 'undoneAt', at('2026-11-05T10:01:00Z'));
+    expect(docs.map(({ appliedAt, undoneAt }) => [appliedAt?.toISOString(), undoneAt?.toISOString()])).toEqual([
+      [undefined, undefined],
+      [undefined, undefined],
+      ['2026-11-05T10:00:03.000Z', '2026-11-05T10:01:00.000Z'],
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+  });
+});
+
+describe('forme du tour', () => {
+  it('la forme de la partition, jamais son contenu : mesures, types des parties, sélection, notes jointes', () => {
+    const context = golden[0]!.data;
+    const shape = shapeOf(context);
+    expect(shape).toEqual({ measures: 65, parts: ['gtrA'], selection: { notes: 3, measures: 1 }, notesSent: 0 });
+    const selected = shapeOf({ ...context, selection: { notes: 12, fromMeasure: 3, toMeasure: 6, parts: [1] }, notes: [{ measure: 3, part: 1, staff: 1, text: 'C4 q' }] });
+    expect(selected).toMatchObject({ selection: { notes: 12, measures: 4 }, notesSent: 1 });
+    expect(shapeOf({ ...context, selection: null }).selection).toBeNull();
+    expect(JSON.stringify(shape)).not.toContain(context.title);
+  });
+
+  it('la réponse rendue, compacte et bornée', () => {
+    const commands = [{ command: 'set_tempo', params: { bpm: 90 } }];
+    expect(answerOf(commands)).toBe('[{"command":"set_tempo","params":{"bpm":90}}]');
+    expect(answerOf([{ command: 'write_notes', params: { text: 'x'.repeat(5000) } }])).toHaveLength(ANSWER_MAX);
+  });
+});

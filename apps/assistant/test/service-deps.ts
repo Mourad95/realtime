@@ -1,0 +1,63 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { vi } from 'vitest';
+import type { Completion, ModelRequest } from '../src/anthropic';
+import type { IdentityResult } from '../src/identity';
+import type { ServiceDeps } from '../src/service';
+
+/** Les dépendances du service en doublures, partagées par ses fichiers de tests. */
+
+const golden = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
+
+export const NOW = new Date('2026-11-05T10:00:00Z');
+export const usage = { input: 600, cacheRead: 2300, cacheWrite: 0, output: 150 };
+export const USER: IdentityResult = { kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null } };
+export const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
+export const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
+
+export const body = (over: Record<string, unknown> = {}) => ({
+  catalogVersion: '8b3343ec',
+  partKinds: ['piano'],
+  context: golden[0]!.data,
+  history: [],
+  request: 'tempo 90',
+  requestId: REQUEST_ID,
+  ...over,
+});
+
+export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {}) {
+  const { calls = [{ name: 'set_tempo', input: { params: { bpm: 90 } } }], ...rest } = over;
+  const store = {
+    spent: vi.fn<ServiceDeps['store']['spent']>(async () => 0),
+    quota: vi.fn<ServiceDeps['store']['quota']>(async () => QUOTA),
+    throttle: vi.fn<ServiceDeps['store']['throttle']>(async () => null),
+    reserve: vi.fn<ServiceDeps['store']['reserve']>(async () => ({ ...QUOTA, used: 4 })),
+    releaseSlot: vi.fn<ServiceDeps['store']['releaseSlot']>(async () => undefined),
+    claimRetry: vi.fn<ServiceDeps['store']['claimRetry']>(async () => false),
+    releaseRetry: vi.fn<ServiceDeps['store']['releaseRetry']>(async () => undefined),
+    remember: vi.fn<ServiceDeps['store']['remember']>(async () => undefined),
+    settle: vi.fn<ServiceDeps['store']['settle']>(async () => ({ ...QUOTA, used: 4 })),
+    spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
+  };
+  const journal = {
+    record: vi.fn<ServiceDeps['journal']['record']>(async () => undefined),
+    mark: vi.fn<ServiceDeps['journal']['mark']>(async () => undefined),
+  };
+  const complete = vi.fn<(request: ModelRequest) => Promise<Completion>>(async () => ({ calls, usage }));
+  let clock = 0;
+  const all: ServiceDeps = {
+    identify: vi.fn<ServiceDeps['identify']>(async () => USER),
+    store,
+    journal,
+    model: { complete },
+    modelName: 'claude-haiku-5-5',
+    monthlyBudgetUsd: 50,
+    alert: vi.fn<ServiceDeps['alert']>(async () => undefined),
+    logFailure: vi.fn<ServiceDeps['logFailure']>(),
+    now: () => NOW,
+    clock: () => (clock += 250),
+    ...rest,
+  };
+  return { all, store, journal, complete };
+}
+

@@ -1,6 +1,6 @@
 import type { Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { AssistantStore, DAY_MAX, HOUR_MAX, JOURNAL_TTL_S, MONTHLY, periodEnd, type JournalEntry } from './store';
+import { AssistantStore, DAY_MAX, HOUR_MAX, MONTHLY, periodEnd } from './store';
 
 type Doc = Record<string, unknown> & { _id: string };
 type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
@@ -56,7 +56,7 @@ function memoryCollection() {
 }
 
 function setup() {
-  const collections = { assistant_quota: memoryCollection(), assistant_budget: memoryCollection(), assistant_journal: memoryCollection() };
+  const collections = { assistant_quota: memoryCollection(), assistant_budget: memoryCollection() };
   const db = { collection: (name: keyof typeof collections) => collections[name] } as unknown as Db;
   return { store: new AssistantStore(db), ...collections };
 }
@@ -66,12 +66,10 @@ const at = (iso: string) => new Date(iso);
 const turn = (requestId: string, request = 'tempo 90') => ({ requestId, request });
 
 describe('AssistantStore', () => {
-  it('index : expiration des compteurs, journal gardé 30 jours', async () => {
-    const { store, assistant_quota, assistant_journal } = setup();
+  it('index : expiration des compteurs', async () => {
+    const { store, assistant_quota } = setup();
     await store.ensureIndexes();
-    expect(assistant_quota.createIndex).toHaveBeenCalledWith({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    expect(assistant_journal.createIndex).toHaveBeenCalledWith({ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S });
-    expect(JOURNAL_TTL_S).toBe(2_592_000);
+    expect(assistant_quota.createIndex.mock.calls).toEqual([[{ expiresAt: 1 }, { expireAfterSeconds: 0 }]]);
   });
 
   it('quota par plan, remis à zéro avec les crédits de transcription', async () => {
@@ -221,12 +219,5 @@ describe('AssistantStore', () => {
     expect(await store.spend(1, NOW, 40)).toBe(false);
     expect(await store.spent(NOW)).toBe(46);
     expect(await store.spent(at('2026-12-01T00:00:00Z'))).toBe(0);
-  });
-
-  it('journal : un document par tour', async () => {
-    const { store, assistant_journal } = setup();
-    const entry: JournalEntry = { at: NOW, userId: 'u', catalogVersion: '2e3be3ac', model: 'm', usage: null, costUsd: 0, latencyMs: 3, result: 'provider_error', code: 'HTTP 500', request: 'tempo 90' };
-    await store.record(entry);
-    expect(assistant_journal.insertOne).toHaveBeenCalledWith(entry);
   });
 });

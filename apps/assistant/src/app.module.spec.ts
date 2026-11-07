@@ -2,7 +2,8 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { connectMongo, createAlert, createAssistant, createFailureLog, MongoLifecycle } from './app.module';
+import { JournalArchive } from './archive';
+import { ArchiveLifecycle, connectMongo, createAlert, createArchive, createAssistant, createFailureLog, MongoLifecycle } from './app.module';
 import type { AssistantConfig } from './config';
 
 const CONFIG_VALUE: AssistantConfig = {
@@ -36,13 +37,33 @@ describe('câblage', () => {
       const { client, db, createIndex } = fakeClient();
       const handlers = await createAssistant(CONFIG_VALUE, client);
       expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant']);
-      expect(createIndex).toHaveBeenCalledTimes(3);
+      expect(createIndex).toHaveBeenCalledTimes(4);
       expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
       expect(await handlers.applied({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.undone({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it('createArchive pose l’index de l’archive ; ArchiveLifecycle archive au démarrage et s’arrête avant la fermeture', async () => {
+    const { client, createIndex } = fakeClient();
+    const archive = await createArchive(CONFIG_VALUE, client);
+    expect(archive).toBeInstanceOf(JournalArchive);
+    expect(createIndex).toHaveBeenCalledWith({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    vi.useFakeTimers();
+    try {
+      const run = vi.spyOn(archive, 'run').mockResolvedValue([]);
+      const lifecycle = new ArchiveLifecycle(archive);
+      lifecycle.onApplicationBootstrap();
+      expect(run).toHaveBeenCalledTimes(1);
+      lifecycle.onModuleDestroy();
+      await vi.advanceTimersByTimeAsync(24 * 3600 * 1000);
+      expect(run).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
     }
   });
 
