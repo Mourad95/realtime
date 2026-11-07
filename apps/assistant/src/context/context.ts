@@ -17,9 +17,9 @@ const PARTS_MAX = 64;
 
 const count = (max: number) => z.number().int().min(0).max(max);
 
-/** Plafonds de `commands/scoreNotes.ts` et `commands/barNotation.ts` : les notes ne comptent pas dans `CONTEXT_MAX`. */
-export const NOTES_ENTRIES = 96;
-export const NOTES_MAX = 6000;
+/** Plafonds d'une lecture, les plus hauts (`commands/readNotes.ts`), et de `commands/barNotation.ts` : les notes ne comptent pas dans `CONTEXT_MAX`. */
+export const NOTES_ENTRIES = 360;
+export const NOTES_MAX = 24_000;
 const BAR_MAX = 400;
 const STAVES_MAX = 4;
 
@@ -46,6 +46,8 @@ export const contextSchema = z.object({
         clefs: z.array(z.string().max(16)).max(4),
         tab: z.object({ mode: z.string().max(16), tuning: z.string().max(64), capo: count(24) }).nullable(),
         hidden: z.boolean(),
+        /** La partie que la demande vient d'ajouter, marquée par le front à la relance. */
+        added: z.boolean().optional(),
       }),
     )
     .max(PARTS_MAX),
@@ -66,7 +68,7 @@ const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_M
 
 function partLine(part: ContextPart, index: number): string {
   const tab = part.tab ? `tab ${part.tab.mode}, tuning ${part.tab.tuning}, capo ${part.tab.capo}` : null;
-  const fields = [`${index + 1} ${clip(part.name)}`, part.type, `staves ${part.clefs.join(',')}`, tab, part.hidden ? 'hidden' : null];
+  const fields = [`${index + 1} ${clip(part.name)}`, part.type, `staves ${part.clefs.join(',')}`, tab, part.hidden ? 'hidden' : null, part.added ? 'new, just added' : null];
   return fields.filter((field) => field !== null).join(' | ');
 }
 

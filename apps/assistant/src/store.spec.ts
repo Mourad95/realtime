@@ -7,8 +7,9 @@ type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unk
 
 const test = (value: unknown, want: unknown) => {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
-  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number };
+  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number; $ne?: unknown };
   if (op.$in) return op.$in.includes(value);
+  if ('$ne' in op) return value !== op.$ne;
   if (op.$lt !== undefined) return typeof value === 'number' && value < op.$lt;
   return typeof value === 'number' && value > op.$gt!;
 };
@@ -113,16 +114,28 @@ describe('AssistantStore', () => {
     expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
   });
 
-  it('le nouvel essai d’une demande comptée se prend une fois, avec le même texte, et se rend', async () => {
+  it('les nouveaux essais d’une demande comptée se prennent trois fois (place créée, lecture, correction), avec le même texte, et se rendent', async () => {
     const { store, assistant_quota } = setup();
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.remember('u', turn('r1'), NOW);
     expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
     expect(await store.claimRetry('u', turn('r1', 'autre chose'))).toBe(false);
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.releaseRetry('u', 'r1');
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+  });
+
+  it('une demande retenue avant le compteur de nouveaux essais garde ses nouveaux essais', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    delete assistant_quota.docs.get('u:r:r1')!.retries;
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
   });
 
   it('un identifiant réemployé pour une autre demande perd son nouvel essai gratuit', async () => {

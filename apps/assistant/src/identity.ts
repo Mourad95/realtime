@@ -8,7 +8,7 @@ import type { FetchLike } from './anthropic';
  * jeton et ne reçoit jamais `JWT_SECRET`.
  */
 
-/** Avec `DEADLINE_MS` du modèle : 17 s au plus, sous les 20 s du navigateur. */
+/** Avec `DEADLINE_MS` du modèle : 33 s au plus, sous les 36 s du navigateur (`hub/front` `chopyClient.ts`, `CHOPY_TIMEOUT_MS`). */
 export const IDENTITY_TIMEOUT_MS = 3_000;
 
 /** `renewsAt` : la prochaine recharge des crédits de transcription, où le quota de Chopy repart ; nul sans abonnement qui recharge. */

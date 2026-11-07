@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONTEXT_MAX, contextSchema, renderAssistantContext, type AssistantContextData } from './context';
+import { CONTEXT_MAX, contextSchema, NOTES_ENTRIES, renderAssistantContext, type AssistantContextData } from './context';
 
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context/golden.json'), 'utf8')) as { data: AssistantContextData; text: string }[];
 
@@ -41,10 +41,10 @@ describe('contexte', () => {
 
   it('borne les notes en nombre et en taille totale, comme le front', () => {
     const entry = { measure: 1, part: 1, staff: 1, text: '1@1:C4/q' };
-    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: 97 }, () => entry) }).success).toBe(false);
+    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: NOTES_ENTRIES + 1 }, () => entry) }).success).toBe(false);
     const long = { ...entry, text: Array.from({ length: 40 }, (_, index) => `${index + 1}@1:C4/q`).join(' ') };
     expect(long.text.length).toBeLessThanOrEqual(400);
-    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: 24 }, () => long) }).success).toBe(false);
+    expect(contextSchema.safeParse({ ...base, notes: Array.from({ length: NOTES_ENTRIES }, () => long) }).success).toBe(false);
   });
 
   it('refuse un champ hors bornes', () => {
