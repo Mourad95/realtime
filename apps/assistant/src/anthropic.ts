@@ -204,7 +204,8 @@ export function anthropicClient(options: ClientOptions): ModelClient {
   };
   return {
     async complete(request) {
-      const budget = request.budgetMs ?? DEADLINE_MS;
+      // `budgetMs` se calcule sur performance.now(), fractionnaire ; AbortSignal.timeout refuse tout non-entier (ERR_OUT_OF_RANGE).
+      const budget = Math.floor(request.budgetMs ?? DEADLINE_MS);
       const deadline = clock() + budget;
       const signal = AbortSignal.timeout(budget);
       const payload = JSON.stringify(body(model, request));
