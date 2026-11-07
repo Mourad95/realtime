@@ -6,6 +6,7 @@ step_diatonic(target:S|M|P; steps:int -14..14) — steps ≠ 0 ; la note prend l
 set_accidental(target:S|M; accidental:sharp|flat) — une note naturelle monte (sharp) ou descend (flat) d'un demi-ton ; une note altérée de l'autre signe change d'orthographe sans changer de son
 set_duration(target:S|M; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — la voix reste remplie : la note suivante raccourcit ou un silence comble
 set_tie(target:S|M; on:bool; across?:bool) — liaison de prolongation vers la note suivante de la voix ; sans même hauteur à la suite, refus si aucune liaison n'est possible ; retirer vise la note de départ ou d'arrivée ; across : seulement celles qui traversent une barre de mesure de la cible, celle de deux mesures entre elles, sinon celle qui sort de la mesure ou y arrive ; pas sur la batterie
+merge_tied(target:S|M) — réunit en une seule note, de leur durée totale, les notes liées visées dans une même mesure ; la plage n'a qu'à toucher une note de la chaîne ; une mesure entière réunit toutes ses chaînes ; refus si aucune
 set_alter(target:S|M; alter:int -2..2) — altération posée sur le degré écrit (-2 double bémol, -1 bémol, 0 bécarre, 1 dièse, 2 double dièse), la hauteur suit ; pas sur la batterie
 to_rest(target:S|M)
 to_note(target:S|M) — le silence prend la hauteur de la note qui le précède ; pas sur la batterie
@@ -15,6 +16,7 @@ set_mark(target:S|M; mark:harm|harmA|open|spicc|down|up|stacc|ten|acc|marc|breat
 set_technique(target:S|M; text:text 1..40; on:bool) — le texte de jeu se pose sur la PREMIÈRE note visée seulement ; en mesures, `part` est requis
 move_notes(target:S|M; toPart:int >=1; toStaff:int >=1) — instant, durée et hauteur gardés ; tout ou rien : si une note ne se pose pas entière, refus
 insert_note(part:int >=1; measure:int >=1; beat:num >=1; staff:int >=1; step:C|D|E|F|G|A|B; octave:int 0..8; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — beat en unités du dénominateur, base 1, fraction permise (2.5 = la croche après le 2e temps) ; la note prend l'altération de l'armure et remplace ce qui la couvre ; pas sur la batterie (insert_drum)
+write_notes(part:int >=1; staff:int >=1; bars:object[] >=1) — remplace toute la mesure de cette portée, autres voix comprises ; notes dans la notation de <score> : temps facultatif, hauteur écrite, ~ liaison vers la note suivante, f doigté, /durée (w h q e s t, . pointée) ; r/durée silence ; rest mesure vide
 set_title(text:text 1..120)
 set_composer(text:text 0..120) — texte vide : retire le compositeur
 set_tempo(bpm:int 30..240) — battements par minute dans l'unité de temps de la partition

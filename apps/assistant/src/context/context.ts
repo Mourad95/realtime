@@ -17,6 +17,20 @@ const PARTS_MAX = 64;
 
 const count = (max: number) => z.number().int().min(0).max(max);
 
+/** Plafonds de `commands/scoreNotes.ts` et `commands/barNotation.ts` : les notes ne comptent pas dans `CONTEXT_MAX`. */
+export const NOTES_ENTRIES = 96;
+export const NOTES_MAX = 6000;
+const BAR_MAX = 400;
+const STAVES_MAX = 4;
+
+/** La notation de `renderBar`, seule admise : ces lignes partent au modèle, un client forgé n'y glisse pas de texte libre. */
+const NUMBER = String.raw`\d+(?:\.\d+)?`;
+const DURATION = `(?:[whqest]\\.?|${NUMBER})`;
+const PITCH = String.raw`[A-G](?:bb|b|##|#)?-?\d{1,2}~?(?:f\d)?`;
+const VOICE = `${PITCH}(?:,${PITCH})*/${DURATION}`;
+const TOKEN = `(?:\\d+@${NUMBER}:${VOICE}(?:\\+${VOICE})*|r@${NUMBER}/${DURATION})`;
+const BAR = new RegExp(`^(?:rest|${TOKEN}(?: ${TOKEN})*(?: …)?)$`);
+
 export const contextSchema = z.object({
   title: z.string().max(FIELD_MAX),
   composer: z.string().max(FIELD_MAX),
@@ -38,6 +52,11 @@ export const contextSchema = z.object({
   selection: z
     .object({ notes: count(1_000_000), fromMeasure: count(10_000), toMeasure: count(10_000), parts: z.array(count(PARTS_MAX)).max(PARTS_MAX) })
     .nullable(),
+  notes: z
+    .array(z.object({ measure: count(10_000), part: count(PARTS_MAX), staff: count(STAVES_MAX), text: z.string().max(BAR_MAX).regex(BAR) }))
+    .max(NOTES_ENTRIES)
+    .refine((notes) => notes.reduce((total, { text }) => total + text.length, 0) <= NOTES_MAX)
+    .optional(),
 });
 
 export type AssistantContextData = z.infer<typeof contextSchema>;
@@ -70,6 +89,10 @@ function fitParts(lines: string[], head: string[], tail: string[]): string[] {
   return kept;
 }
 
+/** Hors du plafond de la base : sans notes, le contexte ne change pas d'un caractère. */
+const notesLines = (notes: AssistantContextData['notes'] = []): string[] =>
+  notes.length ? ['notes:', ...notes.map(({ measure, part, staff, text }) => `m${measure} p${part} s${staff}: ${text}`)] : [];
+
 export function renderAssistantContext(data: AssistantContextData): string {
   const { time, tempo } = data;
   const head = [
@@ -79,5 +102,5 @@ export function renderAssistantContext(data: AssistantContextData): string {
     'parts:',
   ];
   const tail = [selectionLine(data)];
-  return [...head, ...fitParts(data.parts.map(partLine), head, tail), ...tail].join('\n');
+  return [...head, ...fitParts(data.parts.map(partLine), head, tail), ...tail, ...notesLines(data.notes)].join('\n');
 }
