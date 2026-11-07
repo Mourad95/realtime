@@ -64,9 +64,15 @@ type ContextPart = AssistantContextData['parts'][number];
 
 const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1)}…` : text);
 
+/**
+ * Titre, compositeur et noms de parties viennent du fichier, souvent d'un tiers : rendus en chaîne JSON, `<` et `>`
+ * échappés, un saut de ligne, une balise ou un « | » n'en sortent pas (Anthropic, « Mitigate jailbreaks »).
+ */
+const quoted = (text: string) => JSON.stringify(clip(text)).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+
 function partLine(part: ContextPart, index: number): string {
   const tab = part.tab ? `tab ${part.tab.mode}, tuning ${part.tab.tuning}, capo ${part.tab.capo}` : null;
-  const fields = [`${index + 1} ${clip(part.name)}`, part.type, `staves ${part.clefs.join(',')}`, tab, part.hidden ? 'hidden' : null];
+  const fields = [`${index + 1} ${quoted(part.name)}`, part.type, `staves ${part.clefs.join(',')}`, tab, part.hidden ? 'hidden' : null];
   return fields.filter((field) => field !== null).join(' | ');
 }
 
@@ -96,8 +102,8 @@ const notesLines = (notes: AssistantContextData['notes'] = []): string[] =>
 export function renderAssistantContext(data: AssistantContextData): string {
   const { time, tempo } = data;
   const head = [
-    `title: ${clip(data.title)}`,
-    `composer: ${clip(data.composer)}`,
+    `title: ${quoted(data.title)}`,
+    `composer: ${quoted(data.composer)}`,
     `time ${time.beats}/${time.beatType}; tempo ${tempo.bpm} ${tempo.beatUnit}${tempo.dotted ? ' dotted' : ''}; key ${data.keyFifths}; measures ${data.measureCount}`,
     'parts:',
   ];

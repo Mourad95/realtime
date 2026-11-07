@@ -21,7 +21,7 @@ describe('contexte', () => {
     const long = 'x'.repeat(60);
     const data = { ...base, title: long, parts: Array.from({ length: 60 }, (_, index) => part(`${long}${index}`)) };
     const text = renderAssistantContext(data);
-    expect(text).toContain(`title: ${'x'.repeat(23)}…`);
+    expect(text).toContain(`title: "${'x'.repeat(23)}…"`);
     expect(text.length).toBeLessThanOrEqual(CONTEXT_MAX);
     expect(text).toMatch(/\n\+\d+ parts\nselection: none$/);
   });

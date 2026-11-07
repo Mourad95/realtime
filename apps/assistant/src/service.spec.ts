@@ -70,7 +70,7 @@ describe('scoreEdit', () => {
     expect(store.settle).not.toHaveBeenCalled();
     const request = complete.mock.calls[0]![0];
     expect(request.instructions).toBe(INSTRUCTIONS);
-    expect(request.turn).toContain('<score>\ntitle: At My Worst');
+    expect(request.turn).toContain('<score>\ntitle: "At My Worst');
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
