@@ -132,8 +132,12 @@ Le modèle reçoit `Catalog.prompt`, pas `Catalog.text` : pour les versions de
 commandes, déjà portées par les descriptions des outils (variante D, mesurée au banc
 v5 du front) ; pour les autres, le texte canonique de leur banc. La version reste le
 haché de `text`. Les consignes se choisissent par version (`instructionsFor`,
-`src/prompt.ts`) ; la garde (`guarded`) refuse au chargement une ancre absente ou
-répétée.
+`src/prompt.ts`) : une version figée (`isPinned`) garde celles de sa livraison, la
+seule autre, toujours de `VARIANT_D`, reçoit `INSTRUCTIONS`. Livrer un nouveau
+catalogue D fige d'abord celles de l'ancien. Chaque version a sa fixture
+(`test/fixtures/prompt/instructions-<version>.txt`). La garde (`guarded`) refuse au
+chargement une ancre absente ou répétée dans le texte de base, ou reprise par un
+ajout précédent.
 
 ## Configuration
 

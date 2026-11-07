@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BY_VERSION } from '../prompt';
+import { isPinned } from '../prompt';
 import { canonicalKinds, catalogFor, CATALOGS, fnv1a, VARIANT_D } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
@@ -47,10 +47,11 @@ describe('catalogue', () => {
     expect(catalogFor(exported, new Set(['piano'])).prompt).not.toContain(exported.drumLine);
   });
 
-  it('chaque version servie est appariée comme à son banc : D avec les dernières consignes, ou ses consignes avec le texte canonique', () => {
-    for (const version of CATALOGS.keys()) expect(`${version} ${VARIANT_D.has(version)}`).toBe(`${version} ${!(version in BY_VERSION)}`);
-    expect(VARIANT_D.size).toBeGreaterThan(0);
-    for (const version of VARIANT_D) expect(CATALOGS.has(version)).toBe(true);
+  it('seule une version D reçoit les dernières consignes ; une version D plus ancienne peut figer les siennes', () => {
+    const latest = [...CATALOGS.keys()].filter((version) => !isPinned(version));
+    expect(latest).toHaveLength(1);
+    expect([...VARIANT_D]).toContain(latest[0]);
+    expect([...CATALOGS.keys()]).toEqual(expect.arrayContaining([...VARIANT_D]));
   });
 
   it('une version non mesurée avec la variante D garde le catalogue canonique de son banc', () => {

@@ -124,8 +124,9 @@ const once = (text: string, anchor: string) => text.split(anchor).length === 2;
  * reformulée, ou reprise par un ajout précédent, laisserait partir les consignes sans garde ou la poserait ailleurs.
  */
 export function guarded(text: string, guard: readonly (readonly [string, string])[]): string {
-  return guard.reduce((patched, [from, to]) => {
-    if (!once(text, from) || !once(patched, from)) throw new Error(`garde des consignes : ancre absente ou répétée « ${from} »`);
+  return guard.reduce((patched, [from, to], index) => {
+    if (!once(text, from)) throw new Error(`garde des consignes : ancre absente ou répétée dans le texte de base « ${from} »`);
+    if (!once(patched, from)) throw new Error(`garde des consignes : ancre ${index} reprise ou retirée par un ajout précédent « ${from} »`);
     return patched.replace(from, () => to);
   }, text);
 }
@@ -147,13 +148,16 @@ const WITHOUT_NOTE_TARGET = [
 ].join('\n');
 
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
-export const BY_VERSION: Readonly<Record<string, string>> = {
+const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY,
 };
 
+/** Une version figée garde les consignes de sa livraison ; les autres reçoivent les dernières, `INSTRUCTIONS`. */
+export const isPinned = (catalogVersion: string) => Object.hasOwn(BY_VERSION, catalogVersion);
+
 /** Le service se déploie avant le front : un onglet resté sur l'ancien catalogue garde la consigne de son outil. */
-export const instructionsFor = (catalogVersion: string) => BY_VERSION[catalogVersion] ?? INSTRUCTIONS;
+export const instructionsFor = (catalogVersion: string) => (isPinned(catalogVersion) ? BY_VERSION[catalogVersion]! : INSTRUCTIONS);
 
 export const REQUEST_MAX = 300;
 export const HISTORY_MAX = 2;
