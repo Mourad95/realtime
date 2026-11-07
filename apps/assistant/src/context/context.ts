@@ -62,22 +62,23 @@ export const contextSchema = z.object({
 export type AssistantContextData = z.infer<typeof contextSchema>;
 type ContextPart = AssistantContextData['parts'][number];
 
-const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1)}…` : text);
+/** Coupé à `NAME_MAX` unités UTF-16, sans laisser de moitié de paire de substitution, que JSON échapperait. */
+const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1).replace(/[\ud800-\udbff]$/, '')}…` : text);
 
-/** Hors de ce que JSON échappe (contrôles, `"`, `\`) : ce qui ferait sortir un texte de son champ ou du bloc `<score>`. */
-const UNSAFE = /[\u007f\u2028\u2029<>|]/;
+/** Ce que JSON.stringify laisse brut et qui ferait sortir un texte de sa ligne ou du bloc `<score>` : échappé en `\uXXXX`. */
+const RAW = /[\u007f-\u009f\u2028\u2029<>]/g;
 
 /**
  * Titre, compositeur et noms de parties viennent du fichier, souvent d'un tiers (Anthropic, « Mitigate jailbreaks »).
- * Un nom que JSON échapperait, ou porteur d'un caractère d'`UNSAFE`, est rendu en chaîne JSON, `<`, `>`, U+2028 et
- * U+2029 échappés. Les autres restent nus : des guillemets partout déplaçaient des décisions du modèle au banc (−6 justes sur 1 101, wiki assistant).
+ * Un nom que JSON échapperait (contrôles, `"`, `\`), ou porteur de `|` ou d'un caractère de `RAW`, est rendu en chaîne
+ * JSON, les caractères de `RAW` échappés. Les autres restent nus : des guillemets partout déplaçaient des décisions du modèle au banc (−6 justes sur 1 101, wiki assistant).
  * Même rendu que hub/front, tenu par le golden commun.
  */
 const quoted = (text: string) => {
   const clipped = clip(text);
   const json = JSON.stringify(clipped);
-  if (json === `"${clipped}"` && !UNSAFE.test(clipped)) return clipped;
-  return json.replace(/[<>\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  if (json === `"${clipped}"` && !clipped.includes('|') && clipped.search(RAW) === -1) return clipped;
+  return json.replace(RAW, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 };
 
 function partLine(part: ContextPart, index: number): string {

@@ -26,10 +26,26 @@ describe('contexte', () => {
     expect(text).toMatch(/\n\+\d+ parts\nselection: none$/);
   });
 
-  it.each(['a\tb', 'a\u2028b', 'a"b', 'a\\b', 'a<b', 'a>b', 'a|b'])('cite en JSON le titre %j, laisse nu un nom ordinaire', (title) => {
-    const lines = renderAssistantContext({ ...base, title, parts: [part('Violon «I» – été')] }).split('\n');
-    expect(lines[0]).toMatch(/^title: "[^\u2028<>]*"$/);
-    expect(lines[4]).toBe('1 Violon «I» – été | piano | staves treble,bass');
+  it.each(['a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u2028b', 'a\u2029b', 'a"b', 'a\\b', 'a<b', 'a>b', 'a|b'])('cite %j en titre, compositeur et nom de partie, sans caractère brut', (text) => {
+    const lines = renderAssistantContext({ ...base, title: text, composer: text, parts: [part(text)] }).split('\n');
+    expect(lines).toHaveLength(6);
+    for (const line of [lines[0]!, lines[1]!, lines[4]!]) {
+      expect(line).toMatch(/^(title: |composer: |1 )".*"( \| piano \| staves treble,bass)?$/);
+      expect(line.split('').filter((char) => char < " " || /[\u007f-\u009f\u2028\u2029<>]/.test(char))).toEqual([]);
+    }
+  });
+
+  it('laisse nu un nom ordinaire, même coupé au milieu d\'un emoji', () => {
+    const lines = renderAssistantContext({ ...base, title: `${'x'.repeat(22)}🎹yy`, parts: [part('Violon «I» – été 🎻')] }).split('\n');
+    expect(lines[0]).toBe(`title: ${'x'.repeat(22)}…`);
+    expect(lines[4]).toBe('1 Violon «I» – été 🎻 | piano | staves treble,bass');
+  });
+
+  it('tient sous le plafond avec des noms entièrement échappés', () => {
+    const tags = '<'.repeat(60);
+    const text = renderAssistantContext({ ...base, title: tags, composer: tags, parts: Array.from({ length: 60 }, () => part(tags)) });
+    expect(text.length).toBeLessThanOrEqual(CONTEXT_MAX);
+    expect(text).not.toMatch(/[<>]/);
   });
 
   it('rend les notes après la sélection, hors du plafond de la base', () => {
