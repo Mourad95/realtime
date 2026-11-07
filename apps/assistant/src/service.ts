@@ -65,7 +65,7 @@ export type UndoneOutcome = { status: 200; body: Record<string, never> } | Failu
 export interface ServiceDeps {
   identify: (cookie: string | undefined) => Promise<IdentityResult>;
   store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend'>;
-  journal: Pick<AssistantJournal, 'record' | 'mark'>;
+  journal: Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
   model: ModelClient;
   modelName: string;
   monthlyBudgetUsd: number;
@@ -200,7 +200,8 @@ const blockedCode = (failure: Failure) => (failure.status === 429 ? failure.body
 
 /**
  * Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. Un refus qui suit l'identité se
- * journalise (`blocked`) : ce que demandent ceux que le forfait ou le débit arrête compte autant que le reste.
+ * journalise (`blocked`, un document par compte, raison et heure) : ce que demandent ceux que le forfait ou le débit
+ * arrête compte autant que le reste.
  */
 async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
   const parsed = bodySchema.safeParse(raw);
@@ -213,7 +214,7 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   const gated = await gate(deps, turn, exported);
   if ('status' in gated) {
     const entry: JournalEntry = { ...entryOf(deps, turn), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(gated) };
-    await traced(deps, 'tour non journalisé', identity.userId, deps.journal.record(entry));
+    await traced(deps, 'tour non journalisé', identity.userId, deps.journal.recordBlocked(entry));
   }
   return gated;
 }

@@ -21,10 +21,14 @@ export class MongoLifecycle implements OnApplicationShutdown {
   }
 }
 
-/** L'archive du journal : ses index au démarrage, un passage tout de suite puis toutes les six heures, arrêtée avant la fermeture du client. */
+/**
+ * L'archive du journal : ses index au démarrage, un passage tout de suite puis toutes les six heures. À l'arrêt, le
+ * passage en cours se termine avant la fermeture du client : Nest appelle tous les `onModuleDestroy` avant les
+ * `onApplicationShutdown` (documentation NestJS, « Lifecycle events »).
+ */
 @Injectable()
 export class ArchiveLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
-  private stop?: () => void;
+  private stop?: () => Promise<void>;
 
   constructor(@Inject(JournalArchive) private readonly archive: JournalArchive) {}
 
@@ -32,8 +36,8 @@ export class ArchiveLifecycle implements OnApplicationBootstrap, OnModuleDestroy
     this.stop = scheduleArchive(this.archive, new Logger('archive'));
   }
 
-  onModuleDestroy(): void {
-    this.stop?.();
+  async onModuleDestroy(): Promise<void> {
+    await this.stop?.();
   }
 }
 

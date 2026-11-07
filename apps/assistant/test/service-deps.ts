@@ -42,6 +42,7 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
   };
   const journal = {
     record: vi.fn<ServiceDeps['journal']['record']>(async () => undefined),
+    recordBlocked: vi.fn<ServiceDeps['journal']['recordBlocked']>(async () => undefined),
     mark: vi.fn<ServiceDeps['journal']['mark']>(async () => undefined),
   };
   const complete = vi.fn<(request: ModelRequest) => Promise<Completion>>(async () => ({ calls, usage }));

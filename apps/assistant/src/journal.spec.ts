@@ -43,6 +43,12 @@ function memoryJournal() {
       if (latest) Object.assign(latest, update.$set);
       return latest ?? null;
     },
+    updateOne: async (filter: Record<string, unknown>, update: { $setOnInsert: JournalEntry; $inc: { repeats: number } }, options: { upsert: boolean }) => {
+      expect(options).toEqual({ upsert: true });
+      const found = docs.find((doc) => matches(doc, filter)) ?? docs[docs.push({ ...update.$setOnInsert, _id: docs.length }) - 1]!;
+      found.repeats = (found.repeats ?? 0) + update.$inc.repeats;
+      return { acknowledged: true };
+    },
   };
   const db = { collection: (name: string) => (name === 'assistant_journal' ? collection : undefined) } as unknown as Db;
   return { journal: new AssistantJournal(db), docs, collection };
@@ -57,6 +63,7 @@ describe('AssistantJournal', () => {
       [{ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S }],
       [{ userId: 1, at: -1 }],
       [{ userId: 1, requestId: 1, at: -1 }],
+      [{ userId: 1, code: 1, hour: 1 }, { unique: true, partialFilterExpression: { hour: { $exists: true } } }],
     ]);
   });
 
@@ -64,6 +71,22 @@ describe('AssistantJournal', () => {
     const { journal, docs } = memoryJournal();
     await journal.record(entry());
     expect(docs).toEqual([{ ...entry(), _id: 0 }]);
+  });
+
+  it('refusée avant le modèle : un document par compte, raison et heure UTC, la première demande gardée, les suivantes comptées', async () => {
+    const { journal, docs } = memoryJournal();
+    const blocked = (iso: string, request: string, code = 'quota_hour') => entry({ at: at(iso), result: 'blocked', code, request });
+    await journal.recordBlocked(blocked('2026-11-05T10:01:00Z', 'tempo 90'));
+    await journal.recordBlocked(blocked('2026-11-05T10:59:00Z', 'tempo 100'));
+    await journal.recordBlocked(blocked('2026-11-05T11:00:00Z', 'tempo 110'));
+    await journal.recordBlocked(blocked('2026-11-05T10:30:00Z', 'tempo 120', 'abuse'));
+    await journal.recordBlocked({ ...blocked('2026-11-05T10:31:00Z', 'tempo 130'), userId: 'autre' });
+    expect(docs.map(({ userId, hour, code, request, repeats }) => [userId, hour, code, request, repeats])).toEqual([
+      ['u', '2026-11-05T10', 'quota_hour', 'tempo 90', 2],
+      ['u', '2026-11-05T11', 'quota_hour', 'tempo 110', 1],
+      ['u', '2026-11-05T10', 'abuse', 'tempo 120', 1],
+      ['autre', '2026-11-05T10', 'quota_hour', 'tempo 130', 1],
+    ]);
   });
 
   it('appliquée puis annulée : le dernier essai qui a rendu des commandes est marqué, pas un autre tour ni un autre utilisateur', async () => {

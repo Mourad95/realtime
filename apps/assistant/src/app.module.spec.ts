@@ -37,7 +37,7 @@ describe('câblage', () => {
       const { client, db, createIndex } = fakeClient();
       const handlers = await createAssistant(CONFIG_VALUE, client);
       expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant']);
-      expect(createIndex).toHaveBeenCalledTimes(4);
+      expect(createIndex).toHaveBeenCalledTimes(5);
       expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
       expect(await handlers.applied({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
@@ -48,7 +48,7 @@ describe('câblage', () => {
     }
   });
 
-  it('createArchive pose l’index de l’archive ; ArchiveLifecycle archive au démarrage et s’arrête avant la fermeture', async () => {
+  it('createArchive pose l’index de l’archive ; ArchiveLifecycle archive au démarrage et, à l’arrêt, attend le passage en cours avant la fermeture', async () => {
     const { client, createIndex } = fakeClient();
     const archive = await createArchive(CONFIG_VALUE, client);
     expect(archive).toBeInstanceOf(JournalArchive);
@@ -59,9 +59,18 @@ describe('câblage', () => {
       const lifecycle = new ArchiveLifecycle(archive);
       lifecycle.onApplicationBootstrap();
       expect(run).toHaveBeenCalledTimes(1);
-      lifecycle.onModuleDestroy();
+      let finish!: (days: string[]) => void;
+      run.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      await vi.advanceTimersByTimeAsync(6 * 3600 * 1000);
+      expect(run).toHaveBeenCalledTimes(2);
+      let destroyed = false;
+      const destroying = lifecycle.onModuleDestroy().then(() => (destroyed = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(destroyed).toBe(false);
+      finish([]);
+      await destroying;
       await vi.advanceTimersByTimeAsync(24 * 3600 * 1000);
-      expect(run).toHaveBeenCalledTimes(1);
+      expect(run).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

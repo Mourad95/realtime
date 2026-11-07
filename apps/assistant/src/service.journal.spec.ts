@@ -28,21 +28,24 @@ describe('journal des tours', () => {
     const paused = deps();
     paused.store.spent.mockResolvedValue(50);
     expect(await scoreEdit(paused.all, body(), 'c')).toMatchObject({ status: 503 });
-    expect(paused.journal.record).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'assistant_paused', at: NOW }));
+    expect(paused.journal.recordBlocked).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'assistant_paused', at: NOW }));
     const spent = deps();
     spent.store.reserve.mockResolvedValue(null);
     expect(await scoreEdit(spent.all, body(), 'c')).toMatchObject({ status: 402 });
-    expect(spent.journal.record).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'quota_exceeded' }));
+    expect(spent.journal.recordBlocked).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'quota_exceeded' }));
     const fast = deps();
     fast.store.throttle.mockResolvedValue({ reason: 'quota_hour', resetsAt: NOW });
     expect(await scoreEdit(fast.all, body(), 'c')).toMatchObject({ status: 429 });
-    expect(fast.journal.record).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'quota_hour' }));
+    expect(fast.journal.recordBlocked).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'quota_hour' }));
     const abuser = deps();
     abuser.store.blocked.mockResolvedValue({ reason: 'abuse', resetsAt: NOW });
     expect(await scoreEdit(abuser.all, body(), 'c')).toMatchObject({ status: 429, body: { reason: 'abuse' } });
-    expect(abuser.journal.record).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'abuse' }));
+    expect(abuser.journal.recordBlocked).toHaveBeenCalledWith(expect.objectContaining({ ...blocked, code: 'abuse' }));
     expect(abuser.store.reserve).not.toHaveBeenCalled();
-    for (const { complete } of [paused, spent, fast, abuser]) expect(complete).not.toHaveBeenCalled();
+    for (const { complete, journal } of [paused, spent, fast, abuser]) {
+      expect(complete).not.toHaveBeenCalled();
+      expect(journal.record).not.toHaveBeenCalled();
+    }
   });
 
   it('refusée sans identité ni catalogue : rien au journal, personne à qui l’attribuer', async () => {
@@ -50,12 +53,13 @@ describe('journal des tours', () => {
     expect(await scoreEdit(all, body(), 'c')).toMatchObject({ status: 401 });
     expect(await scoreEdit(all, body({ catalogVersion: '00000000' }), 'c')).toMatchObject({ status: 409 });
     expect(journal.record).not.toHaveBeenCalled();
+    expect(journal.recordBlocked).not.toHaveBeenCalled();
   });
 
   it('un journal en panne sur un refus ne change pas la réponse : la panne se trace', async () => {
     const { all, store, journal } = deps();
     store.spent.mockResolvedValue(50);
-    journal.record.mockRejectedValue(new Error('mongo'));
+    journal.recordBlocked.mockRejectedValue(new Error('mongo'));
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 503, body: { error: 'assistant_paused' } });
     expect(all.logFailure).toHaveBeenCalledWith('tour non journalisé, utilisateur u1', expect.any(Error));
   });

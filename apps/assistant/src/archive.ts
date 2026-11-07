@@ -1,36 +1,51 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzipSync, gzip } from 'node:zlib';
 import { Binary, type Collection, type Db } from 'mongodb';
+import { sumDays, tally, type DayStats, type MonthStats } from './archive-stats';
 import type { JournalEntry } from './journal';
+import { redactEntry } from './redact';
 
 /**
  * L'archive du journal de Chopy : de quoi relire un an de demandes et de réponses pour améliorer les versions
  * suivantes, sans stockage qui gonfle. Chaque jour clos devient un document, ses tours en JSON Lines compressés
- * (gzip 9), l'utilisateur remplacé par un pseudonyme stable (HMAC d'un sel tiré une fois et gardé en base) ; le
- * document expire seul au bout d'un an. Chaque jour archivé ajoute aussi ses chiffres aux statistiques du mois,
- * gardées sans limite : quelques centaines d'octets par mois.
+ * (gzip 9), l'utilisateur remplacé par un pseudonyme stable (HMAC d'un sel tiré une fois et gardé en base), les
+ * e-mails, numéros et liens du texte libre masqués (`redact.ts`) ; le document expire seul au bout d'un an. Chaque
+ * jour actif laisse aussi ses chiffres (`archive-stats.ts`), gardés sans limite.
+ *
+ * Un jour dont le JSON dépasse `PART_BYTES` se découpe en parties : `_id` = le jour pour la première, qui porte
+ * `parts` ; `<jour>/<lot>/<n>` pour les suivantes, écrites avant elle. Une partie ne dépasse donc jamais la limite
+ * de 16 Mo d'un document BSON (manuel MongoDB, « BSON Document Size »), même incompressible.
  *
  * Un jour s'archive du 29e jour (encore entier dans le journal chaud, gardé 30 jours) à l'avant-veille : la veille
  * peut encore recevoir les marques « appliquée » et « annulée » du front. Plusieurs passages ou instances
- * n'archivent un jour qu'une fois : le premier `insertOne` gagne, les autres prennent la clé en double et
- * n'ajoutent rien aux statistiques.
+ * n'archivent un jour qu'une fois : le premier `insertOne` de la première partie gagne ; le perdant efface les
+ * parties de son lot. Les statistiques du jour sont réécrites avant, à l'identique quel que soit le gagnant.
  */
 
 export const ARCHIVE_TTL_DAYS = 365;
 export const ARCHIVE_EVERY_MS = 6 * 3600 * 1000;
+/** JSON non compressé par partie : 8 Mio, la moitié de la limite d'un document. */
+export const PART_BYTES = 8 * 1024 * 1024;
 const DAY_MS = 24 * 3600 * 1000;
 const OLDEST_DAY = 29;
 const NEWEST_DAY = 2;
-const TOKENS = ['input', 'cacheRead', 'cacheWrite', 'output'] as const;
+const gzipAsync = promisify(gzip);
 
-interface ArchivedDay {
-  /** `AAAA-MM-JJ`, en UTC. */
+interface ArchivePart {
+  /** `AAAA-MM-JJ` (UTC) pour la première partie, `<jour>/<lot>/<n>` pour les suivantes. */
   _id: string;
-  count: number;
-  users: number;
+  day: string;
+  /** Tiré par passage : les parties d'un perdant ne se mêlent jamais à celles du gagnant. */
+  batch: string;
+  part: number;
   /** Un tour par ligne, en JSON, dans l'ordre : `user` remplace `userId`. */
   gz: Binary;
   expiresAt: Date;
+  /** Première partie seulement : tours du jour, utilisateurs distincts, nombre de parties. */
+  count?: number;
+  users?: number;
+  parts?: number;
 }
 
 interface Meta {
@@ -38,10 +53,8 @@ interface Meta {
   salt: Binary;
 }
 
-/** Les compteurs d'un mois (`_id` = `AAAA-MM`), tenus par `$inc`. */
-interface MonthStats {
-  _id: string;
-}
+/** Les chiffres d'un jour actif, `_id` = `AAAA-MM-JJ`. */
+type StoredDay = DayStats & { _id: string };
 
 /** Un tour archivé : les champs de `JournalEntry` sauf `userId`, dates en ISO, et `user`, le pseudonyme. */
 export type ArchivedLine = Record<string, unknown> & { at: string; user: string };
@@ -53,7 +66,6 @@ export interface ArchiveLogger {
 
 const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
 const startOf = (day: string): Date => new Date(`${day}T00:00:00Z`);
-const statKey = (value: string): string => value.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || '_';
 const isDuplicate = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 11000;
 const pseudonym = (salt: Uint8Array, userId: string): string => createHmac('sha256', salt).update(userId).digest('hex').slice(0, 16);
 
@@ -73,59 +85,56 @@ export function readDay(gz: Binary | Uint8Array): ArchivedLine[] {
     .map((line) => JSON.parse(line) as ArchivedLine);
 }
 
-function count(inc: Record<string, number>, field: string, values: (string | undefined)[]): void {
-  for (const value of values) {
-    if (value === undefined) continue;
-    const path = `${field}.${statKey(value)}`;
-    inc[path] = (inc[path] ?? 0) + 1;
+/** Des lignes en lots d'au plus `maxBytes` octets (une ligne plus longue fait un lot à elle seule) ; au moins un lot. */
+export function chunk(lines: string[], maxBytes: number): string[][] {
+  const chunks: string[][] = [[]];
+  let size = 0;
+  for (const line of lines) {
+    const bytes = Buffer.byteLength(line) + 1;
+    if (size + bytes > maxBytes && chunks.at(-1)!.length > 0) {
+      chunks.push([]);
+      size = 0;
+    }
+    chunks.at(-1)!.push(line);
+    size += bytes;
   }
-}
-
-const sum = (entries: JournalEntry[], value: (entry: JournalEntry) => number): number => entries.reduce((total, entry) => total + value(entry), 0);
-const having = (entries: JournalEntry[], field: keyof JournalEntry): number => entries.filter((entry) => entry[field] !== undefined).length;
-
-/**
- * Les chiffres d'un jour non vide, à ajouter à ceux du mois. `days` compte les jours actifs ; `userDays` et
- * `conversations` comptent par jour (un utilisateur actif deux jours compte deux fois).
- */
-export function tally(entries: JournalEntry[]): Record<string, number> {
-  const inc: Record<string, number> = {
-    days: 1,
-    turns: entries.length,
-    userDays: new Set(entries.map((entry) => entry.userId)).size,
-    conversations: new Set(entries.flatMap((entry) => entry.conversationId ?? [])).size,
-    retries: having(entries, 'retry'),
-    costUsd: sum(entries, (entry) => entry.costUsd),
-    latencyMs: sum(entries, (entry) => entry.latencyMs),
-    applied: having(entries, 'appliedAt'),
-    undone: having(entries, 'undoneAt'),
-  };
-  for (const token of TOKENS) inc[`tokens.${token}`] = sum(entries, (entry) => entry.usage?.[token] ?? 0);
-  count(inc, 'result', entries.map((entry) => entry.result));
-  count(inc, 'code', entries.map((entry) => entry.code));
-  count(inc, 'command', entries.flatMap((entry) => entry.commands ?? []));
-  count(inc, 'lang', entries.map((entry) => entry.lang));
-  count(inc, 'app', entries.map((entry) => entry.app));
-  count(inc, 'plan', entries.map((entry) => entry.plan));
-  return inc;
+  return chunks;
 }
 
 export class JournalArchive {
   private readonly journal: Collection<JournalEntry>;
-  private readonly days: Collection<ArchivedDay>;
+  private readonly days: Collection<ArchivePart>;
   private readonly meta: Collection<Meta>;
-  private readonly stats: Collection<MonthStats>;
+  private readonly stats: Collection<StoredDay>;
   private salt?: Promise<Uint8Array>;
 
-  constructor(db: Db) {
+  constructor(
+    db: Db,
+    private readonly partBytes = PART_BYTES,
+  ) {
     this.journal = db.collection<JournalEntry>('assistant_journal');
-    this.days = db.collection<ArchivedDay>('assistant_archive');
+    this.days = db.collection<ArchivePart>('assistant_archive');
     this.meta = db.collection<Meta>('assistant_meta');
-    this.stats = db.collection<MonthStats>('assistant_stats');
+    this.stats = db.collection<StoredDay>('assistant_stats');
   }
 
   async ensureIndexes(): Promise<void> {
     await this.days.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+    await this.days.createIndex({ day: 1, batch: 1, part: 1 });
+  }
+
+  /** Les tours archivés d'un jour, dans l'ordre ; vide pour un jour absent. Lecture d'analyse, hors du chemin des requêtes. */
+  async read(day: string): Promise<ArchivedLine[]> {
+    const first = await this.days.findOne({ _id: day });
+    if (!first) return [];
+    const parts = await this.days.find({ day, batch: first.batch }).sort({ part: 1 }).toArray();
+    return parts.flatMap((part) => readDay(part.gz));
+  }
+
+  /** Les chiffres d'un mois `AAAA-MM`, somme de ses jours actifs. */
+  async month(month: string): Promise<MonthStats> {
+    const days = await this.stats.find({ _id: { $gte: `${month}-01`, $lt: `${month}-32` } }).toArray();
+    return sumDays(month, days);
   }
 
   /** Archive les jours clos encore absents de l'archive ; rend ceux que ce passage a écrits. */
@@ -147,22 +156,28 @@ export class JournalArchive {
       .find({ at: { $gte: from, $lt: new Date(from.getTime() + DAY_MS) } })
       .sort({ at: 1 })
       .toArray();
-    const lines = entries.map(({ _id, userId, ...rest }) => JSON.stringify({ ...rest, user: pseudonym(salt, userId) }));
-    const doc: ArchivedDay = {
-      _id: day,
-      count: entries.length,
-      users: new Set(entries.map((entry) => entry.userId)).size,
-      gz: new Binary(gzipSync(lines.join('\n'), { level: 9 })),
-      expiresAt: new Date(from.getTime() + ARCHIVE_TTL_DAYS * DAY_MS),
-    };
-    try {
-      await this.days.insertOne(doc);
-    } catch (error) {
-      if (isDuplicate(error)) return false;
-      throw error;
+    if (entries.length > 0) await this.stats.replaceOne({ _id: day }, tally(entries), { upsert: true });
+    const lines = entries.map(({ _id, userId, ...rest }) => JSON.stringify({ ...redactEntry(rest), user: pseudonym(salt, userId) }));
+    const batch = randomBytes(4).toString('hex');
+    const expiresAt = new Date(from.getTime() + ARCHIVE_TTL_DAYS * DAY_MS);
+    const parts = await Promise.all(chunk(lines, this.partBytes).map(async (part) => new Binary(await gzipAsync(part.join('\n'), { level: 9 }))));
+    for (const [index, gz] of parts.entries()) {
+      if (index > 0) await this.days.insertOne({ _id: `${day}/${batch}/${index}`, day, batch, part: index, gz, expiresAt });
     }
-    if (entries.length > 0) await this.stats.updateOne({ _id: day.slice(0, 7) }, { $inc: tally(entries) }, { upsert: true });
-    return true;
+    const users = new Set(entries.map((entry) => entry.userId)).size;
+    return this.claim({ _id: day, day, batch, part: 0, gz: parts[0]!, expiresAt, count: entries.length, users, parts: parts.length });
+  }
+
+  /** Pose la première partie : un doublon veut dire qu'une autre instance a archivé le jour, et ce lot s'efface. */
+  private async claim(first: ArchivePart): Promise<boolean> {
+    try {
+      await this.days.insertOne(first);
+      return true;
+    } catch (error) {
+      if (!isDuplicate(error)) throw error;
+      await this.days.deleteMany({ day: first.day, batch: first.batch });
+      return false;
+    }
   }
 
   /** Le sel, lu une fois par instance ; une lecture ratée sera retentée au passage suivant. */
@@ -192,23 +207,28 @@ export class JournalArchive {
   }
 }
 
-/** Archive au démarrage puis toutes les six heures, un passage à la fois ; une panne se trace et le suivant reprend. */
-export function scheduleArchive(archive: Pick<JournalArchive, 'run'>, logger: ArchiveLogger): () => void {
-  let running = false;
+/**
+ * Archive au démarrage puis toutes les six heures, un passage à la fois ; une panne se trace et le suivant reprend.
+ * L'arrêt rendu attend le passage en cours, pour que le client Mongo ne se ferme pas sous lui.
+ */
+export function scheduleArchive(archive: Pick<JournalArchive, 'run'>, logger: ArchiveLogger): () => Promise<void> {
+  let current: Promise<void> | undefined;
   const pass = async (): Promise<void> => {
-    if (running) return;
-    running = true;
     try {
       const days = await archive.run(new Date());
       if (days.length > 0) logger.log(`journal archivé : ${days.join(', ')}`);
     } catch (error) {
       logger.error(`archive du journal : ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      running = false;
     }
   };
-  void pass();
-  const timer = setInterval(() => void pass(), ARCHIVE_EVERY_MS);
+  const start = (): void => {
+    current ??= pass().finally(() => (current = undefined));
+  };
+  start();
+  const timer = setInterval(start, ARCHIVE_EVERY_MS);
   timer.unref();
-  return () => clearInterval(timer);
+  return async () => {
+    clearInterval(timer);
+    await current;
+  };
 }

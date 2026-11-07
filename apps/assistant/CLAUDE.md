@@ -96,19 +96,27 @@ en cache, qui lit les écritures du cache par combinaison d'instruments ;
 d'Anthropic). L'alerte à 80 % du plafond part une fois
 par mois sur le webhook des erreurs.
 
-Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`) :
+Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`, `src/archive-stats.ts`, `src/redact.ts`) :
 
 | Collection | Contenu | Durée |
 |---|---|---|
-| `assistant_journal` | Un document par appel au modèle, et un par demande refusée avant lui (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`) : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front | 30 jours (TTL) |
-| `assistant_archive` | Un document par jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user`, pseudonyme HMAC-SHA256 stable ; lecture par `readDay()` | 365 jours (TTL) |
+| `assistant_journal` | Un document par appel au modèle : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front. Une demande refusée avant le modèle (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`) tient en un document par compte, raison et heure UTC (`hour`, index unique partiel) : la première demande et `repeats`, le nombre d'essais. Un compte refusé en boucle écrit donc 5 documents par heure au plus. Texte brut, pour le support | 30 jours (TTL) |
+| `assistant_archive` | Un jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user` (pseudonyme HMAC-SHA256 stable), e-mails, numéros de téléphone et liens du texte libre remplacés par `[email]`, `[tel]`, `[url]`. Au-delà de 8 Mio de JSON, le jour se découpe en parties (`<jour>/<lot>/<n>`), sous la limite de 16 Mo d'un document. Lecture par `JournalArchive.read(jour)` | 365 jours (TTL) |
 | `assistant_meta` | Le sel du pseudonyme (`_id: pseudonym`), tiré une fois | sans limite |
-| `assistant_stats` | Les compteurs d'un mois (`_id` `AAAA-MM`) : tours, utilisateurs-jours, conversations, coût, jetons, résultats, codes, commandes, langues, apps, forfaits, appliquées, annulées | sans limite |
+| `assistant_stats` | Les chiffres d'un jour actif (`_id` `AAAA-MM-JJ`) : demandes (`turns`, essais refusés compris), appels au modèle (`modelTurns`), utilisateurs, conversations, nouveaux essais, coût, latence et jetons (appels au modèle seuls), résultats, codes, commandes, langues, apps, forfaits, appliquées, annulées. Un mois se lit par `JournalArchive.month('AAAA-MM')`, somme de ses jours | sans limite |
 
 L'archive tourne au démarrage puis toutes les 6 h ; elle prend les jours de J−29 à
-J−2 (la veille reçoit encore les marques du front). Le premier `insertOne` d'un jour
-gagne : plusieurs instances n'archivent ni ne comptent un jour deux fois. Supprimer
-le sel rend les pseudonymes déjà archivés impossibles à relier aux suivants.
+J−2 (la veille reçoit encore les marques du front). Les chiffres du jour sont
+réécrits (`replaceOne`), jamais incrémentés : un passage repris après une panne ne
+compte rien deux fois. La première partie d'un jour se pose par `insertOne` : la
+première instance gagne, la perdante efface les parties de son lot. Une panne entre
+les parties suivantes et la première laisse des parties orphelines, qui expirent
+avec leur TTL. L'arrêt du service attend le passage en cours avant de fermer le
+client Mongo. Supprimer le sel rend les pseudonymes déjà archivés impossibles à
+relier aux suivants.
+
+Masquage décidé par Joris le 2026-11-07 : archive de 12 mois, coordonnées masquées.
+La mise en production attend la mise à jour de la politique de confidentialité.
 
 ## Catalogue
 

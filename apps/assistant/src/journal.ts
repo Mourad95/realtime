@@ -69,6 +69,10 @@ export interface JournalEntry {
   appliedAt?: Date;
   /** L'utilisateur l'a annulée par « Annuler » (`POST /api/assistant/undone`). */
   undoneAt?: Date;
+  /** Refus avant le modèle seulement : l'heure UTC (`AAAA-MM-JJTHH`) du document, qui regroupe les refus de même raison. */
+  hour?: string;
+  /** Refus avant le modèle seulement : les demandes refusées dans l'heure pour cette raison, la première comprise. */
+  repeats?: number;
 }
 
 export function shapeOf({ measureCount, parts, selection, notes }: AssistantContextData): ScoreShape {
@@ -93,10 +97,23 @@ export class AssistantJournal {
     await this.entries.createIndex({ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S });
     await this.entries.createIndex({ userId: 1, at: -1 });
     await this.entries.createIndex({ userId: 1, requestId: 1, at: -1 });
+    await this.entries.createIndex({ userId: 1, code: 1, hour: 1 }, { unique: true, partialFilterExpression: { hour: { $exists: true } } });
   }
 
   async record(entry: JournalEntry): Promise<void> {
     await this.entries.insertOne(entry);
+  }
+
+  /**
+   * Un refus avant le modèle, borné : un document par compte, raison et heure UTC, qui garde la première demande et
+   * compte les suivantes. Un script qui insiste sur un compte bloqué ou à court de forfait n'écrit pas plus de cinq
+   * documents par heure (une raison chacun). Deux upserts simultanés ne créent pas de doublon : celui qui perd met à
+   * jour le document inséré (index unique, manuel MongoDB, `db.collection.update()`, « Upsert with Duplicate Values »).
+   */
+  async recordBlocked(entry: JournalEntry): Promise<void> {
+    const hour = entry.at.toISOString().slice(0, 13);
+    const { userId, code } = entry;
+    await this.entries.updateOne({ userId, code, hour }, { $setOnInsert: { ...entry, hour }, $inc: { repeats: 1 } }, { upsert: true });
   }
 
   /** Marque le dernier essai de cette demande qui a rendu des commandes : c'est lui que le front a appliqué ou annulé. */

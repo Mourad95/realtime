@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { redact, redactEntry } from './redact';
+
+describe('redact', () => {
+  it('masque les e-mails, les URL et les numéros de téléphone', () => {
+    expect(redact('écris à jean.dupont@mail.fr ou au 06 12 34 56 78, voir https://exemple.fr/a?b=1 et www.site.com')).toBe('écris à [email] ou au [tel], voir [url] et [url]');
+    expect(redact('appelle le +33 (0)6-12-34-56-78 ou 0612345678')).toBe('appelle le [tel] ou [tel]');
+  });
+
+  it('laisse la musique : tempos, mesures, hauteurs, réponses JSON', () => {
+    for (const text of ['tempo 120, mesures 12 à 24', 'transpose de 2 demi-tons mesures 1-8', 'C4 D4 E4 en noires', 'mesure 3, 4, 5 et 6', '[{"command":"write_notes","params":{"pitches":[60,62,64,65,67,69,71,72]}}]']) {
+      expect(redact(text)).toBe(text);
+    }
+  });
+});
+
+describe('redactEntry', () => {
+  it('masque chaque champ de texte libre, laisse le reste', () => {
+    const entry = { request: 'mail a@b.fr', question: 'tel 0612345678 ?', answer: '[{"text":"https://x.fr"}]', calls: 'c@d.com', code: 'a@b.fr', history: 2 };
+    expect(redactEntry(entry)).toEqual({ request: 'mail [email]', question: 'tel [tel] ?', answer: '[{"text":"[url]"}]', calls: '[email]', code: 'a@b.fr', history: 2 });
+    expect(redactEntry({ request: 'tempo 90' })).toEqual({ request: 'tempo 90' });
+  });
+});
