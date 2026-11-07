@@ -21,9 +21,15 @@ describe('contexte', () => {
     const long = 'x'.repeat(60);
     const data = { ...base, title: long, parts: Array.from({ length: 60 }, (_, index) => part(`${long}${index}`)) };
     const text = renderAssistantContext(data);
-    expect(text).toContain(`title: "${'x'.repeat(23)}…"`);
+    expect(text).toContain(`title: ${'x'.repeat(23)}…`);
     expect(text.length).toBeLessThanOrEqual(CONTEXT_MAX);
     expect(text).toMatch(/\n\+\d+ parts\nselection: none$/);
+  });
+
+  it.each(['a\tb', 'a\u2028b', 'a"b', 'a\\b', 'a<b', 'a>b', 'a|b'])('cite en JSON le titre %j, laisse nu un nom ordinaire', (title) => {
+    const lines = renderAssistantContext({ ...base, title, parts: [part('Violon «I» – été')] }).split('\n');
+    expect(lines[0]).toMatch(/^title: "[^\u2028<>]*"$/);
+    expect(lines[4]).toBe('1 Violon «I» – été | piano | staves treble,bass');
   });
 
   it('rend les notes après la sélection, hors du plafond de la base', () => {

@@ -64,11 +64,21 @@ type ContextPart = AssistantContextData['parts'][number];
 
 const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1)}…` : text);
 
+/** Hors de ce que JSON échappe (contrôles, `"`, `\`) : ce qui ferait sortir un texte de son champ ou du bloc `<score>`. */
+const UNSAFE = /[\u007f\u2028\u2029<>|]/;
+
 /**
- * Titre, compositeur et noms de parties viennent du fichier, souvent d'un tiers : rendus en chaîne JSON, `<` et `>`
- * échappés, un saut de ligne, une balise ou un « | » n'en sortent pas (Anthropic, « Mitigate jailbreaks »).
+ * Titre, compositeur et noms de parties viennent du fichier, souvent d'un tiers (Anthropic, « Mitigate jailbreaks »).
+ * Un nom que JSON échapperait, ou porteur d'un caractère d'`UNSAFE`, est rendu en chaîne JSON, `<`, `>`, U+2028 et
+ * U+2029 échappés. Les autres restent nus : des guillemets partout déplaçaient des décisions du modèle au banc (−6 justes sur 1 101, wiki assistant).
+ * Même rendu que hub/front, tenu par le golden commun.
  */
-const quoted = (text: string) => JSON.stringify(clip(text)).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+const quoted = (text: string) => {
+  const clipped = clip(text);
+  const json = JSON.stringify(clipped);
+  if (json === `"${clipped}"` && !UNSAFE.test(clipped)) return clipped;
+  return json.replace(/[<>\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+};
 
 function partLine(part: ContextPart, index: number): string {
   const tab = part.tab ? `tab ${part.tab.mode}, tuning ${part.tab.tuning}, capo ${part.tab.capo}` : null;

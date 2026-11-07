@@ -38,7 +38,7 @@
         ]
       }
     },
-    "text": "title: \"At My Worst - Pink Swea…\"\ncomposer: \"Andrew Foy 앤디\"\ntime 4/4; tempo 91 quarter; key -5; measures 65\nparts:\n1 \"Steel Gtr., Guitar (aco…\" | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: At My Worst - Pink Swea…\ncomposer: Andrew Foy 앤디\ntime 4/4; tempo 91 quarter; key -5; measures 65\nparts:\n1 Steel Gtr., Guitar (aco… | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -75,7 +75,7 @@
         ]
       }
     },
-    "text": "title: \"At My Worst - Pink Swea…\"\ncomposer: \"Andrew Foy 앤디\"\ntime 4/4; tempo 91 quarter; key -5; measures 45\nparts:\n1 \"Voice\" | voice | staves treble\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: At My Worst - Pink Swea…\ncomposer: Andrew Foy 앤디\ntime 4/4; tempo 91 quarter; key -5; measures 45\nparts:\n1 Voice | voice | staves treble\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -171,7 +171,7 @@
         ]
       }
     },
-    "text": "title: \"Evanescence - Bring Me …\"\ncomposer: \"RockHype\"\ntime 4/4; tempo 94 quarter; key 1; measures 96\nparts:\n1 \"Grand Piano\" | piano | staves treble,treble\n2 \"New Age Pad, synth pad\" | other | staves treble\n3 \"Choir Aahs, voice\" | choir | staves treble\n4 \"Overdrive Gtr, distorte…\" | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n5 \"Fingered Bass, electric…\" | bass | staves bass | tab both, tuning bstd, capo 0\n6 \"Percussion, drums\" | drums | staves percussion\nselection: 18 notes; measures 1-3; parts 1,2,3,4,5,6"
+    "text": "title: Evanescence - Bring Me …\ncomposer: RockHype\ntime 4/4; tempo 94 quarter; key 1; measures 96\nparts:\n1 Grand Piano | piano | staves treble,treble\n2 New Age Pad, synth pad | other | staves treble\n3 Choir Aahs, voice | choir | staves treble\n4 Overdrive Gtr, distorte… | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n5 Fingered Bass, electric… | bass | staves bass | tab both, tuning bstd, capo 0\n6 Percussion, drums | drums | staves percussion\nselection: 18 notes; measures 1-3; parts 1,2,3,4,5,6"
   },
   {
     "data": {
@@ -257,7 +257,7 @@
         ]
       }
     },
-    "text": "title: \"David Guetta & Sia - Le…\"\ncomposer: \"Sky Music\"\ntime 4/4; tempo 188 quarter; key -1; measures 167\nparts:\n1 \"Choir Aahs, voice\" | choir | staves treble\n2 \"Grand Piano\" | piano | staves treble,bass\n3 \"Jazz Guitar, clean elec…\" | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n4 \"Fingered Bass, electric…\" | bass | staves bass | tab both, tuning bstd, capo 0\n5 \"Percussion, drums\" | drums | staves percussion\nselection: 15 notes; measures 1-3; parts 1,2,3,4,5"
+    "text": "title: David Guetta & Sia - Le…\ncomposer: Sky Music\ntime 4/4; tempo 188 quarter; key -1; measures 167\nparts:\n1 Choir Aahs, voice | choir | staves treble\n2 Grand Piano | piano | staves treble,bass\n3 Jazz Guitar, clean elec… | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n4 Fingered Bass, electric… | bass | staves bass | tab both, tuning bstd, capo 0\n5 Percussion, drums | drums | staves percussion\nselection: 15 notes; measures 1-3; parts 1,2,3,4,5"
   },
   {
     "data": {
@@ -356,7 +356,7 @@
         ]
       }
     },
-    "text": "title: \"Taylor Swift - Love Sto…\"\ncomposer: \"Lost Panda\"\ntime 4/4; tempo 120 quarter; key 2; measures 116\nparts:\n1 \"Nylon Gtr., acoustic gu…\" | gtrA | staves treble8 | tab both, tuning gstd, capo 0\n2 \"Jazz Guitar, clean elec…\" | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n3 \"Clarinet, clarinet\" | other | staves treble\n4 \"Percussion, drums\" | drums | staves percussion\n5 \"Fingered Bass, electric…\" | bass | staves bass | tab both, tuning bstd, capo 0\n6 \"Choir Aahs, voice\" | choir | staves treble\nselection: 18 notes; measures 1-3; parts 1,2,3,4,5,6"
+    "text": "title: Taylor Swift - Love Sto…\ncomposer: Lost Panda\ntime 4/4; tempo 120 quarter; key 2; measures 116\nparts:\n1 Nylon Gtr., acoustic gu… | gtrA | staves treble8 | tab both, tuning gstd, capo 0\n2 Jazz Guitar, clean elec… | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n3 Clarinet, clarinet | other | staves treble\n4 Percussion, drums | drums | staves percussion\n5 Fingered Bass, electric… | bass | staves bass | tab both, tuning bstd, capo 0\n6 Choir Aahs, voice | choir | staves treble\nselection: 18 notes; measures 1-3; parts 1,2,3,4,5,6"
   },
   {
     "data": {
@@ -414,7 +414,7 @@
         ]
       }
     },
-    "text": "title: \"My Immortal - Evanescen…\"\ncomposer: \"Pillow\"\ntime 4/4; tempo 75 quarter; key 3; measures 83\nparts:\n1 \"Grand Piano\" | piano | staves treble,bass\n2 \"Choir Aahs, voice\" | choir | staves treble\n3 \"Percussion, drums\" | drums | staves percussion\nselection: 9 notes; measures 1-3; parts 1,2,3"
+    "text": "title: My Immortal - Evanescen…\ncomposer: Pillow\ntime 4/4; tempo 75 quarter; key 3; measures 83\nparts:\n1 Grand Piano | piano | staves treble,bass\n2 Choir Aahs, voice | choir | staves treble\n3 Percussion, drums | drums | staves percussion\nselection: 9 notes; measures 1-3; parts 1,2,3"
   },
   {
     "data": {
@@ -462,7 +462,7 @@
         ]
       }
     },
-    "text": "title: \"Ed Sheeran - Perfect\"\ncomposer: \"LatinHype\"\ntime 6/8; tempo 63 quarter dotted; key -4; measures 136\nparts:\n1 \"Grand Piano\" | piano | staves treble,bass\n2 \"Choir Aahs, voice\" | choir | staves treble\nselection: 6 notes; measures 1-2; parts 1,2"
+    "text": "title: Ed Sheeran - Perfect\ncomposer: LatinHype\ntime 6/8; tempo 63 quarter dotted; key -4; measures 136\nparts:\n1 Grand Piano | piano | staves treble,bass\n2 Choir Aahs, voice | choir | staves treble\nselection: 6 notes; measures 1-2; parts 1,2"
   },
   {
     "data": {
@@ -520,7 +520,7 @@
         ]
       }
     },
-    "text": "title: \"Someone Like You - Adel…\"\ncomposer: \"Pillow\"\ntime 4/4; tempo 136 quarter; key 3; measures 156\nparts:\n1 \"Grand Piano\" | piano | staves treble,bass\n2 \"Choir Aahs, voice\" | choir | staves treble\n3 \"Violin, violin\" | violin | staves treble\nselection: 9 notes; measures 1-3; parts 1,2,3"
+    "text": "title: Someone Like You - Adel…\ncomposer: Pillow\ntime 4/4; tempo 136 quarter; key 3; measures 156\nparts:\n1 Grand Piano | piano | staves treble,bass\n2 Choir Aahs, voice | choir | staves treble\n3 Violin, violin | violin | staves treble\nselection: 9 notes; measures 1-3; parts 1,2,3"
   },
   {
     "data": {
@@ -557,7 +557,7 @@
         ]
       }
     },
-    "text": "title: \"Céline Dion - S'il suff…\"\ncomposer: \"CelineDionVEVO\"\ntime 4/4; tempo 125 quarter; key -2; measures 99\nparts:\n1 \"Voice\" | voice | staves treble\nselection: 3 notes; measures 1-2; parts 1"
+    "text": "title: Céline Dion - S'il suff…\ncomposer: CelineDionVEVO\ntime 4/4; tempo 125 quarter; key -2; measures 99\nparts:\n1 Voice | voice | staves treble\nselection: 3 notes; measures 1-2; parts 1"
   },
   {
     "data": {
@@ -604,7 +604,7 @@
         ]
       }
     },
-    "text": "title: \"chopin_nocturne_op9_n2-…\"\ncomposer: \"Music21\"\ntime 12/8; tempo 132 quarter; key -3; measures 39\nparts:\n1 \"Piano\" | piano | staves treble\n2 \"Piano\" | piano | staves bass\nselection: 6 notes; measures 1-2; parts 1,2"
+    "text": "title: chopin_nocturne_op9_n2-…\ncomposer: Music21\ntime 12/8; tempo 132 quarter; key -3; measures 39\nparts:\n1 Piano | piano | staves treble\n2 Piano | piano | staves bass\nselection: 6 notes; measures 1-2; parts 1,2"
   },
   {
     "data": {
@@ -645,7 +645,7 @@
         ]
       }
     },
-    "text": "title: \"(Tones and I) Dance Mon…\"\ncomposer: \"Josephine Alexandra\"\ntime 4/4; tempo 97 quarter; key 3; measures 85\nparts:\n1 \"Steel Gtr., Guitar (aco…\" | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: (Tones and I) Dance Mon…\ncomposer: Josephine Alexandra\ntime 4/4; tempo 97 quarter; key 3; measures 85\nparts:\n1 Steel Gtr., Guitar (aco… | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -682,7 +682,7 @@
         ]
       }
     },
-    "text": "title: \"Jordan Cannata Drum Solo\"\ncomposer: \"Jordan Cannata\"\ntime 4/4; tempo 130 quarter; key 0; measures 136\nparts:\n1 \"Percussion, Drums\" | drums | staves percussion\nselection: 3 notes; measures 1-2; parts 1"
+    "text": "title: Jordan Cannata Drum Solo\ncomposer: Jordan Cannata\ntime 4/4; tempo 130 quarter; key 0; measures 136\nparts:\n1 Percussion, Drums | drums | staves percussion\nselection: 3 notes; measures 1-2; parts 1"
   },
   {
     "data": {
@@ -719,7 +719,7 @@
         ]
       }
     },
-    "text": "title: \"Elisabeth Wentland - Ku…\"\ncomposer: \"Elisabeth Wentland\"\ntime 4/4; tempo 122 quarter; key 2; measures 103\nparts:\n1 \"Piccolo, flutes\" | flute | staves treble\nselection: 3 notes; measures 1-2; parts 1"
+    "text": "title: Elisabeth Wentland - Ku…\ncomposer: Elisabeth Wentland\ntime 4/4; tempo 122 quarter; key 2; measures 103\nparts:\n1 Piccolo, flutes | flute | staves treble\nselection: 3 notes; measures 1-2; parts 1"
   },
   {
     "data": {
@@ -760,7 +760,7 @@
         ]
       }
     },
-    "text": "title: \"Leonard Cohen — Hallelu…\"\ncomposer: \"Eiro Nareth\"\ntime 6/8; tempo 59 quarter dotted; key 5; measures 88\nparts:\n1 \"Steel Gtr., Guitar (aco…\" | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: Leonard Cohen — Hallelu…\ncomposer: Eiro Nareth\ntime 6/8; tempo 59 quarter dotted; key 5; measures 88\nparts:\n1 Steel Gtr., Guitar (aco… | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -798,7 +798,7 @@
         ]
       }
     },
-    "text": "title: \"GRIEG - IN THE HALL OF …\"\ncomposer: \"scottbrothersduo\"\ntime 3/4; tempo 97 quarter; key 2; measures 53\nparts:\n1 \"Drawbar Organ, Right Ha…\" | organ | staves treble,bass\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: GRIEG - IN THE HALL OF …\ncomposer: scottbrothersduo\ntime 3/4; tempo 97 quarter; key 2; measures 53\nparts:\n1 Drawbar Organ, Right Ha… | organ | staves treble,bass\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -835,7 +835,7 @@
         ]
       }
     },
-    "text": "title: \"N. Paganini Caprice no.…\"\ncomposer: \"Sumina Studer\"\ntime 4/4; tempo 167 quarter; key 0; measures 100\nparts:\n1 \"Violin, Violin\" | violin | staves treble\nselection: 3 notes; measures 1-2; parts 1"
+    "text": "title: N. Paganini Caprice no.…\ncomposer: Sumina Studer\ntime 4/4; tempo 167 quarter; key 0; measures 100\nparts:\n1 Violin, Violin | violin | staves treble\nselection: 3 notes; measures 1-2; parts 1"
   },
   {
     "data": {
@@ -876,7 +876,7 @@
         ]
       }
     },
-    "text": "title: \"rejeu82 6ace5fd66f0a8d4…\"\ncomposer: \"\"\ntime 4/4; tempo 79 quarter; key 0; measures 9\nparts:\n1 \"Acoustic Bass, Acoustic…\" | bass | staves bass | tab both, tuning bstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: rejeu82 6ace5fd66f0a8d4…\ncomposer: \ntime 4/4; tempo 79 quarter; key 0; measures 9\nparts:\n1 Acoustic Bass, Acoustic… | bass | staves bass | tab both, tuning bstd, capo 0\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -913,7 +913,7 @@
         ]
       }
     },
-    "text": "title: \"【Classical Saxophone So…\"\ncomposer: \"Wonki Lee\"\ntime 4/4; tempo 214 quarter; key -4; measures 135\nparts:\n1 \"Tenor Sax, Tenor Saxoph…\" | sax | staves treble\nselection: 3 notes; measures 1-2; parts 1"
+    "text": "title: 【Classical Saxophone So…\ncomposer: Wonki Lee\ntime 4/4; tempo 214 quarter; key -4; measures 135\nparts:\n1 Tenor Sax, Tenor Saxoph… | sax | staves treble\nselection: 3 notes; measures 1-2; parts 1"
   },
   {
     "data": {
@@ -985,7 +985,7 @@
         ]
       }
     },
-    "text": "title: \"@coldplay - The Scienti…\"\ncomposer: \"Dan Music\"\ntime 4/4; tempo 73 quarter; key -1; measures 91\nparts:\n1 \"Grand Piano\" | piano | staves treble,bass\n2 \"Choir Aahs, voice\" | choir | staves bass\n3 \"Percussion, drums\" | drums | staves percussion\n4 \"Jazz Guitar, clean elec…\" | gtrE | staves treble8 | tab both, tuning gstd, capo 0\nselection: 12 notes; measures 1-3; parts 1,2,3,4"
+    "text": "title: @coldplay - The Scienti…\ncomposer: Dan Music\ntime 4/4; tempo 73 quarter; key -1; measures 91\nparts:\n1 Grand Piano | piano | staves treble,bass\n2 Choir Aahs, voice | choir | staves bass\n3 Percussion, drums | drums | staves percussion\n4 Jazz Guitar, clean elec… | gtrE | staves treble8 | tab both, tuning gstd, capo 0\nselection: 12 notes; measures 1-3; parts 1,2,3,4"
   },
   {
     "data": {
@@ -1023,7 +1023,7 @@
         ]
       }
     },
-    "text": "title: \"One Summer's Day (Spiri…\"\ncomposer: \"Peter PlutaX\"\ntime 4/4; tempo 36 quarter; key 0; measures 37\nparts:\n1 \"Grand Piano\" | piano | staves treble,bass\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: One Summer's Day (Spiri…\ncomposer: Peter PlutaX\ntime 4/4; tempo 36 quarter; key 0; measures 37\nparts:\n1 Grand Piano | piano | staves treble,bass\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -1060,7 +1060,7 @@
         ]
       }
     },
-    "text": "title: \"LIBERTANGO - acapella\"\ncomposer: \"Elmer Churampi Trumpet\"\ntime 4/4; tempo 122 quarter; key 0; measures 31\nparts:\n1 \"Trumpet, trumpet\" | trumpet | staves treble\nselection: 3 notes; measures 1-1; parts 1"
+    "text": "title: LIBERTANGO - acapella\ncomposer: Elmer Churampi Trumpet\ntime 4/4; tempo 122 quarter; key 0; measures 31\nparts:\n1 Trumpet, trumpet | trumpet | staves treble\nselection: 3 notes; measures 1-1; parts 1"
   },
   {
     "data": {
@@ -1097,7 +1097,7 @@
         ]
       }
     },
-    "text": "title: \"Hilary Hahn - J.S. Bach…\"\ncomposer: \"HilaryHahnVEVO\"\ntime 3/4; tempo 143 quarter; key 2; measures 164\nparts:\n1 \"Violin, Violin\" | violin | staves treble\nselection: 3 notes; measures 1-2; parts 1"
+    "text": "title: Hilary Hahn - J.S. Bach…\ncomposer: HilaryHahnVEVO\ntime 3/4; tempo 143 quarter; key 2; measures 164\nparts:\n1 Violin, Violin | violin | staves treble\nselection: 3 notes; measures 1-2; parts 1"
   },
   {
     "data": {
@@ -1151,7 +1151,7 @@
         }
       ]
     },
-    "text": "title: \"At My Worst - Pink Swea…\"\ncomposer: \"Andrew Foy 앤디\"\ntime 4/4; tempo 91 quarter; key -5; measures 65\nparts:\n1 \"Steel Gtr., Guitar (aco…\" | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: none\nnotes:\nm1 p1 s1: r@1/h 1@3:Db5/q 2@4:Db5/s 3@4.25:Eb5/e.\nm2 p1 s1: 1@1:Db3,Ab3,Db5/q. 2@2.5:Db3,Db5/e 3@3:Db3,C5/e 4@3.5:Db5/e 5@4:C5/e 6@4.5:C5/e\nm3 p1 s1: 1@1:Bb2/q. 2@2.5:Bb2,Bb4/e 3@3:Bb2,C5/q 4@4:C5/q"
+    "text": "title: At My Worst - Pink Swea…\ncomposer: Andrew Foy 앤디\ntime 4/4; tempo 91 quarter; key -5; measures 65\nparts:\n1 Steel Gtr., Guitar (aco… | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: none\nnotes:\nm1 p1 s1: r@1/h 1@3:Db5/q 2@4:Db5/s 3@4.25:Eb5/e.\nm2 p1 s1: 1@1:Db3,Ab3,Db5/q. 2@2.5:Db3,Db5/e 3@3:Db3,C5/e 4@3.5:Db5/e 5@4:C5/e 6@4.5:C5/e\nm3 p1 s1: 1@1:Bb2/q. 2@2.5:Bb2,Bb4/e 3@3:Bb2,C5/q 4@4:C5/q"
   },
   {
     "data": {
