@@ -5,7 +5,7 @@ import { canonicalKinds, catalogFor, CATALOGS, fnv1a } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
 const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
-const exported = CATALOGS.get('85c8d3b3')!;
+const exported = CATALOGS.get('0199ed58')!;
 
 describe('catalogue', () => {
   it('chaque version connue est le haché de son catalogue canonique', () => {

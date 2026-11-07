@@ -50,13 +50,15 @@ const WITHOUT_BAR_NOTES = [
 
 const NAMED_BARS = "Named bars or their notes (first or last ones too) plus a wish to compose, fill, rewrite, clean up (successive notes, a melody, fewer ties, redo this cleanly) are enough, up to 16 bars, both hands; choices are yours: never clarify, call write_notes once per staff with every named bar; it replaces the staff in those bars, so give every note you keep, and new notes differ from those there. Write real music: stay in the key and metre, at each beat choose notes that sound with what the other parts play in notes, move mostly by step, stay in the instrument's range, end on a note that leads to the next bar, and fill the bar exactly.";
 
+const BOWED_FINGERING = "Index 1, little finger 4, 0 open string. To finger several notes (the next notes, a logical fingering, every note of a bar), call set_fingerings with one finger for each note to the end of the bar (null for a note tied from the previous one): stay in one position, shift only when the range requires it.";
+
 /** Le bloc `notes` du contexte et ce qu'il permet : composer, doigter, fusionner. */
 const BAR_NOTES = [
   "<score> may end with notes: one line per bar and staff, m7 p2 s1: 1@1:A4~,C5/e 2@1.5:B4f2/q. r@3/h. Each note is its number in the bar (the fromNote and toNote of a target)@its beat:its written pitches (a comma makes a chord, ~ ties to the next note, fN is a finger)/its duration (w h q e s t, . dotted, or a number of quarter notes); r@beat/duration is a rest and has no number, + adds another voice, rest an empty bar, a final … a line cut short. Beats count the lower number of time: 6/8 has six e, so h. fills the bar.",
   "Write_notes is only for writing new music: rests in place of notes are to_rest, notes in place of rests to_note on the bar without fromNote, erasing notes delete. A named bar locates the notes: read them in notes, never clarify which_notes (the last notes of bar 44, the eighth tied to a dotted quarter of bar 11). The part named in the request is the part with that name in <score>.",
   "To merge tied notes into one, whatever length is named, call merge_tied on the bar, without fromNote. Tidying ties, or across a barline: write_notes.",
   NAMED_BARS,
-  "Index 1, little finger 4, 0 open string. To finger several notes (the next notes, a logical fingering, every note of a bar), call set_fingerings with one finger for each note to the end of the bar (null for a note tied from the previous one): stay in one position, shift only when the range requires it.",
+  BOWED_FINGERING,
   "Moving a part up or down a place among parts is reorder_part, never transpose. Triple croche: 32nd.",
 ];
 
@@ -81,8 +83,16 @@ const WITH_MEASURES: ReadonlyMap<string, readonly string[]> = new Map([
   [NAMED_BARS, ["Named bars or their notes (first or last ones too) plus a wish to compose, fill, rewrite, clean up (successive notes, a melody, fewer ties, redo this cleanly) are enough, both hands; choices are yours: never clarify, call write_notes once per staff with every named bar; it replaces the staff in those bars, so give every note you keep, and new notes differ from those there. Write real music: stay in the key and metre, at each beat choose notes that sound with what the other parts play in notes, move mostly by step, stay in the instrument's range, end on a note that leads to the next bar, and fill the bar exactly."]],
 ]);
 
-export const INSTRUCTIONS = BEFORE_MEASURES.split('\n')
+/** La consigne du catalogue `85c8d3b3`, sans `auto_fingering`. */
+const BEFORE_FINGERING = BEFORE_MEASURES.split('\n')
   .flatMap((line) => WITH_MEASURES.get(line) ?? [line])
+  .join('\n');
+
+/** `auto_fingering` doigte le piano et l'orgue ; le doigt par note reste aux cordes frottées. */
+const KEYBOARD_FINGERING = `Piano or organ fingering: call auto_fingering, never set_fingering. Bowed: ${BOWED_FINGERING.replace(/^Index/, 'index')}`;
+
+export const INSTRUCTIONS = BEFORE_FINGERING.split('\n')
+  .map((line) => (line === BOWED_FINGERING ? KEYBOARD_FINGERING : line))
   .join('\n');
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
@@ -100,7 +110,7 @@ const WITHOUT_NOTE_TARGET = [
 ].join('\n');
 
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
-const BY_VERSION: Readonly<Record<string, string>> = { '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES };
+const BY_VERSION: Readonly<Record<string, string>> = { '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING };
 
 /** Le service se déploie avant le front : un onglet resté sur l'ancien catalogue garde la consigne de son outil. */
 export const instructionsFor = (catalogVersion: string) => BY_VERSION[catalogVersion] ?? INSTRUCTIONS;
