@@ -1,60 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { ProviderError, type Completion, type ModelRequest } from './anthropic';
+import { describe, expect, it } from 'vitest';
+import { body, deps, NOW, QUOTA, REQUEST_ID, usage } from '../test/service-deps';
+import { prefixOf, ProviderError } from './anthropic';
 import type { IdentityResult } from './identity';
 import { INSTRUCTIONS, instructionsFor } from './prompt';
-import { ALERT_RATIO, applied, readQuota, scoreEdit, type ServiceDeps } from './service';
-
-const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
-
-const NOW = new Date('2026-11-05T10:00:00Z');
-const usage = { input: 600, cacheRead: 2300, cacheWrite: 0, output: 150 };
-const USER: IdentityResult = { kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null } };
-const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
-const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
-
-const body = (over: Record<string, unknown> = {}) => ({
-  catalogVersion: '8b3343ec',
-  partKinds: ['piano'],
-  context: golden[0]!.data,
-  history: [],
-  request: 'tempo 90',
-  requestId: REQUEST_ID,
-  ...over,
-});
-
-function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] } = {}) {
-  const { calls = [{ name: 'set_tempo', input: { params: { bpm: 90 } } }], ...rest } = over;
-  const store = {
-    spent: vi.fn<ServiceDeps['store']['spent']>(async () => 0),
-    quota: vi.fn<ServiceDeps['store']['quota']>(async () => QUOTA),
-    throttle: vi.fn<ServiceDeps['store']['throttle']>(async () => null),
-    reserve: vi.fn<ServiceDeps['store']['reserve']>(async () => ({ ...QUOTA, used: 4 })),
-    releaseSlot: vi.fn<ServiceDeps['store']['releaseSlot']>(async () => undefined),
-    claimRetry: vi.fn<ServiceDeps['store']['claimRetry']>(async () => false),
-    releaseRetry: vi.fn<ServiceDeps['store']['releaseRetry']>(async () => undefined),
-    remember: vi.fn<ServiceDeps['store']['remember']>(async () => undefined),
-    settle: vi.fn<ServiceDeps['store']['settle']>(async () => ({ ...QUOTA, used: 4 })),
-    spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
-    record: vi.fn<ServiceDeps['store']['record']>(async () => undefined),
-  };
-  const complete = vi.fn<(request: ModelRequest) => Promise<Completion>>(async () => ({ calls, usage }));
-  let clock = 0;
-  const all: ServiceDeps = {
-    identify: vi.fn<ServiceDeps['identify']>(async () => USER),
-    store,
-    model: { complete },
-    modelName: 'claude-haiku-5-5',
-    monthlyBudgetUsd: 50,
-    alert: vi.fn<ServiceDeps['alert']>(async () => undefined),
-    logFailure: vi.fn<ServiceDeps['logFailure']>(),
-    now: () => NOW,
-    clock: () => (clock += 250),
-    ...rest,
-  };
-  return { all, store, complete };
-}
+import { ALERT_RATIO, applied, readQuota, scoreEdit } from './service';
 
 describe('scoreEdit', () => {
   it('après une lecture de notes, le nouvel essai ne peut plus qu’écrire', async () => {
@@ -83,7 +32,7 @@ describe('scoreEdit', () => {
   });
 
   it('un tour complet : prompt composé par le serveur, commandes rendues, journal et dépense', async () => {
-    const { all, store, complete } = deps();
+    const { all, store, journal, complete } = deps();
     const outcome = await scoreEdit(all, body(), 'jwt=x');
     expect(outcome).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
     expect(all.identify).toHaveBeenCalledWith('jwt=x');
@@ -99,7 +48,24 @@ describe('scoreEdit', () => {
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
-    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: '8b3343ec', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
+    expect(journal.record).toHaveBeenCalledWith({
+      at: NOW,
+      userId: 'u1',
+      requestId: REQUEST_ID,
+      history: 0,
+      plan: 'free',
+      catalogVersion: '8b3343ec',
+      model: 'claude-haiku-5-5',
+      shape: { measures: 65, parts: ['gtrA'], selection: { notes: 3, measures: 1 }, notesSent: 0 },
+      latencyMs: 250,
+      request: 'tempo 90',
+      prefix: prefixOf(request),
+      usage,
+      costUsd: cost,
+      result: 'commands',
+      commands: ['set_tempo'],
+      answer: '[{"command":"set_tempo","params":{"bpm":90}}]',
+    });
     expect(store.spend).toHaveBeenCalledWith(cost, NOW, ALERT_RATIO * 50);
     expect(all.alert).not.toHaveBeenCalled();
   });
@@ -109,22 +75,33 @@ describe('scoreEdit', () => {
     expect(await scoreEdit(asked.all, body(), 'c')).toEqual({ status: 200, body: { clarify: 'which_part', quota: QUOTA } });
     expect(asked.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(asked.store.remember).not.toHaveBeenCalled();
-    expect(asked.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', code: 'which_part' }));
+    expect(asked.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', code: 'which_part' }));
     const refused = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } } }] });
     expect(await scoreEdit(refused.all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
     expect(refused.store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
-    expect(refused.store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'out_of_scope', retry: 'invalid_params' }));
+    expect(refused.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refuse', code: 'out_of_scope', retry: 'invalid_params' }));
+  });
+
+  it('refus du modèle : hors sujet à l’écran, sa catégorie au journal (`none` sans catégorie), rien ne compte', async () => {
+    const { all, store, journal, complete } = deps();
+    complete.mockResolvedValueOnce({ calls: [], usage, refusal: 'cyber' }).mockResolvedValueOnce({ calls: [], usage, refusal: null });
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
+    expect(journal.record).toHaveBeenLastCalledWith(expect.objectContaining({ result: 'refusal', code: 'cyber' }));
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record).toHaveBeenLastCalledWith(expect.objectContaining({ result: 'refusal', code: 'none' }));
+    expect(store.remember).not.toHaveBeenCalled();
+    expect(store.releaseSlot).toHaveBeenCalledTimes(2);
   });
 
   it('une sortie refusée par le juge : le journal garde sa forme, bornée, pour la comprendre ; une sortie admise ne la garde pas', async () => {
     const bad = deps({ calls: [{ name: 'set_tempo', input: { params: { bpm: 'x'.repeat(2000) } } }] });
     expect(await scoreEdit(bad.all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
-    const entry = bad.store.record.mock.calls[0]![0];
+    const entry = bad.journal.record.mock.calls[0]![0];
     expect(entry).toMatchObject({ result: 'invalid', calls: expect.stringContaining('"name":"set_tempo"') });
     expect(entry.calls).toHaveLength(1000);
     const good = deps({ calls: [{ name: 'clarify', input: { params: { missing: 'which_part' } } }] });
     await scoreEdit(good.all, body(), 'c');
-    expect(good.store.record.mock.calls[0]![0]).not.toHaveProperty('calls');
+    expect(good.journal.record.mock.calls[0]![0]).not.toHaveProperty('calls');
   });
 
   it('corps invalide ou forgé : 400 sans rien appeler', async () => {
@@ -201,10 +178,10 @@ describe('scoreEdit', () => {
   });
 
   it('un front resté sur l’ancien catalogue garde sa consigne et sa réponse : question au journal, code général au client', async () => {
-    const { all, store, complete } = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Quelle partie ?' } } }] });
+    const { all, journal, complete } = deps({ calls: [{ name: 'clarify', input: { params: { question: 'Quelle partie ?' } } }] });
     expect(await scoreEdit(all, body({ catalogVersion: '2e3be3ac' }), 'c')).toEqual({ status: 200, body: { clarify: 'ambiguous', quota: QUOTA } });
     expect(complete.mock.calls[0]![0].instructions).toBe(instructionsFor('2e3be3ac'));
-    expect(store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', code: 'ambiguous', question: 'Quelle partie ?' }));
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'clarify', code: 'ambiguous', question: 'Quelle partie ?' }));
   });
 
   it('le limiteur en panne après la réservation : la place se rend, la panne remonte', async () => {
@@ -242,6 +219,13 @@ describe('scoreEdit', () => {
     expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
   });
 
+  it('une erreur du fournisseur sans request_id : journalisée sans le champ', async () => {
+    const { all, journal, complete } = deps();
+    complete.mockRejectedValueOnce(new ProviderError('TimeoutError'));
+    expect((await scoreEdit(all, body(), 'c')).status).toBe(503);
+    expect(journal.record.mock.calls[0]![0]).not.toHaveProperty('providerRequestId');
+  });
+
   it('GET quota : le compteur de la période, calé sur la recharge du HUB', async () => {
     const identity = { userId: 'u1', plan: 'solo' as const, support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
     const { all, store } = deps({ identify: async () => ({ kind: 'user', identity }) });
@@ -250,10 +234,10 @@ describe('scoreEdit', () => {
   });
 
   it('fournisseur en échec : 503, journalisé sans coût ; une autre erreur remonte', async () => {
-    const { all, store, complete } = deps();
-    complete.mockRejectedValueOnce(new ProviderError('HTTP 529'));
+    const { all, store, journal, complete } = deps();
+    complete.mockRejectedValueOnce(new ProviderError('HTTP 529', 'req_011'));
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
-    expect(store.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0 }));
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'HTTP 529', providerRequestId: 'req_011', prefix: expect.stringMatching(/^[0-9a-f]{12}$/), usage: null, costUsd: 0 }));
     expect(store.spend).not.toHaveBeenCalled();
     expect(store.releaseSlot).toHaveBeenCalledTimes(1);
     complete.mockRejectedValueOnce(new TypeError('bug'));

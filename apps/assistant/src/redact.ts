@@ -1,0 +1,33 @@
+/**
+ * Masquage des coordonnées dans le texte libre, avant l'archive : une demande qui cite un e-mail, un numéro ou un lien
+ * n'en garde que la nature (`[email]`, `[tel]`, `[url]`). Décision de Joris du 2026-11-07 : archive de 12 mois, e-mails
+ * masqués. Le journal chaud (30 jours) reste brut, pour le support.
+ *
+ * Un numéro, c'est au moins 9 chiffres séparés seulement par des espaces, points, tirets ou parenthèses, dont un groupe
+ * d'au moins deux chiffres : une suite de doigtés (`1 2 3 1 2 3 4 5 1`) reste lisible. Une liste de numéros de mesure à
+ * deux chiffres sans virgule (`10 11 12 13 14`) a la forme d'un numéro français et se masque : la vie privée l'emporte.
+ */
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
+const URL = /\b(?:https?:\/\/|www\.)[^\s"'<>()[\]{}]+/giu;
+const PHONE = /\+?\d[\d\s().-]{7,}\d/g;
+const PHONE_DIGITS = 9;
+const isPhone = (match: string): boolean => match.replace(/\D/g, '').length >= PHONE_DIGITS && /\d{2}/.test(match);
+
+const FREE_TEXT = ['request', 'question', 'answer', 'calls'] as const;
+
+export function redact(text: string): string {
+  return text
+    .replace(EMAIL, '[email]')
+    .replace(URL, '[url]')
+    .replace(PHONE, (match) => (isPhone(match) ? '[tel]' : match));
+}
+
+/** Copie d'un tour dont chaque champ de texte libre est masqué ; le reste (codes, nombres, dates) est rendu tel quel. */
+export function redactEntry<T extends object>(entry: T): T {
+  const copy = { ...entry } as Record<string, unknown>;
+  for (const field of FREE_TEXT) {
+    const value = copy[field];
+    if (typeof value === 'string') copy[field] = redact(value);
+  }
+  return copy as T;
+}

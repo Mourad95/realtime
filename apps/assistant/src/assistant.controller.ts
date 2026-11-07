@@ -1,14 +1,16 @@
 import { Body, Controller, Get, Headers, Inject, Post, Res } from '@nestjs/common';
-import type { Outcome, QuotaOutcome } from './service';
+import type { Outcome, QuotaOutcome, UndoneOutcome } from './service';
 
 export const ASSISTANT = Symbol('ASSISTANT');
 export type ScoreEditHandler = (raw: unknown, cookie: string | undefined) => Promise<Outcome>;
 export type QuotaHandler = (cookie: string | undefined) => Promise<QuotaOutcome>;
 export type AppliedHandler = (raw: unknown, cookie: string | undefined) => Promise<QuotaOutcome>;
+export type UndoneHandler = (raw: unknown, cookie: string | undefined) => Promise<UndoneOutcome>;
 export interface AssistantHandlers {
   scoreEdit: ScoreEditHandler;
   quota: QuotaHandler;
   applied: AppliedHandler;
+  undone: UndoneHandler;
 }
 
 /** Le sous-ensemble de la réponse Fastify dont la route a besoin. */
@@ -40,6 +42,14 @@ export class AssistantController {
   @Post('api/assistant/applied')
   async applied(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<QuotaOutcome['body']> {
     const outcome = await this.handlers.applied(body, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** L'utilisateur a annulé une modification de Chopy par « Annuler » : le journal le note, le forfait ne bouge pas. */
+  @Post('api/assistant/undone')
+  async undone(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<UndoneOutcome['body']> {
+    const outcome = await this.handlers.undone(body, cookie);
     reply.status(outcome.status);
     return outcome.body;
   }

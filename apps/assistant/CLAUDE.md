@@ -24,13 +24,33 @@ dans cet ordre (`apps/assistant/src/service.ts`) :
    `401` anonyme, `403 support_session`, `503 assistant_unavailable` si le HUB
    ne répond pas ou répond autre chose que 200 ou 401 (un 403 du HUB est celui
    d'un intermédiaire, jamais de `hub/api` : il compte comme indisponible). Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET` ;
-4. plafond mensuel atteint → `503 assistant_paused` ;
-5. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
-6. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
-7. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
-   échéance 20 s), jugement de la réponse contre le catalogue
+4. compte bloqué pour récidive → `429 rate_limited`, `reason: abuse`, `resetsAt` à la fin
+   du blocage ; le front l'affiche comme tout 429 ;
+5. plafond mensuel atteint → `503 assistant_paused` ;
+6. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
+7. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
+8. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
+   échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
    jauge `quota`.
+
+Nouveaux essais : deux au plus sur 429, 500, 502, 503, 529 et sur une erreur réseau
+autre que l'échéance ; attente de 500 ms puis 1 s, ou `retry-after` s'il est plus
+long ; un essai qui n'aurait plus 3 s avant l'échéance (`MIN_ATTEMPT_MS`, porte p95
+de la spec Chopy §8.4) n'est pas tenté (conduite des SDK
+officiels, skill claude-api `error-codes.md`). Un refus du modèle
+(`stop_reason: "refusal"`) se lit avant le contenu : le client reçoit
+`refuse: out_of_scope`, le journal `result: refusal` et la catégorie dans `code`
+(`none` sans catégorie).
+
+Récidive (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes ; seuil décidé
+par Dimitri le 2026-11-07) : chaque réponse `refuse: out_of_scope`, refus du modèle
+compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). Dès la 5e, un compte sans
+blocage en cours est bloqué une heure (`BLOCK_MS`) et le webhook des erreurs alerté une
+fois avec l'identifiant du compte : la pose est atomique (E11000 sur un blocage en cours),
+et un blocage dont l'écriture a échoué se pose au refus suivant de la même heure UTC
+(l'heure suivante repart de zéro). Le blocage se vérifie
+avant le plafond et le forfait, sans rien réserver.
 
 `GET /api/assistant/quota` rend la jauge du bouton Forfait
 (`{plan, limit, used, renewsAt}`).
@@ -70,8 +90,33 @@ Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la r�
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
 `assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
-`assistant_journal` (TTL 30 jours). L'alerte à 80 % du plafond part une fois
+`assistant_journal` (TTL 30 jours ; `prefix` : empreinte des outils et du système mis
+en cache, qui lit les écritures du cache par combinaison d'instruments ;
+`providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
+d'Anthropic). L'alerte à 80 % du plafond part une fois
 par mois sur le webhook des erreurs.
+
+Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`, `src/archive-stats.ts`, `src/redact.ts`) :
+
+| Collection | Contenu | Durée |
+|---|---|---|
+| `assistant_journal` | Un document par appel au modèle : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front (`undoneAt` : défaite au moins une fois ; un rétablissement ne l'efface pas). Une demande refusée avant le modèle (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`) tient en un document par compte, raison et heure UTC (`hour`, index unique partiel) : la première demande et `repeats`, le nombre d'essais ; deux refus simultanés comptent tous deux (le perdant de l'upsert se rattrape sur le doublon). Un compte refusé en boucle écrit donc 5 documents par heure au plus. Texte brut, pour le support | 30 jours (TTL) |
+| `assistant_archive` | Un jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user` (pseudonyme HMAC-SHA256 stable), e-mails, numéros de téléphone (9 chiffres au moins, dont un groupe de deux : une suite de doigtés reste lisible) et liens du texte libre remplacés par `[email]`, `[tel]`, `[url]`. Au-delà de 8 Mio de JSON, le jour se découpe en parties (`<jour>/<lot>/<n>`), sous la limite de 16 Mo d'un document. Lecture par `JournalArchive.read(jour)` | 365 jours (TTL) |
+| `assistant_meta` | Le sel du pseudonyme (`_id: pseudonym`), tiré une fois | sans limite |
+| `assistant_stats` | Les chiffres d'un jour actif (`_id` `AAAA-MM-JJ`) : demandes (`turns`, essais refusés compris), appels au modèle (`modelTurns`), utilisateurs, conversations, nouveaux essais, coût, latence et jetons (appels au modèle seuls), résultats, codes, commandes, langues, apps, forfaits, appliquées, annulées. Un mois se lit par `JournalArchive.month('AAAA-MM')`, somme de ses jours | sans limite |
+
+L'archive tourne au démarrage puis toutes les 6 h ; elle prend les jours de J−29 à
+J−2 (la veille reçoit encore les marques du front). Les chiffres du jour sont
+réécrits (`replaceOne`), jamais incrémentés : un passage repris après une panne ne
+compte rien deux fois. La première partie d'un jour se pose par `insertOne` : la
+première instance gagne, la perdante efface les parties de son lot, comme un passage
+qu'une panne interrompt (il ne reste rien d'orphelin, sauf si l'effacement échoue
+lui aussi : ces parties expirent avec leur TTL). L'arrêt du service attend le passage en cours avant de fermer le
+client Mongo. Supprimer le sel rend les pseudonymes déjà archivés impossibles à
+relier aux suivants.
+
+Masquage décidé par Joris le 2026-11-07 : archive de 12 mois, coordonnées masquées.
+La mise en production attend la mise à jour de la politique de confidentialité.
 
 ## Catalogue
 

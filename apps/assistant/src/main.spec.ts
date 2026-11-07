@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Logger, Module } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
-import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type ScoreEditHandler } from './assistant.controller';
+import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
 import { MAX_TOKENS } from './anthropic';
 import { NOTES_ENTRIES } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
@@ -31,12 +31,14 @@ function largestBody() {
     notes: Array.from({ length: NOTES_ENTRIES }, () => ({ measure: 10_000, part: 64, staff: 4, text: bar })),
   };
   const history = Array.from({ length: 2 }, () => ({ request: wide(300), commands: write }));
-  return { catalogVersion: '0123abcd', partKinds: Array(64).fill(ascii(32)), context, history, request: wide(300), requestId: '00000000-0000-4000-8000-000000000000', retry: { commands: write, error: 'write_refused_write_real_notes_that_fit_each_bar' } };
+  const journal = { conversationId: '00000000-0000-4000-8000-000000000001', lang: 'zh-Hant', app: ascii(32) };
+  return { catalogVersion: '0123abcd', partKinds: Array(64).fill(ascii(32)), context, history, request: wide(300), requestId: '00000000-0000-4000-8000-000000000000', retry: { commands: write, error: 'write_refused_write_real_notes_that_fit_each_bar' }, ...journal };
 }
 
 const handle = vi.fn<ScoreEditHandler>();
 const quota = vi.fn<QuotaHandler>();
 const applied = vi.fn<AppliedHandler>();
+const undone = vi.fn<UndoneHandler>();
 
 // Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
 class TestModule {}
@@ -44,7 +46,7 @@ Module({
   controllers: [AssistantController],
   providers: [
     { provide: CONFIG, useValue: { port: 0 } },
-    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone } },
   ],
 })(TestModule);
 
@@ -54,6 +56,7 @@ afterEach(() => {
   handle.mockReset();
   quota.mockReset();
   applied.mockReset();
+  undone.mockReset();
 });
 
 describe('application', () => {
@@ -94,6 +97,16 @@ describe('application', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual(body);
     expect(applied).toHaveBeenCalledWith({ requestId: 'r1' }, 'token=abc');
+    await app.close();
+  });
+
+  it('POST undone rend le statut du service, cookie relayé', async () => {
+    undone.mockResolvedValue({ status: 200, body: {} });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/undone', headers: { cookie: 'token=abc' }, payload: { requestId: 'r1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({});
+    expect(undone).toHaveBeenCalledWith({ requestId: 'r1' }, 'token=abc');
     await app.close();
   });
 

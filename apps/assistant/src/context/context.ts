@@ -31,20 +31,28 @@ const VOICE = `${PITCH}(?:,${PITCH})*/${DURATION}`;
 const TOKEN = `(?:\\d+@${NUMBER}:${VOICE}(?:\\+${VOICE})*|r@${NUMBER}/${DURATION})`;
 const BAR = new RegExp(`^(?:rest|${TOKEN}(?: ${TOKEN})*(?: …)?)$`);
 
+/**
+ * Type, clé, mode et unité de temps sont des unions de littéraux côté front (`scoreModel.ts`, `instruments.ts`) ;
+ * l'accord est une clé de préréglage ou des hauteurs MIDI jointes (`tunings.ts`, `presetOf`), décimales possibles à
+ * l'import d'un MusicXML. Un mot, pas une liste fermée : une valeur ajoutée au front ne casse pas ce service.
+ */
+const word = () => z.string().max(16).regex(/^[A-Za-z0-9]*$/);
+const TUNING = /^[A-Za-z0-9,.+-]*$/;
+
 export const contextSchema = z.object({
   title: z.string().max(FIELD_MAX),
   composer: z.string().max(FIELD_MAX),
   time: z.object({ beats: count(64), beatType: count(64) }),
-  tempo: z.object({ bpm: z.number().min(0).max(1000), beatUnit: z.string().max(16), dotted: z.boolean() }),
+  tempo: z.object({ bpm: z.number().min(0).max(1000), beatUnit: word(), dotted: z.boolean() }),
   keyFifths: z.number().int().min(-7).max(7),
   measureCount: count(10_000),
   parts: z
     .array(
       z.object({
         name: z.string().max(FIELD_MAX),
-        type: z.string().max(16),
-        clefs: z.array(z.string().max(16)).max(4),
-        tab: z.object({ mode: z.string().max(16), tuning: z.string().max(64), capo: count(24) }).nullable(),
+        type: word(),
+        clefs: z.array(word()).max(4),
+        tab: z.object({ mode: word(), tuning: z.string().max(64).regex(TUNING), capo: count(24) }).nullable(),
         hidden: z.boolean(),
         /** La partie que la demande vient d'ajouter, marquée par le front à la relance. */
         added: z.boolean().optional(),

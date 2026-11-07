@@ -3,8 +3,8 @@ import type { Collection, Db } from 'mongodb';
 
 /**
  * L'état de l'assistant dans sa propre base (spec Chopy §7) : compteurs de
- * quota, dépense du mois, journal des tours. Rien n'est lu ni écrit dans la
- * base du HUB.
+ * quota et dépense du mois ; le journal des tours vit dans `journal.ts`. Rien
+ * n'est lu ni écrit dans la base du HUB.
  */
 
 /** Modifications Chopy par mois et par plan (spec §7.1, maquette v2 §4 bis). */
@@ -12,7 +12,9 @@ export const MONTHLY = { free: 10, solo: 100, galaxy: 500, universe: 2000 } as c
 /** Appels au modèle, tous plans : un script ne vide pas un quota en une soirée. */
 export const HOUR_MAX = 30;
 export const DAY_MAX = 100;
-export const JOURNAL_TTL_S = 30 * 24 * 3600;
+/** Refus hors sujet dans l'heure qui bloquent le compte (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes). */
+export const OFFENSE_MAX = 5;
+export const BLOCK_MS = 3600_000;
 const REQUEST_TTL_MS = 24 * 3600_000;
 /** Le compteur d'un `requestId` : 1 retenue, 2 identifiant réemployé, 3 réglée. */
 const SETTLED = 3;
@@ -29,7 +31,7 @@ export interface Quota {
   renewsAt: string;
 }
 
-export type Throttled = { reason: 'quota_hour' | 'quota_day'; resetsAt: Date };
+export type Throttled = { reason: 'quota_hour' | 'quota_day' | 'abuse'; resetsAt: Date };
 
 interface Counter {
   _id: string;
@@ -56,25 +58,6 @@ interface Budget {
   alerted: boolean;
 }
 
-export interface JournalEntry {
-  at: Date;
-  userId: string;
-  catalogVersion: string;
-  model: string;
-  usage: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;
-  costUsd: number;
-  latencyMs: number;
-  result: 'commands' | 'refuse' | 'clarify' | 'invalid' | 'provider_error';
-  /** Le code rendu, ou l'erreur du fournisseur. */
-  code?: string;
-  /** La question libre de `clarify` sur l'ancien catalogue, jamais renvoyée au client. */
-  question?: string;
-  retry?: string;
-  /** Les appels du modèle quand le juge les refuse, bornés : la seule trace de ce qu'il a voulu faire. */
-  calls?: string;
-  request: string;
-}
-
 const isoDay = (now: Date) => now.toISOString().slice(0, 10);
 const isoHour = (now: Date) => now.toISOString().slice(0, 13);
 export const monthKey = (now: Date) => now.toISOString().slice(0, 7);
@@ -93,18 +76,14 @@ export function periodEnd(renewsAt: string | null, now: Date): Date {
 export class AssistantStore {
   private readonly counters: Collection<Counter>;
   private readonly budgets: Collection<Budget>;
-  private readonly journal: Collection<JournalEntry>;
 
   constructor(db: Db) {
     this.counters = db.collection<Counter>('assistant_quota');
     this.budgets = db.collection<Budget>('assistant_budget');
-    this.journal = db.collection<JournalEntry>('assistant_journal');
   }
 
   async ensureIndexes(): Promise<void> {
     await this.counters.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-    await this.journal.createIndex({ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S });
-    await this.journal.createIndex({ userId: 1, at: -1 });
   }
 
   /** La période porte le nom de sa fin : le HUB recharge, la date change, le compteur repart de zéro. */
@@ -204,6 +183,32 @@ export class AssistantStore {
     return null;
   }
 
+  /** Le blocage en cours du compte. Le TTL de Mongo supprime en différé : l'échéance se relit ici. */
+  async blocked(userId: string, now: Date): Promise<Throttled | null> {
+    const block = await this.counters.findOne({ _id: `${userId}:b` });
+    return block && block.expiresAt > now ? { reason: 'abuse', resetsAt: block.expiresAt } : null;
+  }
+
+  /**
+   * Compte un refus hors sujet dans l'heure (UTC). Dès le `OFFENSE_MAX`-ième, un compte sans blocage en cours est
+   * bloqué `BLOCK_MS` et la fin du blocage rendue : l'appelant alerte. Un blocage dont l'écriture a échoué se pose
+   * donc au refus suivant de la même heure ; l'heure suivante repart de zéro. La pose est atomique : un blocage en cours écarte le document du filtre et l'upsert bute
+   * sur la clé (E11000), si bien que deux refus concurrents n'alertent qu'une fois. Un compte bloqué n'atteint plus
+   * le modèle, et le blocage dure au moins jusqu'à l'heure suivante : il ne se relance pas sur la même fenêtre.
+   */
+  async offend(userId: string, now: Date): Promise<Date | null> {
+    const counter = await this.bump(`${userId}:x:${isoHour(now)}`, new Date(now.getTime() + 2 * 3600_000));
+    if (counter.count < OFFENSE_MAX) return null;
+    const until = new Date(now.getTime() + BLOCK_MS);
+    try {
+      await this.counters.findOneAndUpdate({ _id: `${userId}:b`, expiresAt: { $lte: now } }, { $set: { expiresAt: until }, $setOnInsert: { count: 1 } }, { upsert: true });
+    } catch (error) {
+      if (isDuplicateKey(error)) return null;
+      throw error;
+    }
+    return until;
+  }
+
   private async bump(_id: string, expiresAt: Date, extra: Pick<Counter, 'digest' | 'retries'> = {}): Promise<Counter> {
     const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt, ...extra } }, { upsert: true, returnDocument: 'after' });
     return counter ?? { _id, count: 1, expiresAt, ...extra };
@@ -223,9 +228,5 @@ export class AssistantStore {
     if (!budget || budget.alerted || budget.usd < alertAtUsd) return false;
     const claimed = await this.budgets.updateOne({ _id, alerted: false }, { $set: { alerted: true } });
     return claimed.modifiedCount === 1;
-  }
-
-  async record(entry: JournalEntry): Promise<void> {
-    await this.journal.insertOne(entry);
   }
 }

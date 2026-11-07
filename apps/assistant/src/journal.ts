@@ -1,0 +1,129 @@
+import type { Collection, Db } from 'mongodb';
+import type { AssistantContextData } from './context/context';
+import type { Plan } from './store';
+
+/**
+ * Le journal des tours de Chopy, de quoi comprendre ce que les utilisateurs demandent et ce que Chopy leur a rendu,
+ * pour améliorer les versions suivantes : un document par appel au modèle, et un par demande refusée avant lui
+ * (forfait, débit, plafond du mois). La partition n'y entre jamais : seulement sa forme. Gardé 30 jours ici, puis
+ * archivé compressé par jour (`archive.ts`).
+ */
+
+export const JOURNAL_TTL_S = 30 * 24 * 3600;
+/** La réponse rendue, en JSON compact : 2 000 caractères couvrent toute réponse sans notes, et le début d'une écriture. */
+export const ANSWER_MAX = 2000;
+
+/**
+ * `refusal` : le modèle a refusé (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le
+ * modèle, `code` en dit la raison (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`).
+ */
+export type JournalResult = 'commands' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
+
+/** Ce que l'utilisateur avait sous les yeux, sans le contenu : la taille de la partition, ses instruments, sa sélection. */
+export interface ScoreShape {
+  measures: number;
+  /** Le type de chaque partie, dans l'ordre (`piano`, `violin`…). */
+  parts: string[];
+  selection: { notes: number; measures: number } | null;
+  /** Les mesures de notes jointes à la relance qui suit `read_notes`. */
+  notesSent: number;
+}
+
+export interface JournalEntry {
+  at: Date;
+  userId: string;
+  /** La demande ; ses nouveaux essais gardent le même identifiant. */
+  requestId: string;
+  /** La conversation du panneau, remise à neuf par « Effacer ». */
+  conversationId?: string;
+  /** Les échanges précédents envoyés au modèle avec la demande. */
+  history: number;
+  lang?: string;
+  /** L'app de l'éditeur (`pianoconvert`, `scoreconvert`…). */
+  app?: string;
+  plan: Plan;
+  catalogVersion: string;
+  model: string;
+  shape: ScoreShape;
+  usage: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;
+  costUsd: number;
+  latencyMs: number;
+  result: JournalResult;
+  /** Le code rendu, la catégorie d'un refus du modèle (`none` sans catégorie), l'erreur du fournisseur, ou la raison du blocage. */
+  code?: string;
+  /** Le `request_id` d'une erreur du fournisseur : la référence à donner au support d'Anthropic. */
+  providerRequestId?: string;
+  /** L'empreinte du préfixe mis en cache (`prefixOf`) : les écritures du cache se lisent par empreinte. */
+  prefix?: string;
+  /** La question libre de `clarify` sur l'ancien catalogue, jamais renvoyée au client. */
+  question?: string;
+  retry?: string;
+  /** Les appels du modèle quand le juge les refuse, bornés : la seule trace de ce qu'il a voulu faire. */
+  calls?: string;
+  /** Les noms des commandes rendues, entiers : la base des statistiques. */
+  commands?: string[];
+  /** Les commandes rendues, bornées à `ANSWER_MAX`. */
+  answer?: string;
+  request: string;
+  /** Le front a appliqué la modification (`POST /api/assistant/applied`). */
+  appliedAt?: Date;
+  /** L'utilisateur l'a annulée par « Annuler » (`POST /api/assistant/undone`). */
+  undoneAt?: Date;
+  /** Refus avant le modèle seulement : l'heure UTC (`AAAA-MM-JJTHH`) du document, qui regroupe les refus de même raison. */
+  hour?: string;
+  /** Refus avant le modèle seulement : les demandes refusées dans l'heure pour cette raison, la première comprise. */
+  repeats?: number;
+}
+
+export function shapeOf({ measureCount, parts, selection, notes }: AssistantContextData): ScoreShape {
+  return {
+    measures: measureCount,
+    parts: parts.map((part) => part.type),
+    selection: selection && { notes: selection.notes, measures: selection.toMeasure - selection.fromMeasure + 1 },
+    notesSent: notes?.length ?? 0,
+  };
+}
+
+export const answerOf = (commands: unknown[]): string => JSON.stringify(commands).slice(0, ANSWER_MAX);
+
+export class AssistantJournal {
+  private readonly entries: Collection<JournalEntry>;
+
+  constructor(db: Db) {
+    this.entries = db.collection<JournalEntry>('assistant_journal');
+  }
+
+  async ensureIndexes(): Promise<void> {
+    await this.entries.createIndex({ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S });
+    await this.entries.createIndex({ userId: 1, at: -1 });
+    await this.entries.createIndex({ userId: 1, requestId: 1, at: -1 });
+    await this.entries.createIndex({ userId: 1, code: 1, hour: 1 }, { unique: true, partialFilterExpression: { hour: { $exists: true } } });
+  }
+
+  async record(entry: JournalEntry): Promise<void> {
+    await this.entries.insertOne(entry);
+  }
+
+  /**
+   * Un refus avant le modèle, borné : un document par compte, raison et heure UTC, qui garde la première demande et
+   * compte les suivantes. Un script qui insiste sur un compte bloqué ou à court de forfait n'écrit pas plus de cinq
+   * documents par heure (une raison chacun). Deux upserts simultanés ne créent pas de doublon : celui qui perd met à
+   * jour le document inséré (index unique, manuel MongoDB, `db.collection.update()`, « Upsert with Duplicate Values »).
+   */
+  async recordBlocked(entry: JournalEntry): Promise<void> {
+    const { userId, code, ...rest } = entry;
+    const key = { userId, code, hour: entry.at.toISOString().slice(0, 13) };
+    try {
+      await this.entries.updateOne(key, { $setOnInsert: rest, $inc: { repeats: 1 } }, { upsert: true });
+    } catch (error) {
+      // Deux refus simultanés : l'upsert perdant bute sur l'index unique ; le document existe, il ne reste qu'à compter.
+      if ((error as { code?: unknown } | null)?.code !== 11000) throw error;
+      await this.entries.updateOne(key, { $inc: { repeats: 1 } });
+    }
+  }
+
+  /** Marque le dernier essai de cette demande qui a rendu des commandes : c'est lui que le front a appliqué ou annulé. */
+  async mark(userId: string, requestId: string, field: 'appliedAt' | 'undoneAt', now: Date): Promise<void> {
+    await this.entries.findOneAndUpdate({ userId, requestId, result: 'commands' }, { $set: { [field]: now } }, { sort: { at: -1 } });
+  }
+}
