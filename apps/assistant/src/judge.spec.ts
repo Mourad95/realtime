@@ -131,10 +131,13 @@ describe('aloneErrors', () => {
     expect(errors([clarify, { ...tempo, id: 't' }])![1]!.content).toContain('Reply with clarify alone.');
   });
 
-  it('rien à rejouer : un appel seul, des éditions sans méta, un appel sans id ou un tour sans contenu', () => {
+  it('rien à rejouer : un appel seul, des éditions sans méta, un appel sans id, un tour sans contenu ou deux méta-commandes', () => {
     expect(errors([refuse])).toBeNull();
     expect(errors([{ ...tempo, id: 't' }, { ...tempo, id: 'u' }])).toBeNull();
     expect(errors([tempo, refuse])).toBeNull();
     expect(errors([{ ...tempo, id: 't' }, refuse], { content: undefined })).toBeNull();
+    const clarify = { name: 'clarify', input: { params: { missing: 'which_part' } }, id: 'c' };
+    expect(errors([clarify, refuse])).toBeNull();
+    expect(errors([refuse, clarify, { ...tempo, id: 't' }])).toBeNull();
   });
 });

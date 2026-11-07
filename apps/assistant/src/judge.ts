@@ -67,18 +67,21 @@ function meta(name: string, params: Record<string, unknown>): Judged {
  * `tool_result` avec `is_error`, message instructif). Au banc du 2026-11-08 (Haiku 5.5, catalogue 8b3343ec, 4 demandes
  * mixtes × 3), le premier tour mêlait 8 fois sur 12, le second rendait le refus seul 8 fois sur 8. Un message qui
  * disait seulement « Call refuse alone » laissait l'édition seule 3 fois sur 9 : d'où « Do not call it again » et la
- * raison (aucune édition n'est appliquée). `null` : rien à rejouer.
+ * raison (aucune édition n'est appliquée). Deux méta-commandes ne se rejouent pas : laquelle garder n'a pas de
+ * réponse sûre. `null` : rien à rejouer.
  */
 export function aloneErrors(completion: Completion): ToolError[] | null {
-  const meta = completion.calls.find(({ name }) => META.has(name));
-  if (!meta || completion.calls.length < 2 || !completion.content || completion.calls.some(({ id }) => !id)) return null;
+  const metas = completion.calls.filter(({ name }) => META.has(name));
+  if (metas.length !== 1 || completion.calls.length < 2 || !completion.content || completion.calls.some(({ id }) => !id)) return null;
+  const kept = metas[0]!.name;
   return completion.calls.map(({ name, id }) => ({
     type: 'tool_result',
     tool_use_id: id!,
     is_error: true,
-    content: META.has(name)
-      ? `Not applied: you called ${name}, so part of this request cannot be done as asked. ${name} must be the only call of the reply. Reply with ${meta.name} alone, same params, and no other call.`
-      : `Not applied: you also called ${meta.name}, so part of this request cannot be done as asked; the editor then applies none of its edits, this one included. Do not call it again. Reply with ${meta.name} alone.`,
+    content:
+      name === kept
+        ? `Not applied: you called ${kept}, so part of this request cannot be done as asked. ${kept} must be the only call of the reply. Reply with ${kept} alone, same params, and no other call.`
+        : `Not applied: you also called ${kept}, so part of this request cannot be done as asked; the editor then applies none of its edits, this one included. Do not call it again. Reply with ${kept} alone.`,
   }));
 }
 

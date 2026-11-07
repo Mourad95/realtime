@@ -145,13 +145,15 @@ export const prefixOf = (request: ModelRequest): string =>
 /**
  * Une sortie coupée par `max_tokens` porte des appels tronqués : aucun n'est rendu, le juge la tient pour invalide.
  * Un refus se lit avant le contenu (skill claude-api, `model-migration.md`, Haiku 5.5) : vide ou partiel, il ne
- * rend aucun appel.
+ * rend aucun appel. Seul un tour arrêté sur `tool_use` garde son contenu : la boucle d'outils ne continue
+ * que « while `stop_reason` is `"tool_use"` » (doc « How tool use works »), donc lui seul se reprend en tour de suite.
  */
 const parse = ({ stop_reason, stop_details, content, usage }: Reply): Completion => {
   const calls = content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input, ...(block.id ? { id: block.id } : {}) }));
   const counted = { input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, output: usage.output_tokens };
   if (stop_reason === 'refusal') return { calls: [], usage: counted, refusal: stop_details?.category ?? null };
-  return stop_reason === 'max_tokens' ? { calls: [], usage: counted } : { calls, usage: counted, content };
+  if (stop_reason === 'max_tokens') return { calls: [], usage: counted };
+  return { calls, usage: counted, ...(stop_reason === 'tool_use' ? { content } : {}) };
 };
 
 /** Un corps non lu garde la connexion occupée : on le libère avant de passer à la suite. */

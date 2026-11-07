@@ -240,9 +240,28 @@ describe('scoreEdit', () => {
       expect(await scoreEdit(again.all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
       expect(again.complete).toHaveBeenCalledTimes(2);
       const failed = deps();
-      failed.complete.mockResolvedValueOnce(mixed).mockRejectedValueOnce(new ProviderError('HTTP 529'));
+      failed.complete.mockResolvedValueOnce(mixed).mockRejectedValueOnce(new ProviderError('HTTP 529', 'req_9'));
       expect(await scoreEdit(failed.all, body(), 'c')).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
-      expect(failed.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'invalid', usage, notAlone: expect.any(String) }));
+      expect(failed.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'invalid', usage, notAlone: expect.any(String), notAloneError: 'HTTP 529 req_9' }));
+    });
+
+    it('un hors-sujet ou un refus du modèle obtenu au second tour ne compte pas au compteur d’abus', async () => {
+      const outOfScope = { ...mixed, calls: [mixed.calls[0]!, { name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r' }] };
+      const viaRefuse = deps();
+      viaRefuse.complete.mockResolvedValueOnce(outOfScope).mockResolvedValueOnce({ calls: [{ name: 'refuse', input: { params: { reason: 'out_of_scope' } }, id: 'r2' }], usage });
+      expect((await scoreEdit(viaRefuse.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
+      expect(viaRefuse.store.offend).not.toHaveBeenCalled();
+      const viaRefusal = deps();
+      viaRefusal.complete.mockResolvedValueOnce(outOfScope).mockResolvedValueOnce({ calls: [], usage, refusal: 'cyber' });
+      expect((await scoreEdit(viaRefusal.all, body(), 'c')).body).toMatchObject({ refuse: 'out_of_scope' });
+      expect(viaRefusal.store.offend).not.toHaveBeenCalled();
+      expect(viaRefusal.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'refusal', code: 'cyber', usage: { input: 1200, cacheRead: 4600, cacheWrite: 0, output: 300 } }));
+    });
+
+    it('une autre erreur au second tour remonte', async () => {
+      const { all, complete } = deps();
+      complete.mockResolvedValueOnce(mixed).mockRejectedValueOnce(new Error('bug'));
+      await expect(scoreEdit(all, body(), 'c')).rejects.toThrow('bug');
     });
 
     it('sans MIN_ATTEMPT_MS avant l’échéance, pas de second tour', async () => {

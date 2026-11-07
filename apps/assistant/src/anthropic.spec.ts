@@ -15,6 +15,7 @@ const ok = {
     { type: 'tool_use', id: 't1', name: 'set_tempo', input: { params: { bpm: 90 } } },
   ],
   usage: { input_tokens: 600, cache_read_input_tokens: 2300, cache_creation_input_tokens: 10, output_tokens: 150 },
+  stop_reason: 'tool_use',
 };
 
 const reply = (status: number, json: unknown = {}) => new Response(JSON.stringify(json), { status });
@@ -82,7 +83,8 @@ describe('anthropicClient', () => {
   it('un usage sans champs de cache compte zéro', async () => {
     const http = fake(reply(200, { content: [], usage: { input_tokens: 5, output_tokens: 1 } }));
     const completion = await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl }).complete(request);
-    expect(completion).toEqual({ calls: [], usage: { input: 5, cacheRead: 0, cacheWrite: 0, output: 1 }, content: [] });
+    // Sans arrêt sur `tool_use`, aucun tour de suite possible : le contenu ne sort pas.
+    expect(completion).toEqual({ calls: [], usage: { input: 5, cacheRead: 0, cacheWrite: 0, output: 1 } });
   });
 
   it('surcharge : deux nouveaux essais, attente doublée, puis échec du fournisseur avec le dernier statut', async () => {

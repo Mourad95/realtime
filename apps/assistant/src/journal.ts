@@ -62,6 +62,8 @@ export interface JournalEntry {
   calls?: string;
   /** Les appels d'un premier tour qui joignait `refuse` ou `clarify` à d'autres, bornés : il a été renvoyé une fois au modèle. */
   notAlone?: string;
+  /** L'échec du fournisseur sur ce tour de suite (statut ou erreur réseau, puis `request_id`) : la réponse reste le premier tour. */
+  notAloneError?: string;
   /** Les noms des commandes rendues, entiers : la base des statistiques. */
   commands?: string[];
   /** Les commandes rendues, bornées à `ANSWER_MAX`. */
