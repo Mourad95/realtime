@@ -153,10 +153,11 @@ export class AssistantStore {
   /**
    * Prend un nouvel essai d'une demande retenue, `RETRIES_MAX` fois au plus (la place créée seule, la lecture des notes,
    * puis la correction de ce qui en est sorti) : il passe même au forfait épuisé. Un identifiant réemployé (compteur à 2), une demande
-   * réglée ou un autre texte n'y a pas droit et prend une place.
+   * réglée ou un autre texte n'y a pas droit et prend une place. `$ne` et non `$lt` : une demande retenue avant ce
+   * compteur n'a pas le champ, que `$lt` ne retiendrait pas ; `$inc` le fait monter de 1 en 1, il ne dépasse donc pas le plafond.
    */
   async claimRetry(userId: string, turn: CountedTurn): Promise<boolean> {
-    const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request), retries: { $lt: RETRIES_MAX } }, { $inc: { retries: 1 } });
+    const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request), retries: { $ne: RETRIES_MAX } }, { $inc: { retries: 1 } });
     return claimed !== null;
   }
 

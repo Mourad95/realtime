@@ -3,6 +3,8 @@ import { Logger, Module } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
 import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type ScoreEditHandler } from './assistant.controller';
+import { MAX_TOKENS } from './anthropic';
+import { NOTES_ENTRIES, NOTES_MAX } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
 
 const handle = vi.fn<ScoreEditHandler>();
@@ -71,6 +73,15 @@ describe('application', () => {
   it("laisse passer une relance de cinq réécritures de seize mesures, contexte en plus", async () => {
     const app = await buildApp(TestModule);
     const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ request: 'x'.repeat(5 * 16 * 400 + 6000) }) });
+    expect(res.statusCode).not.toBe(413);
+    await app.close();
+  });
+
+  it("laisse passer une relance d'écriture au plus long : notes lues au plafond, écriture de MAX_TOKENS jetons, deux tours d'historique pareils", async () => {
+    const app = await buildApp(TestModule);
+    // 64 octets de JSON par entrée de notes, 4 caractères par jeton de sortie, 6 000 pour le reste du contexte.
+    const size = NOTES_MAX + NOTES_ENTRIES * 64 + 3 * MAX_TOKENS * 4 + 6000;
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ request: 'x'.repeat(size) }) });
     expect(res.statusCode).not.toBe(413);
     await app.close();
   });

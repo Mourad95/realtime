@@ -7,8 +7,9 @@ type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unk
 
 const test = (value: unknown, want: unknown) => {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
-  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number };
+  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number; $ne?: unknown };
   if (op.$in) return op.$in.includes(value);
+  if ('$ne' in op) return value !== op.$ne;
   if (op.$lt !== undefined) return typeof value === 'number' && value < op.$lt;
   return typeof value === 'number' && value > op.$gt!;
 };
@@ -125,6 +126,16 @@ describe('AssistantStore', () => {
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.releaseRetry('u', 'r1');
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+  });
+
+  it('une demande retenue avant le compteur de nouveaux essais garde ses nouveaux essais', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember('u', turn('r1'), NOW);
+    delete assistant_quota.docs.get('u:r:r1')!.retries;
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
   });
 
   it('un identifiant réemployé pour une autre demande perd son nouvel essai gratuit', async () => {

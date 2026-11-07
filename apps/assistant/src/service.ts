@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { costUsd, ProviderError, type Completion, type ModelClient } from './anthropic';
 import { CATALOGS, catalogFor, type CatalogExport } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
-import { ERROR_CODES, MAX_COMMANDS, type ScoreEditReply } from './contract';
+import { ERROR_CODES, MAX_COMMANDS, type ErrorCode, type ScoreEditReply } from './contract';
 import type { Identity, IdentityResult } from './identity';
 import { judge } from './judge';
 import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
@@ -138,7 +138,7 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
   const identity = await identify(deps, cookie);
   if ('status' in identity) return identity;
   const now = deps.now();
-  // Le plafond ne se réserve pas : des tours simultanés peuvent le dépasser, d'au plus un tour chacun (MAX_TOKENS en sortie).
+  // Le plafond ne se réserve pas : des tours simultanés peuvent le dépasser, d'au plus un tour chacun (MAX_TOKENS en sortie, 8 192 jetons : 0,004 $).
   if ((await deps.store.spent(now)) >= deps.monthlyBudgetUsd) return fail(503, 'assistant_paused');
   const held = await hold(deps, identity, parsed.data, now);
   if ('status' in held) return held;
@@ -150,9 +150,9 @@ async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined
 }
 
 /** Le front a joint les notes demandées par `read_notes` : relire ne servirait à rien, reste à écrire. */
-const NOTES_READ = 'notes_added_to_score_now_write_them';
+const NOTES_READ: ErrorCode = 'notes_added_to_score_now_write_them';
 /** Sa correction, notes toujours là : relire tournerait en rond, seule une écriture peut répondre. */
-const WRITE_ONLY = new Set<string>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
+const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
 
 async function complete(deps: ServiceDeps, { exported, body }: Admitted): Promise<{ completion: Completion; tools: ReturnType<typeof catalogFor>['tools'] } | ProviderError> {
   const catalog = catalogFor(exported, new Set(body.partKinds));
