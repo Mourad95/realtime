@@ -111,9 +111,15 @@ export class AssistantJournal {
    * jour le document inséré (index unique, manuel MongoDB, `db.collection.update()`, « Upsert with Duplicate Values »).
    */
   async recordBlocked(entry: JournalEntry): Promise<void> {
-    const hour = entry.at.toISOString().slice(0, 13);
-    const { userId, code } = entry;
-    await this.entries.updateOne({ userId, code, hour }, { $setOnInsert: { ...entry, hour }, $inc: { repeats: 1 } }, { upsert: true });
+    const { userId, code, ...rest } = entry;
+    const key = { userId, code, hour: entry.at.toISOString().slice(0, 13) };
+    try {
+      await this.entries.updateOne(key, { $setOnInsert: rest, $inc: { repeats: 1 } }, { upsert: true });
+    } catch (error) {
+      // Deux refus simultanés : l'upsert perdant bute sur l'index unique ; le document existe, il ne reste qu'à compter.
+      if ((error as { code?: unknown } | null)?.code !== 11000) throw error;
+      await this.entries.updateOne(key, { $inc: { repeats: 1 } });
+    }
   }
 
   /** Marque le dernier essai de cette demande qui a rendu des commandes : c'est lui que le front a appliqué ou annulé. */

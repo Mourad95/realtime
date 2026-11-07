@@ -8,7 +8,7 @@ describe('redact', () => {
   });
 
   it('laisse la musique : tempos, mesures, hauteurs, réponses JSON', () => {
-    for (const text of ['tempo 120, mesures 12 à 24', 'transpose de 2 demi-tons mesures 1-8', 'C4 D4 E4 en noires', 'mesure 3, 4, 5 et 6', '[{"command":"write_notes","params":{"pitches":[60,62,64,65,67,69,71,72]}}]']) {
+    for (const text of ['tempo 120, mesures 12 à 24', 'transpose de 2 demi-tons mesures 1-8', 'C4 D4 E4 en noires', 'mesure 3, 4, 5 et 6', 'doigté 1 2 3 1 2 3 4 5 1 2', 'doigtés 1-2-3-4-5-4-3-2-1', '[{"command":"write_notes","params":{"pitches":[60,62,64,65,67,69,71,72]}}]']) {
       expect(redact(text)).toBe(text);
     }
   });

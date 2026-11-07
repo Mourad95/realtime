@@ -209,6 +209,19 @@ describe('JournalArchive', () => {
     expect(rows('assistant_stats').find((doc) => doc._id === '2026-11-05')).toMatchObject({ turns: 3 });
   });
 
+  it('une partie refusée en cours de jour : le lot entamé s’efface, rien d’orphelin ne reste un an', async () => {
+    const { db, rows } = seeded(200);
+    const flaky = {
+      collection: (name: string) => {
+        const real = db.collection(name) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+        if (name !== 'assistant_archive') return real;
+        return { ...real, insertOne: (doc: Doc) => (doc.day === '2026-11-05' && doc.part === 2 ? Promise.reject(new Error('mongo')) : real.insertOne!(doc)) };
+      },
+    } as unknown as Db;
+    await expect(new JournalArchive(flaky, 200).run(NOW)).rejects.toThrow('mongo');
+    expect(rows('assistant_archive').filter((doc) => doc.day === '2026-11-05')).toEqual([]);
+  });
+
   it('deux instances au même moment : chaque jour archivé et compté une seule fois', async () => {
     const { db, rows } = seeded();
     const [one, other] = await Promise.all([new JournalArchive(db).run(NOW), new JournalArchive(db).run(NOW)]);

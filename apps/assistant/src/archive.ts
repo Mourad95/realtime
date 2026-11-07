@@ -19,8 +19,8 @@ import { redactEntry } from './redact';
  *
  * Un jour s'archive du 29e jour (encore entier dans le journal chaud, gardé 30 jours) à l'avant-veille : la veille
  * peut encore recevoir les marques « appliquée » et « annulée » du front. Plusieurs passages ou instances
- * n'archivent un jour qu'une fois : le premier `insertOne` de la première partie gagne ; le perdant efface les
- * parties de son lot. Les statistiques du jour sont réécrites avant, à l'identique quel que soit le gagnant.
+ * n'archivent un jour qu'une fois : le premier `insertOne` de la première partie gagne ; le perdant, comme un
+ * passage interrompu par une panne, efface les parties de son lot. Les statistiques du jour sont réécrites avant, à l'identique quel que soit le gagnant.
  */
 
 export const ARCHIVE_TTL_DAYS = 365;
@@ -161,22 +161,20 @@ export class JournalArchive {
     const batch = randomBytes(4).toString('hex');
     const expiresAt = new Date(from.getTime() + ARCHIVE_TTL_DAYS * DAY_MS);
     const parts = await Promise.all(chunk(lines, this.partBytes).map(async (part) => new Binary(await gzipAsync(part.join('\n'), { level: 9 }))));
-    for (const [index, gz] of parts.entries()) {
-      if (index > 0) await this.days.insertOne({ _id: `${day}/${batch}/${index}`, day, batch, part: index, gz, expiresAt });
-    }
     const users = new Set(entries.map((entry) => entry.userId)).size;
-    return this.claim({ _id: day, day, batch, part: 0, gz: parts[0]!, expiresAt, count: entries.length, users, parts: parts.length });
-  }
-
-  /** Pose la première partie : un doublon veut dire qu'une autre instance a archivé le jour, et ce lot s'efface. */
-  private async claim(first: ArchivePart): Promise<boolean> {
+    const first: ArchivePart = { _id: day, day, batch, part: 0, gz: parts[0]!, expiresAt, count: entries.length, users, parts: parts.length };
     try {
+      for (const [index, gz] of parts.entries()) {
+        if (index > 0) await this.days.insertOne({ _id: `${day}/${batch}/${index}`, day, batch, part: index, gz, expiresAt });
+      }
       await this.days.insertOne(first);
       return true;
     } catch (error) {
-      if (!isDuplicate(error)) throw error;
-      await this.days.deleteMany({ day: first.day, batch: first.batch });
-      return false;
+      // Doublon : une autre instance a archivé le jour. Autre panne : le passage suivant reprend avec un nouveau lot.
+      // Dans les deux cas, ce lot s'efface plutôt que d'attendre un an son expiration.
+      await this.days.deleteMany({ day, batch });
+      if (isDuplicate(error)) return false;
+      throw error;
     }
   }
 

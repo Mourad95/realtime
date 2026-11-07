@@ -26,6 +26,11 @@ const entry = (over: Partial<JournalEntry> = {}): JournalEntry => ({
 });
 
 type Doc = JournalEntry & { _id: number };
+type UpdateOne = (
+  filter: Record<string, unknown>,
+  update: { $setOnInsert?: Partial<JournalEntry>; $inc: { repeats: number } },
+  options?: { upsert: boolean },
+) => Promise<{ acknowledged: boolean; matchedCount?: number }>;
 
 /** Le journal en mémoire : insertion, index, et la mise à jour du plus récent des documents filtrés. */
 function memoryJournal() {
@@ -43,12 +48,18 @@ function memoryJournal() {
       if (latest) Object.assign(latest, update.$set);
       return latest ?? null;
     },
-    updateOne: async (filter: Record<string, unknown>, update: { $setOnInsert: JournalEntry; $inc: { repeats: number } }, options: { upsert: boolean }) => {
+    updateOne: vi.fn<UpdateOne>(async (filter, update, options) => {
+      if (!update.$setOnInsert) {
+        const existing = docs.find((doc) => matches(doc, filter));
+        if (existing) existing.repeats = (existing.repeats ?? 0) + update.$inc.repeats;
+        return { acknowledged: true, matchedCount: existing ? 1 : 0 };
+      }
       expect(options).toEqual({ upsert: true });
-      const found = docs.find((doc) => matches(doc, filter)) ?? docs[docs.push({ ...update.$setOnInsert, _id: docs.length }) - 1]!;
+      for (const key of Object.keys(filter)) expect(update.$setOnInsert).not.toHaveProperty(key);
+      const found = docs.find((doc) => matches(doc, filter)) ?? docs[docs.push({ ...(filter as unknown as JournalEntry), ...update.$setOnInsert, _id: docs.length } as Doc) - 1]!;
       found.repeats = (found.repeats ?? 0) + update.$inc.repeats;
       return { acknowledged: true };
-    },
+    }),
   };
   const db = { collection: (name: string) => (name === 'assistant_journal' ? collection : undefined) } as unknown as Db;
   return { journal: new AssistantJournal(db), docs, collection };
@@ -87,6 +98,18 @@ describe('AssistantJournal', () => {
       ['u', '2026-11-05T10', 'abuse', 'tempo 120', 1],
       ['autre', '2026-11-05T10', 'quota_hour', 'tempo 130', 1],
     ]);
+  });
+
+  it('refus simultanés : l’upsert perdant (doublon sur l’index unique) compte quand même sa demande', async () => {
+    const { journal, docs, collection } = memoryJournal();
+    const blocked = entry({ result: 'blocked', code: 'abuse' });
+    await journal.recordBlocked(blocked);
+    collection.updateOne.mockRejectedValueOnce(Object.assign(new Error('E11000 duplicate key'), { code: 11000 }));
+    await journal.recordBlocked(blocked);
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({ userId: 'u', code: 'abuse', hour: '2026-11-05T10', repeats: 2 });
+    collection.updateOne.mockRejectedValueOnce(new Error('mongo'));
+    await expect(journal.recordBlocked(blocked)).rejects.toThrow('mongo');
   });
 
   it('appliquée puis annulée : le dernier essai qui a rendu des commandes est marqué, pas un autre tour ni un autre utilisateur', async () => {
