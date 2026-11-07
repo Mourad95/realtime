@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeTurn, INSTRUCTIONS, instructionsFor } from './prompt';
 
@@ -56,5 +58,12 @@ describe('composeTurn', () => {
     expect(instructionsFor('2e3be3ac')).toContain('call clarify with one short question');
     expect(instructionsFor('2e3be3ac').split('\n')).toHaveLength(10);
     expect(instructionsFor('2e3be3ac')).not.toContain('fromNote');
+  });
+});
+
+describe('consignes', () => {
+  it('copie au caractère près les consignes mesurées au banc du front (`commands/__export__`)', () => {
+    const golden = readFileSync(path.join(__dirname, '../test/fixtures/prompt/instructions-e9654071.txt'), 'utf8');
+    expect(`${instructionsFor('e9654071')}\n`).toBe(golden);
   });
 });
