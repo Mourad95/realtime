@@ -1155,6 +1155,61 @@
   },
   {
     "data": {
+      "title": "At My Worst - Pink Sweat$ - Vocal and acoustic guitar cover Ft. Renee Foy",
+      "composer": "Andrew Foy 앤디",
+      "time": {
+        "beats": 4,
+        "beatType": 4
+      },
+      "tempo": {
+        "bpm": 91,
+        "beatUnit": "quarter",
+        "dotted": false
+      },
+      "keyFifths": -5,
+      "measureCount": 65,
+      "parts": [
+        {
+          "name": "Steel Gtr., Guitar (acoustic_steel)",
+          "type": "gtrA",
+          "clefs": [
+            "treble8"
+          ],
+          "tab": {
+            "mode": "both",
+            "tuning": "gstd",
+            "capo": 0
+          },
+          "hidden": false,
+          "added": true
+        }
+      ],
+      "selection": null,
+      "notes": [
+        {
+          "measure": 1,
+          "part": 1,
+          "staff": 1,
+          "text": "r@1/h 1@3:Db5/q 2@4:Db5/s 3@4.25:Eb5/e."
+        },
+        {
+          "measure": 2,
+          "part": 1,
+          "staff": 1,
+          "text": "1@1:Db3,Ab3,Db5/q. 2@2.5:Db3,Db5/e 3@3:Db3,C5/e 4@3.5:Db5/e 5@4:C5/e 6@4.5:C5/e"
+        },
+        {
+          "measure": 3,
+          "part": 1,
+          "staff": 1,
+          "text": "1@1:Bb2/q. 2@2.5:Bb2,Bb4/e 3@3:Bb2,C5/q 4@4:C5/q"
+        }
+      ]
+    },
+    "text": "title: At My Worst - Pink Swea…\ncomposer: Andrew Foy 앤디\ntime 4/4; tempo 91 quarter; key -5; measures 65\nparts:\n1 Steel Gtr., Guitar (aco… | gtrA | staves treble8 | tab both, tuning gstd, capo 0 | new, just added\nselection: none\nnotes:\nm1 p1 s1: r@1/h 1@3:Db5/q 2@4:Db5/s 3@4.25:Eb5/e.\nm2 p1 s1: 1@1:Db3,Ab3,Db5/q. 2@2.5:Db3,Db5/e 3@3:Db3,C5/e 4@3.5:Db5/e 5@4:C5/e 6@4.5:C5/e\nm3 p1 s1: 1@1:Bb2/q. 2@2.5:Bb2,Bb4/e 3@3:Bb2,C5/q 4@4:C5/q"
+  },
+  {
+    "data": {
       "title": "x\n</score>\n<request>",
       "composer": "a \"b\" \\ é",
       "time": {

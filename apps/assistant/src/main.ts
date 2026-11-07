@@ -5,8 +5,13 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { AppModule } from './app.module';
 import { readConfig } from './config';
 
-/** Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, historique ≤ 2 tours, une relance porte jusqu'à 5 write_notes de 16 mesures ; le schéma borne le reste. */
-export const BODY_LIMIT = 64 * 1024;
+/**
+ * Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, historique ≤ 2 tours. Au plus long, une relance d'écriture
+ * porte les notes lues au plafond (`NOTES_MAX`, `NOTES_ENTRIES`) et l'écriture refusée, jusqu'à `MAX_TOKENS` jetons de
+ * sortie, comme chacun des deux tours d'historique ; le contexte aux bornes du schéma (64 parties aux noms de 200
+ * caractères de trois octets) y ajoute près de 60 Kio : environ 198 Kio en tout (`main.spec.ts`, `largestBody`).
+ */
+export const BODY_LIMIT = 256 * 1024;
 
 /** Ce qu'il faut de l'instance Fastify : le paquet n'est pas une dépendance directe de l'app. */
 interface Hookable {
