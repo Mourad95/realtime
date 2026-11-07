@@ -214,7 +214,7 @@ export class AssistantStore {
   /**
    * Compte un refus hors sujet dans l'heure (UTC). Dès le `OFFENSE_MAX`-ième, un compte sans blocage en cours est
    * bloqué `BLOCK_MS` et la fin du blocage rendue : l'appelant alerte. Un blocage dont l'écriture a échoué se pose
-   * donc au refus suivant. La pose est atomique : un blocage en cours écarte le document du filtre et l'upsert bute
+   * donc au refus suivant de la même heure ; l'heure suivante repart de zéro. La pose est atomique : un blocage en cours écarte le document du filtre et l'upsert bute
    * sur la clé (E11000), si bien que deux refus concurrents n'alertent qu'une fois. Un compte bloqué n'atteint plus
    * le modèle, et le blocage dure au moins jusqu'à l'heure suivante : il ne se relance pas sur la même fenêtre.
    */

@@ -48,7 +48,8 @@ par Dimitri le 2026-11-07) : chaque réponse `refuse: out_of_scope`, refus du mo
 compris, compte dans l'heure UTC (`store.ts`, `OFFENSE_MAX`). Dès la 5e, un compte sans
 blocage en cours est bloqué une heure (`BLOCK_MS`) et le webhook des erreurs alerté une
 fois avec l'identifiant du compte : la pose est atomique (E11000 sur un blocage en cours),
-et un blocage dont l'écriture a échoué se pose au refus suivant. Le blocage se vérifie
+et un blocage dont l'écriture a échoué se pose au refus suivant de la même heure UTC
+(l'heure suivante repart de zéro). Le blocage se vérifie
 avant le plafond et le forfait, sans rien réserver.
 
 `GET /api/assistant/quota` rend la jauge du bouton Forfait

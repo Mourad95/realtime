@@ -234,7 +234,7 @@ describe('AssistantStore', () => {
     expect(await store.blocked('u', NOW)).toEqual({ reason: 'abuse', resetsAt: at('2026-11-05T11:15:00Z') });
   });
 
-  it('récidive : deux refus concurrents au-delà du seuil ne posent le blocage et n’alertent qu’une fois', async () => {
+  it('récidive : deux refus concurrents au-delà du seuil, un seul blocage rendu, donc une seule alerte', async () => {
     const { store } = setup();
     for (let index = 1; index < OFFENSE_MAX; index++) await store.offend('u', NOW);
     const both = await Promise.all([store.offend('u', NOW), store.offend('u', NOW)]);
