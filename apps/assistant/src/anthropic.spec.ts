@@ -66,6 +66,16 @@ describe('anthropicClient', () => {
     expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't1' }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 }, content: ok.content });
   });
 
+  it("un temps laissé fractionnaire, lu sur performance.now(), est arrondi à l'entier inférieur que demande AbortSignal.timeout", async () => {
+    const http = fake(reply(200, ok));
+    const results = [{ type: 'tool_result' as const, tool_use_id: 't1', is_error: true as const, content: 'Not applied' }];
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const completion = anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, followUp: { content: ok.content, results }, budgetMs: 28_683.629 });
+    await expect(completion).resolves.toMatchObject({ calls: [{ name: 'set_tempo' }] });
+    expect(timeout).toHaveBeenCalledWith(28_683);
+    timeout.mockRestore();
+  });
+
   it('un tour de suite renvoie le tour du modèle tel quel, puis ses appels en erreur, dans le temps laissé', async () => {
     const http = fake(reply(200, ok));
     const results = [{ type: 'tool_result' as const, tool_use_id: 't1', is_error: true as const, content: 'Not applied' }];
