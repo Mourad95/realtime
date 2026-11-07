@@ -12,8 +12,8 @@ import type { Tool } from './catalog/catalog';
 
 export const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 export const API_VERSION = '2026-10-21';
-/** Cinq appels d'outils tiennent largement ; au-delà, la sortie est hors contrat. */
-export const MAX_TOKENS = 400;
+/** Seize mesures réécrites à deux mains ont pris 2 644 jetons au pire cas mesuré ; au-delà, la sortie est hors contrat. */
+export const MAX_TOKENS = 3072;
 /**
  * Délai de l'appel au modèle, nouvel essai compris. Avec l'identité
  * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 20 s du navigateur

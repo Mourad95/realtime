@@ -12,6 +12,7 @@ merge_rests(target:S|M) — les silences bout à bout de chaque voix s'écrivent
 set_technique(target:S|M; text:text 1..40; on:bool) — le texte de jeu se pose sur la PREMIÈRE note visée seulement ; en mesures, `part` est requis
 move_notes(target:S|M; toPart:int >=1; toStaff:int >=1) — instant, durée et hauteur gardés ; tout ou rien : si une note ne se pose pas entière, refus
 insert_note(part:int >=1; measure:int >=1; beat:num >=1; staff:int >=1; step:C|D|E|F|G|A|B; octave:int 0..8; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — beat en unités du dénominateur, base 1, fraction permise (2.5 = la croche après le 2e temps) ; la note prend l'altération de l'armure et remplace ce qui la couvre ; pas sur la batterie (insert_drum)
+write_notes(part:int >=1; staff:int >=1; bars:object[] >=1) — remplace toute la mesure de cette portée, autres voix comprises ; notes dans la notation de <score> : temps facultatif, hauteur écrite, ~ liaison vers la note suivante, f doigté, /durée (w h q e s t, . pointée) ; r/durée silence ; rest mesure vide
 set_drum_piece(target:S|M; piece:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash) — un élément déjà joué dans l'accord n'est pas doublé
 step_drum_piece(target:S|M; direction:-1|1) — l'élément voisin dans l'ordre du kit, du grave à l'aigu
 set_hihat(target:S|M; open:bool) — seuls les charlestons visés basculent

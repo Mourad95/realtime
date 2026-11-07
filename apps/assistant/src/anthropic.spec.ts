@@ -31,6 +31,10 @@ function fake(...responses: (Response | Error)[]) {
 }
 
 describe('anthropicClient', () => {
+  it('laisse de quoi écrire seize mesures à deux mains : 2 644 jetons au pire cas mesuré', () => {
+    expect(MAX_TOKENS).toBeGreaterThanOrEqual(2644);
+  });
+
   it('envoie le corps mesuré au banc et rend appels et usage', async () => {
     const http = fake(reply(200, ok));
     const completion = await anthropicClient({ key: 'k', model: 'claude-haiku-5-5', fetch: http.fetchImpl, sleep: http.sleep }).complete(request);

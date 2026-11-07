@@ -68,6 +68,13 @@ describe('application', () => {
     await app.close();
   });
 
+  it("laisse passer une relance de cinq réécritures de seize mesures, contexte en plus", async () => {
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ request: 'x'.repeat(5 * 16 * 400 + 6000) }) });
+    expect(res.statusCode).not.toBe(413);
+    await app.close();
+  });
+
   it('refuse un corps au-delà de la borne sans appeler le service', async () => {
     const app = await buildApp(TestModule);
     const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ request: 'x'.repeat(BODY_LIMIT) }) });

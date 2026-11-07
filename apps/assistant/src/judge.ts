@@ -24,12 +24,25 @@ const INVALID: Judged = { reply: { refuse: 'not_understood' }, result: 'invalid'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Le modèle rend parfois params en texte JSON, parfois avec une accolade de trop : seule la forme se répare, le schéma juge le reste. */
+function parsedParams(text: string): unknown {
+  for (const candidate of [text, text.replace(/\}$/, '')]) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      continue;
+    }
+  }
+  return text;
+}
+
 /**
  * La forme, pas le sens : la cible rangée dans `params` revient à sa place, et un
  * `params` vide s'efface (l'outil sans paramètre ne le déclare pas). Le schéma
  * juge ensuite ; rien n'est deviné.
  */
-function reshaped(input: unknown): unknown {
+function reshaped(raw: unknown): unknown {
+  const input = isRecord(raw) && typeof raw.params === 'string' ? { ...raw, params: parsedParams(raw.params) } : raw;
   if (!isRecord(input) || !isRecord(input.params)) return input;
   const { target, ...params } = input.params;
   const lifted = isRecord(target) && input.target === undefined ? { ...input, target, params } : input;

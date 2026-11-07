@@ -15,7 +15,7 @@ const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
 const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 
 const body = (over: Record<string, unknown> = {}) => ({
-  catalogVersion: '089ae4a7',
+  catalogVersion: 'e9654071',
   partKinds: ['piano'],
   context: golden[0]!.data,
   history: [],
@@ -74,7 +74,7 @@ describe('scoreEdit', () => {
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
-    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: '089ae4a7', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
+    expect(store.record).toHaveBeenCalledWith({ at: NOW, userId: 'u1', catalogVersion: 'e9654071', model: 'claude-haiku-5-5', latencyMs: 250, request: 'tempo 90', usage, costUsd: cost, result: 'commands' });
     expect(store.spend).toHaveBeenCalledWith(cost, NOW, ALERT_RATIO * 50);
     expect(all.alert).not.toHaveBeenCalled();
   });

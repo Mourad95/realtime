@@ -5,8 +5,8 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { AppModule } from './app.module';
 import { readConfig } from './config';
 
-/** Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, historique ≤ 2 tours ; le schéma borne le reste. */
-export const BODY_LIMIT = 32 * 1024;
+/** Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, historique ≤ 2 tours, une relance porte jusqu'à 5 write_notes de 16 mesures ; le schéma borne le reste. */
+export const BODY_LIMIT = 64 * 1024;
 
 /** Ce qu'il faut de l'instance Fastify : le paquet n'est pas une dépendance directe de l'app. */
 interface Hookable {
