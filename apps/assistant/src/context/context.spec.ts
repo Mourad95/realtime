@@ -26,18 +26,33 @@ describe('contexte', () => {
     expect(text).toMatch(/\n\+\d+ parts\nselection: none$/);
   });
 
-  it.each(['a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u2028b', 'a\u2029b', 'a"b', 'a\\b', 'a<b', 'a>b', 'a|b'])('cite %j en titre, compositeur et nom de partie, sans caractère brut', (text) => {
+  it.each<[string, string]>([
+  ['a\tb', '"a\\tb"'],
+  ['a\u0000b', '"a\\u0000b"'],
+  ['a\u007fb', '"a\\u007fb"'],
+  ['a\u0085b', '"a\\u0085b"'],
+  ['a\u2028b', '"a\\u2028b"'],
+  ['a\u2029b', '"a\\u2029b"'],
+  ['a"b', '"a\\"b"'],
+  ['a\\b', '"a\\\\b"'],
+  ['a<b', '"a\\u003cb"'],
+  ['a>b', '"a\\u003eb"'],
+  ['a|b', '"a|b"'],
+  ['a\u202eb', '"a\\u202eb"'],
+  ['a\u2066b', '"a\\u2066b"'],
+  ['a\u200bb', '"a\\u200bb"'],
+  ['a\ufeffb', '"a\\ufeffb"'],
+  ['a\u{e0041}b', '"a\\udb40\\udc41b"'],
+  ])('cite %j en %s en titre, compositeur et nom de partie', (text, cited) => {
     const lines = renderAssistantContext({ ...base, title: text, composer: text, parts: [part(text)] }).split('\n');
     expect(lines).toHaveLength(6);
-    for (const line of [lines[0]!, lines[1]!, lines[4]!]) {
-      expect(line).toMatch(/^(title: |composer: |1 )".*"( \| piano \| staves treble,bass)?$/);
-      expect(line.split('').filter((char) => char < " " || /[\u007f-\u009f\u2028\u2029<>]/.test(char))).toEqual([]);
-    }
+    expect([lines[0], lines[1], lines[4]]).toEqual([`title: ${cited}`, `composer: ${cited}`, `1 ${cited} | piano | staves treble,bass`]);
   });
 
   it('laisse nu un nom ordinaire, même coupé au milieu d\'un emoji', () => {
-    const lines = renderAssistantContext({ ...base, title: `${'x'.repeat(22)}🎹yy`, parts: [part('Violon «I» – été 🎻')] }).split('\n');
+    const lines = renderAssistantContext({ ...base, title: `${'x'.repeat(22)}🎹yy`, composer: 'Famille 👨\u200d👩\u200d👧', parts: [part('Violon «I» – été 🎻')] }).split('\n');
     expect(lines[0]).toBe(`title: ${'x'.repeat(22)}…`);
+    expect(lines[1]).toBe('composer: Famille 👨\u200d👩\u200d👧');
     expect(lines[4]).toBe('1 Violon «I» – été 🎻 | piano | staves treble,bass');
   });
 

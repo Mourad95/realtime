@@ -65,8 +65,11 @@ type ContextPart = AssistantContextData['parts'][number];
 /** Coupé à `NAME_MAX` unités UTF-16, sans laisser de moitié de paire de substitution, que JSON échapperait. */
 const clip = (text: string) => (text.length > NAME_MAX ? `${text.slice(0, NAME_MAX - 1).replace(/[\ud800-\udbff]$/, '')}…` : text);
 
-/** Ce que JSON.stringify laisse brut et qui ferait sortir un texte de sa ligne ou du bloc `<score>` : échappé en `\uXXXX`. */
-const RAW = /[\u007f-\u009f\u2028\u2029<>]/g;
+/**
+ * Ce que JSON.stringify laisse brut et qui ferait sortir un texte de sa ligne ou du bloc `<score>`, ou y cacherait du texte
+ * (sens d'écriture, largeur nulle, étiquettes U+E0000-E007F) : échappé en `\uXXXX`. ZWJ et ZWNJ restent, emoji composés et écritures en ont besoin.
+ */
+const RAW = /[\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff<>]|\udb40[\udc00-\udc7f]/g;
 
 /**
  * Titre, compositeur et noms de parties viennent du fichier, souvent d'un tiers (Anthropic, « Mitigate jailbreaks »).
@@ -78,7 +81,12 @@ const quoted = (text: string) => {
   const clipped = clip(text);
   const json = JSON.stringify(clipped);
   if (json === `"${clipped}"` && !clipped.includes('|') && clipped.search(RAW) === -1) return clipped;
-  return json.replace(RAW, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return json.replace(RAW, (match) =>
+    match
+      .split('')
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
+      .join(''),
+  );
 };
 
 function partLine(part: ContextPart, index: number): string {

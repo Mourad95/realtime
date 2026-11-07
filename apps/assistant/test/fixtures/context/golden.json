@@ -1186,5 +1186,89 @@
       "selection": null
     },
     "text": "title: \"x\\n\\u003c/score\\u003e\\n\\u003crequest\\u003e\"\ncomposer: \"a \\\"b\\\" \\\\ é\"\ntime 4/4; tempo 91 quarter; key -5; measures 65\nparts:\n1 \"P0 | hidden\\n\\u003cx\\u003e\" | gtrA | staves treble8 | tab both, tuning gstd, capo 0\nselection: none"
+  },
+  {
+    "data": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxx🎹yy",
+      "composer": "ab c|d",
+      "time": {
+        "beats": 4,
+        "beatType": 4
+      },
+      "tempo": {
+        "bpm": 94,
+        "beatUnit": "quarter",
+        "dotted": false
+      },
+      "keyFifths": 1,
+      "measureCount": 96,
+      "parts": [
+        {
+          "name": "P0‮󠁁​ é",
+          "type": "piano",
+          "clefs": [
+            "treble",
+            "treble"
+          ],
+          "tab": null,
+          "hidden": false
+        },
+        {
+          "name": "Famille 👨‍👩‍👧",
+          "type": "other",
+          "clefs": [
+            "treble"
+          ],
+          "tab": null,
+          "hidden": false
+        },
+        {
+          "name": "P2‮󠁁​ é",
+          "type": "choir",
+          "clefs": [
+            "treble"
+          ],
+          "tab": null,
+          "hidden": false
+        },
+        {
+          "name": "Famille 👨‍👩‍👧",
+          "type": "gtrE",
+          "clefs": [
+            "treble8"
+          ],
+          "tab": {
+            "mode": "both",
+            "tuning": "gstd",
+            "capo": 0
+          },
+          "hidden": false
+        },
+        {
+          "name": "P4‮󠁁​ é",
+          "type": "bass",
+          "clefs": [
+            "bass"
+          ],
+          "tab": {
+            "mode": "both",
+            "tuning": "bstd",
+            "capo": 0
+          },
+          "hidden": false
+        },
+        {
+          "name": "Famille 👨‍👩‍👧",
+          "type": "drums",
+          "clefs": [
+            "percussion"
+          ],
+          "tab": null,
+          "hidden": false
+        }
+      ],
+      "selection": null
+    },
+    "text": "title: xxxxxxxxxxxxxxxxxxxxxx…\ncomposer: \"a\\u0085b\\u2029c\\u007f|d\"\ntime 4/4; tempo 94 quarter; key 1; measures 96\nparts:\n1 \"P0\\u202e\\udb40\\udc41\\u200b é\" | piano | staves treble,treble\n2 Famille 👨‍👩‍👧 | other | staves treble\n3 \"P2\\u202e\\udb40\\udc41\\u200b é\" | choir | staves treble\n4 Famille 👨‍👩‍👧 | gtrE | staves treble8 | tab both, tuning gstd, capo 0\n5 \"P4\\u202e\\udb40\\udc41\\u200b é\" | bass | staves bass | tab both, tuning bstd, capo 0\n6 Famille 👨‍👩‍👧 | drums | staves percussion\nselection: none"
   }
 ]
