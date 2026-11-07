@@ -47,7 +47,7 @@ describe('composeTurn', () => {
     expect(instructionsFor('089ae4a7')).not.toContain('A bar in the score');
     expect(instructionsFor('089ae4a7')).not.toContain('never use their number or bar');
     expect(instructionsFor('31778462')).toContain('which_notes (which bars or notes)');
-    expect(INSTRUCTIONS).toContain('which_notes (no note selected, no bar named here or in <history>, a bar past the end)');
+    expect(INSTRUCTIONS).toContain('which_notes (no note selected and no bar named here or in <history>; a bar past the end)');
     expect(INSTRUCTIONS).toContain('A bar in the score');
     expect(INSTRUCTIONS).toContain('never use their number or bar');
     expect(instructionsFor('31778462')).not.toContain('fromNote');
