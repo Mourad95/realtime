@@ -109,4 +109,9 @@ describe('consignes', () => {
     const fixture = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
     expect(`${instructionsFor(version)}\n`).toBe(fixture);
   });
+
+  it('les consignes de relance sont celles du banc du front (export `retry-hints-8b3343ec.json`)', () => {
+    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/retry-hints-8b3343ec.json'), 'utf8');
+    expect(`${JSON.stringify(RETRY_HINTS, null, 2)}\n`).toBe(fixture);
+  });
 });
