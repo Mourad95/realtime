@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Tool } from './catalog/catalog';
+import { MAX_TOOL_CUTS, type Tool } from './catalog/catalog';
 
 /**
  * L'appel du modèle en HTTP direct, sans SDK (ADR-0045, décision 6), repris
@@ -8,7 +8,9 @@ import type { Tool } from './catalog/catalog';
  * et catalogue en préfixe mis en cache, un outil par commande, appel forcé,
  * raisonnement coupé (Haiku 5.5 accepte les deux). Pas de mode strict : 20
  * outils stricts au plus (HTTP 400, relevé le 2026-11-05) pour 32 commandes ;
- * le juge valide chaque entrée.
+ * le juge valide chaque entrée. Les coupures de cache des outils (`toolsOf`)
+ * sont propres au serveur : l'adaptateur du banc n'en pose pas, le banc ne
+ * mesure donc pas la relecture d'une tête entre combinaisons de parties.
  */
 
 export const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
@@ -110,9 +112,12 @@ const system = (request: ModelRequest) => [
   { type: 'text', text: request.catalog, cache_control: { type: 'ephemeral' } },
 ];
 
-/** Les outils envoyés : les mêmes, un point de cache en fin de chaque tête partagée. */
+/**
+ * Les outils envoyés : les mêmes, un point de cache en fin de chaque tête partagée. Au plus `MAX_TOOL_CUTS`, les
+ * plus profondes : avec celui du catalogue, les quatre points permis, au-delà desquels l'API rend 400.
+ */
 const toolsOf = ({ tools, toolCuts = [] }: ModelRequest) => {
-  const cuts = new Set(toolCuts.filter((cut) => cut > 0 && cut < tools.length));
+  const cuts = new Set(toolCuts.filter((cut) => cut > 0 && cut < tools.length).slice(-MAX_TOOL_CUTS));
   return tools.map((tool, index) => (cuts.has(index + 1) ? { ...tool, cache_control: { type: 'ephemeral' } } : tool));
 };
 
@@ -142,7 +147,8 @@ export function countBody(model: string, request: ModelRequest) {
 
 /**
  * L'empreinte du préfixe mis en cache, outils puis système (l'ordre de rendu de l'API) : deux tours de même
- * empreinte peuvent partager le cache, deux empreintes jamais.
+ * empreinte peuvent partager tout le préfixe. Deux empreintes différentes peuvent encore partager une tête
+ * d'outils (`Catalog.cacheCuts`) : un `cacheRead` partiel sous une empreinte froide est cette relecture.
  */
 export const prefixOf = (request: ModelRequest): string =>
   createHash('sha256')

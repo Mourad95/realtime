@@ -226,6 +226,16 @@ describe('coupures de cache des outils', () => {
     expect((await sent()).tools).toEqual(tools);
   });
 
+  it('jamais plus de quatre points de cache : au-delà de trois coupures, les plus profondes restent', async () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => ({ name, description: name, input_schema: { type: 'object' as const, properties: {} } }));
+    const http = fake(reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, tools: many, toolCuts: [1, 2, 3, 4, 5] });
+    const sentBody = http.sent[0]!.init.body as string;
+    const body = JSON.parse(sentBody) as { tools: Record<string, unknown>[] };
+    expect(body.tools.map((tool) => (tool.cache_control ? 1 : 0))).toEqual([0, 0, 1, 1, 1, 0]);
+    expect(sentBody.split('"cache_control"').length - 1).toBe(4);
+  });
+
   it('l’empreinte du préfixe ne dépend pas des coupures : le contenu en cache est le même', () => {
     expect(prefixOf({ ...request, toolCuts: [1] })).toBe(prefixOf(request));
   });

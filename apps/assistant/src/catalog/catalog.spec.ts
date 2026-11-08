@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isPinned } from '../prompt';
-import { canonicalKinds, catalogFor, CATALOGS, fnv1a, MAX_TOOL_CUTS, VARIANT_D } from './catalog';
+import { type CatalogExport, canonicalKinds, catalogFor, CATALOGS, fnv1a, MAX_TOOL_CUTS, VARIANT_D } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
 const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
@@ -103,6 +103,26 @@ describe('catalogue', () => {
       }
     }
     expect([...heads.keys()].sort((a, b) => a - b)).toEqual([4, 12, 19]);
+  });
+
+  it('une commande qui énumère tous les types ne coupe rien ; au-delà de trois coupures, les plus profondes restent', () => {
+    const types = ['a', 'b', 'c', 'd', 'e'];
+    const synthetic: CatalogExport = {
+      version: '00000000',
+      header: [],
+      drumLine: '',
+      familyLines: {},
+      instrumentTypes: types.map((type) => ({ type, family: null })),
+      commands: [null, types, types.slice(0, 4), types.slice(0, 3), types.slice(0, 2), ['a']].map((appliesTo, index) => ({
+        name: `c${index}`,
+        line: `c${index}`,
+        appliesTo,
+        input_schema: { type: 'object', properties: {} },
+      })),
+    };
+    const cuts = (...kinds: string[]) => catalogFor(synthetic, new Set(kinds)).cacheCuts;
+    expect(cuts('a')).toEqual([3, 4, 5]);
+    expect(cuts('e')).toEqual([2]);
   });
 
   it('chaque version connue garde au plus trois coupures, toutes à l’intérieur des outils', () => {
