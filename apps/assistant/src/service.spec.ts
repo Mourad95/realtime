@@ -47,6 +47,8 @@ describe('scoreEdit', () => {
     expect(request.turn).toContain('<score>\ntitle: At My Worst');
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
+    // Les têtes d’outils partagées avec d’autres combinaisons de parties passent au client, qui y pose un point de cache.
+    expect(request.toolCuts?.length).toBeGreaterThan(0);
     const cost = (600 * 0.1 + 2300 * 0.01 + 150 * 0.5) / 1e6;
     expect(journal.record).toHaveBeenCalledWith({
       at: NOW,

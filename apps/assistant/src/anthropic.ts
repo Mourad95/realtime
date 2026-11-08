@@ -72,6 +72,8 @@ export interface ModelRequest {
   instructions: string;
   catalog: string;
   tools: readonly Tool[];
+  /** Les têtes d'outils à mettre aussi en cache (`Catalog.cacheCuts`) : une longueur `n` coupe après `tools[n - 1]`. */
+  toolCuts?: readonly number[];
   turn: string;
   /** Le seul outil permis à ce tour. Changer `tool_choice` garde le cache des consignes et du catalogue. */
   forcedTool?: string;
@@ -108,6 +110,12 @@ const system = (request: ModelRequest) => [
   { type: 'text', text: request.catalog, cache_control: { type: 'ephemeral' } },
 ];
 
+/** Les outils envoyés : les mêmes, un point de cache en fin de chaque tête partagée. */
+const toolsOf = ({ tools, toolCuts = [] }: ModelRequest) => {
+  const cuts = new Set(toolCuts.filter((cut) => cut > 0 && cut < tools.length));
+  return tools.map((tool, index) => (cuts.has(index + 1) ? { ...tool, cache_control: { type: 'ephemeral' } } : tool));
+};
+
 function body(model: string, request: ModelRequest) {
   return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: EFFORT } };
 }
@@ -117,7 +125,7 @@ export function countBody(model: string, request: ModelRequest) {
   return {
     model,
     system: system(request),
-    tools: request.tools,
+    tools: toolsOf(request),
     tool_choice: request.forcedTool ? { type: 'tool', name: request.forcedTool } : { type: 'any' },
     thinking: { type: 'disabled' },
     messages: [

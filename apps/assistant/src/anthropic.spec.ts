@@ -207,6 +207,30 @@ describe('anthropicClient', () => {
   });
 });
 
+describe('coupures de cache des outils', () => {
+  const tools = ['a', 'b', 'c', 'd'].map((name) => ({ name, description: name, input_schema: { type: 'object' as const, properties: {} } }));
+  const sent = async (toolCuts?: readonly number[]) => {
+    const http = fake(reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, tools, ...(toolCuts ? { toolCuts } : {}) });
+    return JSON.parse(http.sent[0]!.init.body as string) as { tools: Record<string, unknown>[] };
+  };
+
+  it('pose un point de cache en fin de chaque tête, sans rien changer d’autre aux outils', async () => {
+    const body = await sent([1, 3]);
+    expect(body.tools.map((tool) => tool.cache_control ?? null)).toEqual([{ type: 'ephemeral' }, null, { type: 'ephemeral' }, null]);
+    expect(body.tools.map(({ cache_control: _point, ...tool }) => tool)).toEqual(tools);
+  });
+
+  it('ignore une coupure vide ou au-delà du dernier outil : le dernier est déjà couvert par le point du catalogue', async () => {
+    expect((await sent([0, 4, 9])).tools).toEqual(tools);
+    expect((await sent()).tools).toEqual(tools);
+  });
+
+  it('l’empreinte du préfixe ne dépend pas des coupures : le contenu en cache est le même', () => {
+    expect(prefixOf({ ...request, toolCuts: [1] })).toBe(prefixOf(request));
+  });
+});
+
 describe('prefixOf', () => {
   it('ne dépend que des outils et du système : le tour de l’utilisateur ne change pas l’empreinte', () => {
     const digest = prefixOf(request);

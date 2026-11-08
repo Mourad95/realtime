@@ -263,7 +263,7 @@ async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion
 async function complete(deps: ServiceDeps, { exported, body }: Admitted, start: number): Promise<Completed> {
   const catalog = catalogFor(exported, new Set(body.partKinds));
   const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
-  const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.prompt, tools: catalog.tools, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
+  const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.prompt, tools: catalog.tools, toolCuts: catalog.cacheCuts, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
     return { ...done, ...(await alone(deps, request, await deps.model.complete(request), start)) };
