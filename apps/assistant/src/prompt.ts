@@ -109,18 +109,12 @@ const WITH_FINGERING = BEFORE_FINGERING.split('\n')
  * La garde mesurée au banc le 2026-11-07 (porte §8.4, application à tort = 0) : un refus ou une question est
  * toujours seul, les nuances sont hors de l'éditeur (les techniques de jeu restent set_technique), retirer toutes les
  * parties est un refus entier. La règle du refus seul vit près des champs : en tête, elle poussait à clarifier.
- * Le banc multi-tours du 2026-11-08 y ajoute trois lignes : un ajout de mesures seul n'écrit rien, et les deux relances
- * de `runChopy` (place faite, notes lues) disent au modèle de ne pas rejouer l'ajout et d'écrire les mesures neuves.
  */
 const GUARD: readonly (readonly [string, string])[] = [
   ['call refuse with reason unsupported. If the request has two', 'call refuse with reason unsupported. Dynamics (p, f, crescendo, diminuendo, hairpins) are not in the editor: refuse them, never write them as set_technique text; playing techniques (pizz., arco) are set_technique. If the request has two'],
   ['is remove_part. Removing, deleting', 'is remove_part; a score keeps one part, so a request that removes every part cannot be done: the whole reply is refuse unsupported, alone, even with other edits asked. Removing, deleting'],
   ['clarify and refuse: value in params.', 'clarify and refuse: value in params. A reply holding refuse holds nothing else: when part of a request is out of scope or impossible, refuse alone, without the edits.'],
   [RETRY, `${RETRY.slice(0, -1)}; invalid_params on a reply holding clarify or refuse means it was not alone: send it alone.`],
-  // Banc multi-tours du 2026-11-08 : mesures ajoutées puis à remplir, relances « place faite » et « notes lues ».
-  ['To continue the music, send add_measures and read_notes of the bars before in one reply', 'Bars added with no music asked are add_measures alone. To continue the music or to write an intro or an ending, send add_measures and read_notes of the bars next to them in one reply'],
-  ['After retry notes_added_to_score_now_write_them, they are in notes: write_notes once per target staff, every requested bar.', 'After retry notes_added_to_score_now_write_them, the commands in <retry> are applied and the bars are in notes: never send them again. Write now: call write_notes once per staff except drums, bars never empty, with every bar to write: bars just added (they show rest, numbered after the change) or else every requested bar, each filled with real music.'],
-  ['<retry> holds your previous output', 'After retry added_already_in_score_never_add_again_do_the_rest_or_refuse, the bars or part in <retry> are in the score: never add them again; when the request also asks for notes, music, an intro or a filled part, do it now on those new bars or that new part (read_notes of the bars to read when their notes are not in notes), else refuse unsupported.\n<retry> holds your previous output'],
 ];
 
 const once = (text: string, anchor: string) => text.split(anchor).length === 2;
@@ -179,12 +173,29 @@ const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
 /** En caractères, comme la borne du corps : une coupe en unités UTF-16 casserait un emoji en deux. */
 const clip = (text: string) => Array.from(text).slice(0, REQUEST_MAX).join('');
 
+/**
+ * La consigne propre à une relance de `runChopy`, posée dans <retry> seulement quand elle arrive. Mise dans les
+ * consignes fixes, elle déplaçait la sortie de Haiku sur des demandes sans relance (banc A/B du 2026-11-08, front
+ * `bench/prompt.ts`, miroir de ce texte) ; ici, le premier appel reste identique.
+ */
+export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
+  notes_added_to_score_now_write_them:
+    'These commands are applied and the bars are in notes: never send them again. Write now: call write_notes once per staff except drums, bars never empty, with every bar to write: bars just added (they show rest, numbered after the change) or else every requested bar, each filled with real music.',
+  added_already_in_score_never_add_again_do_the_rest_or_refuse:
+    'These bars or this part are in the score: never add them again. When the request also asks for notes, music, an intro or a filled part, do it now on those new bars or that new part (read_notes of the bars to read when their notes are not in notes), else refuse unsupported.',
+};
+
+function retryBody(retry: NonNullable<TurnInput['retry']>): string {
+  const hint = RETRY_HINTS[retry.error];
+  return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
+}
+
 export function composeTurn({ context, history, request, retry }: TurnInput): string {
   const kept = history.slice(-HISTORY_MAX);
   return [
     block('score', context),
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
-    ...(retry ? [block('retry', `${JSON.stringify(retry.commands)} => ${retry.error}`)] : []),
+    ...(retry ? [block('retry', retryBody(retry))] : []),
     block('request', clip(request)),
   ].join('\n');
 }
