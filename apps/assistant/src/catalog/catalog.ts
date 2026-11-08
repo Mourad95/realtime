@@ -53,6 +53,11 @@ export interface Catalog {
    */
   prompt: string;
   tools: Tool[];
+  /**
+   * Les longueurs de tête d'outils mises en cache en plus du préfixe entier : une tête que partagent d'autres
+   * combinaisons de parties se relit au lieu de se réécrire quand l'une d'elles l'a écrite (voir `cacheCuts`).
+   */
+  cacheCuts: number[];
 }
 
 /**
@@ -101,6 +106,44 @@ function closedLists(exported: CatalogExport, kinds: ReadonlySet<string>): strin
   return [...(kinds.has('drums') ? [exported.drumLine] : []), ...[...families].map((family) => exported.familyLines[family]!)];
 }
 
+/** Au plus trois coupures d'outils : avec celle du catalogue, les quatre points de cache permis (skill claude-api, `prompt-caching.md`). */
+export const MAX_TOOL_CUTS = 3;
+
+const CANONICAL_CUTS = new WeakMap<CatalogExport, number[]>();
+
+/**
+ * Les coupures de la tête d'outils, en indices du catalogue entier. Une coupure tombe là où l'intersection des
+ * types visés par les commandes déjà passées rétrécit (après les commandes universelles, après celles de toutes
+ * les parties à hauteur…) : la tête qui précède est la même, au jeton près, pour toute combinaison à laquelle
+ * chacune de ses commandes s'applique. L'intersection part de tous les types : une commande qui les énumère tous
+ * vaut une universelle et ne coupe rien. Elles ne dépendent que de l'export, calculées une fois par version.
+ */
+function canonicalCuts(exported: CatalogExport): number[] {
+  const known = CANONICAL_CUTS.get(exported);
+  if (known) return known;
+  const cuts: number[] = [];
+  let shared: ReadonlySet<string> = canonicalKinds(exported);
+  for (const [index, { appliesTo }] of exported.commands.entries()) {
+    const next = appliesTo === null ? shared : new Set(appliesTo.filter((kind) => shared.has(kind)));
+    if (index > 0 && next.size < shared.size) cuts.push(index);
+    shared = next;
+  }
+  CANONICAL_CUTS.set(exported, cuts);
+  return cuts;
+}
+
+/**
+ * Les coupures qui valent pour `kinds` : celles qui tombent avant la première commande écartée. Au-delà de
+ * `MAX_TOOL_CUTS`, les plus profondes restent (rendues dans l'ordre croissant), celles qui épargnent le plus de
+ * jetons à chaque relecture. Le modèle reçoit les mêmes outils : un point de cache ne change aucun jeton.
+ */
+function cacheCuts(exported: CatalogExport, kinds: ReadonlySet<string>): number[] {
+  const head = exported.commands.findIndex(({ appliesTo }) => !applies(appliesTo, kinds));
+  return canonicalCuts(exported)
+    .filter((cut) => head === -1 || cut <= head)
+    .slice(-MAX_TOOL_CUTS);
+}
+
 export function catalogFor(exported: CatalogExport, kinds: ReadonlySet<string>): Catalog {
   const commands = exported.commands.filter((command) => applies(command.appliesTo, kinds));
   const lists = closedLists(exported, kinds);
@@ -109,6 +152,7 @@ export function catalogFor(exported: CatalogExport, kinds: ReadonlySet<string>):
     text,
     prompt: VARIANT_D.has(exported.version) ? [...exported.header, ...lists].join('\n') : text,
     tools: commands.map(({ name, line, input_schema }) => ({ name, description: line, input_schema: modelSchema(input_schema) })),
+    cacheCuts: cacheCuts(exported, kinds),
   };
 }
 

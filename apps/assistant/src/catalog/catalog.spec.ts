@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isPinned } from '../prompt';
-import { canonicalKinds, catalogFor, CATALOGS, fnv1a, VARIANT_D } from './catalog';
+import { type CatalogExport, canonicalKinds, catalogFor, CATALOGS, fnv1a, MAX_TOOL_CUTS, VARIANT_D } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
 const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
@@ -80,5 +80,59 @@ describe('catalogue', () => {
     expect(Object.keys((before.input_schema as { properties: object }).properties)).toEqual(['target']);
     expect(Object.keys(schema('transpose').properties)).toEqual(['target', 'params']);
     expect(schema('set_tempo').required).toEqual(['params']);
+  });
+
+  it('coupe la tête d’outils là où elle cesse d’être commune : universelles, parties à hauteur, doigtés', () => {
+    const cuts = (...kinds: string[]) => catalogFor(exported, new Set(kinds)).cacheCuts;
+    expect(cuts('piano')).toEqual([4, 12, 19]);
+    expect(cuts('voice')).toEqual([4, 12]);
+    expect(cuts('drums')).toEqual([4]);
+    expect(cuts('piano', 'drums')).toEqual([4, 12, 19]);
+  });
+
+  it('une tête coupée est la même, outil pour outil, pour toute combinaison qui porte la coupure', () => {
+    const combos = [['piano'], ['voice'], ['drums'], ['violin'], ['gtrA', 'bass'], ['piano', 'other', 'choir', 'gtrE', 'bass', 'drums'], [...canonicalKinds(exported)]];
+    const heads = new Map<number, string>();
+    for (const kinds of combos) {
+      const { tools, cacheCuts } = catalogFor(exported, new Set(kinds));
+      expect(cacheCuts.length).toBeLessThanOrEqual(MAX_TOOL_CUTS);
+      for (const cut of cacheCuts) {
+        const head = JSON.stringify(tools.slice(0, cut));
+        expect(heads.get(cut) ?? head).toBe(head);
+        heads.set(cut, head);
+      }
+    }
+    expect([...heads.keys()].sort((a, b) => a - b)).toEqual([4, 12, 19]);
+  });
+
+  it('une commande qui énumère tous les types ne coupe rien ; au-delà de trois coupures, les plus profondes restent', () => {
+    const types = ['a', 'b', 'c', 'd', 'e'];
+    const synthetic: CatalogExport = {
+      version: '00000000',
+      header: [],
+      drumLine: '',
+      familyLines: {},
+      instrumentTypes: types.map((type) => ({ type, family: null })),
+      commands: [null, types, types.slice(0, 4), types.slice(0, 3), types.slice(0, 2), ['a']].map((appliesTo, index) => ({
+        name: `c${index}`,
+        line: `c${index}`,
+        appliesTo,
+        input_schema: { type: 'object', properties: {} },
+      })),
+    };
+    const cuts = (...kinds: string[]) => catalogFor(synthetic, new Set(kinds)).cacheCuts;
+    expect(cuts('a')).toEqual([3, 4, 5]);
+    expect(cuts('e')).toEqual([2]);
+  });
+
+  it('chaque version connue garde au plus trois coupures, toutes à l’intérieur des outils', () => {
+    for (const catalog of CATALOGS.values()) {
+      const { tools, cacheCuts } = catalogFor(catalog, canonicalKinds(catalog));
+      expect(cacheCuts.length).toBeLessThanOrEqual(MAX_TOOL_CUTS);
+      for (const cut of cacheCuts) {
+        expect(cut).toBeGreaterThan(0);
+        expect(cut).toBeLessThan(tools.length);
+      }
+    }
   });
 });
