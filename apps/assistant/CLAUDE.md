@@ -70,7 +70,8 @@ forfait du plan, chaque livraison compte tout de suite et garde sa place
 qui n'envoie jamais `applied` reçoit ainsi au plus deux forfaits par période, au
 lieu de 100 appels par jour. Une demande n'ouvre qu'une livraison, que son
 règlement ferme ; une autre livraison sous le même `requestId`, hors nouvel essai
-(`claimRetry`), compte tout de suite. Contrepartie acceptée (Dimitri, 2026-11-09, fil 11903 de la PR 2257) :
+(`claimRetry`), compte tout de suite, même loin du forfait : double envoi, ou
+demande déjà réglée. Contrepartie acceptée (Dimitri, 2026-11-09, fil 11903 de la PR 2257) :
 une livraison honnête jamais appliquée (confirmation refusée, simulation en
 échec) reste ouverte aussi ; au-delà d'un forfait de celles-là sur la période,
 l'utilisateur paie à la livraison. Les nouveaux essais d'une demande retenue

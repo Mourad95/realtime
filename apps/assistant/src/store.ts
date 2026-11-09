@@ -45,7 +45,7 @@ interface Counter {
   open?: number;
   /** Sur le compteur d'un `requestId` : la période où sa livraison est ouverte. */
   period?: string;
-  /** Sur le compteur d'un `requestId` : une de ses livraisons a déjà compté au forfait. */
+  /** Sur le compteur d'un `requestId` : une de ses livraisons a compté à la livraison (seuil, ou nouvelle livraison). */
   charged?: boolean;
 }
 
@@ -142,24 +142,26 @@ export class AssistantStore {
    * gratuit, et le front pourra la régler. Le règlement repose sur la parole du client : une livraison jamais réglée
    * reste ouverte sur la période. Au-delà d'autant de livraisons ouvertes que le forfait du plan, chaque livraison
    * compte tout de suite (`true` : l'appelant garde la place réservée), et son règlement ne la recompte pas. Un client
-   * qui ne règle jamais reçoit donc au plus deux forfaits par période, au lieu du débit (30/heure, 100/jour).
+   * qui ne règle jamais reçoit donc au plus deux forfaits par période, au lieu du débit (30/heure, 100/jour). Une
+   * demande n'ouvre qu'une livraison : toute autre livraison sous le même `requestId`, réglée ou non, rend aussi `true`,
+   * même loin du forfait.
    */
   async remember({ userId, plan, renewsAt }: Account, turn: CountedTurn, now: Date): Promise<boolean> {
     const { _id, end } = this.period(userId, renewsAt, now);
     const request = { _id: `${userId}:r:${turn.requestId}` };
-    // La demande d'abord, une seule livraison ouverte par demande et sur sa période : le règlement ferme exactement
-    // celle-là. Si l'ouverture sur la période échoue ensuite, ce règlement en fermera une autre : l'écart va au client.
+    // Le front relance sous le même identifiant par `claimRetry` seulement (`hub/front` `chopyRun.ts`, `attempt`) : une
+    // autre livraison, réglée ou non, compte tout de suite, en une écriture. `$max` et non `$inc` : une demande réglée le reste.
+    const again = await this.counters.updateOne(request, { $max: { count: 2 }, $set: { charged: true } });
+    if (again.matchedCount > 0) return true;
+    // La demande avant la période : le règlement ferme exactement l'ouverture de sa période. Si l'ouverture échoue
+    // ensuite, ce règlement en fermera une autre : l'écart d'une livraison va à l'avantage de l'utilisateur.
     const { upsertedCount } = await this.counters.updateOne(
       request,
       { $setOnInsert: { count: 1, expiresAt: new Date(now.getTime() + REQUEST_TTL_MS), digest: digestOf(turn.request), retries: 0, period: _id } },
       { upsert: true },
     );
-    // Le front relance sous le même identifiant par `claimRetry` seulement (`hub/front` `chopyRun.ts`, `attempt`) : une
-    // autre livraison, réglée ou non, compte tout de suite. `$max` et non `$inc` : une demande réglée le reste.
-    if (upsertedCount === 0) {
-      await this.counters.updateOne(request, { $max: { count: 2 }, $set: { charged: true } });
-      return true;
-    }
+    // Deux livraisons du même identifiant en même temps : la seconde compte, sans marque, comme une nouvelle livraison.
+    if (upsertedCount === 0) return true;
     const opened = await this.counters.findOneAndUpdate({ _id }, { $inc: { open: 1 }, $setOnInsert: { count: 0, expiresAt: new Date(end.getTime() + MONTH_MS) } }, { upsert: true, returnDocument: 'after' });
     const charged = (opened?.open ?? 1) > MONTHLY[plan];
     if (charged) await this.counters.updateOne(request, { $set: { charged: true } });

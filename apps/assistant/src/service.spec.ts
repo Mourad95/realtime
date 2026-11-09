@@ -168,7 +168,8 @@ describe('scoreEdit', () => {
   it('un nouvel essai qui ne modifie rien rend son droit : il pourra resservir', async () => {
     const { all, store } = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } } }] });
     store.claimRetry.mockResolvedValue(true);
-    await scoreEdit(all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c');
+    const outcome = await scoreEdit(all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c');
+    expect(outcome).toEqual({ status: 200, body: { refuse: 'unsupported', quota: await store.quota.mock.results[0]!.value } });
     expect(store.releaseRetry).toHaveBeenCalledWith('u1', REQUEST_ID);
     expect(store.releaseSlot).not.toHaveBeenCalled();
   });

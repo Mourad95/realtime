@@ -46,10 +46,12 @@ function memoryCollection() {
     },
     updateOne: async (filter: Record<string, unknown>, update: Update, options: { upsert?: boolean } = {}) => {
       let doc = [...docs.values()].find((candidate) => matches(candidate, filter));
+      const matchedCount = doc ? 1 : 0;
       const upserted = !doc && options.upsert === true;
       if (upserted) docs.set(filter._id as string, (doc = { _id: filter._id as string, ...update.$setOnInsert }));
-      else if (doc) apply(doc, update);
-      return { modifiedCount: doc && !upserted ? 1 : 0, upsertedCount: upserted ? 1 : 0 };
+      // MongoDB applique aussi les autres opérateurs au document inséré.
+      if (doc) apply(doc, update);
+      return { matchedCount, modifiedCount: matchedCount, upsertedCount: upserted ? 1 : 0 };
     },
     updateMany: async (filter: Record<string, unknown>, update: Update) => {
       const hit = [...docs.values()].filter((candidate) => matches(candidate, filter));
@@ -243,6 +245,17 @@ describe('AssistantStore', () => {
     expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 0 });
   });
 
+  it('deux livraisons simultanées du même identifiant : la seconde compte sans ouvrir de livraison', async () => {
+    const { store, assistant_quota } = setup();
+    // L'autre livraison insère la demande entre la relecture et l'insertion de celle-ci.
+    vi.spyOn(assistant_quota, 'updateOne').mockImplementationOnce(async () => {
+      expect(await store.remember(U, turn('r1'), NOW)).toBe(false);
+      return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+    });
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 1 });
+  });
+
   it('une demande réglée puis livrée de nouveau reste réglée et n’ouvre rien', async () => {
     const { store, assistant_quota } = setup();
     await store.remember(U, turn('r1'), NOW);
@@ -266,6 +279,14 @@ describe('AssistantStore', () => {
     assistant_quota.docs.set('u:p:2026-12-01T00:00:00.000Z', { _id: 'u:p:2026-12-01T00:00:00.000Z', count: 0, open: MONTHLY.free, expiresAt: NOW });
     expect(await store.remember(U, turn('trop'), NOW)).toBe(true);
     expect(assistant_quota.docs.get('u:r:trop')).toMatchObject({ count: 1, charged: true, period: 'u:p:2026-12-01T00:00:00.000Z' });
+  });
+
+  it('un règlement ne fait pas descendre les livraisons ouvertes sous zéro', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')!.open = 0;
+    await store.settle(U, 'r1', NOW);
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 1, open: 0 });
   });
 
   it('une demande retenue avant les livraisons ouvertes se règle et compte une fois', async () => {
