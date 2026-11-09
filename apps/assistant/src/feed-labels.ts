@@ -1,6 +1,9 @@
+import type { ClarifyCode, ErrorCode } from './contract';
+
 /**
  * Les libellés du fil Slack de Chopy (`feed.ts`) : ce qu'un lecteur du canal comprend sans connaître le catalogue.
- * Un nom absent d'ici (commande, code) s'affiche tel quel : un catalogue plus récent ne casse jamais le fil.
+ * Une commande absente d'ici s'affiche telle quelle : un catalogue plus récent ne casse jamais le fil, mais
+ * `feed.spec.ts` échoue. Les codes du contrat (`contract.ts`) sont typés : un code ajouté sans libellé ne compile pas.
  */
 
 /** Une commande du catalogue (`catalog/catalogs/*.json`), à l'infinitif. */
@@ -60,18 +63,23 @@ export const COMMAND_LABELS: Record<string, string> = {
   read_notes: 'Lire des notes',
 };
 
-/** `clarify(missing:…)` du catalogue : la question que l'utilisateur a lue, en substance. */
-export const CLARIFY_QUESTIONS: Record<string, string> = {
-  lyric_change: 'Quelles paroles changer, et par quoi ?',
-  note_position: 'Où placer la note ?',
-  which_part: 'Sur quelle partie ?',
-  which_notes: 'Sur quelles notes ?',
-  which_value: 'Avec quelle valeur ?',
-  other: 'Une précision (sans motif précis)',
+/**
+ * La question que le front affiche pour chaque `clarify` (`hub/front`
+ * `src/containers/score-editor/ui/assistant/chopyReply.ts` et `chopyTexts.ts`, `score_editor_chopy_clarify_*`), en
+ * substance. `other` et `ambiguous` y reçoivent la question générique.
+ */
+export const CLARIFY_QUESTIONS: Record<ClarifyCode, string> = {
+  lyric_change: 'Quelle mesure, et quels mots ?',
+  note_position: 'Quelle note ajouter, et où ?',
+  which_part: 'Quel instrument ?',
+  which_notes: 'Quelles notes ? Donnez les mesures.',
+  which_value: 'Quelle valeur ? Donnez un nombre.',
+  other: 'Pouvez-vous préciser ? Quelles mesures, quel instrument ?',
+  ambiguous: 'Pouvez-vous préciser ? Quelles mesures, quel instrument ?',
 };
 
-/** Le motif d'un nouvel essai, renvoyé par le front (`ErrorCode`, `hub/front/src/containers/score-editor/model/commands/types.ts`). */
-export const RETRY_REASONS: Record<string, string> = {
+/** Le motif d'un nouvel essai, renvoyé par le front (`ErrorCode`, `contract.ts`). */
+export const RETRY_REASONS: Record<ErrorCode, string> = {
   unknown_command: 'commande inconnue',
   invalid_params: 'paramètres invalides',
   not_applicable: 'commande inapplicable ici',
@@ -90,3 +98,20 @@ export const RETRY_REASONS: Record<string, string> = {
   write_refused_write_real_notes_that_fit_each_bar: 'écriture refusée',
   new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
 };
+
+/** La raison d'un refus du modèle ou d'un blocage avant lui (`JournalEntry.code`). */
+export const REASONS: Record<string, string> = {
+  out_of_scope: 'hors du champ de l’éditeur',
+  unsupported: 'pas encore possible dans l’éditeur',
+  ambiguous: 'demande trop vague',
+  quota_exceeded: 'forfait du mois épuisé',
+  quota_hour: 'trop de demandes dans l’heure',
+  quota_day: 'trop de demandes dans la journée',
+  assistant_paused: 'plafond de dépense mensuel atteint',
+  abuse: 'compte bloqué après des demandes hors sujet',
+};
+
+/** Le libellé d'une clé venue du journal, sans jamais lire le prototype (`constructor`, `toString`…). */
+export function labelIn<K extends string>(labels: Record<K, string>, key: string | undefined): string | undefined {
+  return key !== undefined && Object.hasOwn(labels, key) ? labels[key as K] : undefined;
+}

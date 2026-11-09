@@ -130,11 +130,11 @@ describe('turnMessage', () => {
     for (const block of message.blocks as { text?: { text: string } }[]) expect(block.text?.text.length ?? 0).toBeLessThanOrEqual(3000);
   });
 
-  it('un contexte démesuré se coupe, une raison absente se dit', () => {
+  it('un contexte démesuré se coupe, une question sans code est la question générique', () => {
     const message = turnMessage(entry({ shape: { measures: 1, parts: Array.from({ length: 400 }, () => 'contrebasse'), selection: null, notesSent: 0 } }), 'PROD');
     const context = (message.blocks as { elements?: { text: string }[] }[])[2]?.elements?.[0]?.text ?? '';
     expect(context.length).toBeLessThanOrEqual(3000);
-    expect(textOf(turnMessage(entry({ result: 'clarify', code: undefined, commands: undefined, answer: undefined }), 'PROD'))).toContain('Chopy : « non précisée »');
+    expect(textOf(turnMessage(entry({ result: 'clarify', code: undefined, commands: undefined, answer: undefined }), 'PROD'))).toContain('Chopy : « Pouvez-vous préciser ? Quelles mesures, quel instrument ? »');
   });
 
   it('une très longue demande se coupe', () => {
@@ -149,22 +149,52 @@ describe('libellés du fil', () => {
 
   it('la question de Chopy se lit en clair, par son code', () => {
     const clarify = (code: string) => textOf(turnMessage(entry({ result: 'clarify', code, commands: undefined, answer: undefined }), 'PROD'));
-    expect(clarify('which_notes')).toContain('Chopy : « Sur quelles notes ? »');
-    expect(clarify('lyric_change')).toContain('Quelles paroles changer, et par quoi ?');
+    expect(clarify('which_notes')).toContain('Chopy : « Quelles notes ? Donnez les mesures. »');
+    expect(clarify('lyric_change')).toContain('Quelle mesure, et quels mots ?');
     expect(clarify('which_notes')).not.toContain('`which_notes`');
+    for (const code of ['other', 'ambiguous', 'code_futur', 'constructor']) expect(clarify(code)).toContain('Chopy : « Pouvez-vous préciser ? Quelles mesures, quel instrument ? »');
+  });
+
+  it('une question libre de l’ancien catalogue tient sur une ligne', () => {
+    const text = turnMessage(entry({ result: 'clarify', question: 'Laquelle ?\n• Effacer', commands: undefined, answer: undefined }), 'PROD');
+    expect(textOf(text)).toContain('Chopy : « Laquelle ? • Effacer »');
   });
 
   it('les notes écrites se lisent mesure par mesure, au-delà de trois mesures le reste se compte', () => {
     const bars = Array.from({ length: 5 }, (_, index) => ({ measure: 9 + index, notes: 'E5/h F5/q F5/q' }));
-    const text = commandsOf([{ command: 'write_notes', params: { part: 1, staff: 1, bars } }]);
-    expect(text).toContain('• Écrire des notes · partie 1, mes. 9 : `E5/h F5/q F5/q`, mes. 10 : `E5/h F5/q F5/q`, mes. 11');
+    const text = commandsOf([{ command: 'write_notes', params: { part: 1, staff: 2, bars } }]);
+    expect(text).toContain('• Écrire des notes · partie 1, portée 2, mes. 9 : `E5/h F5/q F5/q`, mes. 10 : `E5/h F5/q F5/q`, mes. 11');
     expect(text).toContain('… et 2 autres mesures');
     expect(text).not.toContain('\\"bars\\"');
   });
 
+  it('une mesure ou des notes hors format restent en code, bornées', () => {
+    const text = commandsOf([{ command: 'write_notes', params: { part: 1, staff: 1, bars: [{ measure: '<!channel>', notes: 'C4/q '.repeat(40) }] } }]);
+    expect(text).not.toContain('<!channel>');
+    expect(text).toContain('mes. `&lt;!channel&gt;`');
+    expect(text).toMatch(/`(C4\/q ){8}…`/);
+  });
+
+  it('une valeur texte ne sort ni de sa ligne ni de son code', () => {
+    const text = commandsOf([{ command: 'set_title', target: { scope: 'all' }, params: { title: 'Foo\n• Effacer *tout*' } }]);
+    expect(text).toContain('• Changer le titre toute la partition · title `Foo • Effacer *tout*`');
+    expect(text).not.toContain('Foo\\n');
+  });
+
+  it('un tour de seule lecture ne se titre pas comme une modification', () => {
+    const read = (commands: string[]) => textOf(turnMessage(entry({ commands, answer: JSON.stringify(commands.map((command) => ({ command }))) }), 'PROD'));
+    expect(read(['read_notes'])).toContain('👀 Chopy relit des notes avant d’écrire');
+    expect(read(['read_notes'])).not.toContain('a modifié');
+    expect(read(['add_measures', 'read_notes'])).toContain('✏️ Chopy a modifié la partition');
+  });
+
+  it('une commande au nom d’une clé du prototype s’affiche en code', () => {
+    expect(commandsOf([{ command: 'constructor' }])).toContain('• `constructor`');
+  });
+
   it('un interrupteur allumé va de soi, éteint il se dit', () => {
     expect(commandsOf([{ command: 'auto_fingering', target: { scope: 'selection' }, params: { on: true } }])).toContain('"• Doigté automatique sélection"');
-    expect(commandsOf([{ command: 'set_mark', target: { scope: 'selection' }, params: { mark: 'stacc', on: false } }])).toContain('• Poser un signe sélection · retrait, mark stacc');
+    expect(commandsOf([{ command: 'set_mark', target: { scope: 'selection' }, params: { mark: 'stacc', on: false } }])).toContain('• Poser un signe sélection · retrait, mark `stacc`');
   });
 
   it('chaque commande de chaque catalogue a son libellé', () => {
