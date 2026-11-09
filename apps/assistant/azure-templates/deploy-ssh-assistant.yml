@@ -14,6 +14,8 @@
 # Facultative : ANTHROPIC_API_KEY_2, en secret, clé d'une seconde organisation
 # Console servie quand les crédits de la première sont épuisés (`src/fallback.ts`).
 # Absente du groupe, elle n'est pas écrite et le service tourne sur une seule clé.
+# Facultative : SLACK_WEBHOOK_URL_CHOPY_MESSAGES, en secret, webhook entrant du canal
+# #chopy-messages (fil des conversations, `src/feed.ts`). Absente, le fil est coupé.
 # =============================================================================
 parameters:
   - name: sshEndpoint
@@ -71,7 +73,7 @@ steps:
       quoted=()
       # Un `?` final marque une variable facultative : absente, elle n'est pas écrite
       # (la macro `$(NOM)` laissée par Azure ne passe pas pour une valeur).
-      for entry in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG 'ANTHROPIC_API_KEY_2?'; do
+      for entry in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG 'ANTHROPIC_API_KEY_2?' 'SLACK_WEBHOOK_URL_CHOPY_MESSAGES?'; do
         name="${entry%\?}"
         value="${!name-}"
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then
@@ -99,6 +101,7 @@ steps:
       ANTHROPIC_API_KEY_2: $(ANTHROPIC_API_KEY_2)
       ASSISTANT_MONTHLY_BUDGET_USD: $(ASSISTANT_MONTHLY_BUDGET_USD)
       SLACK_WEBHOOK_URL_ERROR: $(SLACK_WEBHOOK_URL_ERROR)
+      SLACK_WEBHOOK_URL_CHOPY_MESSAGES: $(SLACK_WEBHOOK_URL_CHOPY_MESSAGES)
       ENV_TAG: $(ENV_TAG)
     displayName: "Préparer .env, compose et script"
 
