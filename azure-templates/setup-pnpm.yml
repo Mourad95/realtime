@@ -14,10 +14,12 @@ steps:
         PNPM_GET_COMMIT=7c26e549143daf5cf072a38c428170ad8eccaf2d
         PNPM_GET_SHA256=53d3ad6ef67d49d6951f3326bd3180e5c504c8f695bcdf73bb61ec7a4d4c9407
         mkdir -p "$(dirname "$PNPM_HOME")"
+        PNPM_TMP="" PNPM_GET_SH=""
+        # Posé avant le premier mktemp : rien ne reste dans le cache d'outils ni dans /tmp
+        # si l'installation échoue (hors SIGKILL).
+        trap 'rm -rf "$PNPM_TMP" "$PNPM_GET_SH"' EXIT
         PNPM_TMP="$(mktemp -d "$(dirname "$PNPM_HOME")/.install.XXXXXX")"
         PNPM_GET_SH="$(mktemp)"
-        # Rien ne reste dans le cache d'outils ni dans /tmp si l'installation échoue.
-        trap 'rm -rf "$PNPM_TMP" "$PNPM_GET_SH"' EXIT
         curl -fsSL "https://raw.githubusercontent.com/pnpm/get/${PNPM_GET_COMMIT}/install.sh" -o "$PNPM_GET_SH"
         PNPM_GET_RECU="$( (sha256sum "$PNPM_GET_SH" 2>/dev/null || shasum -a 256 "$PNPM_GET_SH") | cut -d' ' -f1)"
         if [ "$PNPM_GET_RECU" != "$PNPM_GET_SHA256" ]; then
