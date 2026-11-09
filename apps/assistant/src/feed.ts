@@ -176,7 +176,6 @@ export const undoneMessage = (userId: string, requestId: string, envTag: EnvTag)
   text: `${prefixOf(envTag)}↩️ L’utilisateur ${code(userId)} a annulé la modification réf ${code(short(requestId))}`,
 });
 
-/** La clé d'un refus au journal (`AssistantJournal.recordBlocked`) : compte, raison, heure UTC. Oubliée à l'heure suivante. */
 /** Une annulation ne se poste qu'une fois par demande : un rejeu du front ne la répète pas. Oubli au-delà de 10 000. */
 function undoneOnce() {
   const seen = new Set<string>();
@@ -188,6 +187,7 @@ function undoneOnce() {
   };
 }
 
+/** La clé d'un refus au journal (`AssistantJournal.recordBlocked`) : compte, raison, heure UTC. Oubliée à l'heure suivante. */
 function blockedOnce() {
   let hour = '';
   const seen = new Set<string>();
