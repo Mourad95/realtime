@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { body, deps, NOW, QUOTA, REQUEST_ID } from '../test/service-deps';
-import { costUsd } from './anthropic';
+import { costUsd, ProviderError } from './anthropic';
 import { applied, scoreEdit, undone } from './service';
 
 const MODEL = 'claude-haiku-5-5';
@@ -35,6 +35,14 @@ describe('journal des tours', () => {
       await scoreEdit(all, body(), 'c');
       expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ costUsd: total, fallbackCostUsd: costUsd(MODEL, USAGE) });
     }
+  });
+
+  it('le second tour en échec : le premier, servi par la clé de secours, reste la réponse et toute sa part lui revient', async () => {
+    const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage: USAGE, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }], fallbackKey: true as const };
+    const { all, journal, complete } = deps();
+    complete.mockResolvedValueOnce(mixed).mockRejectedValueOnce(new ProviderError('HTTP 529', 'req_9'));
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ notAloneError: 'HTTP 529', costUsd: costUsd(MODEL, USAGE), fallbackCostUsd: costUsd(MODEL, USAGE) });
   });
 
   it('sans ces champs, rien d’inventé ; mal formés, la demande est refusée', async () => {

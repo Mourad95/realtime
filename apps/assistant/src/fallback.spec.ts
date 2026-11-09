@@ -134,6 +134,37 @@ describe('withFallbackKey', () => {
     expect([onSwitch.mock.calls.length, onExhausted.mock.calls.length]).toEqual([2, 2]);
   });
 
+  it('la clé principale revenue pendant qu’une demande attend la clé de secours : l’échec de celle-ci ne prévient pas d’un double épuisement', async () => {
+    const primary = client(outOfCredits(), done('a'), outOfCredits());
+    let refuse: (error: ProviderError) => void = () => undefined;
+    const pending = new Promise<Completion>((_, reject) => (refuse = reject));
+    const later = client(done('c'));
+    let calls = 0;
+    const secondary = { received: later.received, model: { complete: (sent: ModelRequest) => (calls++ === 0 ? pending : later.model.complete(sent)) } };
+    const { model, onSwitch, onExhausted, advance } = setup(primary, secondary);
+    const waiting = model.complete(request).catch((error: unknown) => error);
+    // La demande attend la clé de secours avant que le temps ne passe.
+    await vi.waitFor(() => expect(calls).toBe(1));
+    advance(RECHECK_MS);
+    expect(await model.complete(request)).toEqual(done('a'));
+    refuse(outOfCredits());
+    expect(await waiting).toMatchObject({ outOfCredits: true });
+    expect(onExhausted).not.toHaveBeenCalled();
+    // La clé principale de nouveau à court : nouvelle bascule, nouvelle alerte.
+    expect(await model.complete(request)).toEqual(viaFallback('c'));
+    expect(onSwitch).toHaveBeenCalledTimes(2);
+  });
+
+  it('les deux clés à court, une demande sans le temps d’essayer la clé de secours : la suivante retente la clé principale', async () => {
+    const primary = client(outOfCredits(), outOfCredits(), done('a'));
+    const secondary = client(outOfCredits());
+    const { model } = setup(primary, secondary);
+    await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
+    await expect(model.complete({ ...request, budgetMs: MIN_ATTEMPT_MS - 1 })).rejects.toMatchObject({ outOfCredits: true });
+    expect(await model.complete(request)).toEqual(done('a'));
+    expect(secondary.received).toHaveLength(1);
+  });
+
   it('une autre erreur de la clé de secours ne passe pas pour un épuisement', async () => {
     const primary = client(outOfCredits());
     const secondary = client(new ProviderError('HTTP 529'));
