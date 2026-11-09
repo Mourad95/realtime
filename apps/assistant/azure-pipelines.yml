@@ -32,6 +32,7 @@ trigger:
       - pnpm-workspace.yaml
       - .dockerignore
       - azure-templates/trivy-scan.yml
+      - azure-templates/setup-pnpm.yml
     exclude:
       - "**/*.md"
 
@@ -163,7 +164,7 @@ stages:
           # Les hôtes Scaleway sont en x86_64 (`uname -m`, relevé le 2026-10-19),
           # les agents sont des Mac.
           - script: |
-              docker build --platform linux/amd64 \
+              docker build --pull --platform linux/amd64 \
                 --build-arg BUILD_SHA=$(Build.SourceVersion) \
                 -f apps/assistant/Dockerfile \
                 -t ltm-assistant:$(Build.SourceVersion) .

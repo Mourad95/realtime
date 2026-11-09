@@ -34,7 +34,10 @@ l'hôte : rien n'y est buildé.
 - **Node ≥ 26.13.0**, **pnpm@12.18.0** (`packageManager` + `engines` fixés dans
   `package.json`). La CI lit la version de Node dans `.nvmrc` : une montée de
   Node touche `.nvmrc`, les `engines` de chaque `package.json` (racine et
-  `apps/*`) le `FROM` des trois Dockerfiles (tag exact, sans digest). Une montée de pnpm touche aussi, dans ces trois Dockerfiles, l'image `ghcr.io/pnpm/pnpm` (tag **et** digest) : le build échoue si elle ne suit pas `packageManager`. Jamais
+  `apps/*`) et le `FROM` des trois Dockerfiles (tag exact, sans digest). Une
+  montée de pnpm touche aussi, dans ces trois Dockerfiles, l'image
+  `ghcr.io/pnpm/pnpm` (tag **et** digest) : le build échoue si elle ne suit pas
+  `packageManager`. Jamais
   `npm install`.
 - **TypeScript 7** (compilateur natif), **Vitest** (pas Jest), **oxlint** (pas
   ESLint : typescript-eslint ne supporte pas TypeScript 7).

@@ -249,7 +249,7 @@ stages:
           # Les hôtes Scaleway sont en x86_64 (`uname -m`, relevé le 2026-10-19),
           # les agents sont des Mac.
           - script: |
-              docker build --platform linux/amd64 \
+              docker build --pull --platform linux/amd64 \
                 -t ltm-hub-realtime:$(Build.SourceVersion) .
             displayName: "Build image (linux/amd64)"
             # Le build tire node (docker.io) et pnpm (ghcr.io) : un flake de registre

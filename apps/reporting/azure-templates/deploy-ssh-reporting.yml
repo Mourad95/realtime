@@ -39,7 +39,7 @@ steps:
       git fetch --quiet --depth=1 origin "${{ parameters.branch }}"
       if ! git diff --quiet "$(Build.SourceVersion)" FETCH_HEAD -- \
           apps/reporting package.json .nvmrc pnpm-lock.yaml pnpm-workspace.yaml .dockerignore \
-          azure-templates/trivy-scan.yml \
+          azure-templates/trivy-scan.yml azure-templates/setup-pnpm.yml \
           ':!apps/reporting/**/*.md'; then
         echo "::error::Run périmé : origin/${{ parameters.branch }} porte une version plus récente de reporting. Rien n'est déployé ; le run de cette version s'en charge."
         exit 1

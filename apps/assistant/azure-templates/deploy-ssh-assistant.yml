@@ -41,7 +41,7 @@ steps:
       git fetch --quiet --depth=1 origin "${{ parameters.branch }}"
       if ! git diff --quiet "$(Build.SourceVersion)" FETCH_HEAD -- \
           apps/assistant package.json .nvmrc pnpm-lock.yaml pnpm-workspace.yaml .dockerignore \
-          azure-templates/trivy-scan.yml \
+          azure-templates/trivy-scan.yml azure-templates/setup-pnpm.yml \
           ':!apps/assistant/**/*.md'; then
         echo "##vso[task.logissue type=error]Run périmé : origin/${{ parameters.branch }} porte une version plus récente de assistant. Rien n'est déployé ; le run de cette version s'en charge."
         exit 1
