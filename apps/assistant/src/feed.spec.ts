@@ -107,12 +107,16 @@ describe('turnMessage', () => {
       { command: 'b', target: { scope: 'track', track: 2 } },
       { command: 'c', target: { scope: 'bars', fromBar: 7, track: 4 } },
       { command: 'write_notes', params: { track: 2, bars: [{ bar: 4, notes: 'C4/q' }] } },
+      { command: 'd', target: { scope: 'all', piece: 'hihat-closed' } },
+      { command: 'e', target: { scope: 'track', track: 1, fromPitch: 36, toPitch: 48 } },
     ]);
     const text = textOf(turnMessage(entry({ answer }), 'PROD'));
     expect(text).toContain('`a` mesures 3–5');
     expect(text).toContain('`b` piste 2');
     expect(text).toContain('`c` mesure 7, piste 4');
     expect(text).toContain('piste 2, mes. 4 : `C4/q`');
+    expect(text).toContain('`d` toute la partition, pièce `hihat-closed`');
+    expect(text).toContain('`e` piste 1, hauteurs 36–48');
   });
 
   it('une précision demandée, un refus, une réponse invalide, une erreur du fournisseur se nomment', () => {

@@ -96,6 +96,9 @@ interface Target {
   fromBar?: number;
   toBar?: number;
   track?: number;
+  fromPitch?: number;
+  toPitch?: number;
+  piece?: string;
 }
 
 /** Un nombre tel quel, une valeur absente en tiret, toute autre en code : le mrkdwn n'interprète rien du modèle. */
@@ -134,11 +137,18 @@ function scopeOf(target: Target): string {
   return target.fromBar === undefined ? ` ${valueOf(target.scope)}` : rangeOf(target.fromBar, target.toBar);
 }
 
-/** La cible d'une commande ; chaque valeur passe par `valueOf`, comme les paramètres. La piste du roll restreint toute portée. */
+/** Ce qui restreint toute portée du roll : la piste, la plage de hauteurs (MIDI), la pièce de batterie. */
+function filtersOf({ scope, track, fromPitch, toPitch, piece }: Target): string[] {
+  const pitches = fromPitch === undefined && toPitch === undefined ? '' : `hauteurs ${valueOf(fromPitch)}–${valueOf(toPitch)}`;
+  return [track !== undefined && scope !== 'track' && `piste ${valueOf(track)}`, pitches, piece !== undefined && `pièce ${valueOf(piece)}`].filter(
+    (item): item is string => Boolean(item),
+  );
+}
+
+/** La cible d'une commande ; chaque valeur passe par `valueOf`, comme les paramètres. */
 function targetOf(target: Target | undefined): string {
   if (!target) return '';
-  const scope = scopeOf(target);
-  return target.track === undefined || target.scope === 'track' ? scope : `${scope}, piste ${valueOf(target.track)}`;
+  return [scopeOf(target), ...filtersOf(target)].join(', ');
 }
 
 type Command = { command: string; target?: Target; params?: unknown };
