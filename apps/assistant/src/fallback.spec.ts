@@ -98,7 +98,7 @@ describe('withFallbackKey', () => {
 
   it('les deux clés à court : l’erreur de la clé de secours remonte, et l’équipe est prévenue une fois', async () => {
     const secondaryOut = () => new ProviderError('HTTP 400', 'req_2', true);
-    const primary = client(outOfCredits());
+    const primary = client(outOfCredits(), outOfCredits(), outOfCredits());
     const secondary = client(secondaryOut(), secondaryOut(), done('c'), secondaryOut());
     const { model, onExhausted } = setup(primary, secondary);
     await expect(model.complete(request)).rejects.toMatchObject({ requestId: 'req_2', outOfCredits: true });
@@ -109,6 +109,29 @@ describe('withFallbackKey', () => {
     expect(await model.complete(request)).toEqual(viaFallback('c'));
     await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
     expect(onExhausted).toHaveBeenCalledTimes(2);
+  });
+
+  it('les deux clés à court : chaque demande retente d’abord la clé principale, qui répond dès qu’elle est rechargée', async () => {
+    const primary = client(outOfCredits(), outOfCredits(), done('a'));
+    const secondary = client(outOfCredits(), outOfCredits());
+    const { model, onSwitch, onExhausted } = setup(primary, secondary);
+    await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
+    await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
+    expect(await model.complete(request)).toEqual(done('a'));
+    expect(primary.received).toHaveLength(3);
+    // Une seule alerte de chaque sorte pour ce double épuisement.
+    expect([onSwitch.mock.calls.length, onExhausted.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('la clé principale revenue après un double épuisement : son épuisement suivant prévient de nouveau', async () => {
+    const primary = client(outOfCredits(), done('a'), outOfCredits());
+    const secondary = client(outOfCredits(), outOfCredits());
+    const { model, onSwitch, onExhausted, advance } = setup(primary, secondary);
+    await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
+    advance(RECHECK_MS);
+    expect(await model.complete(request)).toEqual(done('a'));
+    await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
+    expect([onSwitch.mock.calls.length, onExhausted.mock.calls.length]).toEqual([2, 2]);
   });
 
   it('une autre erreur de la clé de secours ne passe pas pour un épuisement', async () => {

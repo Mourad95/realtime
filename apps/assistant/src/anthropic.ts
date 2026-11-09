@@ -60,7 +60,7 @@ export interface Completion {
   refusal?: string | null;
   /** Le contenu du tour tel que rendu, à renvoyer tel quel en message `assistant` d'un tour de suite. */
   content?: readonly unknown[];
-  /** Servi par la clé de secours (`fallback.ts`) : son coût se rapproche de l'autre organisation Console. */
+  /** Servi par la clé de secours (`fallback.ts`) : le journal en tire `fallbackCostUsd`, à rapprocher de l'autre organisation Console. */
   fallbackKey?: true;
 }
 

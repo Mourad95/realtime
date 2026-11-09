@@ -17,8 +17,9 @@ const outOfCredits = (error: unknown) => error instanceof ProviderError && error
 /**
  * Deux clés de deux organisations Console : la principale sert tant qu'elle a des crédits. Épuisée, la même
  * demande repart sur la clé de secours avec le temps qui lui reste, et les tours suivants y vont droit pendant
- * RECHECK_MS. Toute autre erreur remonte telle quelle : la clé de secours ne couvre que les crédits. Une réponse de
- * la clé de secours porte `fallbackKey`, que le journal garde.
+ * RECHECK_MS. Les deux à sec, chaque demande retente la principale puis la secours : la première rechargée
+ * répond. Toute autre erreur remonte telle quelle : la clé de secours ne couvre que la facturation. Une réponse
+ * de la clé de secours porte `fallbackKey`, dont le service tire la part du coût qui lui revient.
  */
 export function withFallbackKey(primary: ModelClient, secondary: ModelClient, options: FallbackOptions = {}): ModelClient {
   const clock = options.clock ?? (() => performance.now());
@@ -31,10 +32,11 @@ export function withFallbackKey(primary: ModelClient, secondary: ModelClient, op
       bothOut = false;
       return { ...completion, fallbackKey: true };
     } catch (error) {
-      if (outOfCredits(error) && !bothOut) {
-        bothOut = true;
-        options.onExhausted?.();
-      }
+      if (!outOfCredits(error)) throw error;
+      // Plus aucune clé ne répond : la demande suivante retente d'abord la principale, rechargée peut-être.
+      exhaustedAt = null;
+      if (!bothOut) options.onExhausted?.();
+      bothOut = true;
       throw error;
     }
   }
@@ -46,10 +48,12 @@ export function withFallbackKey(primary: ModelClient, secondary: ModelClient, op
       try {
         const completion = await primary.complete(request);
         exhaustedAt = null;
+        bothOut = false;
         return completion;
       } catch (error) {
         if (!outOfCredits(error)) throw error;
-        if (exhaustedAt === null) options.onSwitch?.();
+        // Une alerte par épuisement : ni pendant RECHECK_MS, ni tant que les deux clés restent à sec.
+        if (exhaustedAt === null && !bothOut) options.onSwitch?.();
         exhaustedAt = clock();
         const remaining = (request.budgetMs ?? DEADLINE_MS) - (clock() - started);
         if (remaining < MIN_ATTEMPT_MS) throw error;
