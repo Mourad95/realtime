@@ -7,17 +7,17 @@
 #
 # Tag + digest : le tag seul peut être re-poussé, le digest fige l'image.
 # Mettre à jour après :
-#   docker pull node:24.22.1-alpine && \
-#   docker inspect --format '{{index .RepoDigests 0}}' node:24.22.1-alpine
+#   docker pull node:26.13.0-alpine && \
+#   docker inspect --format '{{index .RepoDigests 0}}' node:26.13.0-alpine
 # ⚠️ Le digest est répété littéralement dans chaque FROM, à dessein. Le passer
 # par un `ARG` global le rendrait surchargeable (`--build-arg NODE_IMAGE=…`),
 # ce qui annulerait la reproductibilité que ce pin existe pour garantir. Toutes
 # les occurrences doivent rester identiques.
 
 # ─────────────────────────────────────────────────────────────────────────────
-# base — corepack + pnpm. Sert aux stages d'installation, PAS à l'image finale.
+# base — pnpm. Sert aux stages d'installation, PAS à l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS base
+FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
@@ -25,9 +25,15 @@ WORKDIR /app
 # diverge en silence de ce qu'installe la CI — c'était le cas jusqu'au
 # 2026-09-11 (image figée sur pnpm 10.30.3). Aligné sur hub/api et hub/front.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN corepack enable && \
-    PNPM_VERSION=$(node -p "require('./package.json').packageManager.split('@')[1]") && \
-    corepack prepare pnpm@${PNPM_VERSION} --activate
+# pnpm : binaire autonome copié de l'image officielle (https://pnpm.io/docker). Node
+# 25+ n'embarque plus Corepack (nodejs/node#57617). L'étiquette doit suivre
+# `packageManager` : le test échoue le build sinon (lancé hors du projet, pour que
+# pnpm ne bascule pas de lui-même vers la version de `packageManager`).
+COPY --from=ghcr.io/pnpm/pnpm:12.18.0-alpine@sha256:937d5b248145cd59aaf3d78dd0fd45f95e65b942585c370a0a11d53ab937ed98 /opt/pnpm /opt/pnpm
+RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done && \
+    ATTENDU=$(node -p "require('./package.json').packageManager.split('@')[1]") && \
+    OBTENU=$(cd / && pnpm -v) && \
+    { [ "$OBTENU" = "$ATTENDU" ] || { echo "pnpm $OBTENU dans l'image, $ATTENDU attendu (packageManager)"; exit 1; }; }
 
 # ─────────────────────────────────────────────────────────────────────────────
 # deps / build — dépendances de la seule app realtime, puis compilation.
@@ -54,20 +60,19 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm --filter @ltm/realtime --prod deploy --ignore-scripts /deploy
 
 # ─────────────────────────────────────────────────────────────────────────────
-# runtime — repart d'une base NUE : ni corepack, ni pnpm, ni PNPM_HOME.
+# runtime — repart d'une base NUE : ni pnpm, ni PNPM_HOME.
 # L'ancien `FROM base` embarquait tout cela dans l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS runtime
+FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
 # Correctifs Alpine postérieurs au digest épinglé (OpenSSL 3.5.7 → 3.5.8 au
-# 2026-10-19), et retrait de npm, corepack et yarn : le runtime ne lance que
+# 2026-10-19), et retrait de npm et de yarn : le runtime ne lance que
 # `node dist/main.js`, et ces outils embarquent leurs propres CVE (tar, undici,
 # ip-address, brace-expansion). Même durcissement que hub/mcp.
 RUN apk upgrade --no-cache && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
-           /usr/local/lib/node_modules/corepack /usr/local/bin/corepack \
            /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 # node:*-alpine fournit déjà un utilisateur non privilégié `node` (uid/gid

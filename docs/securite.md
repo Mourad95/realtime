@@ -105,8 +105,8 @@ journaux en cas d'échec du snapshot (`snapshot.client.ts:189`).
 
 ## Dépendances
 
-Image `node:24.22.1-alpine` épinglée par digest, utilisateur non root `node`
-(`hub/realtime/Dockerfile:81`). Node ≥ 24.22.1, pnpm 12.16.1
+Image `node:26.13.0-alpine` épinglée par digest, utilisateur non root `node`
+(`hub/realtime/Dockerfile:86`). Node ≥ 26.13.0, pnpm 12.18.0
 (`hub/realtime/package.json`).
 
 **Scan de l'image à chaque build** depuis le 2026-10-19 (dd2a07e) : le stage
