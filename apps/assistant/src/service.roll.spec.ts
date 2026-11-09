@@ -53,14 +53,20 @@ describe('scoreEdit sur le piano roll', () => {
     expect(kept).toMatchObject({ status: 200, body: { commands: [{ command: 'add_track', params: { instrument: 'gm-74' } }, { command: 'write_notes' }] } });
     const late = await scoreEdit(deps({ calls: [write, { name: 'add_track', input: { params: { instrument: 'gm-74' } } }] }).all, relance([read, addTrack]), 'c');
     expect(late).toMatchObject({ status: 200, body: { commands: [{ command: 'add_track' }, { command: 'write_notes' }] } });
+    const duplicate = { command: 'duplicate_track', params: { track: 2 } };
+    const copied = await scoreEdit(deps({ calls: [write] }).all, relance([duplicate, read]), 'c');
+    expect(copied).toMatchObject({ status: 200, body: { commands: [duplicate, { command: 'write_notes' }] } });
   });
 
-  it('hors relance, le roll range ses add_track en tête, sauf quand un duplicate_track partage la numérotation', async () => {
+  it('hors relance, le roll crée ses pistes avant qu’une commande ne les vise ; un ordre déjà valide reste le sien', async () => {
     const mute = { name: 'set_mute', input: { params: { track: 'new1', muted: true } } };
     const addCall = { name: 'add_track', input: { params: { instrument: 'gm-42' } } };
     expect(await scoreEdit(deps({ calls: [mute, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'add_track' }, { command: 'set_mute' }] } });
     const dup = { name: 'duplicate_track', input: { params: { track: 2 } } };
     expect(await scoreEdit(deps({ calls: [dup, mute, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'duplicate_track' }, { command: 'set_mute' }, { command: 'add_track' }] } });
+    expect(await scoreEdit(deps({ calls: [mute, dup] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'duplicate_track' }, { command: 'set_mute' }] } });
+    const mute2 = { name: 'set_mute', input: { params: { track: 2, muted: true } } };
+    expect(await scoreEdit(deps({ calls: [mute2, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'set_mute' }, { command: 'add_track' }] } });
   });
 
   it('un duplicate_notes du roll sans piste en cible reprend params.track comme source ; la sélection et new1 restent', async () => {

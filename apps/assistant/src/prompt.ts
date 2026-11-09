@@ -224,7 +224,7 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
 /** Les relances du roll, au même endroit : sa notation et ses pistes, pas les portées de la partition. */
 export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   notes_added_to_score_now_write_them:
-    'The bars read are in notes; nothing is applied yet. Send the whole edit now, without read_notes: add_track first when the request adds a track (then write on new1), and write_notes once per track to write, with every requested bar, each filled with real music in the bar notation.',
+    'The bars read are in notes; nothing is applied yet. Send the whole edit now, without read_notes: a track your first reply added is kept (write on new1), and write_notes once per track to write, with every requested bar, each filled with real music in the bar notation.',
   write_refused_write_real_notes_that_fit_each_bar:
     'The editor refused this write: every note starts inside its bar, pitches 0-127 (drum tracks: piece codes of the catalog), bar text within the limit. Call write_notes again with every requested bar, each filled with real music.',
 };

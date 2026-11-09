@@ -93,7 +93,11 @@ function scoped(input: Record<string, unknown>, schema: JsonSchema | undefined):
   return scope ? { ...input, target: { scope, ...(target as Record<string, unknown>) } } : input;
 }
 
-const textual = (raw: Record<string, unknown>, key: string) => (typeof raw[key] === 'string' ? { [key]: parsedJson(raw[key]) } : {});
+/** Un objet seulement : un texte qui se lit en nombre ou en booléen reste texte, et le schéma le refuse. */
+function textual(raw: Record<string, unknown>, key: string): Record<string, unknown> {
+  const value = typeof raw[key] === 'string' ? parsedJson(raw[key]) : undefined;
+  return isRecord(value) ? { [key]: value } : {};
+}
 
 /**
  * La forme, pas le sens : la cible rangée dans `params` revient à sa place, et un

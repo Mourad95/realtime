@@ -98,6 +98,7 @@ describe('judge', () => {
     expect(run({ name: 'set_tempo', input: { params: text.slice(0, -1) } })).toEqual(expected);
     expect(run({ name: 'set_tempo', input: { params: `${text}</invoke>\n</invoke>\n` } })).toEqual(expected);
     expect(run({ name: 'set_tempo', input: { params: '{bpm' } })).toEqual(invalid);
+    expect(run({ name: 'set_tempo', input: { params: '90' } })).toEqual(invalid);
   });
 
   it('une cible rendue en texte JSON suivi de balises parasites se relit, vu au vrai modèle sur le roll', () => {

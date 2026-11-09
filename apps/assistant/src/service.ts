@@ -274,22 +274,30 @@ function forcedToolOf(body: EditBody): string | undefined {
 }
 
 const isNewTrack = (command: AssistantCommand) => typeof command.params?.track === 'string' && command.params.track.startsWith('new');
-const isAddTrack = ({ command }: AssistantCommand) => command === 'add_track';
+/** Les commandes qui créent une piste, que les suivantes nomment `newK` (`rollResolve.ts`, ADDS_TRACK, côté front). */
+const ADDS_TRACK: ReadonlySet<string> = new Set(['add_track', 'duplicate_track']);
+const addsTrack = ({ command }: AssistantCommand) => ADDS_TRACK.has(command);
+const rankOf = (command: AssistantCommand) => (isNewTrack(command) ? Number(String(command.params?.track).slice(3)) : 0);
+
+/** Une commande vise une piste `newK` que les commandes d'avant n'ont pas encore créée : le front rejetterait tout. */
+function createsTooLate(commands: AssistantCommand[]): boolean {
+  let created = 0;
+  for (const command of commands) {
+    if (addsTrack(command)) created += 1;
+    else if (rankOf(command) > created) return true;
+  }
+  return false;
+}
 
 /**
- * Les pistes ajoutées d'abord : une écriture sur `new1` avant son `add_track` est rejetée au front (banc du
- * 2026-11-09, relance « nouvelle piste flûte… » : `[write_notes new1, add_track]`). Une piste ajoutée va en fin de
- * liste et ne renumérote rien. Un `duplicate_track` partage la numérotation `new*` : l'ordre reste alors celui du modèle.
+ * Les pistes créées d'abord, quand l'ordre du modèle ferait rejeter la demande : une écriture sur `new1` avant son
+ * `add_track` (banc du 2026-11-09, relance « nouvelle piste flûte… » : `[write_notes new1, add_track]`). Les créations
+ * gardent leur ordre entre elles, donc leurs numéros `newK`. Un ordre déjà valide reste celui du modèle : avancer un
+ * `duplicate_track` avant une édition de sa source en changerait la copie.
  */
 const tracksFirst = (commands: AssistantCommand[]) =>
-  commands.some(({ command }) => command === 'duplicate_track') ? commands : [...commands.filter(isAddTrack), ...commands.filter((command) => !isAddTrack(command))];
+  createsTooLate(commands) ? [...commands.filter(addsTrack), ...commands.filter((command) => !addsTrack(command))] : commands;
 
-/**
- * La réponse du roll, rangée (`tracksFirst`). À la relance après une lecture, les notes lues sont déjà là : une
- * nouvelle `read_notes` jointe à l'écriture ferait tout rejeter au front (une lecture n'applique rien, la deuxième
- * clôt la demande), elle se retire ; une piste que la première réponse créait, et sur laquelle la relance écrit sans
- * la recréer, reprend sa place. Une relance qui ne fait que relire reste ce qu'elle est.
- */
 /**
  * Un `duplicate_notes` du roll dont la piste source a glissé dans params.track (« Duplique la mesure 3 du piano en
  * mesure 9 », banc du 2026-11-09) copie les mesures de toutes les pistes, batterie comprise, vers une seule : le roll
@@ -299,21 +307,29 @@ function sourced(command: AssistantCommand): AssistantCommand {
   const { target, params } = command;
   if (command.command !== 'duplicate_notes' || target?.scope !== 'bars' || target.track !== undefined || typeof params?.track !== 'number') return command;
   const { track, ...rest } = params;
-  if (typeof track !== 'number') return command;
   return { ...command, target: { ...target, track }, params: rest };
 }
 
 type Retry = NonNullable<EditBody['retry']>;
 
-/** Sur une relance d'écriture, l'`add_track` du tour précédent revient devant l'écriture qui vise sa piste neuve. */
+/**
+ * Sur une relance d'écriture, les pistes que créait le tour précédent (`add_track`, `duplicate_track`) reviennent
+ * devant l'écriture qui vise une piste neuve : la relance impose `write_notes` et ne peut pas les recréer.
+ */
 function carriedOf(retry: Retry | undefined, written: AssistantCommand[]): AssistantCommand[] {
-  if (!retry || written.some(isAddTrack) || !written.some(isNewTrack)) return [];
-  return retry.commands.filter(isAddTrack);
+  if (!retry || written.some(addsTrack) || !written.some(isNewTrack)) return [];
+  return retry.commands.filter(addsTrack);
 }
 
 const unchanged = (commands: AssistantCommand[], replied: AssistantCommand[]) =>
   commands.length === replied.length && commands.every((command, index) => command === replied[index]);
 
+/**
+ * La réponse du roll, rangée (`tracksFirst`). À la relance après une lecture, les notes lues sont déjà là : une
+ * nouvelle `read_notes` jointe à l'écriture ferait tout rejeter au front (une lecture n'applique rien, la deuxième
+ * clôt la demande), elle se retire ; une piste que la première réponse créait, et sur laquelle la relance écrit sans
+ * la recréer, reprend sa place. Une relance qui ne fait que relire reste ce qu'elle est.
+ */
 function settled(judged: Judged, body: EditBody): Judged {
   if (body.surface !== 'roll' || !('commands' in judged.reply)) return judged;
   const replied = judged.reply.commands;
