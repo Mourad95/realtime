@@ -14,12 +14,7 @@
 # base — pnpm. Sert aux stages d'installation, PAS à l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
 FROM node:26.13.0-alpine AS base
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
-# Version de pnpm lue depuis `packageManager`, jamais codée en dur : un pin ici
-# diverge en silence de ce qu'installe la CI — c'était le cas jusqu'au
-# 2026-09-11 (image figée sur pnpm 10.30.3). Aligné sur hub/api et hub/front.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # pnpm : binaire autonome copié de l'image officielle (https://pnpm.io/docker). Node
 # 25+ n'embarque plus Corepack (nodejs/node#57617). L'étiquette doit suivre
@@ -56,7 +51,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm --filter @ltm/realtime --prod deploy --ignore-scripts /deploy
 
 # ─────────────────────────────────────────────────────────────────────────────
-# runtime — repart d'une base NUE : ni pnpm, ni PNPM_HOME.
+# runtime — repart d'une base NUE : ni pnpm.
 # L'ancien `FROM base` embarquait tout cela dans l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
 FROM node:26.13.0-alpine AS runtime

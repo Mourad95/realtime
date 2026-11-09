@@ -9,8 +9,6 @@
 # figure dans trois Dockerfile (`Dockerfile`, `apps/reporting/Dockerfile` et
 # celui-ci) : ils se mettent à jour ensemble.
 FROM node:26.13.0-alpine AS base
-ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # pnpm : binaire autonome copié de l'image officielle (https://pnpm.io/docker). Node

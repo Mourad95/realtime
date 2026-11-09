@@ -134,8 +134,8 @@ contournement d'authentification par URL malformée (CVE-2026-76169), OpenSSL
 (CVE-2026-14456), et les dépendances de npm embarqué (tar, undici, ip-address,
 brace-expansion). Corrigé par la montée `@nestjs/*` en 11.2.7, la plage
 `^5.12.7` imposée à fastify (`pnpm-workspace.yaml` : Nest 11 épingle 5.11.3) et
-le durcissement du stage runtime (`apk upgrade`, retrait de npm, corepack et
-yarn, comme hub/mcp). Image reconstruite : 0 HIGH/CRITICAL.
+le durcissement du stage runtime (`apk upgrade`, retrait de npm et de
+yarn, comme hub/mcp ; corepack n'est plus livré depuis Node 25). Image reconstruite : 0 HIGH/CRITICAL.
 
 ## Points ouverts
 
