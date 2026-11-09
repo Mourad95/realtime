@@ -39,7 +39,7 @@ describe('scoreEdit', () => {
     expect(store.reserve).toHaveBeenCalledWith('u1', 'free', null, NOW);
     expect(store.throttle).toHaveBeenCalledWith('u1', NOW);
     // Rendre des commandes ne compte pas encore : le front règle quand la partition a vraiment changé.
-    expect(store.remember).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' }, NOW);
+    expect(store.remember).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', plan: 'free', renewsAt: null }), { requestId: REQUEST_ID, request: 'tempo 90' }, NOW);
     expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(store.settle).not.toHaveBeenCalled();
     const request = complete.mock.calls[0]![0];
@@ -168,7 +168,8 @@ describe('scoreEdit', () => {
   it('un nouvel essai qui ne modifie rien rend son droit : il pourra resservir', async () => {
     const { all, store } = deps({ calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } } }] });
     store.claimRetry.mockResolvedValue(true);
-    await scoreEdit(all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c');
+    const outcome = await scoreEdit(all, body({ retry: { commands: [{ command: 'set_tempo' }], error: 'invalid_params' } }), 'c');
+    expect(outcome).toEqual({ status: 200, body: { refuse: 'unsupported', quota: await store.quota.mock.results[0]!.value } });
     expect(store.releaseRetry).toHaveBeenCalledWith('u1', REQUEST_ID);
     expect(store.releaseSlot).not.toHaveBeenCalled();
   });
@@ -335,6 +336,13 @@ describe('scoreEdit', () => {
     store.remember.mockRejectedValueOnce(new Error('mongo'));
     expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: QUOTA } });
     expect(store.releaseSlot).toHaveBeenCalledTimes(1);
+  });
+
+  it('une livraison qui compte déjà au forfait garde sa place, et la jauge rendue la compte', async () => {
+    const { all, store } = deps();
+    store.remember.mockResolvedValueOnce(true);
+    expect(await scoreEdit(all, body(), 'c')).toEqual({ status: 200, body: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }], quota: { ...QUOTA, used: QUOTA.used + 1 } } });
+    expect(store.releaseSlot).not.toHaveBeenCalled();
   });
 
   it('une place qui ne se rend pas après une réponse ne perd pas la réponse déjà payée', async () => {

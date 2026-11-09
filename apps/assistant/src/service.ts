@@ -13,9 +13,10 @@ import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './
  * Un tour `score.edit` (spec Chopy §5, §7) : corps borné, version du
  * catalogue, identité jugée par le HUB, plafond du mois, forfait du plan,
  * débit, puis le modèle et le juge. La place du forfait se réserve le temps de
- * l'appel au modèle, puis se rend toujours : seule une action réussie compte
- * (maquette v2 §4 bis). Une réponse `commands` retient sa demande, et le front la
- * règle par `POST /api/assistant/applied` quand la partition a changé. Le client
+ * l'appel au modèle, puis se rend : seule une action réussie compte (maquette v2
+ * §4 bis). Une réponse `commands` retient sa demande, et le front la règle par
+ * `POST /api/assistant/applied` quand la partition a changé. Un client qui ne
+ * règle pas finit par payer à la livraison (`AssistantStore.remember`). Le client
  * n'envoie jamais de prompt : le serveur le compose. Chaque tour, appel au modèle
  * ou refus avant lui, laisse un document au journal (`journal.ts`).
  */
@@ -338,12 +339,10 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
   };
   await deps.journal.record(entry);
   await spend(deps, cost, now);
-  // La place réservée se rend ; le nouvel essai n'en a pas pris.
-  const used = admitted.hold === 'slot' ? quota.used - 1 : quota.used;
   // Une demande mixte compte selon son premier tour, quelle que soit l'issue du rejeu : sinon un hors-sujet joint à
   // une édition échapperait au compteur dès que le modèle lâche le refus.
   const offense = firstOutOfScope ?? outOfScope(judged.reply);
-  return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply, offense };
+  return { outcome: { status: 200, body: { ...judged.reply, quota } }, edits: 'commands' in judged.reply, offense };
 }
 
 export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Outcome> {
@@ -357,10 +356,29 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
     await traced(deps, 'place non rendue', admitted.identity.userId, release(deps, admitted));
     throw error;
   }
-  // Les commandes sont payées : une demande non retenue les rend quand même, son nouvel essai prendra une place et son règlement ne comptera rien.
-  if (answered.edits && admitted.hold === 'slot') await traced(deps, 'demande non retenue', admitted.identity.userId, deps.store.remember(admitted.identity.userId, { requestId: admitted.body.requestId, request: admitted.body.request }, admitted.now));
+  const charged = answered.edits && admitted.hold === 'slot' && (await retain(deps, admitted));
   if (answered.offense) await traced(deps, 'refus non compté', admitted.identity.userId, offend(deps, admitted));
   // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
-  if (!answered.edits || admitted.hold === 'slot') await traced(deps, 'place non rendue', admitted.identity.userId, release(deps, admitted));
-  return answered.outcome;
+  const released = !charged && (!answered.edits || admitted.hold === 'slot');
+  if (released) await traced(deps, 'place non rendue', admitted.identity.userId, release(deps, admitted));
+  return gauged(answered.outcome, released && admitted.hold === 'slot');
 }
+
+/**
+ * Retient la demande ; `true` si sa livraison compte déjà au forfait (trop de livraisons jamais réglées, `remember`) :
+ * la place réservée reste prise. Les commandes sont payées : une demande non retenue les rend quand même, son nouvel
+ * essai prendra une place et son règlement ne comptera rien. Une panne de la base laisse donc passer la livraison sans
+ * l'ouvrir : le débit (30/heure, 100/jour) la borne, comme avant le règlement à la livraison.
+ */
+async function retain(deps: ServiceDeps, { identity, body, now }: Admitted): Promise<boolean> {
+  try {
+    return await deps.store.remember(identity, { requestId: body.requestId, request: body.request }, now);
+  } catch (error) {
+    deps.logFailure(`demande non retenue, utilisateur ${identity.userId}`, error);
+    return false;
+  }
+}
+
+/** La jauge d'`answer` compte la place prise par `hold` ; elle la retire quand cette place a été rendue. */
+const gauged = (outcome: Outcome, slotReleased: boolean): Outcome =>
+  slotReleased && outcome.status === 200 ? { ...outcome, body: { ...outcome.body, quota: { ...outcome.body.quota, used: outcome.body.quota.used - 1 } } } : outcome;

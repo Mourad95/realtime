@@ -16,7 +16,7 @@ export const DAY_MAX = 100;
 export const OFFENSE_MAX = 5;
 export const BLOCK_MS = 3600_000;
 const REQUEST_TTL_MS = 24 * 3600_000;
-/** Le compteur d'un `requestId` : 1 retenue, 2 identifiant réemployé, 3 réglée. */
+/** Le compteur d'un `requestId` : 1 retenue, 2 livrée de nouveau, 3 réglée. */
 const SETTLED = 3;
 /** Le front relance au plus trois fois (`hub/front` `chopyRun.ts`, `attempt`) : la place créée seule, la lecture des notes, la correction de l'écriture. */
 const RETRIES_MAX = 3;
@@ -41,12 +41,25 @@ interface Counter {
   digest?: string;
   /** Nouveaux essais gratuits pris par cette demande. */
   retries?: number;
+  /** Sur le compteur d'une période : les réponses `commands` livrées et pas encore réglées. */
+  open?: number;
+  /** Sur le compteur d'un `requestId` : la période où sa livraison est ouverte. */
+  period?: string;
+  /** Sur le compteur d'un `requestId` : une de ses livraisons a compté à la livraison (seuil, ou nouvelle livraison). */
+  charged?: boolean;
 }
 
 /** Une demande comptée : son identifiant et son texte. */
 export interface CountedTurn {
   requestId: string;
   request: string;
+}
+
+/** Le compte d'un tour : à qui il est, son plan, sa date de recharge. */
+export interface Account {
+  userId: string;
+  plan: Plan;
+  renewsAt: string | null;
 }
 
 const digestOf = (request: string) => createHash('sha256').update(request).digest('hex');
@@ -124,9 +137,35 @@ export class AssistantStore {
     await this.counters.updateOne({ _id: this.period(userId, renewsAt, now)._id, count: { $gt: 0 } }, { $inc: { count: -1 } });
   }
 
-  /** Retient une demande qui a rendu des commandes : son nouvel essai (même identifiant, même texte, spec §5.4) reste gratuit, et le front pourra la régler. */
-  async remember(userId: string, turn: CountedTurn, now: Date): Promise<void> {
-    await this.bump(`${userId}:r:${turn.requestId}`, new Date(now.getTime() + REQUEST_TTL_MS), { digest: digestOf(turn.request), retries: 0 });
+  /**
+   * Retient une demande qui a rendu des commandes : son nouvel essai (même identifiant, même texte, spec §5.4) reste
+   * gratuit, et le front pourra la régler. Le règlement repose sur la parole du client : une livraison jamais réglée
+   * reste ouverte sur la période. Au-delà d'autant de livraisons ouvertes que le forfait du plan, chaque livraison
+   * compte tout de suite (`true` : l'appelant garde la place réservée), et son règlement ne la recompte pas. Un client
+   * qui ne règle jamais reçoit donc au plus deux forfaits par période, au lieu du débit (30/heure, 100/jour). Une
+   * demande n'ouvre qu'une livraison : toute autre livraison sous le même `requestId`, réglée ou non, rend aussi `true`,
+   * même loin du forfait.
+   */
+  async remember({ userId, plan, renewsAt }: Account, turn: CountedTurn, now: Date): Promise<boolean> {
+    const { _id, end } = this.period(userId, renewsAt, now);
+    const request = { _id: `${userId}:r:${turn.requestId}` };
+    // Le front relance sous le même identifiant par `claimRetry` seulement (`hub/front` `chopyRun.ts`, `attempt`) : une
+    // autre livraison, réglée ou non, compte tout de suite, en une écriture. `$max` et non `$inc` : une demande réglée le reste.
+    const again = await this.counters.updateOne(request, { $max: { count: 2 }, $set: { charged: true } });
+    if (again.matchedCount > 0) return true;
+    // La demande avant la période : le règlement ferme exactement l'ouverture de sa période. Si l'ouverture échoue
+    // ensuite, ce règlement en fermera une autre : l'écart d'une livraison va à l'avantage de l'utilisateur.
+    const { upsertedCount } = await this.counters.updateOne(
+      request,
+      { $setOnInsert: { count: 1, expiresAt: new Date(now.getTime() + REQUEST_TTL_MS), digest: digestOf(turn.request), retries: 0, period: _id } },
+      { upsert: true },
+    );
+    // Deux livraisons du même identifiant en même temps : la seconde compte, sans marque, comme une nouvelle livraison.
+    if (upsertedCount === 0) return true;
+    const opened = await this.counters.findOneAndUpdate({ _id }, { $inc: { open: 1 }, $setOnInsert: { count: 0, expiresAt: new Date(end.getTime() + MONTH_MS) } }, { upsert: true, returnDocument: 'after' });
+    const charged = (opened?.open ?? 1) > MONTHLY[plan];
+    if (charged) await this.counters.updateOne(request, { $set: { charged: true } });
+    return charged;
   }
 
   /**
@@ -146,15 +185,20 @@ export class AssistantStore {
   }
 
   /**
-   * La modification d'une demande retenue s'est appliquée : elle compte, une seule fois. Un identifiant inconnu ou
-   * déjà réglé ne compte rien. Sans filtre de limite : l'action est faite, deux onglets peuvent dépasser la limite,
-   * et `quota` borne l'affichage.
+   * La modification d'une demande retenue s'est appliquée : elle compte, une seule fois, et sa livraison n'est plus
+   * ouverte. Une demande déjà comptée à la livraison (`remember`) ne recompte pas. Un identifiant inconnu ou déjà
+   * réglé ne compte rien. Sans filtre de limite : l'action est faite, deux onglets peuvent dépasser la limite, et
+   * `quota` borne l'affichage.
    */
-  async settle({ userId, plan, renewsAt }: { userId: string; plan: Plan; renewsAt: string | null }, requestId: string, now: Date): Promise<Quota> {
-    const settled = await this.counters.updateOne({ _id: `${userId}:r:${requestId}`, count: { $lt: SETTLED } }, { $set: { count: SETTLED } });
-    if (settled.modifiedCount === 1) {
-      const { _id, end } = this.period(userId, renewsAt, now);
-      await this.bump(_id, new Date(end.getTime() + MONTH_MS));
+  async settle({ userId, plan, renewsAt }: Account, requestId: string, now: Date): Promise<Quota> {
+    const request = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${requestId}`, count: { $lt: SETTLED } }, { $set: { count: SETTLED } }, { returnDocument: 'after' });
+    if (request) {
+      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer.
+      if (request.period) await this.counters.updateOne({ _id: request.period, open: { $gt: 0 } }, { $inc: { open: -1 } });
+      if (!request.charged) {
+        const { _id, end } = this.period(userId, renewsAt, now);
+        await this.bump(_id, new Date(end.getTime() + MONTH_MS));
+      }
     }
     return this.quota(userId, plan, renewsAt, now);
   }
@@ -209,9 +253,9 @@ export class AssistantStore {
     return until;
   }
 
-  private async bump(_id: string, expiresAt: Date, extra: Pick<Counter, 'digest' | 'retries'> = {}): Promise<Counter> {
-    const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt, ...extra } }, { upsert: true, returnDocument: 'after' });
-    return counter ?? { _id, count: 1, expiresAt, ...extra };
+  private async bump(_id: string, expiresAt: Date): Promise<Counter> {
+    const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt } }, { upsert: true, returnDocument: 'after' });
+    return counter ?? { _id, count: 1, expiresAt };
   }
 
   async spent(now: Date): Promise<number> {

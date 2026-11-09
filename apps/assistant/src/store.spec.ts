@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AssistantStore, BLOCK_MS, DAY_MAX, HOUR_MAX, OFFENSE_MAX, MONTHLY, periodEnd } from './store';
 
 type Doc = Record<string, unknown> & { _id: string };
-type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
+type Update = { $inc?: Record<string, number>; $max?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
 
 const test = (value: unknown, want: unknown) => {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
@@ -22,8 +22,9 @@ const test = (value: unknown, want: unknown) => {
 function memoryCollection() {
   const docs = new Map<string, Doc>();
   const matches = (doc: Doc, filter: Record<string, unknown>) => Object.entries(filter).every(([key, want]) => test(doc[key], want));
-  const apply = (doc: Doc, { $inc = {}, $set = {} }: Update) => {
+  const apply = (doc: Doc, { $inc = {}, $max = {}, $set = {} }: Update) => {
     for (const [key, by] of Object.entries($inc)) doc[key] = ((doc[key] as number | undefined) ?? 0) + by;
+    for (const [key, floor] of Object.entries($max)) doc[key] = Math.max((doc[key] as number | undefined) ?? floor, floor);
     Object.assign(doc, $set);
   };
   return {
@@ -45,9 +46,12 @@ function memoryCollection() {
     },
     updateOne: async (filter: Record<string, unknown>, update: Update, options: { upsert?: boolean } = {}) => {
       let doc = [...docs.values()].find((candidate) => matches(candidate, filter));
-      if (!doc && options.upsert) docs.set(filter._id as string, (doc = { _id: filter._id as string, ...update.$setOnInsert }));
+      const matchedCount = doc ? 1 : 0;
+      const upserted = !doc && options.upsert === true;
+      if (upserted) docs.set(filter._id as string, (doc = { _id: filter._id as string, ...update.$setOnInsert }));
+      // MongoDB applique aussi les autres opérateurs au document inséré.
       if (doc) apply(doc, update);
-      return { modifiedCount: doc ? 1 : 0 };
+      return { matchedCount, modifiedCount: matchedCount, upsertedCount: upserted ? 1 : 0 };
     },
     updateMany: async (filter: Record<string, unknown>, update: Update) => {
       const hit = [...docs.values()].filter((candidate) => matches(candidate, filter));
@@ -66,6 +70,7 @@ function setup() {
 const NOW = new Date('2026-11-05T10:15:00Z');
 const at = (iso: string) => new Date(iso);
 const turn = (requestId: string, request = 'tempo 90') => ({ requestId, request });
+const U = { userId: 'u', plan: 'free' as const, renewsAt: null };
 
 describe('AssistantStore', () => {
   it('index : expiration des compteurs', async () => {
@@ -117,7 +122,7 @@ describe('AssistantStore', () => {
   it('les nouveaux essais d’une demande comptée se prennent trois fois (place créée, lecture, correction), avec le même texte, et se rendent', async () => {
     const { store, assistant_quota } = setup();
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
     expect(await store.claimRetry('u', turn('r1', 'autre chose'))).toBe(false);
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
@@ -130,7 +135,7 @@ describe('AssistantStore', () => {
 
   it('une demande retenue avant le compteur de nouveaux essais garde ses nouveaux essais', async () => {
     const { store, assistant_quota } = setup();
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     delete assistant_quota.docs.get('u:r:r1')!.retries;
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
@@ -140,14 +145,14 @@ describe('AssistantStore', () => {
 
   it('un identifiant réemployé pour une autre demande perd son nouvel essai gratuit', async () => {
     const { store } = setup();
-    await store.remember('u', turn('r1'), NOW);
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
   });
 
   it('régler une demande retenue compte une fois au forfait et rend la jauge', async () => {
     const { store } = setup();
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
     expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toEqual({ plan: 'free', limit: 10, used: 1, renewsAt: '2026-12-01T00:00:00.000Z' });
     expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 1 });
@@ -156,14 +161,14 @@ describe('AssistantStore', () => {
 
   it('régler après le nouvel essai pris compte aussi une fois', async () => {
     const { store } = setup();
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
     expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 1 });
   });
 
   it('un identifiant inconnu ou celui d’un autre utilisateur ne compte rien', async () => {
     const { store } = setup();
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'inconnu', NOW)).toMatchObject({ used: 0 });
     expect(await store.settle({ userId: 'autre', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 0 });
     expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
@@ -171,19 +176,19 @@ describe('AssistantStore', () => {
 
   it('une demande réglée n’a plus de nouvel essai, et ne recompte pas si son identifiant revient', async () => {
     const { store } = setup();
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW);
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.releaseRetry('u', 'r1');
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 1 });
   });
 
   it('une modification déjà faite compte même forfait plein ; la jauge reste bornée à la limite', async () => {
     const { store, assistant_quota } = setup();
     for (let index = 0; index < MONTHLY.free; index++) await store.reserve('u', 'free', null, NOW);
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     expect(await store.settle({ userId: 'u', plan: 'free', renewsAt: null }, 'r1', NOW)).toMatchObject({ used: 10 });
     expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')!.count).toBe(11);
     expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 10 });
@@ -192,9 +197,102 @@ describe('AssistantStore', () => {
 
   it('le compteur créé par un règlement expire comme celui d’une réservation', async () => {
     const { store, assistant_quota } = setup();
-    await store.remember('u', turn('r1'), NOW);
+    await store.remember(U, turn('r1'), NOW);
     await store.settle({ userId: 'u', plan: 'free', renewsAt: '2026-11-18T09:30:00.000Z' }, 'r1', NOW);
     expect(assistant_quota.docs.get('u:p:2026-11-18T09:30:00.000Z')!.expiresAt).toEqual(at('2026-12-18T09:30:00Z'));
+  });
+
+  it('au-delà d’un forfait de livraisons jamais réglées, chaque livraison compte tout de suite, sans recompter au règlement', async () => {
+    const { store, assistant_quota } = setup();
+    for (let index = 0; index < MONTHLY.free; index++) {
+      await store.reserve('u', 'free', null, NOW);
+      expect(await store.remember(U, turn(`r${index}`), NOW)).toBe(false);
+      await store.releaseSlot('u', null, NOW);
+    }
+    expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
+    await store.reserve('u', 'free', null, NOW);
+    expect(await store.remember(U, turn('trop'), NOW)).toBe(true);
+    expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 1 });
+    expect(await store.settle(U, 'trop', NOW)).toMatchObject({ used: 1 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 1, open: MONTHLY.free });
+  });
+
+  it('un client qui règle ses modifications ne paie jamais à la livraison', async () => {
+    const { store, assistant_quota } = setup();
+    for (let index = 0; index < 2 * MONTHLY.free; index++) {
+      expect(await store.remember(U, turn(`r${index}`), NOW)).toBe(false);
+      await store.settle(U, `r${index}`, NOW);
+    }
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 2 * MONTHLY.free, open: 0 });
+  });
+
+  it('une livraison se ferme sur sa période, même réglée après la recharge', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember({ ...U, renewsAt: '2026-11-18T09:30:00.000Z' }, turn('r1'), NOW);
+    await store.settle({ ...U, renewsAt: '2026-12-18T09:30:00.000Z' }, 'r1', NOW);
+    expect(assistant_quota.docs.get('u:p:2026-11-18T09:30:00.000Z')).toMatchObject({ open: 0 });
+    expect(assistant_quota.docs.get('u:p:2026-12-18T09:30:00.000Z')).toMatchObject({ count: 1 });
+  });
+
+  it('une demande livrée de nouveau compte tout de suite, n’ouvre rien, et son règlement ferme sa seule livraison', async () => {
+    const { store, assistant_quota } = setup();
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(false);
+    expect(await store.remember(U, turn('r1', 'autre texte'), NOW)).toBe(true);
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:r:r1')).toMatchObject({ count: 2, charged: true });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 1 });
+    expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 0 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 0 });
+  });
+
+  it('deux livraisons simultanées du même identifiant : la seconde compte sans ouvrir de livraison', async () => {
+    const { store, assistant_quota } = setup();
+    // L'autre livraison insère la demande entre la relecture et l'insertion de celle-ci.
+    vi.spyOn(assistant_quota, 'updateOne').mockImplementationOnce(async () => {
+      expect(await store.remember(U, turn('r1'), NOW)).toBe(false);
+      return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+    });
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 1 });
+  });
+
+  it('une demande réglée puis livrée de nouveau reste réglée et n’ouvre rien', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    await store.settle(U, 'r1', NOW);
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:r:r1')).toMatchObject({ count: 3 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 1, open: 0 });
+    expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 1 });
+  });
+
+  it('le règlement d’une demande ne ferme que sa livraison, pas celles des autres', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    await store.remember(U, turn('r2'), NOW);
+    await store.settle(U, 'r1', NOW);
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 1 });
+  });
+
+  it('une livraison qui compte marque sa demande après l’avoir ouverte', async () => {
+    const { store, assistant_quota } = setup();
+    assistant_quota.docs.set('u:p:2026-12-01T00:00:00.000Z', { _id: 'u:p:2026-12-01T00:00:00.000Z', count: 0, open: MONTHLY.free, expiresAt: NOW });
+    expect(await store.remember(U, turn('trop'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:r:trop')).toMatchObject({ count: 1, charged: true, period: 'u:p:2026-12-01T00:00:00.000Z' });
+  });
+
+  it('un règlement ne fait pas descendre les livraisons ouvertes sous zéro', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')!.open = 0;
+    await store.settle(U, 'r1', NOW);
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 1, open: 0 });
+  });
+
+  it('une demande retenue avant les livraisons ouvertes se règle et compte une fois', async () => {
+    const { store, assistant_quota } = setup();
+    assistant_quota.docs.set('u:r:r1', { _id: 'u:r:r1', count: 1, expiresAt: NOW, retries: 0 });
+    expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 1 });
   });
 
   it('30 appels par heure et 100 par jour ; le refusé ne consomme rien', async () => {
