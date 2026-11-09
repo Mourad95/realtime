@@ -331,12 +331,10 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
   };
   await deps.journal.record(entry);
   await spend(deps, cost, now);
-  // La place réservée se rend ; le nouvel essai n'en a pas pris.
-  const used = admitted.hold === 'slot' ? quota.used - 1 : quota.used;
   // Une demande mixte compte selon son premier tour, quelle que soit l'issue du rejeu : sinon un hors-sujet joint à
   // une édition échapperait au compteur dès que le modèle lâche le refus.
   const offense = firstOutOfScope ?? outOfScope(judged.reply);
-  return { outcome: { status: 200, body: { ...judged.reply, quota: { ...quota, used } } }, edits: 'commands' in judged.reply, offense };
+  return { outcome: { status: 200, body: { ...judged.reply, quota } }, edits: 'commands' in judged.reply, offense };
 }
 
 export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Outcome> {
@@ -352,16 +350,19 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   }
   const charged = answered.edits && admitted.hold === 'slot' && (await retain(deps, admitted));
   if (answered.offense) await traced(deps, 'refus non compté', admitted.identity.userId, offend(deps, admitted));
-  if (charged) return withCharge(answered.outcome);
+  // La jauge d'`answer` compte la place réservée : une livraison qui compte la garde.
+  if (charged) return answered.outcome;
   // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
   if (!answered.edits || admitted.hold === 'slot') await traced(deps, 'place non rendue', admitted.identity.userId, release(deps, admitted));
-  return answered.outcome;
+  // Le nouvel essai n'avait pas pris de place : rien à retirer de sa jauge.
+  return admitted.hold === 'slot' ? withoutSlot(answered.outcome) : answered.outcome;
 }
 
 /**
  * Retient la demande ; `true` si sa livraison compte déjà au forfait (trop de livraisons jamais réglées, `remember`) :
  * la place réservée reste prise. Les commandes sont payées : une demande non retenue les rend quand même, son nouvel
- * essai prendra une place et son règlement ne comptera rien.
+ * essai prendra une place et son règlement ne comptera rien. Une panne de la base laisse donc passer la livraison sans
+ * l'ouvrir : le débit (30/heure, 100/jour) la borne, comme avant le règlement à la livraison.
  */
 async function retain(deps: ServiceDeps, { identity, body, now }: Admitted): Promise<boolean> {
   try {
@@ -372,5 +373,5 @@ async function retain(deps: ServiceDeps, { identity, body, now }: Admitted): Pro
   }
 }
 
-/** La jauge rendue compte la place gardée, que `answer` avait rendue. */
-const withCharge = (outcome: Outcome): Outcome => (outcome.status === 200 ? { ...outcome, body: { ...outcome.body, quota: { ...outcome.body.quota, used: outcome.body.quota.used + 1 } } } : outcome);
+/** La jauge rendue sans la place réservée, rendue. */
+const withoutSlot = (outcome: Outcome): Outcome => (outcome.status === 200 ? { ...outcome, body: { ...outcome.body, quota: { ...outcome.body.quota, used: outcome.body.quota.used - 1 } } } : outcome);

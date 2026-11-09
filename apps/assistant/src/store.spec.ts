@@ -230,6 +230,30 @@ describe('AssistantStore', () => {
     expect(assistant_quota.docs.get('u:p:2026-12-18T09:30:00.000Z')).toMatchObject({ count: 1 });
   });
 
+  it('une demande livrée plusieurs fois (nouveaux essais épuisés) ferme toutes ses livraisons à son règlement', async () => {
+    const { store, assistant_quota } = setup();
+    for (let index = 0; index < 3; index++) await store.remember(U, turn('r1'), NOW);
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 3 });
+    expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 1 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 1, open: 0 });
+  });
+
+  it('une livraison dont l’ouverture sur la période a échoué ne fait pas descendre le compteur sous zéro', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    await store.remember(U, turn('r2'), NOW);
+    assistant_quota.docs.get('u:r:r1')!.opens = 3;
+    await store.settle(U, 'r1', NOW);
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 0 });
+  });
+
+  it('une livraison qui compte marque sa demande après l’avoir ouverte', async () => {
+    const { store, assistant_quota } = setup();
+    assistant_quota.docs.set('u:p:2026-12-01T00:00:00.000Z', { _id: 'u:p:2026-12-01T00:00:00.000Z', count: 0, open: MONTHLY.free, expiresAt: NOW });
+    expect(await store.remember(U, turn('trop'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:r:trop')).toMatchObject({ count: 1, opens: 1, charged: true, period: 'u:p:2026-12-01T00:00:00.000Z' });
+  });
+
   it('une demande retenue avant les livraisons ouvertes se règle et compte une fois', async () => {
     const { store, assistant_quota } = setup();
     assistant_quota.docs.set('u:r:r1', { _id: 'u:r:r1', count: 1, expiresAt: NOW, retries: 0 });

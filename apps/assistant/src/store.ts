@@ -43,8 +43,10 @@ interface Counter {
   retries?: number;
   /** Sur le compteur d'une période : les réponses `commands` livrées et pas encore réglées. */
   open?: number;
-  /** Sur le compteur d'un `requestId` : la période où sa livraison est ouverte. */
+  /** Sur le compteur d'un `requestId` : la période où ses livraisons sont ouvertes. */
   period?: string;
+  /** Sur le compteur d'un `requestId` : ses livraisons ouvertes, que son règlement ferme toutes. */
+  opens?: number;
   /** Sur le compteur d'un `requestId` : une de ses livraisons a déjà compté au forfait. */
   charged?: boolean;
 }
@@ -146,13 +148,20 @@ export class AssistantStore {
    */
   async remember({ userId, plan, renewsAt }: Account, turn: CountedTurn, now: Date): Promise<boolean> {
     const { _id, end } = this.period(userId, renewsAt, now);
+    const request = { _id: `${userId}:r:${turn.requestId}` };
+    // La demande d'abord : une livraison n'est ouverte sur la période que si son règlement sait la fermer. Un réemploi
+    // reste à 2 : un `$inc` atteindrait `SETTLED` à la troisième livraison, qui passerait pour réglée.
+    const reused = await this.counters.updateOne({ ...request, count: { $lt: SETTLED } }, { $set: { count: 2, period: _id }, $inc: { opens: 1 } });
+    if (reused.modifiedCount === 0) {
+      await this.counters.updateOne(
+        request,
+        { $inc: { opens: 1 }, $set: { period: _id }, $setOnInsert: { count: 1, expiresAt: new Date(now.getTime() + REQUEST_TTL_MS), digest: digestOf(turn.request), retries: 0 } },
+        { upsert: true },
+      );
+    }
     const opened = await this.counters.findOneAndUpdate({ _id }, { $inc: { open: 1 }, $setOnInsert: { count: 0, expiresAt: new Date(end.getTime() + MONTH_MS) } }, { upsert: true, returnDocument: 'after' });
     const charged = (opened?.open ?? 1) > MONTHLY[plan];
-    await this.counters.updateOne(
-      { _id: `${userId}:r:${turn.requestId}` },
-      { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(now.getTime() + REQUEST_TTL_MS), digest: digestOf(turn.request), retries: 0, period: _id }, ...(charged ? { $set: { charged: true } } : {}) },
-      { upsert: true },
-    );
+    if (charged) await this.counters.updateOne(request, { $set: { charged: true } });
     return charged;
   }
 
@@ -181,14 +190,21 @@ export class AssistantStore {
   async settle({ userId, plan, renewsAt }: Account, requestId: string, now: Date): Promise<Quota> {
     const request = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${requestId}`, count: { $lt: SETTLED } }, { $set: { count: SETTLED } }, { returnDocument: 'after' });
     if (request) {
-      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer.
-      if (request.period) await this.counters.updateOne({ _id: request.period, open: { $gt: 0 } }, { $inc: { open: -1 } });
+      // Une demande retenue avant ces champs n'a pas ouvert de livraison : rien à fermer.
+      if (request.period && request.opens) await this.close(request.period, request.opens);
       if (!request.charged) {
         const { _id, end } = this.period(userId, renewsAt, now);
         await this.bump(_id, new Date(end.getTime() + MONTH_MS));
       }
     }
     return this.quota(userId, plan, renewsAt, now);
+  }
+
+  /** Ferme les livraisons d'une demande réglée, sans descendre sous zéro. */
+  private async close(period: string, opens: number): Promise<void> {
+    const { modifiedCount } = await this.counters.updateOne({ _id: period, open: { $gt: opens - 1 } }, { $inc: { open: -opens } });
+    // Moins d'ouvertes que la demande n'en porte : l'écriture sur la période avait échoué (`remember`).
+    if (modifiedCount === 0) await this.counters.updateOne({ _id: period, open: { $lt: opens } }, { $set: { open: 0 } });
   }
 
   /**
