@@ -1,4 +1,4 @@
-import type { ClarifyCode, ErrorCode } from './contract';
+import type { ClarifyCode, ErrorCode, RefuseReason } from './contract';
 
 /**
  * Les libellés du fil Slack de Chopy (`feed.ts`) : ce qu'un lecteur du canal comprend sans connaître le catalogue.
@@ -99,17 +99,25 @@ export const RETRY_REASONS: Record<ErrorCode, string> = {
   new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
 };
 
-/** La raison d'un refus du modèle ou d'un blocage avant lui (`JournalEntry.code`). */
-export const REASONS: Record<string, string> = {
+/** Le refus rendu au client (`ScoreEditReply.refuse`), `not_understood` compris : sortie du modèle inexploitable. */
+const REFUSE_LABELS: Record<RefuseReason | 'not_understood', string> = {
   out_of_scope: 'hors du champ de l’éditeur',
   unsupported: 'pas encore possible dans l’éditeur',
   ambiguous: 'demande trop vague',
+  not_understood: 'réponse du modèle inexploitable',
+};
+
+/** Le blocage avant le modèle (`JournalEntry.code` d'un tour `blocked`, `journal.ts`). */
+const BLOCKED_LABELS: Record<string, string> = {
   quota_exceeded: 'forfait du mois épuisé',
   quota_hour: 'trop de demandes dans l’heure',
   quota_day: 'trop de demandes dans la journée',
   assistant_paused: 'plafond de dépense mensuel atteint',
   abuse: 'compte bloqué après des demandes hors sujet',
 };
+
+/** La raison d'un refus du modèle ou d'un blocage avant lui (`JournalEntry.code`). */
+export const REASONS: Record<string, string> = { ...REFUSE_LABELS, ...BLOCKED_LABELS };
 
 /** Le libellé d'une clé venue du journal, sans jamais lire le prototype (`constructor`, `toString`…). */
 export function labelIn<K extends string>(labels: Record<K, string>, key: string | undefined): string | undefined {

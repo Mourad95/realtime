@@ -27,6 +27,10 @@ const COMMANDS_MAX = 10;
 const PARAMS_MAX = 120;
 /** La valeur texte d'un paramètre (titre, paroles, nom de partie). */
 const VALUE_MAX = 60;
+/** Les paramètres montrés d'une commande : `insert_note` en a le plus, 8 (`input_schema` des catalogues) ; une clé hors format va en code. */
+const PAIRS_MAX = 8;
+const KEY = /^[a-z][a-z0-9_]{0,29}$/i;
+const KEY_MAX = 30;
 /** Les mesures de `write_notes` montrées une par une ; les suivantes se comptent. */
 const BARS_MAX = 3;
 /** Les notes d'une mesure de `write_notes` : trois mesures tiennent dans `PARAMS_MAX`. */
@@ -50,12 +54,14 @@ const READ_HEADLINE = '👀 Chopy relit des notes avant d’écrire';
 
 /** Les trois caractères que Slack demande d'échapper dans un texte (docs.slack.dev, « Formatting text for app surfaces »). */
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Un caractère hors du plan de base (emoji) tient sur deux unités : une coupe entre les deux laisse un demi-caractère. */
+const HALF = /[\uD800-\uDBFF]$/;
 /** Coupe un texte déjà échappé sans laisser d'entité entamée : `&`, `<`, `>` y comptent jusqu'à cinq caractères. */
-const clip = (escaped: string, max: number): string => (escaped.length > max ? `${escaped.slice(0, max).replace(/&[a-z]*$/, '')}…` : escaped);
+const clip = (escaped: string, max: number): string => (escaped.length > max ? `${escaped.slice(0, max).replace(HALF, '').replace(/&[a-z]*$/, '')}…` : escaped);
 const clean = (text: string, max: number): string => clip(escape(redact(text)), max);
 const code = (text: string): string => `\`${escape(text).replace(/`/g, "'")}\``;
 /** Coupe un texte brut, avant tout échappement. */
-const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).replace(HALF, '')}…` : text);
 /** Une valeur venue du modèle, sur une ligne et en code : ni saut de ligne ni mise en forme Slack n'en sortent. */
 const literal = (text: string, max: number): string => code(cut(redact(text).replace(/\s+/g, ' ').trim(), max));
 const short = (id: string): string => id.slice(0, 8);
@@ -86,29 +92,32 @@ interface Target {
   part?: number;
 }
 
+/** Un nombre tel quel, une valeur absente en tiret, toute autre en code : le mrkdwn n'interprète rien du modèle. */
+const valueOf = (value: unknown, max = VALUE_MAX): string => {
+  if (typeof value === 'number') return String(value);
+  if (value === undefined || value === null) return '—';
+  return literal(typeof value === 'string' ? value : String(JSON.stringify(value)), max);
+};
+
+/** La cible d'une commande ; chaque valeur passe par `valueOf`, comme les paramètres. */
 function targetOf(target: Target | undefined): string {
   if (!target) return '';
   if (target.scope === 'selection') return ' sélection';
   if (target.scope === 'all') return ' toute la partition';
-  if (target.scope === 'part') return ` partie ${target.part ?? '?'}`;
-  if (target.fromMeasure === undefined) return ` ${escape(String(target.scope))}`;
-  return target.toMeasure === undefined || target.toMeasure === target.fromMeasure ? ` mesure ${target.fromMeasure}` : ` mesures ${target.fromMeasure}–${target.toMeasure}`;
+  if (target.scope === 'part') return ` partie ${target.part === undefined ? '?' : valueOf(target.part)}`;
+  if (target.fromMeasure === undefined) return ` ${valueOf(target.scope)}`;
+  const from = valueOf(target.fromMeasure);
+  return target.toMeasure === undefined || target.toMeasure === target.fromMeasure ? ` mesure ${from}` : ` mesures ${from}–${valueOf(target.toMeasure)}`;
 }
 
 type Command = { command: string; target?: Target; params?: unknown };
 
-const labelOf = (command: string): string => labelIn(COMMAND_LABELS, command) ?? code(command);
-
-/** Un nombre tel quel, toute autre valeur en code : le mrkdwn n'interprète rien de ce que le modèle a rendu. */
-const valueOf = (value: unknown, max = VALUE_MAX): string => {
-  if (typeof value === 'number') return String(value);
-  return literal(typeof value === 'string' ? value : String(JSON.stringify(value)), max);
-};
+const labelOf = (command: string): string => labelIn(COMMAND_LABELS, command) ?? literal(command, VALUE_MAX);
 
 /** Les notes de `write_notes`, mesure par mesure, dans la notation du catalogue (`E5/h`, `r/q`). */
 function barsOf(bars: unknown): string {
   if (!Array.isArray(bars)) return '';
-  const shown = bars.slice(0, BARS_MAX).map((bar: { measure?: unknown; notes?: unknown }) => `mes. ${valueOf(bar?.measure)} : ${valueOf(String(bar?.notes), BAR_NOTES_MAX)}`);
+  const shown = bars.slice(0, BARS_MAX).map((bar: { measure?: unknown; notes?: unknown }) => `mes. ${valueOf(bar?.measure)} : ${valueOf(bar?.notes, BAR_NOTES_MAX)}`);
   if (bars.length > BARS_MAX) shown.push(`… et ${plural(bars.length - BARS_MAX, 'autre mesure', 'autres mesures')}`);
   return shown.join(', ');
 }
@@ -122,7 +131,9 @@ function paramsOf(command: string, params: unknown): string {
   if (params === null || typeof params !== 'object' || Array.isArray(params)) return params === undefined ? '' : valueOf(params, PARAMS_MAX);
   const { on, ...rest } = params as Record<string, unknown>;
   if (command === 'write_notes') return writeOf(rest);
-  const pairs = Object.entries(rest).map(([key, value]) => `${escape(key)} ${valueOf(value)}`);
+  const entries = Object.entries(rest);
+  const pairs = entries.slice(0, PAIRS_MAX).map(([key, value]) => `${KEY.test(key) ? key : literal(key, KEY_MAX)} ${valueOf(value)}`);
+  if (entries.length > PAIRS_MAX) pairs.push(`… et ${entries.length - PAIRS_MAX} autres`);
   if (on === false) pairs.unshift('retrait');
   return pairs.join(', ');
 }

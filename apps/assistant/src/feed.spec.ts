@@ -188,6 +188,42 @@ describe('libellés du fil', () => {
     expect(read(['add_measures', 'read_notes'])).toContain('✏️ Chopy a modifié la partition');
   });
 
+  it('une cible hors format reste en code, sur une ligne', () => {
+    const text = commandsOf([
+      { command: 'add_part', target: { scope: 'part', part: '<!channel>' } },
+      { command: 'transpose', target: { scope: 'measures', fromMeasure: '*x*\n• Effacer', toMeasure: 4 } },
+    ]);
+    expect(text).not.toContain('<!channel>');
+    expect(text).toContain('• Ajouter une partie partie `&lt;!channel&gt;`');
+    expect(text).toContain('• Transposer mesures `*x* • Effacer`–4');
+  });
+
+  it('une clé hors format va en code, au-delà de huit paramètres le reste se compte', () => {
+    const params = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`k${index}`, index]));
+    const text = commandsOf([{ command: 'insert_note', params: { ...params, '*gras*\n• Effacer': 1 } }]);
+    expect(text).toContain('k7 7, … et 3 autres');
+    expect(text).not.toContain('k8 8');
+    const odd = commandsOf([{ command: 'set_title', params: { '*gras*\n• Effacer': 1 } }]);
+    expect(odd).toContain('· `*gras* • Effacer` 1');
+  });
+
+  it('une valeur absente se dit par un tiret, jamais « undefined »', () => {
+    const text = commandsOf([{ command: 'write_notes', params: { part: 1, bars: [{ measure: 9 }, 'x'] } }]);
+    expect(text).toContain('mes. 9 : —, mes. — : —');
+    expect(text).not.toContain('undefined');
+  });
+
+  it('une coupe ne sépare jamais les deux moitiés d’un emoji', () => {
+    const text = turnMessage(entry({ answer: JSON.stringify([{ command: 'set_title', params: { title: `${'a'.repeat(59)}🎹🎹` } }]) }), 'PROD');
+    const line = (text.blocks as { text?: { text: string } }[])[1]?.text?.text ?? '';
+    expect(line).toContain(`\`${'a'.repeat(59)}…\``);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(line)).toBe(false);
+  });
+
+  it('un refus du modèle inexploitable a son libellé', () => {
+    expect(textOf(turnMessage(entry({ result: 'refuse', code: 'not_understood', commands: undefined, answer: undefined }), 'PROD'))).toContain('réponse du modèle inexploitable');
+  });
+
   it('une commande au nom d’une clé du prototype s’affiche en code', () => {
     expect(commandsOf([{ command: 'constructor' }])).toContain('• `constructor`');
   });
