@@ -1,0 +1,124 @@
+import type { ClarifyCode, ErrorCode, RefuseReason } from './contract';
+
+/**
+ * Les libellés du fil Slack de Chopy (`feed.ts`) : ce qu'un lecteur du canal comprend sans connaître le catalogue.
+ * Une commande absente d'ici s'affiche telle quelle : un catalogue plus récent ne casse jamais le fil, mais
+ * `feed.spec.ts` échoue. Les codes du contrat (`contract.ts`) sont typés : un code ajouté sans libellé ne compile pas.
+ */
+
+/** Une commande du catalogue (`catalog/catalogs/*.json`), à l'infinitif. */
+export const COMMAND_LABELS: Record<string, string> = {
+  transpose: 'Transposer',
+  step_diatonic: 'Décaler sur la gamme',
+  set_accidental: 'Altérer',
+  set_duration: 'Changer la durée',
+  set_tie: 'Lier',
+  merge_tied: 'Fusionner les notes liées',
+  set_alter: 'Poser une altération',
+  to_rest: 'Changer en silence',
+  to_note: 'Changer en note',
+  delete: 'Effacer',
+  merge_rests: 'Regrouper les silences',
+  set_mark: 'Poser un signe',
+  set_fingering: 'Poser un doigté',
+  set_fingerings: 'Poser des doigtés',
+  auto_fingering: 'Doigté automatique',
+  set_technique: 'Poser une indication de jeu',
+  move_notes: 'Déplacer des notes',
+  insert_note: 'Insérer une note',
+  write_notes: 'Écrire des notes',
+  set_string: 'Changer de corde',
+  set_drum_piece: 'Changer d’élément de batterie',
+  step_drum_piece: 'Passer à l’élément voisin',
+  set_hihat: 'Ouvrir ou fermer le charleston',
+  set_drum_mark: 'Poser un signe de batterie',
+  insert_drum: 'Insérer un coup de batterie',
+  replace_drum_piece: 'Remplacer un élément de batterie',
+  repeat_measure: 'Répéter une mesure',
+  set_title: 'Changer le titre',
+  set_composer: 'Changer le compositeur',
+  set_tempo: 'Changer le tempo',
+  set_time_signature: 'Changer la mesure',
+  limit_chords: 'Alléger les accords',
+  add_measures: 'Ajouter des mesures',
+  remove_measures: 'Retirer des mesures',
+  set_clef: 'Changer la clé',
+  transpose_score: 'Transposer la partition',
+  transpose_to_key: 'Transposer dans une tonalité',
+  add_part: 'Ajouter une partie',
+  remove_part: 'Retirer une partie',
+  rename_part: 'Renommer une partie',
+  reorder_part: 'Déplacer une partie',
+  set_part_visible: 'Afficher ou masquer une partie',
+  change_part_type: 'Changer d’instrument',
+  set_tab_mode: 'Changer l’affichage tablature',
+  set_tuning: 'Changer l’accordage',
+  set_sax_transposition: 'Changer la transposition du saxophone',
+  split_hands: 'Répartir entre les deux mains',
+  simplify_rhythm: 'Simplifier le rythme',
+  clean_short_notes: 'Nettoyer les notes trop courtes',
+  distribute_lyrics: 'Répartir des paroles',
+  replace_lyric: 'Remplacer des paroles',
+  set_lyrics: 'Écrire des paroles',
+  read_notes: 'Lire des notes',
+};
+
+/**
+ * La question que le front affiche pour chaque `clarify` (`hub/front`
+ * `src/containers/score-editor/ui/assistant/chopyReply.ts` et `chopyTexts.ts`, `score_editor_chopy_clarify_*`), en
+ * substance. `other` et `ambiguous` y reçoivent la question générique.
+ */
+export const CLARIFY_QUESTIONS: Record<ClarifyCode, string> = {
+  lyric_change: 'Quelle mesure, et quels mots ?',
+  note_position: 'Quelle note ajouter, et où ?',
+  which_part: 'Quel instrument ?',
+  which_notes: 'Quelles notes ? Donnez les mesures.',
+  which_value: 'Quelle valeur ? Donnez un nombre.',
+  other: 'Pouvez-vous préciser ? Quelles mesures, quel instrument ?',
+  ambiguous: 'Pouvez-vous préciser ? Quelles mesures, quel instrument ?',
+};
+
+/** Le motif d'un nouvel essai, renvoyé par le front (`ErrorCode`, `contract.ts`). */
+export const RETRY_REASONS: Record<ErrorCode, string> = {
+  unknown_command: 'commande inconnue',
+  invalid_params: 'paramètres invalides',
+  not_applicable: 'commande inapplicable ici',
+  empty_target: 'cible vide',
+  out_of_range: 'hors de la partition',
+  too_many_commands: 'trop de commandes',
+  confirmation_required: 'confirmation requise',
+  measure_broken: 'mesure cassée',
+  copied_score_write_different_notes: 'notes recopiées à l’identique',
+  bars_are_named_act_on_their_notes_in_score: 'les mesures étaient nommées',
+  notes_are_selected_act_on_them: 'des notes étaient sélectionnées',
+  text_and_bar_are_given_write_the_lyrics: 'le texte et la mesure étaient donnés',
+  added_already_in_score_never_add_again_do_the_rest_or_refuse: 'la place était déjà créée',
+  new_part_needs_pitched_notes_in_every_bar_not_rests: 'la nouvelle partie restait vide',
+  notes_added_to_score_now_write_them: 'notes lues, reste à écrire',
+  write_refused_write_real_notes_that_fit_each_bar: 'écriture refusée',
+  new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
+};
+
+/** Le refus du modèle (`RefuseReason`) ; `not_understood` se journalise en `invalid` (`judge.ts`), sans libellé. */
+const REFUSE_LABELS: Record<RefuseReason, string> = {
+  out_of_scope: 'hors du champ de l’éditeur',
+  unsupported: 'pas encore possible dans l’éditeur',
+  ambiguous: 'demande trop vague',
+};
+
+/** Le blocage avant le modèle (`JournalEntry.code` d'un tour `blocked`, `journal.ts`). */
+const BLOCKED_LABELS: Record<string, string> = {
+  quota_exceeded: 'forfait du mois épuisé',
+  quota_hour: 'trop de demandes dans l’heure',
+  quota_day: 'trop de demandes dans la journée',
+  assistant_paused: 'plafond de dépense mensuel atteint',
+  abuse: 'compte bloqué après des demandes hors sujet',
+};
+
+/** La raison d'un refus du modèle ou d'un blocage avant lui (`JournalEntry.code`). */
+export const REASONS: Record<string, string> = { ...REFUSE_LABELS, ...BLOCKED_LABELS };
+
+/** Le libellé d'une clé venue du journal, sans jamais lire le prototype (`constructor`, `toString`…). */
+export function labelIn<K extends string>(labels: Record<K, string>, key: string | undefined): string | undefined {
+  return key !== undefined && Object.hasOwn(labels, key) ? labels[key as K] : undefined;
+}

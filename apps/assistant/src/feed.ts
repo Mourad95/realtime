@@ -1,17 +1,21 @@
+import { CLARIFY_QUESTIONS, COMMAND_LABELS, labelIn, REASONS, RETRY_REASONS } from './feed-labels';
 import type { AssistantJournal, JournalEntry, JournalResult } from './journal';
 import { redact } from './redact';
 import type { SlackMessage } from './slack/slack-webhook';
 
 /**
  * Le fil des conversations avec Chopy, en direct sur Slack (#chopy-messages, demandé par Joris le 2026-11-09) : chaque
- * tour journalisé y part aussi, lisible d'un coup d'œil. La demande, ce que Chopy a fait ou répondu, puis le contexte
- * du tour. Le texte libre passe par `redact` (e-mails, numéros, liens), comme dans l'archive ; l'utilisateur n'est
- * nommé que par son identifiant HUB.
+ * tour journalisé y part aussi, lisible d'un coup d'œil. La demande, ce que Chopy a fait ou demandé, en français, puis
+ * le contexte du tour en une ligne courte. Le texte libre passe par `redact` (e-mails, numéros, liens), comme dans
+ * l'archive. Aucun identifiant de l'utilisateur n'y est joint, pas même son identifiant HUB : Slack gratuit efface au-delà
+ * d'un an (aide Slack « Message and file retention », relevé du 2026-11-09), le journal à 30 jours (`JOURNAL_TTL_S`) ;
+ * seule la demande, en texte libre, peut encore citer un nom. La conversation et la référence du tour renvoient au
+ * journal (`db_chopy_turns`).
  *
  * Le fil décore le journal : le parcours d'une demande ne change pas. L'envoi ne s'attend jamais et n'échoue jamais
  * vers la demande ; un refus avant le modèle ne se poste qu'une fois par compte, raison et heure, comme son document au
  * journal ; une annulation (« Annuler ») se poste, une modification appliquée non : c'est l'issue attendue d'un tour à
- * commandes, et une application ratée se lit déjà au tour suivant (« nouvel essai après … »).
+ * commandes, et une application ratée se lit déjà au tour suivant (« 2e essai : … »).
  */
 
 export type FeedJournal = Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
@@ -21,6 +25,18 @@ const REQUEST_MAX = 1500;
 const TEXT_MAX = 150;
 const COMMANDS_MAX = 10;
 const PARAMS_MAX = 120;
+/** La valeur texte d'un paramètre (titre, paroles, nom de partie). */
+const VALUE_MAX = 60;
+/** Les paramètres montrés d'une commande : `insert_note` en a le plus, 8 (`input_schema` des catalogues) ; une clé hors format va en code. */
+const PAIRS_MAX = 8;
+/** Les paramètres d'une ligne, en caractères : au-delà, les suivants se comptent. */
+const PAIRS_BUDGET = 240;
+const KEY = /^[a-z][a-z0-9_]{0,29}$/i;
+const KEY_MAX = 30;
+/** Les mesures de `write_notes` montrées une par une ; les suivantes se comptent. */
+const BARS_MAX = 3;
+/** Les notes d'une mesure de `write_notes` : trois mesures tiennent dans `PARAMS_MAX`. */
+const BAR_NOTES_MAX = PARAMS_MAX / BARS_MAX;
 const CALLS_MAX = 300;
 /** Le texte d'un bloc `section` : 3 000 caractères au plus (docs.slack.dev, « Section block »). */
 const SECTION_MAX = 2900;
@@ -35,24 +51,21 @@ const HEADLINES: Record<JournalResult, string> = {
   provider_error: '🔥 Anthropic n’a pas répondu',
   blocked: '⛔ Demande arrêtée avant Chopy',
 };
-
-const REASONS: Record<string, string> = {
-  out_of_scope: 'hors du champ de l’éditeur',
-  unsupported: 'pas encore possible dans l’éditeur',
-  ambiguous: 'demande trop vague',
-  quota_exceeded: 'forfait du mois épuisé',
-  quota_hour: 'trop de demandes dans l’heure',
-  quota_day: 'trop de demandes dans la journée',
-  assistant_paused: 'plafond de dépense mensuel atteint',
-  abuse: 'compte bloqué après des demandes hors sujet',
-};
+/** Un tour qui n'a rendu que `read_notes` : il lit la partition, n'y touche pas. */
+const READ_HEADLINE = '👀 Chopy relit des notes avant d’écrire';
 
 /** Les trois caractères que Slack demande d'échapper dans un texte (docs.slack.dev, « Formatting text for app surfaces »). */
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Un caractère hors du plan de base (emoji) tient sur deux unités : une coupe entre les deux laisse un demi-caractère. */
+const HALF = /[\uD800-\uDBFF]$/;
 /** Coupe un texte déjà échappé sans laisser d'entité entamée : `&`, `<`, `>` y comptent jusqu'à cinq caractères. */
-const clip = (escaped: string, max: number): string => (escaped.length > max ? `${escaped.slice(0, max).replace(/&[a-z]*$/, '')}…` : escaped);
+const clip = (escaped: string, max: number): string => (escaped.length > max ? `${escaped.slice(0, max).replace(HALF, '').replace(/&[a-z]*$/, '')}…` : escaped);
 const clean = (text: string, max: number): string => clip(escape(redact(text)), max);
 const code = (text: string): string => `\`${escape(text).replace(/`/g, "'")}\``;
+/** Coupe un texte brut, avant tout échappement. */
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).replace(HALF, '')}…` : text);
+/** Une valeur venue du modèle, sur une ligne et en code : ni saut de ligne ni mise en forme Slack n'en sortent. */
+const literal = (text: string, max: number): string => code(cut(redact(text).replace(/\s+/g, ' ').trim(), max));
 const short = (id: string): string => id.slice(0, 8);
 const decimal = (value: number, digits: number): string => value.toFixed(digits).replace('.', ',');
 const plural = (count: number, one: string, many: string): string => `${count} ${count > 1 ? many : one}`;
@@ -70,7 +83,8 @@ const quote = (request: string): string =>
 
 const reasonOf = (reason: string | undefined): string => {
   if (!reason) return 'non précisée';
-  return REASONS[reason] ? `${REASONS[reason]} (${code(reason)})` : code(reason);
+  const label = labelIn(REASONS, reason);
+  return label ? `${label} (${code(reason)})` : code(reason);
 };
 
 interface Target {
@@ -80,16 +94,66 @@ interface Target {
   part?: number;
 }
 
+/** Un nombre tel quel, une valeur absente en tiret, toute autre en code : le mrkdwn n'interprète rien du modèle. */
+const valueOf = (value: unknown, max = VALUE_MAX): string => {
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'string') return literal(value, max);
+  return value !== null && (typeof value === 'object' || typeof value === 'boolean') ? literal(JSON.stringify(value), max) : '—';
+};
+
+/**
+ * Les éléments qui tiennent dans `budget` caractères, `max` au plus, puis le compte des autres : rien ne se coupe au
+ * milieu d'un élément (un span code entamé resterait ouvert). Le premier passe toujours, borné par ailleurs.
+ */
+function fit(items: string[], max: number, budget: number, more: (left: number) => string): string[] {
+  const kept: string[] = [];
+  let used = 0;
+  for (const item of items.slice(0, max)) {
+    if (kept.length > 0 && used + item.length > budget) break;
+    kept.push(item);
+    used += item.length + 2;
+  }
+  if (items.length > kept.length) kept.push(more(items.length - kept.length));
+  return kept;
+}
+
+/** La cible d'une commande ; chaque valeur passe par `valueOf`, comme les paramètres. */
 function targetOf(target: Target | undefined): string {
   if (!target) return '';
   if (target.scope === 'selection') return ' sélection';
   if (target.scope === 'all') return ' toute la partition';
-  if (target.scope === 'part') return ` partie ${target.part ?? '?'}`;
-  if (target.fromMeasure === undefined) return ` ${escape(String(target.scope))}`;
-  return target.toMeasure === undefined || target.toMeasure === target.fromMeasure ? ` mesure ${target.fromMeasure}` : ` mesures ${target.fromMeasure}–${target.toMeasure}`;
+  if (target.scope === 'part') return ` partie ${valueOf(target.part)}`;
+  if (target.fromMeasure === undefined) return ` ${valueOf(target.scope)}`;
+  const from = valueOf(target.fromMeasure);
+  return target.toMeasure === undefined || target.toMeasure === target.fromMeasure ? ` mesure ${from}` : ` mesures ${from}–${valueOf(target.toMeasure)}`;
 }
 
 type Command = { command: string; target?: Target; params?: unknown };
+
+const labelOf = (command: string): string => labelIn(COMMAND_LABELS, command) ?? literal(command, VALUE_MAX);
+
+/** Les notes de `write_notes`, mesure par mesure, dans la notation du catalogue (`E5/h`, `r/q`). */
+function barsOf(bars: unknown): string {
+  if (!Array.isArray(bars)) return '';
+  const shown = bars.slice(0, BARS_MAX).map((bar: { measure?: unknown; notes?: unknown }) => `mes. ${valueOf(bar?.measure)} : ${valueOf(bar?.notes, BAR_NOTES_MAX)}`);
+  if (bars.length > BARS_MAX) shown.push(`… et ${plural(bars.length - BARS_MAX, 'autre mesure', 'autres mesures')}`);
+  return shown.join(', ');
+}
+
+/** `write_notes` : la partie, la portée (main droite ou gauche au piano), puis les mesures. */
+const writeOf = ({ part, staff, bars }: Record<string, unknown>): string =>
+  [part !== undefined && `partie ${valueOf(part)}`, staff !== undefined && `portée ${valueOf(staff)}`, barsOf(bars)].filter(Boolean).join(', ');
+
+/** Les paramètres en `clé valeur`, sans le JSON : `on` vrai va de soi, faux se dit « retrait ». */
+function paramsOf(command: string, params: unknown): string {
+  if (params === undefined || params === null) return '';
+  if (typeof params !== 'object' || Array.isArray(params)) return valueOf(params, PARAMS_MAX);
+  const { on, ...rest } = params as Record<string, unknown>;
+  if (command === 'write_notes') return writeOf(rest);
+  const pairs = Object.entries(rest).map(([key, value]) => `${KEY.test(key) ? key : literal(key, KEY_MAX)} ${valueOf(value)}`);
+  if (on === false) pairs.unshift('retrait');
+  return fit(pairs, PAIRS_MAX, PAIRS_BUDGET, (left) => `… et ${plural(left, 'autre', 'autres')}`).join(', ');
+}
 
 /** La réponse rendue, une commande par ligne ; tronquée au journal, elle se résume aux noms des commandes. */
 function commandLines({ answer, commands = [] }: JournalEntry): string {
@@ -100,13 +164,18 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
   } catch {
     parsed = commands.map((command) => ({ command }));
   }
-  const lines = parsed.slice(0, COMMANDS_MAX).map(({ command, target, params }) => {
-    const shown = params === undefined ? '' : ` ${clean(JSON.stringify(params), PARAMS_MAX)}`;
-    return `• ${code(String(command))}${targetOf(target)}${shown}`;
+  const lines = parsed.map((item) => {
+    const { command, target, params } = item !== null && typeof item === 'object' ? item : ({ command: item } as { command: unknown; target?: Target; params?: unknown });
+    const name = typeof command === 'string' ? command : '';
+    const shown = paramsOf(name, params);
+    return `• ${name ? labelOf(name) : valueOf(command)}${targetOf(target)}${shown ? ` · ${shown}` : ''}`;
   });
-  if (parsed.length > COMMANDS_MAX) lines.push(`… et ${parsed.length - COMMANDS_MAX} autres`);
-  return lines.join('\n');
+  return fit(lines, COMMANDS_MAX, SECTION_MAX - 100, (left) => `… et ${plural(left, 'autre commande', 'autres commandes')}`).join('\n');
 }
+
+/** La question lue par l'utilisateur : texte libre de l'ancien catalogue, sinon celle du code, générique par défaut. */
+const questionOf = (entry: JournalEntry): string =>
+  entry.question ? clean(entry.question.replace(/\s+/g, ' '), REQUEST_MAX) : (labelIn(CLARIFY_QUESTIONS, entry.code) ?? CLARIFY_QUESTIONS.other);
 
 /** Ce que Chopy a rendu, selon l'issue du tour. */
 function outcomeOf(entry: JournalEntry): string {
@@ -114,7 +183,7 @@ function outcomeOf(entry: JournalEntry): string {
     case 'commands':
       return commandLines(entry);
     case 'clarify':
-      return [`Raison : ${reasonOf(entry.code)}`, entry.question && `Question : ${clean(entry.question, REQUEST_MAX)}`].filter(Boolean).join('\n');
+      return `Chopy : « ${questionOf(entry)} »`;
     case 'invalid':
       return entry.calls ? `Appels rejetés : ${clean(entry.calls, CALLS_MAX)}` : 'Appels rejetés.';
     case 'refusal':
@@ -126,24 +195,22 @@ function outcomeOf(entry: JournalEntry): string {
   }
 }
 
-/** La partition sous les yeux de l'utilisateur : sa taille, ses instruments, sa sélection. */
-const shapeOf = ({ measures, parts, selection, notesSent }: JournalEntry['shape']) => [
-  plural(measures, 'mesure', 'mesures'),
-  parts.length > 0 && escape(parts.join(', ')),
-  selection && `sélection ${selection.measures} mes.`,
-  notesSent > 0 && `${plural(notesSent, 'mesure', 'mesures')} de notes jointes`,
-];
+const retryOf = (retry: string): string => `2e essai : ${labelIn(RETRY_REASONS, retry) ?? code(retry)}`;
 
-/** Le contexte du tour, en une ligne : qui, où, sur quelle partition, à quel prix. */
+const headlineOf = ({ result, commands }: JournalEntry): string =>
+  result === 'commands' && commands?.length && commands.every((name) => name === 'read_notes') ? READ_HEADLINE : HEADLINES[result];
+
+/**
+ * Le contexte du tour, en une ligne courte : forfait, app, sélection, prix, durée, puis les renvois au journal. La forme
+ * de la partition, la langue et l'historique restent au journal.
+ */
 function contextOf(entry: JournalEntry): string {
+  const selection = entry.shape.selection;
   return [
-    `👤 ${code(entry.userId)}`,
-    `forfait ${entry.plan}`,
+    `forfait ${escape(entry.plan)}`,
     entry.app && escape(entry.app),
-    entry.lang && escape(entry.lang),
-    ...shapeOf(entry.shape),
-    entry.history > 0 && `${plural(entry.history, 'échange', 'échanges')} avant`,
-    entry.retry && `nouvel essai après ${code(entry.retry)}`,
+    selection && `sélection ${plural(selection.measures, 'mesure', 'mesures')}`,
+    entry.retry && retryOf(entry.retry),
     entry.usage && `${decimal(entry.costUsd, 4)} $`,
     entry.latencyMs > 0 && `${decimal(entry.latencyMs / 1000, 1)} s`,
     `réf ${code(short(entry.requestId))}`,
@@ -159,7 +226,7 @@ function messageOf(entry: JournalEntry, envTag: EnvTag): SlackMessage {
   return {
     text: `${prefix}Chopy${escape(app)} : ${clean(entry.request, TEXT_MAX)}`,
     blocks: [
-      { type: 'section', text: { type: 'mrkdwn', text: `*${prefix}${HEADLINES[entry.result]}*\n${quote(entry.request)}` } },
+      { type: 'section', text: { type: 'mrkdwn', text: `*${prefix}${headlineOf(entry)}*\n${quote(entry.request)}` } },
       { type: 'section', text: { type: 'mrkdwn', text: clip(outcomeOf(entry), SECTION_MAX) || '—' } },
       { type: 'context', elements: [{ type: 'mrkdwn', text: clip(contextOf(entry), SECTION_MAX) }] },
     ],
@@ -172,8 +239,8 @@ export const turnMessage = (entry: JournalEntry, envTag: EnvTag): SlackMessage =
 /** Une demande refusée avant le modèle (forfait, débit, plafond, compte bloqué). */
 export const blockedMessage = (entry: JournalEntry, envTag: EnvTag): SlackMessage => messageOf({ ...entry, result: 'blocked' }, envTag);
 
-export const undoneMessage = (userId: string, requestId: string, envTag: EnvTag): SlackMessage => ({
-  text: `${prefixOf(envTag)}↩️ L’utilisateur ${code(userId)} a annulé la modification réf ${code(short(requestId))}`,
+export const undoneMessage = (requestId: string, envTag: EnvTag): SlackMessage => ({
+  text: `${prefixOf(envTag)}↩️ Modification réf ${code(short(requestId))} annulée par l’utilisateur`,
 });
 
 /** Une annulation ne se poste qu'une fois par demande : un rejeu du front ne la répète pas. Oubli au-delà de 10 000. */
@@ -228,7 +295,7 @@ export function withFeed(journal: FeedJournal, post: (message: SlackMessage) => 
       return journal.recordBlocked(entry);
     },
     mark: (userId, requestId, field, now) => {
-      if (field === 'undoneAt' && firstUndo(requestId)) send(() => undoneMessage(userId, requestId, envTag));
+      if (field === 'undoneAt' && firstUndo(requestId)) send(() => undoneMessage(requestId, envTag));
       return journal.mark(userId, requestId, field, now);
     },
   };
