@@ -3,9 +3,9 @@ import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, type Com
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
-import { ERROR_CODES, MAX_COMMANDS, type ErrorCode, type ScoreEditReply } from './contract';
+import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type ScoreEditReply } from './contract';
 import type { Identity, IdentityResult } from './identity';
-import { aloneErrors, judge } from './judge';
+import { aloneErrors, judge, type Judged } from './judge';
 import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
 import { answerOf, rollShapeOf, shapeOf, type AssistantJournal, type JournalEntry } from './journal';
 import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
@@ -262,6 +262,94 @@ const NOTES_READ: ErrorCode = 'notes_added_to_score_now_write_them';
 /** Sa correction, notes toujours là : relire tournerait en rond, seule une écriture peut répondre. */
 const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
 
+/**
+ * L'outil imposé à la relance : `write_notes` après une lecture ou un refus d'écriture, roll compris. Laissé libre,
+ * Haiku y relisait (« Écris une ligne de basse… », « accords plaqués aux cordes ») ou renvoyait `add_track` seul
+ * (« Ajoute une piste de flûte… »), banc du 2026-11-09. La piste créée par la première réponse, et l'ordre, se
+ * rétablissent après coup (`settled`).
+ */
+function forcedToolOf(body: EditBody): string | undefined {
+  const retry = body.retry;
+  return retry && WRITE_ONLY.has(retry.error) ? 'write_notes' : undefined;
+}
+
+const isNewTrack = (command: AssistantCommand) => typeof command.params?.track === 'string' && command.params.track.startsWith('new');
+/** Les commandes qui créent une piste, que les suivantes nomment `newK` (`rollResolve.ts`, ADDS_TRACK, côté front). */
+const ADDS_TRACK: ReadonlySet<string> = new Set(['add_track', 'duplicate_track']);
+const addsTrack = ({ command }: AssistantCommand) => ADDS_TRACK.has(command);
+const rankOf = (command: AssistantCommand) => (isNewTrack(command) ? Number(String(command.params?.track).slice(3)) : 0);
+
+/**
+ * Les pistes créées juste à temps : une commande qui vise `newK` avant la K-ième création (une écriture sur `new1`
+ * avant son `add_track`, banc du 2026-11-09, relance « nouvelle piste flûte… » : `[write_notes new1, add_track]`)
+ * ferait tout rejeter au front. Les créations manquantes avancent juste devant elle, dans leur ordre, et rien
+ * d'autre ne bouge : un `duplicate_track` reste après les éditions de sa source qui le précédaient, et un ordre
+ * déjà valide reste celui du modèle. Une création qui vise elle-même `newK` (`duplicate_track new1`) fait avancer
+ * les autres créations, pas elle-même.
+ */
+function tracksFirst(commands: AssistantCommand[]): AssistantCommand[] {
+  const pending = commands.filter(addsTrack);
+  const creations = pending.length;
+  const ordered: AssistantCommand[] = [];
+  const emit = (command: AssistantCommand) => {
+    ordered.push(command);
+    if (addsTrack(command)) pending.splice(pending.indexOf(command), 1);
+  };
+  for (const command of commands) {
+    if (ordered.includes(command)) continue;
+    let early = pending.find((one) => one !== command);
+    while (early && rankOf(command) > creations - pending.length) {
+      emit(early);
+      early = pending.find((one) => one !== command);
+    }
+    emit(command);
+  }
+  return ordered;
+}
+
+/**
+ * Un `duplicate_notes` du roll dont la piste source a glissé dans params.track (« Duplique la mesure 3 du piano en
+ * mesure 9 », banc du 2026-11-09) copie les mesures de toutes les pistes, batterie comprise, vers une seule : le roll
+ * le refuse (`not_applicable`). Sans piste en cible, cette piste est la source.
+ */
+function sourced(command: AssistantCommand): AssistantCommand {
+  const { target, params } = command;
+  if (command.command !== 'duplicate_notes' || target?.scope !== 'bars' || target.track !== undefined || typeof params?.track !== 'number') return command;
+  const { track, ...rest } = params;
+  return { ...command, target: { ...target, track }, params: rest };
+}
+
+type Retry = NonNullable<EditBody['retry']>;
+
+/**
+ * Sur une relance d'écriture, les pistes que créait le tour précédent (`add_track`, `duplicate_track`) reviennent
+ * devant l'écriture qui vise une piste neuve : la relance impose `write_notes` et ne peut pas les recréer.
+ */
+function carriedOf(retry: Retry | undefined, written: AssistantCommand[]): AssistantCommand[] {
+  if (!retry || written.some(addsTrack) || !written.some(isNewTrack)) return [];
+  return retry.commands.filter(addsTrack);
+}
+
+const unchanged = (commands: AssistantCommand[], replied: AssistantCommand[]) =>
+  commands.length === replied.length && commands.every((command, index) => command === replied[index]);
+
+/**
+ * La réponse du roll, rangée (`tracksFirst`). À la relance après une lecture, les notes lues sont déjà là : une
+ * nouvelle `read_notes` jointe à l'écriture ferait tout rejeter au front (une lecture n'applique rien, la deuxième
+ * clôt la demande), elle se retire ; une piste que la première réponse créait, et sur laquelle la relance écrit sans
+ * la recréer, reprend sa place. Une relance qui ne fait que relire reste ce qu'elle est.
+ */
+function settled(judged: Judged, body: EditBody): Judged {
+  if (body.surface !== 'roll' || !('commands' in judged.reply)) return judged;
+  const replied = judged.reply.commands;
+  const retry = body.retry && WRITE_ONLY.has(body.retry.error) ? body.retry : undefined;
+  const written = retry ? replied.filter(({ command }) => command !== 'read_notes') : replied;
+  if (written.length === 0) return judged;
+  const commands = tracksFirst([...carriedOf(retry, written), ...written]).map(sourced);
+  if (commands.length > MAX_COMMANDS || unchanged(commands, replied)) return judged;
+  return { ...judged, reply: { commands } };
+}
+
 interface Completed {
   prefix: string;
   tools: ReturnType<typeof catalogFor>['tools'];
@@ -314,7 +402,7 @@ const surfaced = (exported: CatalogExport, body: EditBody) =>
 async function complete(deps: ServiceDeps, { exported, body }: Admitted, start: number): Promise<Completed> {
   const { catalog, context } = surfaced(exported, body);
   const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry });
-  const request = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, tools: catalog.tools, toolCuts: catalog.cacheCuts, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
+  const request = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, tools: catalog.tools, toolCuts: catalog.cacheCuts, turn, forcedTool: forcedToolOf(body) };
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
     return { ...done, ...(await alone(deps, request, await deps.model.complete(request), start)) };
@@ -369,7 +457,7 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
     await deps.journal.record({ ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail, ...(result.requestId ? { providerRequestId: result.requestId } : {}) });
     return { outcome: fail(503, 'assistant_unavailable'), edits: false, offense: false };
   }
-  const judged = judge(result, tools);
+  const judged = settled(judge(result, tools), admitted.body);
   const cost = costUsd(deps.modelName, result.usage);
   const entry: JournalEntry = {
     ...base,

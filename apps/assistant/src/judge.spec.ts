@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Completion } from './anthropic';
-import { catalogFor, CATALOGS } from './catalog/catalog';
+import { canonicalKinds, catalogFor, CATALOGS } from './catalog/catalog';
 import { aloneErrors, judge } from './judge';
 
 const { tools } = catalogFor(CATALOGS.get('8b3343ec')!, new Set(['piano']));
@@ -89,13 +89,21 @@ describe('judge', () => {
     expect(run({ name: 'merge_rests', input: { target } })).toEqual({ reply: { commands: [{ command: 'merge_rests', target, params: {} }] }, result: 'commands' });
   });
 
-  it('params rendu en texte JSON, même avec une accolade de trop, se relit, vu au vrai modèle sur write_notes ; un texte illisible reste invalide', () => {
+  it('params rendu en texte JSON, même avec une accolade de trop ou sans la dernière, se relit, vu au vrai modèle sur write_notes ; un texte illisible reste invalide', () => {
     const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
     const expected = { reply: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }] }, result: 'commands' };
     const text = JSON.stringify({ bpm: 90 });
     expect(run({ name: 'set_tempo', input: { params: text } })).toEqual(expected);
     expect(run({ name: 'set_tempo', input: { params: `${text}}` } })).toEqual(expected);
+    expect(run({ name: 'set_tempo', input: { params: text.slice(0, -1) } })).toEqual(expected);
+    expect(run({ name: 'set_tempo', input: { params: `${text}</invoke>\n</invoke>\n` } })).toEqual(expected);
     expect(run({ name: 'set_tempo', input: { params: '{bpm' } })).toEqual(invalid);
+    expect(run({ name: 'set_tempo', input: { params: '90' } })).toEqual(invalid);
+  });
+
+  it('une cible rendue en texte JSON suivi de balises parasites se relit, vu au vrai modèle sur le roll', () => {
+    const target = { scope: 'measures', fromMeasure: 4 };
+    expect(run({ name: 'delete', input: { target: `${JSON.stringify(target)}</invoke>\n</invoke>\n` } })).toEqual({ reply: { commands: [{ command: 'delete', target, params: {} }] }, result: 'commands' });
   });
 
   it('deux cibles, ou une cible malformée : le schéma refuse, rien n’est deviné', () => {
@@ -103,6 +111,49 @@ describe('judge', () => {
     const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
     expect(run({ name: 'set_lyrics', input: { target, params: { target, text: 'a' } } })).toEqual(invalid);
     expect(run({ name: 'delete', input: { params: { target: { scope: 'nulle part' } } } })).toEqual(invalid);
+  });
+});
+
+describe('judge, catalogue du roll (banc réel du 2026-11-09)', () => {
+  const roll = CATALOGS.get('27867157')!;
+  const rollTools = catalogFor(roll, canonicalKinds(roll)).tools;
+  const runRoll = (...calls: Completion['calls']) => judge({ calls, usage }, rollTools);
+  const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
+
+  it('clarify sans enveloppe params : la question part, au lieu de « pas compris »', () => {
+    expect(runRoll({ name: 'clarify', input: { missing: 'which_notes' } })).toEqual({ reply: { clarify: 'which_notes' }, result: 'clarify' });
+  });
+
+  it('la piste rangée dans params rejoint la cible présente, sans écraser la sienne', () => {
+    const target = { scope: 'bars', fromBar: 5, toBar: 6 };
+    expect(runRoll({ name: 'delete', input: { target, params: { track: 3 } } })).toEqual({
+      reply: { commands: [{ command: 'delete', target: { ...target, track: 3 }, params: {} }] },
+      result: 'commands',
+    });
+    expect(runRoll({ name: 'delete', input: { target: { ...target, track: 1 }, params: { track: 3 } } })).toEqual(invalid);
+  });
+
+  it('une clé que params déclare reste dans params ; sans cible, rien ne bouge', () => {
+    const target = { scope: 'selection' };
+    const to = { bar: 8, beat: 1 };
+    expect(runRoll({ name: 'duplicate_notes', input: { target, params: { to, track: 5 } } })).toEqual({
+      reply: { commands: [{ command: 'duplicate_notes', target, params: { to, track: 5 } }] },
+      result: 'commands',
+    });
+    expect(runRoll({ name: 'delete', input: { params: { track: 3 } } })).toEqual(invalid);
+  });
+
+  it('une cible bornée sans scope prend la portée de sa borne ; sans borne de mesure ni de piste, rien ne se déduit', () => {
+    const params = { from: 60, to: 110 };
+    expect(runRoll({ name: 'velocity_ramp', input: { target: { fromBar: 5, toBar: 8, track: 1 }, params } })).toEqual({
+      reply: { commands: [{ command: 'velocity_ramp', target: { scope: 'bars', fromBar: 5, toBar: 8, track: 1 }, params }] },
+      result: 'commands',
+    });
+    expect(runRoll({ name: 'velocity_ramp', input: { target: { track: 1 }, params } })).toEqual({
+      reply: { commands: [{ command: 'velocity_ramp', target: { scope: 'track', track: 1 }, params }] },
+      result: 'commands',
+    });
+    expect(runRoll({ name: 'velocity_ramp', input: { target: { piece: 'snare' }, params } })).toEqual(invalid);
   });
 });
 
