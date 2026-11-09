@@ -146,7 +146,18 @@ ajout précédent.
 
 `apps/assistant/src/config.ts` : `MONGO_URI`, `ASSISTANT_DB`, `HUB_API_URL`
 (inclut déjà `/api`), `ANTHROPIC_API_KEY`, `ASSISTANT_MONTHLY_BUDGET_USD`,
-`SLACK_WEBHOOK_URL_ERROR`, `ENV_TAG`, `PORT` (1341 par défaut). Le modèle est
+`SLACK_WEBHOOK_URL_ERROR`, `ENV_TAG`, `PORT` (1341 par défaut), et, facultative,
+`ANTHROPIC_API_KEY_2` : clé d'une seconde organisation Console. Quand la clé
+principale essuie un refus de facturation (`402 billing_error`, ou le message documenté
+« Your credit balance is too low »), `src/fallback.ts` renvoie la même demande sur la
+clé de secours avec le temps qui reste, poste une alerte Slack, puis y envoie les tours
+suivants pendant une heure avant de réessayer la principale. Une seconde alerte part si
+la clé de secours est refusée à son tour ; les deux à sec, chaque demande retente la
+principale puis la secours. Toute autre erreur ne bascule pas. Le journal garde dans
+`fallbackCostUsd` la part du coût servie par la clé de secours (un seul des deux tours
+d'une demande mixte peut l'être).
+Le plafond `ASSISTANT_MONTHLY_BUDGET_USD` reste unique : avec deux organisations, le
+porter à la somme des crédits. Le modèle est
 une constante (`MODEL`), retenu au banc : en changer repasse par le banc et
 `PRICES`.
 

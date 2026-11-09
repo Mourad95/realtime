@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { body, deps, NOW, QUOTA, REQUEST_ID } from '../test/service-deps';
+import { costUsd, ProviderError } from './anthropic';
 import { applied, scoreEdit, undone } from './service';
+
+const MODEL = 'claude-haiku-5-5';
+const USAGE = { input: 1, cacheRead: 0, cacheWrite: 0, output: 1 };
 
 const CONVERSATION = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
 
@@ -10,6 +14,35 @@ describe('journal des tours', () => {
     const history = [{ request: 'tempo 80', commands: [{ command: 'set_tempo', params: { bpm: 80 } }] }];
     await scoreEdit(all, body({ conversationId: CONVERSATION, lang: 'pt', app: 'guitarconvert', history }), 'c');
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ conversationId: CONVERSATION, lang: 'pt', app: 'guitarconvert', history: 1, plan: 'free' }));
+  });
+
+  it('servi par la clé de secours : le journal en garde le coût, pour le rapprocher de la bonne organisation Console', async () => {
+    const { all, journal, complete } = deps();
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[0]?.[0]).not.toHaveProperty('fallbackCostUsd');
+    complete.mockResolvedValueOnce({ calls: [{ name: 'set_tempo', input: { bpm: 90 } }], usage: USAGE, fallbackKey: true });
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[1]?.[0]).toMatchObject({ costUsd: costUsd(MODEL, USAGE), fallbackCostUsd: costUsd(MODEL, USAGE) });
+  });
+
+  it('une demande à deux tours sur deux clés : seule la part du tour servi par la clé de secours lui revient', async () => {
+    const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage: USAGE, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }] };
+    const alone = { calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r2' }], usage: USAGE };
+    const total = costUsd(MODEL, { input: 2, cacheRead: 0, cacheWrite: 0, output: 2 });
+    for (const [first, second] of [[mixed, { ...alone, fallbackKey: true as const }], [{ ...mixed, fallbackKey: true as const }, alone]]) {
+      const { all, journal, complete } = deps();
+      complete.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+      await scoreEdit(all, body(), 'c');
+      expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ costUsd: total, fallbackCostUsd: costUsd(MODEL, USAGE) });
+    }
+  });
+
+  it('le second tour en échec : le premier, servi par la clé de secours, reste la réponse et toute sa part lui revient', async () => {
+    const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage: USAGE, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }], fallbackKey: true as const };
+    const { all, journal, complete } = deps();
+    complete.mockResolvedValueOnce(mixed).mockRejectedValueOnce(new ProviderError('HTTP 529', 'req_9'));
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ notAloneError: 'HTTP 529', costUsd: costUsd(MODEL, USAGE), fallbackCostUsd: costUsd(MODEL, USAGE) });
   });
 
   it('sans ces champs, rien d’inventé ; mal formés, la demande est refusée', async () => {

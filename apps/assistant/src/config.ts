@@ -12,6 +12,8 @@ const envSchema = z.object({
   /** Inclut déjà `/api`, comme `configApp.API_URL` du front. */
   HUB_API_URL: z.url(),
   ANTHROPIC_API_KEY: z.string().min(1),
+  /** Clé d'une seconde organisation Console, servie quand les crédits de la première sont épuisés (`fallback.ts`). */
+  ANTHROPIC_API_KEY_2: optional(z.string().min(1)),
   ASSISTANT_MONTHLY_BUDGET_USD: z.coerce.number().positive(),
   SLACK_WEBHOOK_URL_ERROR: z.url(),
   ENV_TAG: z.enum(['PROD', 'PREPROD']),
@@ -23,6 +25,7 @@ export interface AssistantConfig {
   db: string;
   hubApiUrl: string;
   anthropicKey: string;
+  anthropicFallbackKey?: string;
   model: string;
   monthlyBudgetUsd: number;
   alertWebhook: string;
@@ -46,6 +49,7 @@ export function readConfig(env: Record<string, string | undefined>): AssistantCo
     db: vars.ASSISTANT_DB,
     hubApiUrl: vars.HUB_API_URL.replace(/\/+$/, ''),
     anthropicKey: vars.ANTHROPIC_API_KEY,
+    anthropicFallbackKey: vars.ANTHROPIC_API_KEY_2,
     model: MODEL,
     monthlyBudgetUsd: vars.ASSISTANT_MONTHLY_BUDGET_USD,
     alertWebhook: vars.SLACK_WEBHOOK_URL_ERROR,

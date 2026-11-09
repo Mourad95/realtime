@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap, type OnApplicationShutdown, type OnModuleDestroy } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
-import { anthropicClient } from './anthropic';
+import { anthropicClient, type ModelClient } from './anthropic';
 import { JournalArchive, scheduleArchive } from './archive';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
+import { withFallbackKey } from './fallback';
 import { identityClient } from './identity';
 import { AssistantJournal } from './journal';
 import { applied, readQuota, scoreEdit, undone } from './service';
@@ -67,6 +68,21 @@ export function createFailureLog(logger: Logger) {
   return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
 }
 
+/**
+ * Le client du modèle. Avec une clé de secours (seconde organisation Console), un refus de facturation de la clé
+ * principale fait basculer la demande sur elle. L'équipe est prévenue sur Slack à chaque bascule, et quand la clé de
+ * secours est refusée à son tour.
+ */
+export function createModel(config: AssistantConfig, logger: Logger): ModelClient {
+  const primary = anthropicClient({ key: config.anthropicKey, model: config.model });
+  if (!config.anthropicFallbackKey) return primary;
+  const alert = createAlert(config, logger);
+  return withFallbackKey(primary, anthropicClient({ key: config.anthropicFallbackKey, model: config.model }), {
+    onSwitch: () => void alert('Chopy : clé Anthropic principale refusée pour facturation (crédits, paiement ou limite de dépense), bascule sur la clé de secours.'),
+    onExhausted: () => void alert("Chopy : la clé de secours est elle aussi refusée pour facturation, l'assistant ne répond plus. Recharger l'une des deux organisations Console."),
+  });
+}
+
 export async function createAssistant(config: AssistantConfig, client: MongoClient): Promise<AssistantHandlers> {
   const db = client.db(config.db);
   const store = new AssistantStore(db);
@@ -77,7 +93,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     identify: identityClient(config.hubApiUrl),
     store,
     journal,
-    model: anthropicClient({ key: config.anthropicKey, model: config.model }),
+    model: createModel(config, new Logger('model')),
     modelName: config.model,
     monthlyBudgetUsd: config.monthlyBudgetUsd,
     alert: createAlert(config, new Logger('budget')),
