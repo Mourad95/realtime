@@ -62,10 +62,17 @@ modification rendue s'est appliquée à la partition. **C'est le seul geste qui
 compte au forfait** (maquette v2 §4 bis), une fois par `requestId` ; il rend la
 jauge à jour. Une réponse `commands` qui ne change rien, une simulation en échec
 ou une confirmation jamais donnée ne comptent pas. Ce service ne voit pas la
-partition : le règlement repose sur la parole du client. Un client modifié qui
-ne l'envoie pas reste borné par le débit (30/heure, 100/jour) et le plafond mensuel.
+partition : le règlement repose sur la parole du client. Une réponse `commands`
+livrée sur une place du forfait reste donc **ouverte** (`open` sur le compteur de
+la période) jusqu'à son règlement. Au-delà d'autant de livraisons ouvertes que le
+forfait du plan, chaque livraison compte tout de suite et garde sa place
+(`remember` rend `true`), et son règlement ne la recompte pas. Un client modifié
+qui n'envoie jamais `applied` reçoit ainsi au plus deux forfaits par période, au
+lieu de 100 appels par jour. Un client qui règle ferme ses livraisons et ne paie
+jamais à la livraison. Les nouveaux essais d'une demande retenue (3 au plus)
+n'ouvrent rien.
 
-Forfait (`apps/assistant/src/store.ts`, `MONTHLY`) : 10 gratuit, 100 Solo,
+Forfait (`apps/assistant/src/store.ts`, `MONTHLY`) : 10 gratuit, 50 Solo,
 500 Galaxy, 2000 Universe. La période se cale sur la recharge des crédits de
 transcription : le HUB rend `renewsAt` dans l'identité (même calcul que le
 plugin desktop, `nextCreditsResetAt`). Quand le HUB recharge, la date change,
@@ -77,7 +84,7 @@ La place se **réserve avant** l'appel au modèle (filtre `count < limite` et
 incrément dans un même `findOneAndUpdate`) et **se rend toujours** après : le
 forfait épuisé refuse la demande avant de payer le modèle. Une réponse `commands`
 retient sa demande (`requestId` + empreinte du texte, 24 h) : son nouvel essai
-(même `requestId`, même texte) ne prend pas de place, une seule fois, et le front
+(même `requestId`, même texte) ne prend pas de place, trois fois au plus, et le front
 peut la régler. Une demande réglée n'a plus de nouvel essai.
 
 Contrepartie voulue : la place reste prise pendant l'appel au modèle. À une
