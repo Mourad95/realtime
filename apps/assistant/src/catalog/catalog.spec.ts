@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isPinned } from '../prompt';
-import { type CatalogExport, canonicalKinds, catalogFor, CATALOGS, fnv1a, MAX_TOOL_CUTS, VARIANT_D } from './catalog';
+import { type CatalogExport, canonicalKinds, catalogFor, CATALOGS, fnv1a, MAX_TOOL_CUTS, surfaceOf, VARIANT_D } from './catalog';
 
 /** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
 const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
@@ -48,10 +48,20 @@ describe('catalogue', () => {
   });
 
   it('seule une version D reçoit les dernières consignes ; une version D plus ancienne peut figer les siennes', () => {
-    const latest = [...CATALOGS.keys()].filter((version) => !isPinned(version));
+    const latest = [...CATALOGS].filter(([version, catalog]) => surfaceOf(catalog) === 'score' && !isPinned(version)).map(([version]) => version);
     expect(latest).toHaveLength(1);
     expect([...VARIANT_D]).toContain(latest[0]);
     expect([...CATALOGS.keys()]).toEqual(expect.arrayContaining([...VARIANT_D]));
+  });
+
+  it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
+    const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
+    expect(roll.map(({ version }) => version)).toEqual(['27867157']);
+    const { tools, prompt } = catalogFor(roll[0]!, canonicalKinds(roll[0]!));
+    expect(tools).toHaveLength(roll[0]!.commands.length);
+    expect(tools.map(({ name }) => name)).toContain('set_drum_piece');
+    expect(prompt).toContain(roll[0]!.drumLine);
+    expect([...CATALOGS.values()].filter((catalog) => catalog.surface === undefined)).toHaveLength(CATALOGS.size - 1);
   });
 
   it('une version non mesurée avec la variante D garde le catalogue canonique de son banc', () => {

@@ -135,24 +135,45 @@ La mise en production attend la mise à jour de la politique de confidentialité
 
 ## Catalogue
 
-`apps/assistant/src/catalog/catalogs/<version>.json` est **exporté** du front
-(`src/containers/score-editor/model/commands/__export__/`) : jamais édité ici.
-Une nouvelle version du catalogue s'ajoute à côté de l'ancienne, pour que les
-onglets ouverts sur l'ancienne version reçoivent encore une réponse. Le rendu
-du contexte (`apps/assistant/src/context/context.ts`) est figé des deux côtés
-par le même fichier d'or.
+`apps/assistant/src/catalog/catalogs/<version>.json` est **exporté** du front, jamais
+édité ici : la partition depuis `src/containers/score-editor/model/commands/__export__/`,
+le piano roll depuis `src/containers/score/roll-assistant/__export__/`
+(`roll-catalog-<version>.json`). Une nouvelle version du catalogue s'ajoute à côté de
+l'ancienne, pour que les onglets ouverts sur l'ancienne version reçoivent encore une
+réponse.
+
+**Deux surfaces, une route.** Le champ `surface` de l'export (`"score"` ou `"roll"`,
+absent = `"score"`, `surfaceOf` dans `src/catalog/catalog.ts`) décide de tout le tour :
+`admit` (`src/service.ts`) lit d'abord `catalogVersion` (400 si mal formée, 409 si
+inconnue), puis valide le corps de la surface du catalogue, jamais celle que le client
+annonce. Partition : `bodySchema`, contexte `<score>` (`src/context/context.ts`),
+catalogue filtré par `partKinds`. Roll : `rollBodySchema`, `partKinds` vide, cible
+`rollTargetSchema` (`scope` `selection` / `bars` / `track` / `all`), contexte `<roll>`
+(`src/context/roll-context.ts`, mesures bornées à `ROLL_TEXT_MAX`) et catalogue entier.
+Le quota, le limiteur, le budget, le juge et `ERROR_CODES` sont communs. Chaque rendu de
+contexte est figé des deux côtés par le même fichier d'or (`test/fixtures/context/`,
+`roll-golden.json` pour le roll).
 
 Le modèle reçoit `Catalog.prompt`, pas `Catalog.text` : pour les versions de
 `VARIANT_D` (`src/catalog/catalog.ts`), l'en-tête et les listes sans les lignes des
 commandes, déjà portées par les descriptions des outils (variante D, mesurée au banc
-v5 du front) ; pour les autres, le texte canonique de leur banc. La version reste le
-haché de `text`. Les consignes se choisissent par version (`instructionsFor`,
-`src/prompt.ts`) : une version figée (`isPinned`) garde celles de sa livraison, la
-seule autre, toujours de `VARIANT_D`, reçoit `INSTRUCTIONS`. Livrer un nouveau
-catalogue D fige d'abord celles de l'ancien. Chaque version a sa fixture
-(`test/fixtures/prompt/instructions-<version>.txt`). La garde (`guarded`) refuse au
-chargement une ancre absente ou répétée dans le texte de base, ou reprise par un
-ajout précédent.
+v5 du front) ; pour les autres, roll compris, le texte canonique de leur banc. La
+version reste le haché de `text`.
+
+**Consignes : une version courante par surface.** `instructionsFor(version, surface)`
+(`src/prompt.ts`) : le roll reçoit `ROLL_INSTRUCTIONS` ; la partition, les consignes
+figées de sa livraison (`isPinned`) ou, pour la seule autre version, toujours de
+`VARIANT_D`, `INSTRUCTIONS`. Livrer un nouveau catalogue de partition D fige d'abord
+celles de l'ancien ; livrer un catalogue roll ne fige rien côté partition (et
+inversement) : le test « latest » de `catalog.spec.ts` ne compte que la surface
+partition. Un second catalogue roll figerait d'abord `ROLL_INSTRUCTIONS` du premier
+dans `BY_VERSION`. Les relances propres au roll (`ROLL_RETRY_HINTS`) ne vont que dans
+`<retry>`. Chaque version a sa fixture (`test/fixtures/prompt/instructions-<version>.txt`) ;
+les consignes du roll sont le miroir de `hub/front`
+`src/containers/score/roll-assistant/bench/rollPrompt.ts` et se mesurent au banc avant
+toute retouche. La garde (`guarded`) refuse au chargement une ancre absente ou
+répétée dans le texte de base, ou reprise par un ajout précédent. Toute commande d'un
+catalogue a son libellé dans `src/feed-labels.ts` (`feed.spec.ts`).
 
 ## Configuration
 

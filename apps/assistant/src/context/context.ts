@@ -88,7 +88,7 @@ const RAW = /[\u007f-\u009f\u2028\u2029<>\p{Default_Ignorable_Code_Point}]/gu;
  * JSON, les caractères de `RAW` échappés. Les autres restent nus : des guillemets partout déplaçaient des décisions du modèle au banc (−6 justes sur 1 101, wiki assistant).
  * Même rendu que hub/front, tenu par le golden commun.
  */
-const quoted = (text: string) => {
+export const quoted = (text: string) => {
   const clipped = clip(text);
   const json = JSON.stringify(clipped);
   if (json === `"${clipped}"` && !clipped.includes('|') && clipped.search(RAW) === -1) return clipped;

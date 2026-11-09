@@ -87,11 +87,18 @@ const reasonOf = (reason: string | undefined): string => {
   return label ? `${label} (${code(reason)})` : code(reason);
 };
 
+/** La cible d'une commande : celle de la partition (`fromMeasure`, `part`) ou celle du piano roll (`fromBar`, `track`). */
 interface Target {
   scope?: string;
   fromMeasure?: number;
   toMeasure?: number;
   part?: number;
+  fromBar?: number;
+  toBar?: number;
+  track?: number;
+  fromPitch?: number;
+  toPitch?: number;
+  piece?: string;
 }
 
 /** Un nombre tel quel, une valeur absente en tiret, toute autre en code : le mrkdwn n'interprète rien du modèle. */
@@ -117,32 +124,57 @@ function fit(items: string[], max: number, budget: number, more: (left: number) 
   return kept;
 }
 
-/** La cible d'une commande ; chaque valeur passe par `valueOf`, comme les paramètres. */
-function targetOf(target: Target | undefined): string {
-  if (!target) return '';
+/** Une mesure, ou une plage de mesures. */
+const rangeOf = (from: unknown, to: unknown): string => (to === undefined || to === from ? ` mesure ${valueOf(from)}` : ` mesures ${valueOf(from)}–${valueOf(to)}`);
+
+/** La portée seule : sélection, tout, partie ou piste, sinon les mesures (de la partition ou du roll). */
+function scopeOf(target: Target): string {
   if (target.scope === 'selection') return ' sélection';
   if (target.scope === 'all') return ' toute la partition';
   if (target.scope === 'part') return ` partie ${valueOf(target.part)}`;
-  if (target.fromMeasure === undefined) return ` ${valueOf(target.scope)}`;
-  const from = valueOf(target.fromMeasure);
-  return target.toMeasure === undefined || target.toMeasure === target.fromMeasure ? ` mesure ${from}` : ` mesures ${from}–${valueOf(target.toMeasure)}`;
+  if (target.scope === 'track') return ` piste ${valueOf(target.track)}`;
+  if (target.fromMeasure !== undefined) return rangeOf(target.fromMeasure, target.toMeasure);
+  return target.fromBar === undefined ? ` ${valueOf(target.scope)}` : rangeOf(target.fromBar, target.toBar);
+}
+
+/** Les hauteurs (MIDI) visées : une plage, ou une seule borne. */
+function pitchesOf(from: number | undefined, to: number | undefined): string {
+  if (from === undefined && to === undefined) return '';
+  if (to === undefined) return `hauteurs ≥ ${valueOf(from)}`;
+  return from === undefined ? `hauteurs ≤ ${valueOf(to)}` : `hauteurs ${valueOf(from)}–${valueOf(to)}`;
+}
+
+/** Ce qui restreint toute portée du roll : la piste, la plage de hauteurs (MIDI), la pièce de batterie. */
+function filtersOf({ scope, track, fromPitch, toPitch, piece }: Target): string[] {
+  const pitches = pitchesOf(fromPitch, toPitch);
+  return [track !== undefined && scope !== 'track' && `piste ${valueOf(track)}`, pitches, piece !== undefined && `pièce ${valueOf(piece)}`].filter(
+    (item): item is string => Boolean(item),
+  );
+}
+
+/** La cible d'une commande ; chaque valeur passe par `valueOf`, comme les paramètres. */
+function targetOf(target: Target | undefined): string {
+  if (!target) return '';
+  return [scopeOf(target), ...filtersOf(target)].join(', ');
 }
 
 type Command = { command: string; target?: Target; params?: unknown };
 
 const labelOf = (command: string): string => labelIn(COMMAND_LABELS, command) ?? literal(command, VALUE_MAX);
 
-/** Les notes de `write_notes`, mesure par mesure, dans la notation du catalogue (`E5/h`, `r/q`). */
+/** Les notes de `write_notes`, mesure par mesure (`measure` dans la partition, `bar` dans le roll), dans la notation du catalogue. */
 function barsOf(bars: unknown): string {
   if (!Array.isArray(bars)) return '';
-  const shown = bars.slice(0, BARS_MAX).map((bar: { measure?: unknown; notes?: unknown }) => `mes. ${valueOf(bar?.measure)} : ${valueOf(bar?.notes, BAR_NOTES_MAX)}`);
+  const shown = bars.slice(0, BARS_MAX).map((bar: { measure?: unknown; bar?: unknown; notes?: unknown }) => `mes. ${valueOf(bar?.measure ?? bar?.bar)} : ${valueOf(bar?.notes, BAR_NOTES_MAX)}`);
   if (bars.length > BARS_MAX) shown.push(`… et ${plural(bars.length - BARS_MAX, 'autre mesure', 'autres mesures')}`);
   return shown.join(', ');
 }
 
-/** `write_notes` : la partie, la portée (main droite ou gauche au piano), puis les mesures. */
-const writeOf = ({ part, staff, bars }: Record<string, unknown>): string =>
-  [part !== undefined && `partie ${valueOf(part)}`, staff !== undefined && `portée ${valueOf(staff)}`, barsOf(bars)].filter(Boolean).join(', ');
+/** `write_notes` : la partie et la portée (main droite ou gauche au piano), ou la piste du roll, puis les mesures. */
+const writeOf = ({ part, track, staff, bars }: Record<string, unknown>): string =>
+  [part !== undefined && `partie ${valueOf(part)}`, track !== undefined && `piste ${valueOf(track)}`, staff !== undefined && `portée ${valueOf(staff)}`, barsOf(bars)]
+    .filter(Boolean)
+    .join(', ');
 
 /** Les paramètres en `clé valeur`, sans le JSON : `on` vrai va de soi, faux se dit « retrait ». */
 function paramsOf(command: string, params: unknown): string {
