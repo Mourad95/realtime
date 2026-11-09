@@ -57,6 +57,8 @@ export const rollContextSchema = z.object({
     .max(TRACKS_MAX),
   selection: z
     .object({ notes: count(1_000_000), fromBar: bar(), toBar: bar(), tracks: z.array(z.number().int().min(1).max(TRACKS_MAX)).max(TRACKS_MAX) })
+    /** Le front envoie la plus petite et la plus grande mesure touchées (`rollContext.ts`) : une plage à l'envers est un corps forgé. */
+    .refine((selection) => selection.toBar >= selection.fromBar)
     .nullable(),
   /** Budgets de la lecture de la partition, repris par `rollReadNotes.ts`. */
   notes: z

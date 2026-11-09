@@ -101,6 +101,20 @@ describe('turnMessage', () => {
     expect(text).toContain('`d`');
   });
 
+  it('les cibles et les notes écrites du piano roll se lisent comme celles de la partition', () => {
+    const answer = JSON.stringify([
+      { command: 'a', target: { scope: 'bars', fromBar: 3, toBar: 5 } },
+      { command: 'b', target: { scope: 'track', track: 2 } },
+      { command: 'c', target: { scope: 'bars', fromBar: 7, track: 4 } },
+      { command: 'write_notes', params: { track: 2, bars: [{ bar: 4, notes: 'C4/q' }] } },
+    ]);
+    const text = textOf(turnMessage(entry({ answer }), 'PROD'));
+    expect(text).toContain('`a` mesures 3–5');
+    expect(text).toContain('`b` piste 2');
+    expect(text).toContain('`c` mesure 7, piste 4');
+    expect(text).toContain('piste 2, mes. 4 : `C4/q`');
+  });
+
   it('une précision demandée, un refus, une réponse invalide, une erreur du fournisseur se nomment', () => {
     expect(textOf(turnMessage(entry({ result: 'clarify', code: 'ambiguous', question: 'Quelle portée ?', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/❓.*Chopy : « Quelle portée \? »/s);
     expect(textOf(turnMessage(entry({ result: 'refuse', code: 'out_of_scope', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🙅.*hors du champ de l’éditeur/s);

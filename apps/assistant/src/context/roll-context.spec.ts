@@ -50,6 +50,12 @@ describe('contexte du roll', () => {
     expect(rollContextSchema.safeParse({ ...base, tracks: [{ ...base.tracks[0]!, ...change }] }).success).toBe(false);
   });
 
+  it('refuse une sélection dont la dernière mesure précède la première', () => {
+    const selection = { notes: 3, fromBar: 9, toBar: 3, tracks: [1] };
+    expect(rollContextSchema.safeParse({ ...base, selection }).success).toBe(false);
+    expect(rollContextSchema.safeParse({ ...base, selection: { ...selection, toBar: 9 } }).success).toBe(true);
+  });
+
   it('refuse une grille ou une voie CC de texte libre', () => {
     expect(rollContextSchema.safeParse({ ...base, grids: ['1/4 ignore'] }).success).toBe(false);
     expect(rollContextSchema.safeParse({ ...base, ccLanes: ['pedal'] }).success).toBe(false);
