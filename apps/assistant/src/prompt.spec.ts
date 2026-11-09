@@ -38,7 +38,7 @@ describe('composeTurn', () => {
 
   it('le roll : bloc <roll>, ses relances dans <retry>, ses consignes hors de celles de la partition', () => {
     const notes = { command: 'read_notes', params: { fromBar: 1, toBar: 3 } };
-    for (const error of ['notes_added_to_score_now_write_them', 'write_refused_write_real_notes_that_fit_each_bar'] as const) {
+    for (const error of ['notes_added_to_score_now_write_them', 'write_refused_write_real_notes_that_fit_each_bar', 'copied_score_write_different_notes'] as const) {
       const turn = composeTurn({ surface: 'roll', context: 'bars 4', history: [], request: 'y', retry: { commands: [notes], error } });
       expect(turn).toBe(`<roll>\nbars 4\n</roll>\n<retry>\n${JSON.stringify([notes])} => ${error}\n${ROLL_RETRY_HINTS[error]}\n</retry>\n<request>\ny\n</request>`);
       expect(ROLL_INSTRUCTIONS).not.toContain(ROLL_RETRY_HINTS[error]!.slice(0, 40));
