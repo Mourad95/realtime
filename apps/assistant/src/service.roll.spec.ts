@@ -28,15 +28,58 @@ describe('scoreEdit sur le piano roll', () => {
     });
   });
 
-  it('une relance d’écriture force write_notes et porte la consigne du roll dans <retry>', async () => {
+  it('une relance d’écriture du roll impose write_notes, piste créée ou non, et porte sa consigne dans <retry>', async () => {
     const { all, complete } = deps();
-    const commands = [{ command: 'read_notes', params: { fromBar: 1, toBar: 2 } }];
-    for (const error of ['notes_added_to_score_now_write_them', 'write_refused_write_real_notes_that_fit_each_bar'] as const) {
+    const read = [{ command: 'read_notes', params: { fromBar: 1, toBar: 2 } }];
+    const withTrack = [{ command: 'add_track', params: { instrument: 'gm-73' } }, ...read];
+    for (const [commands, error] of [[read, 'notes_added_to_score_now_write_them'], [read, 'write_refused_write_real_notes_that_fit_each_bar'], [withTrack, 'notes_added_to_score_now_write_them']] as const) {
       await scoreEdit(all, roll({ retry: { commands, error } }), 'c');
       const request = complete.mock.calls.at(-1)![0];
       expect(request.forcedTool).toBe('write_notes');
       expect(request.turn).toContain(`=> ${error}\n${ROLL_RETRY_HINTS[error]}\n</retry>`);
     }
+  });
+
+  const read = { command: 'read_notes', params: { fromBar: 2, toBar: 7 } };
+  const write = { name: 'write_notes', input: { params: { track: 'new1', bars: [{ bar: 3, notes: '@1:C5/1~80' }] } } };
+  const readCall = { name: 'read_notes', input: { params: read.params } };
+  const relance = (commands: unknown[]) => roll({ retry: { commands, error: 'notes_added_to_score_now_write_them' } });
+
+  it('relance du roll : la relecture jointe à l’écriture se retire, la piste de la première réponse reprend sa place en tête', async () => {
+    const addTrack = { command: 'add_track', params: { instrument: 'gm-73' } };
+    const outcome = await scoreEdit(deps({ calls: [readCall, write] }).all, relance([read, addTrack]), 'c');
+    expect(outcome).toMatchObject({ status: 200, body: { commands: [addTrack, { command: 'write_notes', params: write.input.params }] } });
+    const kept = await scoreEdit(deps({ calls: [{ name: 'add_track', input: { params: { instrument: 'gm-74' } } }, write] }).all, relance([read, addTrack]), 'c');
+    expect(kept).toMatchObject({ status: 200, body: { commands: [{ command: 'add_track', params: { instrument: 'gm-74' } }, { command: 'write_notes' }] } });
+    const late = await scoreEdit(deps({ calls: [write, { name: 'add_track', input: { params: { instrument: 'gm-74' } } }] }).all, relance([read, addTrack]), 'c');
+    expect(late).toMatchObject({ status: 200, body: { commands: [{ command: 'add_track' }, { command: 'write_notes' }] } });
+  });
+
+  it('hors relance, le roll range ses add_track en tête, sauf quand un duplicate_track partage la numérotation', async () => {
+    const mute = { name: 'set_mute', input: { params: { track: 'new1', muted: true } } };
+    const addCall = { name: 'add_track', input: { params: { instrument: 'gm-42' } } };
+    expect(await scoreEdit(deps({ calls: [mute, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'add_track' }, { command: 'set_mute' }] } });
+    const dup = { name: 'duplicate_track', input: { params: { track: 2 } } };
+    expect(await scoreEdit(deps({ calls: [dup, mute, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'duplicate_track' }, { command: 'set_mute' }, { command: 'add_track' }] } });
+  });
+
+  it('un duplicate_notes du roll sans piste en cible reprend params.track comme source ; la sélection et new1 restent', async () => {
+    const copy = (target: Record<string, unknown>, track: number | string) => ({ name: 'duplicate_notes', input: { target, params: { to: { bar: 9, beat: 1 }, track } } });
+    const bars = { scope: 'bars', fromBar: 3, toBar: 3 };
+    expect(await scoreEdit(deps({ calls: [copy(bars, 1)] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'duplicate_notes', target: { ...bars, track: 1 }, params: { to: { bar: 9, beat: 1 } } }] } });
+    for (const [target, track] of [[{ scope: 'selection' }, 5], [bars, 'new1'], [{ ...bars, track: 3 }, 5]] as const) {
+      const outcome = await scoreEdit(deps({ calls: [copy(target, track)] }).all, roll(), 'c');
+      expect(outcome).toMatchObject({ body: { commands: [{ command: 'duplicate_notes', target, params: { track } }] } });
+    }
+  });
+
+  it('relance du roll : une relecture seule reste telle quelle (le front la clôt), une écriture sur une piste existante ne crée rien', async () => {
+    const addTrack = { command: 'add_track', params: { instrument: 'gm-73' } };
+    expect(await scoreEdit(deps({ calls: [readCall] }).all, relance([read, addTrack]), 'c')).toMatchObject({ status: 200, body: { commands: [read] } });
+    const insert = { name: 'insert_note', input: { params: { track: 1, at: { bar: 3, beat: 1 }, pitch: 'C6', duration: 1 } } };
+    const outcome = await scoreEdit(deps({ calls: [readCall, insert] }).all, relance([read, addTrack]), 'c');
+    expect(outcome).toMatchObject({ status: 200, body: { commands: [{ command: 'insert_note', params: insert.input.params }] } });
+    expect((outcome as { body: { commands: unknown[] } }).body.commands).toHaveLength(1);
   });
 
   it('un historique en cible du roll passe ; la cible de la partition ne passe pas', async () => {
