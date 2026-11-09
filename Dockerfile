@@ -5,19 +5,15 @@
 # Aucune dépendance native ici — NestJS, Fastify, ioredis et rxjs sont du JS pur
 # — donc rien qui dépende de la glibc.
 #
-# Tag + digest : le tag seul peut être re-poussé, le digest fige l'image.
-# Mettre à jour après :
-#   docker pull node:26.13.0-alpine && \
-#   docker inspect --format '{{index .RepoDigests 0}}' node:26.13.0-alpine
-# ⚠️ Le digest est répété littéralement dans chaque FROM, à dessein. Le passer
-# par un `ARG` global le rendrait surchargeable (`--build-arg NODE_IMAGE=…`),
-# ce qui annulerait la reproductibilité que ce pin existe pour garantir. Toutes
-# les occurrences doivent rester identiques.
+# Tag exact, SANS digest (ADR-0046) : un digest bloquerait les correctifs de l'OS
+# que `docker build --pull` reçoit sous le même tag. Le tag est répété
+# littéralement dans chaque FROM (pas d'`ARG` surchargeable par `--build-arg`) ;
+# toutes les occurrences doivent rester identiques.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # base — pnpm. Sert aux stages d'installation, PAS à l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS base
+FROM node:26.13.0-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
@@ -63,11 +59,11 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 # runtime — repart d'une base NUE : ni pnpm, ni PNPM_HOME.
 # L'ancien `FROM base` embarquait tout cela dans l'image finale.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS runtime
+FROM node:26.13.0-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Correctifs Alpine postérieurs au digest épinglé (OpenSSL 3.5.7 → 3.5.8 au
+# Correctifs Alpine postérieurs à l'image de base (OpenSSL 3.5.7 → 3.5.8 au
 # 2026-10-19), et retrait de npm et de yarn : le runtime ne lance que
 # `node dist/main.js`, et ces outils embarquent leurs propres CVE (tar, undici,
 # ip-address, brace-expansion). Même durcissement que hub/mcp.

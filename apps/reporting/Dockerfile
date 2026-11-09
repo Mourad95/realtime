@@ -4,10 +4,10 @@
 # lockfile y vit) : `docker build -f apps/reporting/Dockerfile .`. Construite et
 # scannée en CI, puis chargée sur l'hôte : rien n'est buildé en production.
 #
-# Même socle que le Dockerfile de realtime, digest compris (Alpine, tag +
-# digest, digest répété dans chaque FROM) : voir les raisons en tête de
-# `Dockerfile`. Les deux se mettent à jour ensemble.
-FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS base
+# Même socle que le Dockerfile de realtime (Alpine, tag exact sans digest, tag
+# répété dans chaque FROM) : voir les raisons en tête de `Dockerfile`. Les deux
+# se mettent à jour ensemble.
+FROM node:26.13.0-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 WORKDIR /app
@@ -35,7 +35,7 @@ FROM build AS deploy
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm --filter @ltm/reporting --prod deploy --ignore-scripts /deploy
 
-FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216 AS runtime
+FROM node:26.13.0-alpine AS runtime
 WORKDIR /app
 ARG BUILD_SHA=""
 ENV NODE_ENV=production \
