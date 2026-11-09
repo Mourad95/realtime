@@ -11,7 +11,6 @@ export type RefuseReason = (typeof REFUSE_REASONS)[number];
 
 export const MAX_COMMANDS = 17;
 
-
 export interface Target {
   scope: 'selection' | 'measures' | 'part' | 'all';
   fromMeasure?: number;
@@ -22,9 +21,20 @@ export interface Target {
   staff?: number;
 }
 
+/** La cible du piano roll (spec 2026-11-09-chopy-piano-roll §6.2), recopiée de `hub/front` `roll-assistant/rollTarget.ts`. */
+export interface RollTarget {
+  scope: 'selection' | 'bars' | 'track' | 'all';
+  track?: number;
+  fromBar?: number;
+  toBar?: number;
+  fromPitch?: number;
+  toPitch?: number;
+  piece?: string;
+}
+
 export interface AssistantCommand {
   command: string;
-  target?: Target;
+  target?: Target | RollTarget;
   params?: Record<string, unknown>;
 }
 

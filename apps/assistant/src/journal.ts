@@ -1,5 +1,6 @@
 import type { Collection, Db } from 'mongodb';
 import type { AssistantContextData } from './context/context';
+import type { RollContextData } from './context/roll-context';
 import type { Plan } from './store';
 
 /**
@@ -86,6 +87,16 @@ export function shapeOf({ measureCount, parts, selection, notes }: AssistantCont
     measures: measureCount,
     parts: parts.map((part) => part.type),
     selection: selection && { notes: selection.notes, measures: selection.toMeasure - selection.fromMeasure + 1 },
+    notesSent: notes?.length ?? 0,
+  };
+}
+
+/** La forme du roll dans les mêmes champs : mesures, instruments des pistes (`drums`, `gm-<programme>`), sélection. */
+export function rollShapeOf({ bars, tracks, selection, notes }: RollContextData): ScoreShape {
+  return {
+    measures: bars,
+    parts: tracks.map((track) => track.instrument),
+    selection: selection && { notes: selection.notes, measures: selection.toBar - selection.fromBar + 1 },
     notesSent: notes?.length ?? 0,
   };
 }

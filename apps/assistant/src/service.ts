@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, type Completion, type ModelClient, type ModelRequest, type Usage } from './anthropic';
-import { CATALOGS, catalogFor, type CatalogExport } from './catalog/catalog';
+import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
+import { renderRollContext, rollContextSchema } from './context/roll-context';
 import { ERROR_CODES, MAX_COMMANDS, type ErrorCode, type ScoreEditReply } from './contract';
 import type { Identity, IdentityResult } from './identity';
 import { aloneErrors, judge } from './judge';
 import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
-import { answerOf, shapeOf, type AssistantJournal, type JournalEntry } from './journal';
+import { answerOf, rollShapeOf, shapeOf, type AssistantJournal, type JournalEntry } from './journal';
 import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
 
 /**
@@ -19,6 +20,9 @@ import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './
  * règle pas finit par payer à la livraison (`AssistantStore.remember`). Le client
  * n'envoie jamais de prompt : le serveur le compose. Chaque tour, appel au modèle
  * ou refus avant lui, laisse un document au journal (`journal.ts`).
+ *
+ * Le catalogue dit la surface (spec 2026-11-09-chopy-piano-roll §7) : la partition, ou le piano roll, dont la cible,
+ * le contexte et le bloc du prompt (`<roll>`) sont propres. Quota, limiteur et budget ne la distinguent pas.
  */
 
 const targetSchema = z.object({
@@ -30,27 +34,58 @@ const targetSchema = z.object({
   part: z.int().positive().optional(),
   staff: z.int().positive().optional(),
 });
-const commandSchema = z.object({ command: z.string().min(1).max(64), target: targetSchema.optional(), params: z.record(z.string(), z.unknown()).optional() });
-const commandsSchema = z.array(commandSchema).max(MAX_COMMANDS);
+/** La cible du roll (spec §6.2) : `piece`, un code d'élément de batterie du catalogue (`kick`, `hihatc`…). */
+const rollTargetSchema = z.object({
+  scope: z.enum(['selection', 'bars', 'track', 'all']),
+  track: z.int().positive().optional(),
+  fromBar: z.int().positive().optional(),
+  toBar: z.int().positive().optional(),
+  fromPitch: z.int().min(0).max(127).optional(),
+  toPitch: z.int().min(0).max(127).optional(),
+  piece: z.string().regex(/^[a-z][a-z0-9]{0,7}$/).optional(),
+});
+const commandsOf = <T extends z.ZodType>(target: T) =>
+  z.array(z.object({ command: z.string().min(1).max(64), target: target.optional(), params: z.record(z.string(), z.unknown()).optional() })).max(MAX_COMMANDS);
+const commandsSchema = commandsOf(targetSchema);
+const rollCommandsSchema = commandsOf(rollTargetSchema);
 
 /** En caractères, comme le compteur du navigateur (un emoji en vaut un) ; `max` en UTF-16 borne d'abord le coût. */
 const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
 
-export const bodySchema = z.object({
-  catalogVersion: z.string().regex(/^[0-9a-f]{8}$/),
-  partKinds: z.array(z.string().min(1).max(32)).max(64),
-  context: contextSchema,
-  history: z.array(z.object({ request: z.string().max(2 * REQUEST_MAX).refine(fits), commands: commandsSchema })).max(HISTORY_MAX),
+const catalogVersion = z.string().regex(/^[0-9a-f]{8}$/);
+
+/** Les champs d'un tour, communs aux deux surfaces ; seules les commandes (leur cible) diffèrent. */
+const turnFields = <T extends z.ZodType>(commands: T) => ({
+  history: z.array(z.object({ request: z.string().max(2 * REQUEST_MAX).refine(fits), commands })).max(HISTORY_MAX),
   request: z.string().trim().min(1).max(2 * REQUEST_MAX).refine(fits),
   /** Porté par la demande et son nouvel essai : ils comptent une fois. */
   requestId: z.uuid(),
-  retry: z.object({ commands: commandsSchema, error: z.enum(ERROR_CODES) }).optional(),
+  retry: z.object({ commands, error: z.enum(ERROR_CODES) }).optional(),
   /** Pour le journal seulement : la conversation du panneau, la langue de l'interface, l'app de l'éditeur. */
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
   app: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
 });
+
+export const bodySchema = z.object({ catalogVersion, partKinds: z.array(z.string().min(1).max(32)).max(64), context: contextSchema, ...turnFields(commandsSchema) });
 export type ScoreEditBody = z.infer<typeof bodySchema>;
+
+/** Le roll n'a pas de filtre par type de partie : `partKinds` part vide, le modèle reçoit tout le catalogue (spec §7.3). */
+export const rollBodySchema = z.object({ catalogVersion, partKinds: z.array(z.string()).max(0), context: rollContextSchema, ...turnFields(rollCommandsSchema) });
+export type RollEditBody = z.infer<typeof rollBodySchema>;
+
+/** Le corps validé, avec la surface de son catalogue. */
+export type EditBody = ({ surface: 'score' } & ScoreEditBody) | ({ surface: 'roll' } & RollEditBody);
+
+/** Le schéma ne se choisit qu'une fois le catalogue connu : sa surface dit la cible et le contexte attendus. */
+function bodyOf(raw: unknown, surface: Surface): EditBody | null {
+  if (surface === 'roll') {
+    const roll = rollBodySchema.safeParse(raw);
+    return roll.success ? { surface, ...roll.data } : null;
+  }
+  const score = bodySchema.safeParse(raw);
+  return score.success ? { surface, ...score.data } : null;
+}
 
 const appliedSchema = z.object({ requestId: z.uuid() });
 
@@ -85,7 +120,7 @@ const limited = ({ reason, resetsAt }: Throttled): Failure => ({ status: 429, bo
 
 /** `slot` : une place du forfait réservée ; `retry` : le nouvel essai d'une demande retenue. */
 type Hold = { hold: 'slot' | 'retry'; quota: Quota };
-type Turn = { identity: Identity; body: ScoreEditBody; now: Date };
+type Turn = { identity: Identity; body: EditBody; now: Date };
 type Admitted = Hold & Turn & { exported: CatalogExport };
 
 async function identify(deps: ServiceDeps, cookie: string | undefined): Promise<Failure | Identity> {
@@ -153,14 +188,14 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn) {
     plan: identity.plan,
     catalogVersion: body.catalogVersion,
     model: deps.modelName,
-    shape: shapeOf(body.context),
+    shape: body.surface === 'roll' ? rollShapeOf(body.context) : shapeOf(body.context),
     request: body.request,
     ...given({ conversationId, lang, app, retry: retry?.error }),
   };
 }
 
 /** Le nouvel essai d'une demande retenue ne reprend pas de place : le forfait épuisé ne le bloque pas. */
-async function hold(deps: ServiceDeps, { userId, plan, renewsAt }: Identity, { retry, requestId, request }: ScoreEditBody, now: Date): Promise<Failure | Hold> {
+async function hold(deps: ServiceDeps, { userId, plan, renewsAt }: Identity, { retry, requestId, request }: EditBody, now: Date): Promise<Failure | Hold> {
   if (retry && (await deps.store.claimRetry(userId, { requestId, request }))) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
   const quota = await deps.store.reserve(userId, plan, renewsAt, now);
   if (quota) return { hold: 'slot', quota };
@@ -202,16 +237,18 @@ const blockedCode = (failure: Failure) => (failure.status === 429 ? failure.body
 /**
  * Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. Un refus qui suit l'identité se
  * journalise (`blocked`, un document par compte, raison et heure) : ce que demandent ceux que le forfait ou le débit
- * arrête compte autant que le reste.
+ * arrête compte autant que le reste. La version d'abord, puis le corps selon la surface de son catalogue.
  */
 async function admit(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Failure | Admitted> {
-  const parsed = bodySchema.safeParse(raw);
-  if (!parsed.success) return fail(400, 'invalid_body');
-  const exported = CATALOGS.get(parsed.data.catalogVersion);
+  const version = z.object({ catalogVersion }).safeParse(raw);
+  if (!version.success) return fail(400, 'invalid_body');
+  const exported = CATALOGS.get(version.data.catalogVersion);
   if (!exported) return fail(409, 'catalog_outdated');
+  const body = bodyOf(raw, surfaceOf(exported));
+  if (!body) return fail(400, 'invalid_body');
   const identity = await identify(deps, cookie);
   if ('status' in identity) return identity;
-  const turn: Turn = { identity, body: parsed.data, now: deps.now() };
+  const turn: Turn = { identity, body, now: deps.now() };
   const gated = await gate(deps, turn, exported);
   if ('status' in gated) {
     const entry: JournalEntry = { ...entryOf(deps, turn), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(gated) };
@@ -268,10 +305,16 @@ async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion
   }
 }
 
+/** Le catalogue et le contexte de la surface : le roll garde tout son catalogue, la partition le filtre par ses types. */
+const surfaced = (exported: CatalogExport, body: EditBody) =>
+  body.surface === 'roll'
+    ? { catalog: catalogFor(exported, canonicalKinds(exported)), context: renderRollContext(body.context) }
+    : { catalog: catalogFor(exported, new Set(body.partKinds)), context: renderAssistantContext(body.context) };
+
 async function complete(deps: ServiceDeps, { exported, body }: Admitted, start: number): Promise<Completed> {
-  const catalog = catalogFor(exported, new Set(body.partKinds));
-  const turn = composeTurn({ context: renderAssistantContext(body.context), history: body.history, request: body.request, retry: body.retry });
-  const request = { instructions: instructionsFor(body.catalogVersion), catalog: catalog.prompt, tools: catalog.tools, toolCuts: catalog.cacheCuts, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
+  const { catalog, context } = surfaced(exported, body);
+  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry });
+  const request = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, tools: catalog.tools, toolCuts: catalog.cacheCuts, turn, forcedTool: WRITE_ONLY.has(body.retry?.error ?? '') ? 'write_notes' : undefined };
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
     return { ...done, ...(await alone(deps, request, await deps.model.complete(request), start)) };

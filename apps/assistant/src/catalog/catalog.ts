@@ -6,6 +6,7 @@ import ve9654071 from './catalogs/e9654071.json';
 import v85c8d3b3 from './catalogs/85c8d3b3.json';
 import v0199ed58 from './catalogs/0199ed58.json';
 import v8b3343ec from './catalogs/8b3343ec.json';
+import v27867157 from './catalogs/27867157.json';
 import type { JsonSchema } from './schema';
 
 /**
@@ -15,12 +16,16 @@ import type { JsonSchema } from './schema';
  * rien : il filtre l'export selon les types présents, comme `buildCatalog` et
  * `buildTools` du front, que `catalog.spec.ts` compare aux goldens du front.
  *
- * Une version de l'éditeur = un fichier `catalogs/<CATALOG_VERSION>.json`.
+ * Une version de l'éditeur = un fichier `catalogs/<CATALOG_VERSION>.json`. Le piano roll exporte le sien
+ * (`src/containers/score/roll-assistant/rollCatalogExport.ts`, `surface: "roll"`), relu par le même algorithme :
+ * `drums` y est le seul type, et `appliesTo` vaut `["drums"]` pour `set_drum_piece`.
  * Une version absente rend `409` : le front a changé de catalogue sans que le
  * serveur le connaisse.
  */
 
 const exportSchema = z.object({
+  /** L'éditeur du catalogue : la partition, ou le piano roll (spec 2026-11-09-chopy-piano-roll §7). Absent : la partition. */
+  surface: z.enum(['score', 'roll']).optional(),
   version: z.string().regex(/^[0-9a-f]{8}$/),
   header: z.array(z.string()),
   commands: z.array(
@@ -37,6 +42,9 @@ const exportSchema = z.object({
 });
 
 export type CatalogExport = z.infer<typeof exportSchema>;
+export type Surface = NonNullable<CatalogExport['surface']>;
+
+export const surfaceOf = (exported: CatalogExport): Surface => exported.surface ?? 'score';
 
 export interface Tool {
   name: string;
@@ -88,7 +96,7 @@ function modelSchema(schema: Record<string, unknown>): JsonSchema {
 }
 
 export const CATALOGS: ReadonlyMap<string, CatalogExport> = new Map(
-  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
+  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec, v27867157].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
 );
 
 /** Le haché du front (`catalog.ts`, `CATALOG_VERSION`) : FNV-1a 32 bits du catalogue canonique. */
