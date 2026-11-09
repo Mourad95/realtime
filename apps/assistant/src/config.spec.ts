@@ -26,6 +26,12 @@ describe('readConfig', () => {
     });
   });
 
+  it('la clé de secours est facultative ; vide, elle vaut absente', () => {
+    expect(readConfig(env).anthropicFallbackKey).toBeUndefined();
+    expect(readConfig({ ...env, ANTHROPIC_API_KEY_2: '' }).anthropicFallbackKey).toBeUndefined();
+    expect(readConfig({ ...env, ANTHROPIC_API_KEY_2: 'sk-second' }).anthropicFallbackKey).toBe('sk-second');
+  });
+
   it('un port posé remplace le défaut ; une valeur vide vaut absente', () => {
     expect(readConfig({ ...env, PORT: '4000' }).port).toBe(4000);
     expect(readConfig({ ...env, PORT: '' }).port).toBe(DEFAULT_PORT);

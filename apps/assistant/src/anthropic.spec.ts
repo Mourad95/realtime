@@ -188,6 +188,24 @@ describe('anthropicClient', () => {
     }
   });
 
+  it("crédits épuisés : marqués, sur le message documenté ou un 402, sans nouvel essai ni autre 400", async () => {
+    const message = 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.';
+    const cases: [Response, boolean][] = [
+      [reply(400, { type: 'error', error: { type: 'invalid_request_error', message } }), true],
+      [reply(402, { type: 'error', error: { type: 'billing_error', message: 'billing' } }), true],
+      [reply(400, { type: 'error', error: { type: 'invalid_request_error', message: 'prefill' } }), false],
+      [reply(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }), false],
+    ];
+    for (const [response, outOfCredits] of cases) {
+      const http = fake(response);
+      const error: unknown = await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete(request).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ProviderError);
+      expect((error as ProviderError).outOfCredits).toBe(outOfCredits);
+      expect((error as ProviderError).message).not.toMatch(/credit balance/);
+      expect(http.sent).toHaveLength(1);
+    }
+  });
+
   it('erreur réseau : rejouée sauf à l’échéance ; elle rend son nom, jamais la clé', async () => {
     const reset = fake(new TypeError('fetch failed'), reply(200, ok));
     await anthropicClient({ key: 'k', model: 'm', fetch: reset.fetchImpl, sleep: reset.sleep }).complete(request);

@@ -93,9 +93,25 @@ export class ProviderError extends Error {
   constructor(
     readonly detail: string,
     readonly requestId?: string,
+    /** Crédits de l'organisation épuisés : seule une autre clé (`fallback.ts`) peut répondre. */
+    readonly outOfCredits = false,
   ) {
     super(`fournisseur : ${detail}`);
   }
+}
+
+/**
+ * Message documenté des crédits épuisés : « Your credit balance is too low to access the Anthropic API »
+ * (docs Claude, « Errors »). Le code HTTP de ce cas n'y est pas donné ; `402 billing_error` est la classe
+ * des erreurs de facturation de la même page. Le message n'est jamais recopié dans l'erreur levée.
+ */
+const CREDITS_EXHAUSTED = /credit balance is too low/i;
+
+function isOutOfCredits(status: number, json: unknown): boolean {
+  if (status === 402) return true;
+  const error = typeof json === 'object' && json !== null && 'error' in json ? json.error : undefined;
+  const message = typeof error === 'object' && error !== null && 'message' in error ? error.message : undefined;
+  return typeof message === 'string' && CREDITS_EXHAUSTED.test(message);
 }
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -177,7 +193,11 @@ const release = (response: Response) => response.body?.cancel().catch(() => unde
 async function failure(response: Response): Promise<ProviderError> {
   const json: unknown = await response.json().catch(() => null);
   const requestId = typeof json === 'object' && json !== null && 'request_id' in json ? json.request_id : undefined;
-  return new ProviderError(`HTTP ${response.status}`, typeof requestId === 'string' && REQUEST_ID.test(requestId) ? requestId : undefined);
+  return new ProviderError(
+    `HTTP ${response.status}`,
+    typeof requestId === 'string' && REQUEST_ID.test(requestId) ? requestId : undefined,
+    isOutOfCredits(response.status, json),
+  );
 }
 
 /** `retry-after` en secondes ; l'absent ou l'illisible ne compte pas. */

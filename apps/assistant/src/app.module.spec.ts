@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import { JournalArchive } from './archive';
-import { ArchiveLifecycle, connectMongo, createAlert, createArchive, createAssistant, createFailureLog, MongoLifecycle } from './app.module';
+import { ArchiveLifecycle, connectMongo, createAlert, createArchive, createAssistant, createFailureLog, createModel, MongoLifecycle } from './app.module';
 import type { AssistantConfig } from './config';
 
 const CONFIG_VALUE: AssistantConfig = {
@@ -99,6 +99,37 @@ describe('câblage', () => {
       fetchMock.mockResolvedValueOnce(new Response('invalid_payload', { status: 400 }));
       await createAlert(CONFIG_VALUE, logger)('80 %');
       expect(error).toHaveBeenCalledWith(expect.stringContaining('rejected HTTP 400'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('createModel : crédits épuisés sur la clé principale, la demande repart sur la clé de secours et Slack est prévenu', async () => {
+    const credits = { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } };
+    const fetchMock = vi.fn<typeof fetch>(async (url) =>
+      url === CONFIG_VALUE.alertWebhook ? new Response('ok') : new Response(JSON.stringify(credits), { status: 400 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const model = createModel({ ...CONFIG_VALUE, anthropicFallbackKey: 'sk-second' }, new Logger('test'));
+      await expect(model.complete({ instructions: 'i', catalog: 'c', tools: [], turn: 't' })).rejects.toMatchObject({ outOfCredits: true });
+      const keys = fetchMock.mock.calls.map(([, init]) => (init?.headers as Record<string, string> | undefined)?.['x-api-key']).filter(Boolean);
+      expect(keys).toEqual(['sk-test', 'sk-second']);
+      const slack = fetchMock.mock.calls.filter(([url]) => url === CONFIG_VALUE.alertWebhook);
+      expect(slack).toHaveLength(1);
+      expect(JSON.parse(slack[0][1]?.body as string).text).toContain('clé de secours');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('createModel sans clé de secours : une seule clé, aucune bascule', async () => {
+    const credits = { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } };
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(credits), { status: 400 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(createModel(CONFIG_VALUE, new Logger('test')).complete({ instructions: 'i', catalog: 'c', tools: [], turn: 't' })).rejects.toMatchObject({ outOfCredits: true });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }

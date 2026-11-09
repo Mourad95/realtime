@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap, type OnApplicationShutdown, type OnModuleDestroy } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
-import { anthropicClient } from './anthropic';
+import { anthropicClient, type ModelClient } from './anthropic';
 import { JournalArchive, scheduleArchive } from './archive';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
+import { withFallbackKey } from './fallback';
 import { identityClient } from './identity';
 import { AssistantJournal } from './journal';
 import { applied, readQuota, scoreEdit, undone } from './service';
@@ -67,6 +68,19 @@ export function createFailureLog(logger: Logger) {
   return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
 }
 
+/**
+ * Le client du modèle. Avec une clé de secours (seconde organisation Console), les crédits épuisés de la clé
+ * principale font basculer la demande sur elle, et l'équipe est prévenue sur Slack à chaque bascule.
+ */
+export function createModel(config: AssistantConfig, logger: Logger): ModelClient {
+  const primary = anthropicClient({ key: config.anthropicKey, model: config.model });
+  if (!config.anthropicFallbackKey) return primary;
+  const alert = createAlert(config, logger);
+  return withFallbackKey(primary, anthropicClient({ key: config.anthropicFallbackKey, model: config.model }), {
+    onSwitch: () => void alert('Chopy : crédits de la clé Anthropic principale épuisés, bascule sur la clé de secours.'),
+  });
+}
+
 export async function createAssistant(config: AssistantConfig, client: MongoClient): Promise<AssistantHandlers> {
   const db = client.db(config.db);
   const store = new AssistantStore(db);
@@ -77,7 +91,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     identify: identityClient(config.hubApiUrl),
     store,
     journal,
-    model: anthropicClient({ key: config.anthropicKey, model: config.model }),
+    model: createModel(config, new Logger('model')),
     modelName: config.model,
     monthlyBudgetUsd: config.monthlyBudgetUsd,
     alert: createAlert(config, new Logger('budget')),
