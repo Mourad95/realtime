@@ -1,17 +1,19 @@
+import { CLARIFY_QUESTIONS, COMMAND_LABELS, RETRY_REASONS } from './feed-labels';
 import type { AssistantJournal, JournalEntry, JournalResult } from './journal';
 import { redact } from './redact';
 import type { SlackMessage } from './slack/slack-webhook';
 
 /**
  * Le fil des conversations avec Chopy, en direct sur Slack (#chopy-messages, demandé par Joris le 2026-11-09) : chaque
- * tour journalisé y part aussi, lisible d'un coup d'œil. La demande, ce que Chopy a fait ou répondu, puis le contexte
- * du tour. Le texte libre passe par `redact` (e-mails, numéros, liens), comme dans l'archive ; l'utilisateur n'est
- * nommé que par son identifiant HUB.
+ * tour journalisé y part aussi, lisible d'un coup d'œil. La demande, ce que Chopy a fait ou demandé, en français, puis
+ * le contexte du tour en une ligne courte. Le texte libre passe par `redact` (e-mails, numéros, liens), comme dans
+ * l'archive. L'utilisateur n'y est jamais nommé, pas même par son identifiant HUB : Slack gratuit garde un an ce que le
+ * journal garde 30 jours ; la conversation et la référence du tour renvoient au journal (`db_chopy_turns`).
  *
  * Le fil décore le journal : le parcours d'une demande ne change pas. L'envoi ne s'attend jamais et n'échoue jamais
  * vers la demande ; un refus avant le modèle ne se poste qu'une fois par compte, raison et heure, comme son document au
  * journal ; une annulation (« Annuler ») se poste, une modification appliquée non : c'est l'issue attendue d'un tour à
- * commandes, et une application ratée se lit déjà au tour suivant (« nouvel essai après … »).
+ * commandes, et une application ratée se lit déjà au tour suivant (« 2e essai : … »).
  */
 
 export type FeedJournal = Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
@@ -21,6 +23,8 @@ const REQUEST_MAX = 1500;
 const TEXT_MAX = 150;
 const COMMANDS_MAX = 10;
 const PARAMS_MAX = 120;
+/** Les mesures de `write_notes` montrées une par une ; les suivantes se comptent. */
+const BARS_MAX = 3;
 const CALLS_MAX = 300;
 /** Le texte d'un bloc `section` : 3 000 caractères au plus (docs.slack.dev, « Section block »). */
 const SECTION_MAX = 2900;
@@ -91,6 +95,28 @@ function targetOf(target: Target | undefined): string {
 
 type Command = { command: string; target?: Target; params?: unknown };
 
+const labelOf = (command: string): string => COMMAND_LABELS[command] ?? code(command);
+
+/** Les notes de `write_notes`, mesure par mesure, dans la notation du catalogue (`E5/h`, `r/q`). */
+function barsOf(bars: unknown): string {
+  if (!Array.isArray(bars)) return '';
+  const shown = bars.slice(0, BARS_MAX).map((bar: { measure?: unknown; notes?: unknown }) => `mes. ${String(bar?.measure)} : ${code(clip(redact(String(bar?.notes)), PARAMS_MAX))}`);
+  if (bars.length > BARS_MAX) shown.push(`… et ${plural(bars.length - BARS_MAX, 'autre mesure', 'autres mesures')}`);
+  return shown.join(', ');
+}
+
+const valueOf = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value));
+
+/** Les paramètres en `clé valeur`, sans le JSON : `on` vrai va de soi, faux se dit « retrait ». */
+function paramsOf(command: string, params: unknown): string {
+  if (params === null || typeof params !== 'object' || Array.isArray(params)) return params === undefined ? '' : clean(valueOf(params), PARAMS_MAX);
+  const { on, ...rest } = params as Record<string, unknown>;
+  if (command === 'write_notes') return [rest.part !== undefined && `partie ${escape(valueOf(rest.part))}`, barsOf(rest.bars)].filter(Boolean).join(', ');
+  const pairs = Object.entries(rest).map(([key, value]) => `${key} ${valueOf(value)}`);
+  if (on === false) pairs.unshift('retrait');
+  return clean(pairs.join(', '), PARAMS_MAX);
+}
+
 /** La réponse rendue, une commande par ligne ; tronquée au journal, elle se résume aux noms des commandes. */
 function commandLines({ answer, commands = [] }: JournalEntry): string {
   let parsed: Command[];
@@ -101,8 +127,8 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
     parsed = commands.map((command) => ({ command }));
   }
   const lines = parsed.slice(0, COMMANDS_MAX).map(({ command, target, params }) => {
-    const shown = params === undefined ? '' : ` ${clean(JSON.stringify(params), PARAMS_MAX)}`;
-    return `• ${code(String(command))}${targetOf(target)}${shown}`;
+    const shown = paramsOf(String(command), params);
+    return `• ${labelOf(String(command))}${targetOf(target)}${shown ? ` · ${shown}` : ''}`;
   });
   if (parsed.length > COMMANDS_MAX) lines.push(`… et ${parsed.length - COMMANDS_MAX} autres`);
   return lines.join('\n');
@@ -114,7 +140,7 @@ function outcomeOf(entry: JournalEntry): string {
     case 'commands':
       return commandLines(entry);
     case 'clarify':
-      return [`Raison : ${reasonOf(entry.code)}`, entry.question && `Question : ${clean(entry.question, REQUEST_MAX)}`].filter(Boolean).join('\n');
+      return entry.question ? `Chopy : « ${clean(entry.question, REQUEST_MAX)} »` : `Chopy : « ${CLARIFY_QUESTIONS[entry.code ?? ''] ?? reasonOf(entry.code)} »`;
     case 'invalid':
       return entry.calls ? `Appels rejetés : ${clean(entry.calls, CALLS_MAX)}` : 'Appels rejetés.';
     case 'refusal':
@@ -126,24 +152,19 @@ function outcomeOf(entry: JournalEntry): string {
   }
 }
 
-/** La partition sous les yeux de l'utilisateur : sa taille, ses instruments, sa sélection. */
-const shapeOf = ({ measures, parts, selection, notesSent }: JournalEntry['shape']) => [
-  plural(measures, 'mesure', 'mesures'),
-  parts.length > 0 && escape(parts.join(', ')),
-  selection && `sélection ${selection.measures} mes.`,
-  notesSent > 0 && `${plural(notesSent, 'mesure', 'mesures')} de notes jointes`,
-];
+const retryOf = (retry: string): string => `2e essai : ${RETRY_REASONS[retry] ?? code(retry)}`;
 
-/** Le contexte du tour, en une ligne : qui, où, sur quelle partition, à quel prix. */
+/**
+ * Le contexte du tour, en une ligne courte : forfait, app, sélection, prix, durée, puis les renvois au journal. La forme
+ * de la partition, la langue et l'historique restent au journal.
+ */
 function contextOf(entry: JournalEntry): string {
+  const selection = entry.shape.selection;
   return [
-    `👤 ${code(entry.userId)}`,
-    `forfait ${entry.plan}`,
+    `forfait ${escape(entry.plan)}`,
     entry.app && escape(entry.app),
-    entry.lang && escape(entry.lang),
-    ...shapeOf(entry.shape),
-    entry.history > 0 && `${plural(entry.history, 'échange', 'échanges')} avant`,
-    entry.retry && `nouvel essai après ${code(entry.retry)}`,
+    selection && `sélection ${plural(selection.measures, 'mesure', 'mesures')}`,
+    entry.retry && retryOf(entry.retry),
     entry.usage && `${decimal(entry.costUsd, 4)} $`,
     entry.latencyMs > 0 && `${decimal(entry.latencyMs / 1000, 1)} s`,
     `réf ${code(short(entry.requestId))}`,
@@ -172,8 +193,8 @@ export const turnMessage = (entry: JournalEntry, envTag: EnvTag): SlackMessage =
 /** Une demande refusée avant le modèle (forfait, débit, plafond, compte bloqué). */
 export const blockedMessage = (entry: JournalEntry, envTag: EnvTag): SlackMessage => messageOf({ ...entry, result: 'blocked' }, envTag);
 
-export const undoneMessage = (userId: string, requestId: string, envTag: EnvTag): SlackMessage => ({
-  text: `${prefixOf(envTag)}↩️ L’utilisateur ${code(userId)} a annulé la modification réf ${code(short(requestId))}`,
+export const undoneMessage = (requestId: string, envTag: EnvTag): SlackMessage => ({
+  text: `${prefixOf(envTag)}↩️ Modification réf ${code(short(requestId))} annulée par l’utilisateur`,
 });
 
 /** Une annulation ne se poste qu'une fois par demande : un rejeu du front ne la répète pas. Oubli au-delà de 10 000. */
@@ -228,7 +249,7 @@ export function withFeed(journal: FeedJournal, post: (message: SlackMessage) => 
       return journal.recordBlocked(entry);
     },
     mark: (userId, requestId, field, now) => {
-      if (field === 'undoneAt' && firstUndo(requestId)) send(() => undoneMessage(userId, requestId, envTag));
+      if (field === 'undoneAt' && firstUndo(requestId)) send(() => undoneMessage(requestId, envTag));
       return journal.mark(userId, requestId, field, now);
     },
   };

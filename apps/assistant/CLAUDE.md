@@ -172,9 +172,12 @@ d'une demande mixte peut l'être).
 Facultative aussi : `SLACK_WEBHOOK_URL_CHOPY_MESSAGES`, webhook entrant du canal
 #chopy-messages. Posée, chaque tour du journal y part en direct (`src/feed.ts`, décorateur
 du journal câblé par `feedJournal` dans `app.module.ts`) : la demande citée, ce que Chopy a
-fait (une commande par ligne, cible et paramètres), demandé ou refusé, puis le contexte
-(identifiant HUB, forfait, app, langue, forme de la partition, coût, latence, référence de
-la demande et de la conversation). Texte libre masqué par `redact`, préfixe `[PREPROD]` hors
+fait (une commande par ligne en français, cible et paramètres en `clé valeur`), demandé
+(la question de `clarify` en clair) ou refusé, puis le contexte (forfait, app, sélection,
+motif d'un 2e essai, coût, latence, référence de la demande et de la conversation).
+Libellés dans `src/feed-labels.ts` : une commande ajoutée au catalogue sans libellé fait
+échouer `feed.spec.ts`. L'utilisateur n'y est jamais nommé, identifiant HUB compris
+(Slack gratuit garde un an, le journal 30 jours). Texte libre masqué par `redact`, préfixe `[PREPROD]` hors
 production. Un refus avant le modèle part une fois par compte, raison et heure ; une
 annulation part, une application non. L'envoi ne s'attend pas et un échec Slack ne se lit
 que dans les logs (`fil`). Absente, le fil est coupé.
