@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS } from './catalog/catalog';
-import { composeTurn, guarded, INSTRUCTIONS, instructionsFor } from './prompt';
+import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, RETRY_HINTS } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -26,6 +26,14 @@ describe('composeTurn', () => {
         `<request>\n${'y'.repeat(300)}\n</request>`,
       ].join('\n'),
     );
+  });
+
+  it('une relance « notes lues » ou « place faite » porte sa consigne dans <retry>, hors des consignes fixes', () => {
+    for (const error of ['notes_added_to_score_now_write_them', 'added_already_in_score_never_add_again_do_the_rest_or_refuse'] as const) {
+      const turn = composeTurn({ context: 'c', history: [], request: 'y', retry: { commands: [tempo], error } });
+      expect(turn).toContain(`<retry>\n${JSON.stringify([tempo])} => ${error}\n${RETRY_HINTS[error]}\n</retry>`);
+      expect(INSTRUCTIONS).not.toContain(RETRY_HINTS[error]!.slice(0, 40));
+    }
   });
 
   it('coupe en caractères : un emoji n’est jamais coupé en deux', () => {
@@ -100,5 +108,10 @@ describe('consignes', () => {
   it.each([...CATALOGS.keys()])('les consignes servies à la version %s restent celles de sa fixture', (version) => {
     const fixture = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
     expect(`${instructionsFor(version)}\n`).toBe(fixture);
+  });
+
+  it('les consignes de relance sont celles du banc du front (export `retry-hints-8b3343ec.json`)', () => {
+    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/retry-hints-8b3343ec.json'), 'utf8');
+    expect(`${JSON.stringify(RETRY_HINTS, null, 2)}\n`).toBe(fixture);
   });
 });

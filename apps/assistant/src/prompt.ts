@@ -173,12 +173,29 @@ const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
 /** En caractères, comme la borne du corps : une coupe en unités UTF-16 casserait un emoji en deux. */
 const clip = (text: string) => Array.from(text).slice(0, REQUEST_MAX).join('');
 
+/**
+ * La consigne propre à une relance de `runChopy`, posée dans <retry> seulement quand elle arrive. Mise dans les
+ * consignes fixes, elle déplaçait la sortie de Haiku sur des demandes sans relance (banc A/B du 2026-11-08, front
+ * `bench/prompt.ts`, miroir de ce texte) ; ici, le premier appel reste identique.
+ */
+export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
+  notes_added_to_score_now_write_them:
+    'These commands are applied and the bars are in notes: never send them again. Write now: call write_notes once per staff except drums, bars never empty, with every bar to write: bars just added (they show rest, numbered after the change) or else every requested bar, each filled with real music.',
+  added_already_in_score_never_add_again_do_the_rest_or_refuse:
+    'These bars or this part are in the score: never add them again. When the request also asks for notes, music, an intro or a filled part, do it now on those new bars or that new part (read_notes of the bars to read when their notes are not in notes), else refuse unsupported.',
+};
+
+function retryBody(retry: NonNullable<TurnInput['retry']>): string {
+  const hint = RETRY_HINTS[retry.error];
+  return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
+}
+
 export function composeTurn({ context, history, request, retry }: TurnInput): string {
   const kept = history.slice(-HISTORY_MAX);
   return [
     block('score', context),
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
-    ...(retry ? [block('retry', `${JSON.stringify(retry.commands)} => ${retry.error}`)] : []),
+    ...(retry ? [block('retry', retryBody(retry))] : []),
     block('request', clip(request)),
   ].join('\n');
 }

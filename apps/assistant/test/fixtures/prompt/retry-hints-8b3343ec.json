@@ -1,0 +1,4 @@
+{
+  "notes_added_to_score_now_write_them": "These commands are applied and the bars are in notes: never send them again. Write now: call write_notes once per staff except drums, bars never empty, with every bar to write: bars just added (they show rest, numbered after the change) or else every requested bar, each filled with real music.",
+  "added_already_in_score_never_add_again_do_the_rest_or_refuse": "These bars or this part are in the score: never add them again. When the request also asks for notes, music, an intro or a filled part, do it now on those new bars or that new part (read_notes of the bars to read when their notes are not in notes), else refuse unsupported."
+}
