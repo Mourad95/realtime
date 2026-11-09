@@ -105,8 +105,8 @@ journaux en cas d'échec du snapshot (`snapshot.client.ts:189`).
 
 ## Dépendances
 
-Image `node:24.22.1-alpine` épinglée par digest, utilisateur non root `node`
-(`hub/realtime/Dockerfile:81`). Node ≥ 24.22.1, pnpm 12.16.1
+Image `node:26.13.0-alpine` (tag exact, sans digest), utilisateur non root `node`
+(`hub/realtime/Dockerfile:86`). Node ≥ 26.13.0, pnpm 12.18.0
 (`hub/realtime/package.json`).
 
 **Scan de l'image à chaque build** depuis le 2026-10-19 (dd2a07e) : le stage
@@ -134,8 +134,8 @@ contournement d'authentification par URL malformée (CVE-2026-76169), OpenSSL
 (CVE-2026-14456), et les dépendances de npm embarqué (tar, undici, ip-address,
 brace-expansion). Corrigé par la montée `@nestjs/*` en 11.2.7, la plage
 `^5.12.7` imposée à fastify (`pnpm-workspace.yaml` : Nest 11 épingle 5.11.3) et
-le durcissement du stage runtime (`apk upgrade`, retrait de npm, corepack et
-yarn, comme hub/mcp). Image reconstruite : 0 HIGH/CRITICAL.
+le durcissement du stage runtime (`apk upgrade`, retrait de npm et de
+yarn, comme hub/mcp ; corepack n'est plus livré depuis Node 25). Image reconstruite : 0 HIGH/CRITICAL.
 
 ## Points ouverts
 
