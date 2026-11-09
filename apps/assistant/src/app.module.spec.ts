@@ -104,7 +104,7 @@ describe('câblage', () => {
     }
   });
 
-  it('createModel : crédits épuisés sur la clé principale, la demande repart sur la clé de secours et Slack est prévenu', async () => {
+  it('createModel : clé principale refusée pour facturation, la demande repart sur la clé de secours ; refusée aussi, Slack le dit', async () => {
     const credits = { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } };
     const fetchMock = vi.fn<typeof fetch>(async (url) =>
       url === CONFIG_VALUE.alertWebhook ? new Response('ok') : new Response(JSON.stringify(credits), { status: 400 }),
@@ -115,9 +115,10 @@ describe('câblage', () => {
       await expect(model.complete({ instructions: 'i', catalog: 'c', tools: [], turn: 't' })).rejects.toMatchObject({ outOfCredits: true });
       const keys = fetchMock.mock.calls.map(([, init]) => (init?.headers as Record<string, string> | undefined)?.['x-api-key']).filter(Boolean);
       expect(keys).toEqual(['sk-test', 'sk-second']);
-      const slack = fetchMock.mock.calls.filter(([url]) => url === CONFIG_VALUE.alertWebhook);
-      expect(slack).toHaveLength(1);
-      expect(JSON.parse(slack[0][1]?.body as string).text).toContain('clé de secours');
+      const slack = fetchMock.mock.calls.filter(([url]) => url === CONFIG_VALUE.alertWebhook).map(([, init]) => JSON.parse(init?.body as string).text);
+      // Le refus de facturation n'est pas toujours un manque de crédits (paiement, limite de dépense) : l'alerte ne tranche pas.
+      expect(slack).toEqual([expect.stringContaining('bascule sur la clé de secours'), expect.stringContaining('clé de secours est elle aussi refusée')]);
+      expect(slack.join(' ')).not.toMatch(/crédits épuisés/);
     } finally {
       vi.unstubAllGlobals();
     }

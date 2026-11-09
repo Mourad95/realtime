@@ -69,17 +69,15 @@ steps:
       : > "$OUT/dotenv"
       missing=()
       quoted=()
-      for name in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG; do
+      # Un `?` final marque une variable facultative : absente, elle n'est pas écrite
+      # (la macro `$(NOM)` laissée par Azure ne passe pas pour une valeur).
+      for entry in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG 'ANTHROPIC_API_KEY_2?'; do
+        name="${entry%\?}"
         value="${!name-}"
-        if [ -z "$value" ] || [[ "$value" == '$('* ]]; then missing+=("$name"); fi
-        if [[ "$value" == *"'"* || "$value" == *'\' ]]; then quoted+=("$name"); continue; fi
-        printf "%s='%s'\n" "$name" "$value" >> "$OUT/dotenv"
-      done
-      # Facultatives : écrites seulement si posées. Absente du groupe, Azure laisse
-      # la macro telle quelle (`$(NOM)`), qui ne doit pas passer pour une valeur.
-      for name in ANTHROPIC_API_KEY_2; do
-        value="${!name-}"
-        if [ -z "$value" ] || [[ "$value" == '$('* ]]; then continue; fi
+        if [ -z "$value" ] || [[ "$value" == '$('* ]]; then
+          [ "$name" = "$entry" ] && missing+=("$name")
+          continue
+        fi
         if [[ "$value" == *"'"* || "$value" == *'\' ]]; then quoted+=("$name"); continue; fi
         printf "%s='%s'\n" "$name" "$value" >> "$OUT/dotenv"
       done

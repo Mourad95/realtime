@@ -4,9 +4,12 @@ import { DEADLINE_MS, MIN_ATTEMPT_MS, ProviderError, type Completion, type Model
 export const RECHECK_MS = 60 * 60 * 1000;
 
 export interface FallbackOptions {
+  /** Horloge monotone par défaut (`performance.now`) : un réglage de l'heure système ne déplace ni RECHECK_MS ni le budget. */
   clock?: () => number;
   /** Appelé à chaque bascule vers la clé de secours (une fois par épuisement constaté). */
   onSwitch?: () => void;
+  /** Appelé quand la clé de secours est refusée à son tour : plus aucune clé ne répond (une fois par épuisement). */
+  onExhausted?: () => void;
 }
 
 const outOfCredits = (error: unknown) => error instanceof ProviderError && error.outOfCredits;
@@ -14,15 +17,31 @@ const outOfCredits = (error: unknown) => error instanceof ProviderError && error
 /**
  * Deux clés de deux organisations Console : la principale sert tant qu'elle a des crédits. Épuisée, la même
  * demande repart sur la clé de secours avec le temps qui lui reste, et les tours suivants y vont droit pendant
- * RECHECK_MS. Toute autre erreur remonte telle quelle : la clé de secours ne couvre que les crédits.
+ * RECHECK_MS. Toute autre erreur remonte telle quelle : la clé de secours ne couvre que les crédits. Une réponse de
+ * la clé de secours porte `fallbackKey`, que le journal garde.
  */
 export function withFallbackKey(primary: ModelClient, secondary: ModelClient, options: FallbackOptions = {}): ModelClient {
-  const clock = options.clock ?? Date.now;
+  const clock = options.clock ?? (() => performance.now());
   let exhaustedAt: number | null = null;
+  let bothOut = false;
+
+  async function viaSecondary(request: ModelRequest): Promise<Completion> {
+    try {
+      const completion = await secondary.complete(request);
+      bothOut = false;
+      return { ...completion, fallbackKey: true };
+    } catch (error) {
+      if (outOfCredits(error) && !bothOut) {
+        bothOut = true;
+        options.onExhausted?.();
+      }
+      throw error;
+    }
+  }
 
   return {
     async complete(request: ModelRequest): Promise<Completion> {
-      if (exhaustedAt !== null && clock() - exhaustedAt < RECHECK_MS) return secondary.complete(request);
+      if (exhaustedAt !== null && clock() - exhaustedAt < RECHECK_MS) return viaSecondary(request);
       const started = clock();
       try {
         const completion = await primary.complete(request);
@@ -34,7 +53,7 @@ export function withFallbackKey(primary: ModelClient, secondary: ModelClient, op
         exhaustedAt = clock();
         const remaining = (request.budgetMs ?? DEADLINE_MS) - (clock() - started);
         if (remaining < MIN_ATTEMPT_MS) throw error;
-        return secondary.complete({ ...request, budgetMs: remaining });
+        return viaSecondary({ ...request, budgetMs: remaining });
       }
     },
   };

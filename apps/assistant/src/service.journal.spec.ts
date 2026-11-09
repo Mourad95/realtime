@@ -12,6 +12,15 @@ describe('journal des tours', () => {
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ conversationId: CONVERSATION, lang: 'pt', app: 'guitarconvert', history: 1, plan: 'free' }));
   });
 
+  it('servi par la clé de secours : le journal le dit, pour rapprocher le coût de la bonne organisation Console', async () => {
+    const { all, journal, complete } = deps();
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[0]?.[0]).not.toHaveProperty('fallbackKey');
+    complete.mockResolvedValueOnce({ calls: [{ name: 'set_tempo', input: { bpm: 90 } }], usage: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1 }, fallbackKey: true });
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[1]?.[0]).toMatchObject({ fallbackKey: true });
+  });
+
   it('sans ces champs, rien d’inventé ; mal formés, la demande est refusée', async () => {
     const { all, journal } = deps();
     await scoreEdit(all, body(), 'c');

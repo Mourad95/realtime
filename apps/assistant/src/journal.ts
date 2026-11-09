@@ -64,6 +64,8 @@ export interface JournalEntry {
   notAlone?: string;
   /** L'échec du fournisseur sur ce tour de suite (statut ou erreur réseau ; `request_id` dans `providerRequestId`) : la réponse reste le premier tour. */
   notAloneError?: string;
+  /** Servi par la clé de secours : le coût est à rapprocher de l'organisation Console de cette clé. */
+  fallbackKey?: true;
   /** Les noms des commandes rendues, entiers : la base des statistiques. */
   commands?: string[];
   /** Les commandes rendues, bornées à `ANSWER_MAX`. */

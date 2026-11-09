@@ -69,15 +69,17 @@ export function createFailureLog(logger: Logger) {
 }
 
 /**
- * Le client du modèle. Avec une clé de secours (seconde organisation Console), les crédits épuisés de la clé
- * principale font basculer la demande sur elle, et l'équipe est prévenue sur Slack à chaque bascule.
+ * Le client du modèle. Avec une clé de secours (seconde organisation Console), un refus de facturation de la clé
+ * principale fait basculer la demande sur elle. L'équipe est prévenue sur Slack à chaque bascule, et quand la clé de
+ * secours est refusée à son tour.
  */
 export function createModel(config: AssistantConfig, logger: Logger): ModelClient {
   const primary = anthropicClient({ key: config.anthropicKey, model: config.model });
   if (!config.anthropicFallbackKey) return primary;
   const alert = createAlert(config, logger);
   return withFallbackKey(primary, anthropicClient({ key: config.anthropicFallbackKey, model: config.model }), {
-    onSwitch: () => void alert('Chopy : crédits de la clé Anthropic principale épuisés, bascule sur la clé de secours.'),
+    onSwitch: () => void alert('Chopy : clé Anthropic principale refusée pour facturation (crédits, paiement ou limite de dépense), bascule sur la clé de secours.'),
+    onExhausted: () => void alert("Chopy : la clé de secours est elle aussi refusée pour facturation, l'assistant ne répond plus. Recharger l'une des deux organisations Console."),
   });
 }
 

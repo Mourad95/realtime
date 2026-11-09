@@ -60,6 +60,8 @@ export interface Completion {
   refusal?: string | null;
   /** Le contenu du tour tel que rendu, à renvoyer tel quel en message `assistant` d'un tour de suite. */
   content?: readonly unknown[];
+  /** Servi par la clé de secours (`fallback.ts`) : son coût se rapproche de l'autre organisation Console. */
+  fallbackKey?: true;
 }
 
 /** Un résultat d'outil en erreur (doc « Handle tool calls ») : le modèle corrige son appel au tour suivant. */
@@ -93,7 +95,7 @@ export class ProviderError extends Error {
   constructor(
     readonly detail: string,
     readonly requestId?: string,
-    /** Crédits de l'organisation épuisés : seule une autre clé (`fallback.ts`) peut répondre. */
+    /** Refus de facturation de l'organisation (crédits épuisés, paiement, limite) : seule une autre clé (`fallback.ts`) peut répondre. */
     readonly outOfCredits = false,
   ) {
     super(`fournisseur : ${detail}`);

@@ -325,6 +325,7 @@ async function answer(deps: ServiceDeps, admitted: Admitted): Promise<{ outcome:
     usage: result.usage,
     costUsd: cost,
     ...verdictOf(judged, result.calls),
+    ...(result.fallbackKey ? { fallbackKey: true } : {}),
     ...(notAlone ? { notAlone: JSON.stringify(notAlone).slice(0, CALLS_MAX) } : {}),
     ...(notAloneError ? { notAloneError: notAloneError.detail, ...(notAloneError.requestId ? { providerRequestId: notAloneError.requestId } : {}) } : {}),
   };

@@ -5,6 +5,8 @@ import { RECHECK_MS, withFallbackKey } from './fallback';
 const request: ModelRequest = { instructions: 'i', catalog: 'c', tools: [], turn: 't' };
 const done = (name: string): Completion => ({ calls: [{ name, input: {} }], usage: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1 } });
 const outOfCredits = () => new ProviderError('HTTP 400', 'req_1', true);
+/** Ce que rend la clé de secours : la réponse, marquée pour le journal. */
+const viaFallback = (name: string): Completion => ({ ...done(name), fallbackKey: true });
 
 /** Un client qui rend, dans l'ordre, ce qu'on lui donne ; il garde les demandes reçues. */
 function client(...results: (Completion | ProviderError)[]) {
@@ -23,8 +25,9 @@ function client(...results: (Completion | ProviderError)[]) {
 function setup(primary: ReturnType<typeof client>, secondary: ReturnType<typeof client>) {
   let now = 0;
   const onSwitch = vi.fn<() => void>();
-  const model = withFallbackKey(primary.model, secondary.model, { clock: () => now, onSwitch });
-  return { model, onSwitch, advance: (ms: number) => (now += ms) };
+  const onExhausted = vi.fn<() => void>();
+  const model = withFallbackKey(primary.model, secondary.model, { clock: () => now, onSwitch, onExhausted });
+  return { model, onSwitch, onExhausted, advance: (ms: number) => (now += ms) };
 }
 
 describe('withFallbackKey', () => {
@@ -45,12 +48,12 @@ describe('withFallbackKey', () => {
       advance(200);
       return client(outOfCredits()).model.complete(sent);
     };
-    expect(await model.complete({ ...request, budgetMs: 10_000 })).toEqual(done('b'));
+    expect(await model.complete({ ...request, budgetMs: 10_000 })).toEqual(viaFallback('b'));
     expect(secondary.received[0]).toEqual({ ...request, budgetMs: 9_800 });
     expect(onSwitch).toHaveBeenCalledTimes(1);
 
     // Le tour suivant va droit à la clé de secours.
-    expect(await model.complete(request)).toEqual(done('c'));
+    expect(await model.complete(request)).toEqual(viaFallback('c'));
     expect(secondary.received[1]).toEqual(request);
     expect(onSwitch).toHaveBeenCalledTimes(1);
   });
@@ -86,17 +89,54 @@ describe('withFallbackKey', () => {
     const { model, onSwitch, advance } = setup(primary, secondary);
     await model.complete(request);
     advance(RECHECK_MS - 1);
-    expect(await model.complete(request)).toEqual(done('c'));
+    expect(await model.complete(request)).toEqual(viaFallback('c'));
     advance(1);
     expect(await model.complete(request)).toEqual(done('a'));
     expect(primary.received).toHaveLength(2);
     expect(onSwitch).toHaveBeenCalledTimes(1);
   });
 
-  it('les deux clés à court : l’erreur de la clé de secours remonte', async () => {
+  it('les deux clés à court : l’erreur de la clé de secours remonte, et l’équipe est prévenue une fois', async () => {
+    const secondaryOut = () => new ProviderError('HTTP 400', 'req_2', true);
     const primary = client(outOfCredits());
-    const secondary = client(new ProviderError('HTTP 400', 'req_2', true));
-    const { model } = setup(primary, secondary);
+    const secondary = client(secondaryOut(), secondaryOut(), done('c'), secondaryOut());
+    const { model, onExhausted } = setup(primary, secondary);
     await expect(model.complete(request)).rejects.toMatchObject({ requestId: 'req_2', outOfCredits: true });
+    await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
+    expect(onExhausted).toHaveBeenCalledTimes(1);
+
+    // La clé de secours rechargée répond : un nouvel épuisement prévient de nouveau.
+    expect(await model.complete(request)).toEqual(viaFallback('c'));
+    await expect(model.complete(request)).rejects.toMatchObject({ outOfCredits: true });
+    expect(onExhausted).toHaveBeenCalledTimes(2);
+  });
+
+  it('une autre erreur de la clé de secours ne passe pas pour un épuisement', async () => {
+    const primary = client(outOfCredits());
+    const secondary = client(new ProviderError('HTTP 529'));
+    const { model, onExhausted } = setup(primary, secondary);
+    await expect(model.complete(request)).rejects.toMatchObject({ detail: 'HTTP 529' });
+    expect(onExhausted).not.toHaveBeenCalled();
+  });
+
+  it('la réponse de la clé principale n’est pas marquée', async () => {
+    const { model } = setup(client(done('a')), client());
+    expect((await model.complete(request)).fallbackKey).toBeUndefined();
+  });
+
+  it('sans horloge donnée, le temps se compte sur l’horloge monotone : un saut de l’heure système ne rouvre pas la clé principale', async () => {
+    const primary = client(outOfCredits(), done('a'));
+    const secondary = client(done('b'), done('c'));
+    vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    const wall = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      const model = withFallbackKey(primary.model, secondary.model);
+      await model.complete(request);
+      wall.mockReturnValue(1_000 + RECHECK_MS);
+      expect(await model.complete(request)).toEqual(viaFallback('c'));
+      expect(primary.received).toHaveLength(1);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
