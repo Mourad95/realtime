@@ -350,12 +350,10 @@ export async function scoreEdit(deps: ServiceDeps, raw: unknown, cookie: string 
   }
   const charged = answered.edits && admitted.hold === 'slot' && (await retain(deps, admitted));
   if (answered.offense) await traced(deps, 'refus non compté', admitted.identity.userId, offend(deps, admitted));
-  // La jauge d'`answer` compte la place réservée : une livraison qui compte la garde.
-  if (charged) return answered.outcome;
   // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
-  if (!answered.edits || admitted.hold === 'slot') await traced(deps, 'place non rendue', admitted.identity.userId, release(deps, admitted));
-  // Le nouvel essai n'avait pas pris de place : rien à retirer de sa jauge.
-  return admitted.hold === 'slot' ? withoutSlot(answered.outcome) : answered.outcome;
+  const released = !charged && (!answered.edits || admitted.hold === 'slot');
+  if (released) await traced(deps, 'place non rendue', admitted.identity.userId, release(deps, admitted));
+  return gauged(answered.outcome, released && admitted.hold === 'slot');
 }
 
 /**
@@ -373,5 +371,6 @@ async function retain(deps: ServiceDeps, { identity, body, now }: Admitted): Pro
   }
 }
 
-/** La jauge rendue sans la place réservée, rendue. */
-const withoutSlot = (outcome: Outcome): Outcome => (outcome.status === 200 ? { ...outcome, body: { ...outcome.body, quota: { ...outcome.body.quota, used: outcome.body.quota.used - 1 } } } : outcome);
+/** La jauge d'`answer` compte la place prise par `hold` ; elle la retire quand cette place a été rendue. */
+const gauged = (outcome: Outcome, slotReleased: boolean): Outcome =>
+  slotReleased && outcome.status === 200 ? { ...outcome, body: { ...outcome.body, quota: { ...outcome.body.quota, used: outcome.body.quota.used - 1 } } } : outcome;

@@ -68,8 +68,9 @@ la période) jusqu'à son règlement. Au-delà d'autant de livraisons ouvertes q
 forfait du plan, chaque livraison compte tout de suite et garde sa place
 (`remember` rend `true`), et son règlement ne la recompte pas. Un client modifié
 qui n'envoie jamais `applied` reçoit ainsi au plus deux forfaits par période, au
-lieu de 100 appels par jour. Le règlement d'une demande ferme toutes ses
-livraisons. Contrepartie acceptée (Dimitri, 2026-11-09, fil 11903 de la PR 2257) :
+lieu de 100 appels par jour. Une demande n'ouvre qu'une livraison, que son
+règlement ferme ; une autre livraison sous le même `requestId`, hors nouvel essai
+(`claimRetry`), compte tout de suite. Contrepartie acceptée (Dimitri, 2026-11-09, fil 11903 de la PR 2257) :
 une livraison honnête jamais appliquée (confirmation refusée, simulation en
 échec) reste ouverte aussi ; au-delà d'un forfait de celles-là sur la période,
 l'utilisateur paie à la livraison. Les nouveaux essais d'une demande retenue

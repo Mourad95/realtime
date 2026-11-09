@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AssistantStore, BLOCK_MS, DAY_MAX, HOUR_MAX, OFFENSE_MAX, MONTHLY, periodEnd } from './store';
 
 type Doc = Record<string, unknown> & { _id: string };
-type Update = { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
+type Update = { $inc?: Record<string, number>; $max?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
 
 const test = (value: unknown, want: unknown) => {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
@@ -22,8 +22,9 @@ const test = (value: unknown, want: unknown) => {
 function memoryCollection() {
   const docs = new Map<string, Doc>();
   const matches = (doc: Doc, filter: Record<string, unknown>) => Object.entries(filter).every(([key, want]) => test(doc[key], want));
-  const apply = (doc: Doc, { $inc = {}, $set = {} }: Update) => {
+  const apply = (doc: Doc, { $inc = {}, $max = {}, $set = {} }: Update) => {
     for (const [key, by] of Object.entries($inc)) doc[key] = ((doc[key] as number | undefined) ?? 0) + by;
+    for (const [key, floor] of Object.entries($max)) doc[key] = Math.max((doc[key] as number | undefined) ?? floor, floor);
     Object.assign(doc, $set);
   };
   return {
@@ -45,9 +46,10 @@ function memoryCollection() {
     },
     updateOne: async (filter: Record<string, unknown>, update: Update, options: { upsert?: boolean } = {}) => {
       let doc = [...docs.values()].find((candidate) => matches(candidate, filter));
-      if (!doc && options.upsert) docs.set(filter._id as string, (doc = { _id: filter._id as string, ...update.$setOnInsert }));
-      if (doc) apply(doc, update);
-      return { modifiedCount: doc ? 1 : 0 };
+      const upserted = !doc && options.upsert === true;
+      if (upserted) docs.set(filter._id as string, (doc = { _id: filter._id as string, ...update.$setOnInsert }));
+      else if (doc) apply(doc, update);
+      return { modifiedCount: doc && !upserted ? 1 : 0, upsertedCount: upserted ? 1 : 0 };
     },
     updateMany: async (filter: Record<string, unknown>, update: Update) => {
       const hit = [...docs.values()].filter((candidate) => matches(candidate, filter));
@@ -230,28 +232,40 @@ describe('AssistantStore', () => {
     expect(assistant_quota.docs.get('u:p:2026-12-18T09:30:00.000Z')).toMatchObject({ count: 1 });
   });
 
-  it('une demande livrée plusieurs fois (nouveaux essais épuisés) ferme toutes ses livraisons à son règlement', async () => {
+  it('une demande livrée de nouveau compte tout de suite, n’ouvre rien, et son règlement ferme sa seule livraison', async () => {
     const { store, assistant_quota } = setup();
-    for (let index = 0; index < 3; index++) await store.remember(U, turn('r1'), NOW);
-    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 3 });
-    expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 1 });
-    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 1, open: 0 });
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(false);
+    expect(await store.remember(U, turn('r1', 'autre texte'), NOW)).toBe(true);
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:r:r1')).toMatchObject({ count: 2, charged: true });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 1 });
+    expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 0 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 0 });
   });
 
-  it('une livraison dont l’ouverture sur la période a échoué ne fait pas descendre le compteur sous zéro', async () => {
+  it('une demande réglée puis livrée de nouveau reste réglée et n’ouvre rien', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    await store.settle(U, 'r1', NOW);
+    expect(await store.remember(U, turn('r1'), NOW)).toBe(true);
+    expect(assistant_quota.docs.get('u:r:r1')).toMatchObject({ count: 3 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ count: 1, open: 0 });
+    expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 1 });
+  });
+
+  it('le règlement d’une demande ne ferme que sa livraison, pas celles des autres', async () => {
     const { store, assistant_quota } = setup();
     await store.remember(U, turn('r1'), NOW);
     await store.remember(U, turn('r2'), NOW);
-    assistant_quota.docs.get('u:r:r1')!.opens = 3;
     await store.settle(U, 'r1', NOW);
-    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 0 });
+    expect(assistant_quota.docs.get('u:p:2026-12-01T00:00:00.000Z')).toMatchObject({ open: 1 });
   });
 
   it('une livraison qui compte marque sa demande après l’avoir ouverte', async () => {
     const { store, assistant_quota } = setup();
     assistant_quota.docs.set('u:p:2026-12-01T00:00:00.000Z', { _id: 'u:p:2026-12-01T00:00:00.000Z', count: 0, open: MONTHLY.free, expiresAt: NOW });
     expect(await store.remember(U, turn('trop'), NOW)).toBe(true);
-    expect(assistant_quota.docs.get('u:r:trop')).toMatchObject({ count: 1, opens: 1, charged: true, period: 'u:p:2026-12-01T00:00:00.000Z' });
+    expect(assistant_quota.docs.get('u:r:trop')).toMatchObject({ count: 1, charged: true, period: 'u:p:2026-12-01T00:00:00.000Z' });
   });
 
   it('une demande retenue avant les livraisons ouvertes se règle et compte une fois', async () => {
