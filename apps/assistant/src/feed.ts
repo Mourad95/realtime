@@ -29,6 +29,8 @@ const PARAMS_MAX = 120;
 const VALUE_MAX = 60;
 /** Les paramètres montrés d'une commande : `insert_note` en a le plus, 8 (`input_schema` des catalogues) ; une clé hors format va en code. */
 const PAIRS_MAX = 8;
+/** Les paramètres d'une ligne, en caractères : au-delà, les suivants se comptent. */
+const PAIRS_BUDGET = 240;
 const KEY = /^[a-z][a-z0-9_]{0,29}$/i;
 const KEY_MAX = 30;
 /** Les mesures de `write_notes` montrées une par une ; les suivantes se comptent. */
@@ -95,16 +97,32 @@ interface Target {
 /** Un nombre tel quel, une valeur absente en tiret, toute autre en code : le mrkdwn n'interprète rien du modèle. */
 const valueOf = (value: unknown, max = VALUE_MAX): string => {
   if (typeof value === 'number') return String(value);
-  if (value === undefined || value === null) return '—';
-  return literal(typeof value === 'string' ? value : String(JSON.stringify(value)), max);
+  if (typeof value === 'string') return literal(value, max);
+  return value !== null && (typeof value === 'object' || typeof value === 'boolean') ? literal(JSON.stringify(value), max) : '—';
 };
+
+/**
+ * Les éléments qui tiennent dans `budget` caractères, `max` au plus, puis le compte des autres : rien ne se coupe au
+ * milieu d'un élément (un span code entamé resterait ouvert). Le premier passe toujours, borné par ailleurs.
+ */
+function fit(items: string[], max: number, budget: number, more: (left: number) => string): string[] {
+  const kept: string[] = [];
+  let used = 0;
+  for (const item of items.slice(0, max)) {
+    if (kept.length > 0 && used + item.length > budget) break;
+    kept.push(item);
+    used += item.length + 2;
+  }
+  if (items.length > kept.length) kept.push(more(items.length - kept.length));
+  return kept;
+}
 
 /** La cible d'une commande ; chaque valeur passe par `valueOf`, comme les paramètres. */
 function targetOf(target: Target | undefined): string {
   if (!target) return '';
   if (target.scope === 'selection') return ' sélection';
   if (target.scope === 'all') return ' toute la partition';
-  if (target.scope === 'part') return ` partie ${target.part === undefined ? '?' : valueOf(target.part)}`;
+  if (target.scope === 'part') return ` partie ${valueOf(target.part)}`;
   if (target.fromMeasure === undefined) return ` ${valueOf(target.scope)}`;
   const from = valueOf(target.fromMeasure);
   return target.toMeasure === undefined || target.toMeasure === target.fromMeasure ? ` mesure ${from}` : ` mesures ${from}–${valueOf(target.toMeasure)}`;
@@ -128,14 +146,13 @@ const writeOf = ({ part, staff, bars }: Record<string, unknown>): string =>
 
 /** Les paramètres en `clé valeur`, sans le JSON : `on` vrai va de soi, faux se dit « retrait ». */
 function paramsOf(command: string, params: unknown): string {
-  if (params === null || typeof params !== 'object' || Array.isArray(params)) return params === undefined ? '' : valueOf(params, PARAMS_MAX);
+  if (params === undefined || params === null) return '';
+  if (typeof params !== 'object' || Array.isArray(params)) return valueOf(params, PARAMS_MAX);
   const { on, ...rest } = params as Record<string, unknown>;
   if (command === 'write_notes') return writeOf(rest);
-  const entries = Object.entries(rest);
-  const pairs = entries.slice(0, PAIRS_MAX).map(([key, value]) => `${KEY.test(key) ? key : literal(key, KEY_MAX)} ${valueOf(value)}`);
-  if (entries.length > PAIRS_MAX) pairs.push(`… et ${entries.length - PAIRS_MAX} autres`);
+  const pairs = Object.entries(rest).map(([key, value]) => `${KEY.test(key) ? key : literal(key, KEY_MAX)} ${valueOf(value)}`);
   if (on === false) pairs.unshift('retrait');
-  return pairs.join(', ');
+  return fit(pairs, PAIRS_MAX, PAIRS_BUDGET, (left) => `… et ${plural(left, 'autre', 'autres')}`).join(', ');
 }
 
 /** La réponse rendue, une commande par ligne ; tronquée au journal, elle se résume aux noms des commandes. */
@@ -147,12 +164,13 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
   } catch {
     parsed = commands.map((command) => ({ command }));
   }
-  const lines = parsed.slice(0, COMMANDS_MAX).map(({ command, target, params }) => {
-    const shown = paramsOf(String(command), params);
-    return `• ${labelOf(String(command))}${targetOf(target)}${shown ? ` · ${shown}` : ''}`;
+  const lines = parsed.map((item) => {
+    const { command, target, params } = item !== null && typeof item === 'object' ? item : ({ command: item } as { command: unknown; target?: Target; params?: unknown });
+    const name = typeof command === 'string' ? command : '';
+    const shown = paramsOf(name, params);
+    return `• ${name ? labelOf(name) : valueOf(command)}${targetOf(target)}${shown ? ` · ${shown}` : ''}`;
   });
-  if (parsed.length > COMMANDS_MAX) lines.push(`… et ${parsed.length - COMMANDS_MAX} autres`);
-  return lines.join('\n');
+  return fit(lines, COMMANDS_MAX, SECTION_MAX - 100, (left) => `… et ${plural(left, 'autre commande', 'autres commandes')}`).join('\n');
 }
 
 /** La question lue par l'utilisateur : texte libre de l'ancien catalogue, sinon celle du code, générique par défaut. */

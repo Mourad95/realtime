@@ -99,12 +99,11 @@ export const RETRY_REASONS: Record<ErrorCode, string> = {
   new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
 };
 
-/** Le refus rendu au client (`ScoreEditReply.refuse`), `not_understood` compris : sortie du modèle inexploitable. */
-const REFUSE_LABELS: Record<RefuseReason | 'not_understood', string> = {
+/** Le refus du modèle (`RefuseReason`) ; `not_understood` se journalise en `invalid` (`judge.ts`), sans libellé. */
+const REFUSE_LABELS: Record<RefuseReason, string> = {
   out_of_scope: 'hors du champ de l’éditeur',
   unsupported: 'pas encore possible dans l’éditeur',
   ambiguous: 'demande trop vague',
-  not_understood: 'réponse du modèle inexploitable',
 };
 
 /** Le blocage avant le modèle (`JournalEntry.code` d'un tour `blocked`, `journal.ts`). */

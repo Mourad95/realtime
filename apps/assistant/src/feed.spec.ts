@@ -220,8 +220,20 @@ describe('libellés du fil', () => {
     expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(line)).toBe(false);
   });
 
-  it('un refus du modèle inexploitable a son libellé', () => {
-    expect(textOf(turnMessage(entry({ result: 'refuse', code: 'not_understood', commands: undefined, answer: undefined }), 'PROD'))).toContain('réponse du modèle inexploitable');
+  it('un élément hors format de la réponse ne fait pas disparaître le tour', () => {
+    const text = commandsOf([null, 'transpose', { command: 'set_title', params: null }]);
+    expect(text).toContain('• —\\n• Transposer\\n• Changer le titre"');
+  });
+
+  it('une réponse trop longue se compte au lieu de se couper en pleine ligne', () => {
+    const long = { command: 'insert_note', params: Object.fromEntries(Array.from({ length: 8 }, (_, index) => [`k${index}`, 'x'.repeat(60)])) };
+    const message = turnMessage(entry({ answer: JSON.stringify(Array.from({ length: 17 }, () => long)) }), 'PROD');
+    const section = (message.blocks as { text?: { text: string } }[])[1]?.text?.text ?? '';
+    expect(section.length).toBeLessThanOrEqual(2900);
+    expect(section).toMatch(/… et \d+ autres commandes$/);
+    expect(section).toContain('… et 5 autres');
+    expect((section.match(/`/g) ?? []).length % 2).toBe(0);
+    expect(commandsOf([{ command: 'insert_note', params: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9 } }])).toContain('h 8, … et 1 autre"');
   });
 
   it('une commande au nom d’une clé du prototype s’affiche en code', () => {
