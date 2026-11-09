@@ -279,24 +279,33 @@ const ADDS_TRACK: ReadonlySet<string> = new Set(['add_track', 'duplicate_track']
 const addsTrack = ({ command }: AssistantCommand) => ADDS_TRACK.has(command);
 const rankOf = (command: AssistantCommand) => (isNewTrack(command) ? Number(String(command.params?.track).slice(3)) : 0);
 
-/** Une commande vise une piste `newK` que les commandes d'avant n'ont pas encore créée : le front rejetterait tout. */
-function createsTooLate(commands: AssistantCommand[]): boolean {
-  let created = 0;
-  for (const command of commands) {
-    if (addsTrack(command)) created += 1;
-    else if (rankOf(command) > created) return true;
-  }
-  return false;
-}
-
 /**
- * Les pistes créées d'abord, quand l'ordre du modèle ferait rejeter la demande : une écriture sur `new1` avant son
- * `add_track` (banc du 2026-11-09, relance « nouvelle piste flûte… » : `[write_notes new1, add_track]`). Les créations
- * gardent leur ordre entre elles, donc leurs numéros `newK`. Un ordre déjà valide reste celui du modèle : avancer un
- * `duplicate_track` avant une édition de sa source en changerait la copie.
+ * Les pistes créées juste à temps : une commande qui vise `newK` avant la K-ième création (une écriture sur `new1`
+ * avant son `add_track`, banc du 2026-11-09, relance « nouvelle piste flûte… » : `[write_notes new1, add_track]`)
+ * ferait tout rejeter au front. Les créations manquantes avancent juste devant elle, dans leur ordre, et rien
+ * d'autre ne bouge : un `duplicate_track` reste après les éditions de sa source qui le précédaient, et un ordre
+ * déjà valide reste celui du modèle. Une création qui vise elle-même `newK` (`duplicate_track new1`) fait avancer
+ * les autres créations, pas elle-même.
  */
-const tracksFirst = (commands: AssistantCommand[]) =>
-  createsTooLate(commands) ? [...commands.filter(addsTrack), ...commands.filter((command) => !addsTrack(command))] : commands;
+function tracksFirst(commands: AssistantCommand[]): AssistantCommand[] {
+  const pending = commands.filter(addsTrack);
+  const creations = pending.length;
+  const ordered: AssistantCommand[] = [];
+  const emit = (command: AssistantCommand) => {
+    ordered.push(command);
+    if (addsTrack(command)) pending.splice(pending.indexOf(command), 1);
+  };
+  for (const command of commands) {
+    if (ordered.includes(command)) continue;
+    let early = pending.find((one) => one !== command);
+    while (early && rankOf(command) > creations - pending.length) {
+      emit(early);
+      early = pending.find((one) => one !== command);
+    }
+    emit(command);
+  }
+  return ordered;
+}
 
 /**
  * Un `duplicate_notes` du roll dont la piste source a glissé dans params.track (« Duplique la mesure 3 du piano en

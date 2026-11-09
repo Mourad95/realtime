@@ -58,7 +58,7 @@ describe('scoreEdit sur le piano roll', () => {
     expect(copied).toMatchObject({ status: 200, body: { commands: [duplicate, { command: 'write_notes' }] } });
   });
 
-  it('hors relance, le roll crée ses pistes avant qu’une commande ne les vise ; un ordre déjà valide reste le sien', async () => {
+  it('hors relance, le roll crée ses pistes juste avant la commande qui les vise ; un ordre déjà valide reste le sien', async () => {
     const mute = { name: 'set_mute', input: { params: { track: 'new1', muted: true } } };
     const addCall = { name: 'add_track', input: { params: { instrument: 'gm-42' } } };
     expect(await scoreEdit(deps({ calls: [mute, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'add_track' }, { command: 'set_mute' }] } });
@@ -67,6 +67,15 @@ describe('scoreEdit sur le piano roll', () => {
     expect(await scoreEdit(deps({ calls: [mute, dup] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'duplicate_track' }, { command: 'set_mute' }] } });
     const mute2 = { name: 'set_mute', input: { params: { track: 2, muted: true } } };
     expect(await scoreEdit(deps({ calls: [mute2, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'set_mute' }, { command: 'add_track' }] } });
+    // La création avance juste devant la commande qui la vise : la copie de la piste 2 reste après sa transposition.
+    const transpose = { name: 'transpose', input: { target: { scope: 'track', track: 2 }, params: { semitones: 12 } } };
+    const writeNew = { name: 'write_notes', input: { params: { track: 'new1', bars: [{ bar: 3, notes: '@1:C5/1~80' }] } } };
+    expect(await scoreEdit(deps({ calls: [transpose, writeNew, dup] }).all, roll(), 'c')).toMatchObject({
+      body: { commands: [{ command: 'transpose' }, { command: 'duplicate_track' }, { command: 'write_notes' }] },
+    });
+    // Une copie de new1 placée devant la création de new1 : l'add_track passe devant elle.
+    const dupNew = { name: 'duplicate_track', input: { params: { track: 'new1' } } };
+    expect(await scoreEdit(deps({ calls: [dupNew, addCall] }).all, roll(), 'c')).toMatchObject({ body: { commands: [{ command: 'add_track' }, { command: 'duplicate_track' }] } });
   });
 
   it('un duplicate_notes du roll sans piste en cible reprend params.track comme source ; la sélection et new1 restent', async () => {
