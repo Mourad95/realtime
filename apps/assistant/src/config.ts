@@ -16,6 +16,8 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY_2: optional(z.string().min(1)),
   ASSISTANT_MONTHLY_BUDGET_USD: z.coerce.number().positive(),
   SLACK_WEBHOOK_URL_ERROR: z.url(),
+  /** Webhook du canal #chopy-messages : chaque tour y est posté (`feed.ts`). Absent, le fil est coupé. */
+  SLACK_WEBHOOK_URL_CHOPY_MESSAGES: optional(z.url()),
   ENV_TAG: z.enum(['PROD', 'PREPROD']),
   PORT: optional(z.coerce.number().int().positive()),
 });
@@ -29,6 +31,7 @@ export interface AssistantConfig {
   model: string;
   monthlyBudgetUsd: number;
   alertWebhook: string;
+  feedWebhook?: string;
   envTag: 'PROD' | 'PREPROD';
   port: number;
 }
@@ -53,6 +56,7 @@ export function readConfig(env: Record<string, string | undefined>): AssistantCo
     model: MODEL,
     monthlyBudgetUsd: vars.ASSISTANT_MONTHLY_BUDGET_USD,
     alertWebhook: vars.SLACK_WEBHOOK_URL_ERROR,
+    feedWebhook: vars.SLACK_WEBHOOK_URL_CHOPY_MESSAGES,
     envTag: vars.ENV_TAG,
     port: vars.PORT ?? DEFAULT_PORT,
   };

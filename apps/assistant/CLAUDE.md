@@ -156,6 +156,16 @@ la clé de secours est refusée à son tour ; les deux à sec, chaque demande re
 principale puis la secours. Toute autre erreur ne bascule pas. Le journal garde dans
 `fallbackCostUsd` la part du coût servie par la clé de secours (un seul des deux tours
 d'une demande mixte peut l'être).
+
+Facultative aussi : `SLACK_WEBHOOK_URL_CHOPY_MESSAGES`, webhook entrant du canal
+#chopy-messages. Posée, chaque tour du journal y part en direct (`src/feed.ts`, décorateur
+du journal câblé par `feedJournal` dans `app.module.ts`) : la demande citée, ce que Chopy a
+fait (une commande par ligne, cible et paramètres), demandé ou refusé, puis le contexte
+(identifiant HUB, forfait, app, langue, forme de la partition, coût, latence, référence de
+la demande et de la conversation). Texte libre masqué par `redact`, préfixe `[PREPROD]` hors
+production. Un refus avant le modèle part une fois par compte, raison et heure ; une
+annulation part, une application non. L'envoi ne s'attend pas et un échec Slack ne se lit
+que dans les logs (`fil`). Absente, le fil est coupé.
 Le plafond `ASSISTANT_MONTHLY_BUDGET_USD` reste unique : avec deux organisations, le
 porter à la somme des crédits. Le modèle est
 une constante (`MODEL`), retenu au banc : en changer repasse par le banc et

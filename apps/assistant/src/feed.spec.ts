@@ -1,0 +1,201 @@
+import { describe, expect, it, vi } from 'vitest';
+import { blockedMessage, type FeedJournal, turnMessage, undoneMessage, withFeed } from './feed';
+import type { JournalEntry } from './journal';
+import type { SlackMessage } from './slack/slack-webhook';
+
+const AT = new Date('2026-11-09T10:15:00Z');
+
+function entry(overrides: Partial<JournalEntry> = {}): JournalEntry {
+  return {
+    at: AT,
+    userId: '6650aa11bb22cc33dd44ee55',
+    requestId: '0f1e2d3c-4b5a-4987-8a6b-5c4d3e2f1a0b',
+    conversationId: 'aa11bb22-cc33-4d44-8e55-ff6677889900',
+    history: 2,
+    lang: 'fr',
+    app: 'pianoconvert',
+    plan: 'galaxy',
+    catalogVersion: '8b3343ec',
+    model: 'claude-haiku-5-5',
+    shape: { measures: 32, parts: ['piano', 'violin'], selection: { notes: 12, measures: 4 }, notesSent: 0 },
+    usage: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 200 },
+    costUsd: 0.00214,
+    latencyMs: 2430,
+    result: 'commands',
+    commands: ['transpose'],
+    answer: JSON.stringify([{ command: 'transpose', target: { scope: 'measures', fromMeasure: 3, toMeasure: 8 }, params: { semitones: 2 } }]),
+    request: 'Monte les mesures 3 à 8 d’un ton',
+    ...overrides,
+  };
+}
+
+/** Tout le texte d'un message, blocs compris, pour vérifier ce qu'un lecteur voit. */
+const textOf = (message: SlackMessage) => JSON.stringify(message);
+
+describe('turnMessage', () => {
+  it('montre la demande, ce que Chopy a fait, et le contexte du tour', () => {
+    const message = turnMessage(entry(), 'PROD');
+    const text = textOf(message);
+    expect(message.text).toBe('Chopy · pianoconvert : Monte les mesures 3 à 8 d’un ton');
+    expect(text).toContain('✏️ Chopy a modifié la partition');
+    expect(text).toContain('> Monte les mesures 3 à 8 d’un ton');
+    expect(text).toContain('`transpose` mesures 3–8 {\\"semitones\\":2}');
+    expect(text).toContain('forfait galaxy');
+    expect(text).toContain('32 mesures');
+    expect(text).toContain('piano, violin');
+    expect(text).toContain('sélection 4 mes.');
+    expect(text).toContain('2 échanges avant');
+    expect(text).toContain('0,0021 $');
+    expect(text).toContain('2,4 s');
+    expect(text).toContain('réf `0f1e2d3c`');
+    expect(text).toContain('conv. `aa11bb22`');
+    expect(text).not.toContain('[PREPROD]');
+  });
+
+  it('préfixe hors production', () => {
+    expect(turnMessage(entry(), 'PREPROD').text).toMatch(/^\[PREPROD\] /);
+    expect(textOf(turnMessage(entry(), 'PREPROD'))).toContain('[PREPROD] ✏️');
+  });
+
+  it('masque e-mails, numéros et liens, échappe le balisage Slack', () => {
+    const text = textOf(turnMessage(entry({ request: 'écris à jo@ex.com <@U123> & https://x.io' }), 'PROD'));
+    expect(text).toContain('écris à [email] &lt;@U123&gt; &amp; [url]');
+    expect(text).not.toContain('jo@ex.com');
+  });
+
+  it('cite chaque ligne d’une demande sur plusieurs lignes', () => {
+    expect(textOf(turnMessage(entry({ request: 'ligne 1\nligne 2' }), 'PROD'))).toContain('> ligne 1\\n> ligne 2');
+  });
+
+  it('une réponse tronquée, illisible en JSON, se résume aux noms des commandes', () => {
+    const text = textOf(turnMessage(entry({ answer: '[{"command":"transpose","par', commands: ['transpose', 'add_dynamics'] }), 'PROD'));
+    expect(text).toContain('`transpose`');
+    expect(text).toContain('`add_dynamics`');
+  });
+
+  it('au-delà de 10 commandes, le reste se compte', () => {
+    const many = Array.from({ length: 13 }, () => ({ command: 'set_tempo', target: { scope: 'all' } }));
+    const text = textOf(turnMessage(entry({ answer: JSON.stringify(many) }), 'PROD'));
+    expect(text.match(/`set_tempo` toute la partition/g)).toHaveLength(10);
+    expect(text).toContain('… et 3 autres');
+  });
+
+  it('les cibles se lisent en français', () => {
+    const answer = JSON.stringify([
+      { command: 'a', target: { scope: 'selection' } },
+      { command: 'b', target: { scope: 'part', part: 2 } },
+      { command: 'c', target: { scope: 'measures', fromMeasure: 5 } },
+      { command: 'd' },
+    ]);
+    const text = textOf(turnMessage(entry({ answer }), 'PROD'));
+    expect(text).toContain('`a` sélection');
+    expect(text).toContain('`b` partie 2');
+    expect(text).toContain('`c` mesure 5');
+    expect(text).toContain('`d`');
+  });
+
+  it('une précision demandée, un refus, une réponse invalide, une erreur du fournisseur se nomment', () => {
+    expect(textOf(turnMessage(entry({ result: 'clarify', code: 'ambiguous', question: 'Quelle portée ?', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/❓.*`ambiguous`.*Quelle portée \?/s);
+    expect(textOf(turnMessage(entry({ result: 'refuse', code: 'out_of_scope', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🙅.*hors du champ de l’éditeur/s);
+    expect(textOf(turnMessage(entry({ result: 'refuse', code: 'unsupported', commands: undefined, answer: undefined }), 'PROD'))).toContain('pas encore possible');
+    expect(textOf(turnMessage(entry({ result: 'invalid', commands: undefined, answer: undefined }), 'PROD'))).toContain('⚠️');
+    expect(textOf(turnMessage(entry({ result: 'refusal', code: 'cyber', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🛑.*`cyber`/s);
+    expect(textOf(turnMessage(entry({ result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0, commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🔥.*HTTP 529/s);
+  });
+
+  it('un nouvel essai le dit, un tour sans contexte facultatif reste lisible', () => {
+    const text = textOf(turnMessage(entry({ retry: 'invalid_params', app: undefined, lang: undefined, conversationId: undefined, shape: { measures: 1, parts: [], selection: null, notesSent: 3 } }), 'PROD'));
+    expect(text).toContain('nouvel essai après `invalid_params`');
+    expect(text).toContain('Chopy : Monte');
+    expect(text).toContain('1 mesure');
+    expect(text).toContain('3 mesures de notes jointes');
+    expect(text).not.toContain('conv.');
+  });
+
+  it('un texte fait de caractères à échapper tient dans un bloc, sans entité coupée', () => {
+    const message = turnMessage(entry({ request: '&'.repeat(5000), answer: JSON.stringify(Array.from({ length: 10 }, () => ({ command: 'x', params: { t: '<'.repeat(500) } }))) }), 'PROD');
+    for (const block of message.blocks as { text?: { text: string } }[]) expect(block.text?.text.length ?? 0).toBeLessThanOrEqual(3000);
+    expect(JSON.stringify(message)).not.toMatch(/&a?m?p?…|&l?t?…/);
+  });
+
+  it('une très longue demande se coupe', () => {
+    const message = turnMessage(entry({ request: 'x'.repeat(5000) }), 'PROD');
+    expect(textOf(message).length).toBeLessThan(4000);
+    expect(textOf(message)).toContain('…');
+  });
+});
+
+describe('blockedMessage et undoneMessage', () => {
+  it('nomme la raison d’un refus avant le modèle', () => {
+    const text = textOf(blockedMessage(entry({ result: 'blocked', code: 'quota_exceeded', usage: null, costUsd: 0, latencyMs: 0 }), 'PROD'));
+    expect(text).toContain('⛔ Demande arrêtée avant Chopy');
+    expect(text).toContain('forfait du mois épuisé');
+    expect(text).toContain('> Monte');
+    expect(textOf(blockedMessage(entry({ result: 'blocked', code: 'inconnu' }), 'PROD'))).toContain('`inconnu`');
+  });
+
+  it('l’annulation renvoie au tour par sa référence', () => {
+    expect(undoneMessage('6650aa11bb22cc33dd44ee55', '0f1e2d3c-4b5a-4987-8a6b-5c4d3e2f1a0b', 'PREPROD').text).toBe(
+      '[PREPROD] ↩️ L’utilisateur `6650aa11bb22cc33dd44ee55` a annulé la modification réf `0f1e2d3c`',
+    );
+  });
+});
+
+function journal() {
+  return { record: vi.fn<FeedJournal['record']>(async () => {}), recordBlocked: vi.fn<FeedJournal['recordBlocked']>(async () => {}), mark: vi.fn<FeedJournal['mark']>(async () => {}) };
+}
+
+describe('withFeed', () => {
+  it('journalise puis poste chaque tour, sans attendre Slack', async () => {
+    const inner = journal();
+    let release: () => void = () => {};
+    const post = vi.fn<(message: SlackMessage) => Promise<void>>(() => new Promise<void>((resolve) => (release = resolve)));
+    const feed = withFeed(inner, post, 'PROD');
+    await feed.record(entry());
+    expect(inner.record).toHaveBeenCalledWith(entry());
+    expect(post).toHaveBeenCalledTimes(1);
+    release();
+  });
+
+  it('un échec de Slack ou du formatage ne touche jamais la demande', async () => {
+    const inner = journal();
+    const feed = withFeed(inner, vi.fn<(message: SlackMessage) => Promise<void>>(async () => Promise.reject(new Error('down'))), 'PROD');
+    await expect(feed.record(entry())).resolves.toBeUndefined();
+    const broken = { ...entry(), shape: undefined } as unknown as JournalEntry;
+    await expect(feed.record(broken)).resolves.toBeUndefined();
+    expect(inner.record).toHaveBeenCalledTimes(2);
+  });
+
+  it('une erreur du journal remonte comme avant ; le tour est quand même posté', async () => {
+    const inner = journal();
+    inner.record.mockRejectedValueOnce(new Error('mongo'));
+    const post = vi.fn<(message: SlackMessage) => Promise<void>>(async () => {});
+    await expect(withFeed(inner, post, 'PROD').record(entry())).rejects.toThrow('mongo');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('un refus avant le modèle se poste une fois par compte, raison et heure', async () => {
+    const inner = journal();
+    const post = vi.fn<(message: SlackMessage) => Promise<void>>(async () => {});
+    const feed = withFeed(inner, post, 'PROD');
+    const blocked = entry({ result: 'blocked', code: 'quota_hour' });
+    await feed.recordBlocked(blocked);
+    await feed.recordBlocked({ ...blocked, at: new Date('2026-11-09T10:59:00Z') });
+    await feed.recordBlocked({ ...blocked, code: 'quota_day' });
+    await feed.recordBlocked({ ...blocked, userId: 'autre' });
+    await feed.recordBlocked({ ...blocked, at: new Date('2026-11-09T11:00:00Z') });
+    expect(inner.recordBlocked).toHaveBeenCalledTimes(5);
+    expect(post).toHaveBeenCalledTimes(4);
+  });
+
+  it('une annulation se poste ; une modification appliquée, non (issue attendue d’un tour à commandes)', async () => {
+    const inner = journal();
+    const post = vi.fn<(message: SlackMessage) => Promise<void>>(async () => {});
+    const feed = withFeed(inner, post, 'PROD');
+    await feed.mark('u', 'r', 'appliedAt', AT);
+    expect(post).not.toHaveBeenCalled();
+    await feed.mark('u', 'r', 'undoneAt', AT);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(inner.mark).toHaveBeenCalledTimes(2);
+  });
+});

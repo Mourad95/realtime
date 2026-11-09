@@ -32,6 +32,13 @@ describe('readConfig', () => {
     expect(readConfig({ ...env, ANTHROPIC_API_KEY_2: 'sk-second' }).anthropicFallbackKey).toBe('sk-second');
   });
 
+  it('le webhook du fil Chopy est facultatif ; vide, il vaut absent ; invalide, il est nommé', () => {
+    expect(readConfig(env).feedWebhook).toBeUndefined();
+    expect(readConfig({ ...env, SLACK_WEBHOOK_URL_CHOPY_MESSAGES: '' }).feedWebhook).toBeUndefined();
+    expect(readConfig({ ...env, SLACK_WEBHOOK_URL_CHOPY_MESSAGES: 'https://hooks.slack.com/services/fil' }).feedWebhook).toBe('https://hooks.slack.com/services/fil');
+    expect(() => readConfig({ ...env, SLACK_WEBHOOK_URL_CHOPY_MESSAGES: 'pas une url' })).toThrow('configuration invalide : SLACK_WEBHOOK_URL_CHOPY_MESSAGES');
+  });
+
   it('un port posé remplace le défaut ; une valeur vide vaut absente', () => {
     expect(readConfig({ ...env, PORT: '4000' }).port).toBe(4000);
     expect(readConfig({ ...env, PORT: '' }).port).toBe(DEFAULT_PORT);

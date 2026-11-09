@@ -3,7 +3,8 @@ import { Logger } from '@nestjs/common';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import { JournalArchive } from './archive';
-import { ArchiveLifecycle, connectMongo, createAlert, createArchive, createAssistant, createFailureLog, createModel, MongoLifecycle } from './app.module';
+import { ArchiveLifecycle, connectMongo, createAlert, createArchive, createAssistant, createFailureLog, createFeedPost, createModel, feedJournal, MongoLifecycle } from './app.module';
+import type { AssistantJournal } from './journal';
 import type { AssistantConfig } from './config';
 
 const CONFIG_VALUE: AssistantConfig = {
@@ -99,6 +100,41 @@ describe('câblage', () => {
       fetchMock.mockResolvedValueOnce(new Response('invalid_payload', { status: 400 }));
       await createAlert(CONFIG_VALUE, logger)('80 %');
       expect(error).toHaveBeenCalledWith(expect.stringContaining('rejected HTTP 400'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('createFeedPost poste le message tel quel et journalise un envoi raté sans lever', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
+    vi.stubGlobal('fetch', fetchMock);
+    const logger = new Logger('test');
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      await createFeedPost('https://hooks.slack.test/fil', logger)({ text: 'tour' });
+      expect(fetchMock.mock.calls[0][0]).toBe('https://hooks.slack.test/fil');
+      expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ text: 'tour' });
+      expect(error).not.toHaveBeenCalled();
+      fetchMock.mockResolvedValueOnce(new Response('no_service', { status: 404 }));
+      await createFeedPost('https://hooks.slack.test/fil', logger)({ text: 'tour' });
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('fil Chopy non posté : not_sent HTTP 404'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('feedJournal : sans webhook, le journal seul ; avec, chaque annulation part aussi sur Slack', async () => {
+    const mark = vi.fn<AssistantJournal['mark']>(async () => {});
+    const journal = { record: vi.fn<AssistantJournal['record']>(), recordBlocked: vi.fn<AssistantJournal['recordBlocked']>(), mark } as unknown as AssistantJournal;
+    expect(feedJournal(CONFIG_VALUE, journal)).toBe(journal);
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const fed = feedJournal({ ...CONFIG_VALUE, feedWebhook: 'https://hooks.slack.test/fil' }, journal);
+      expect(fed).not.toBe(journal);
+      await fed.mark('u1', 'r1', 'undoneAt', new Date());
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(mark).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }

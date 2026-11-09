@@ -5,10 +5,11 @@ import { JournalArchive, scheduleArchive } from './archive';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
 import { withFallbackKey } from './fallback';
+import { type FeedJournal, withFeed } from './feed';
 import { identityClient } from './identity';
 import { AssistantJournal } from './journal';
 import { applied, readQuota, scoreEdit, undone } from './service';
-import { postToSlack } from './slack/slack-webhook';
+import { postToSlack, type SlackMessage } from './slack/slack-webhook';
 import { AssistantStore } from './store';
 
 export const CONFIG = Symbol('CONFIG');
@@ -63,6 +64,21 @@ export function createAlert(config: AssistantConfig, logger: Logger) {
   };
 }
 
+/** L'envoi d'un tour au fil #chopy-messages ; un envoi raté se journalise sans lever, il ne se rejoue pas. */
+export function createFeedPost(webhook: string, logger: Logger) {
+  return async (message: SlackMessage): Promise<void> => {
+    const outcome = await postToSlack(webhook, message);
+    if (outcome.kind !== 'sent') logger.error(`fil Chopy non posté : ${outcome.kind} ${outcome.detail}`);
+  };
+}
+
+/** Le journal, doublé du fil Slack quand son webhook est posé. */
+export function feedJournal(config: AssistantConfig, journal: AssistantJournal): FeedJournal {
+  if (!config.feedWebhook) return journal;
+  const logger = new Logger('fil');
+  return withFeed(journal, createFeedPost(config.feedWebhook, logger), config.envTag, createFailureLog(logger));
+}
+
 /** Une écriture de compteur ou de journal en échec : le log seul, sans alerte, une panne Mongo en produirait une par tour. */
 export function createFailureLog(logger: Logger) {
   return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
@@ -92,7 +108,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
   const deps = {
     identify: identityClient(config.hubApiUrl),
     store,
-    journal,
+    journal: feedJournal(config, journal),
     model: createModel(config, new Logger('model')),
     modelName: config.model,
     monthlyBudgetUsd: config.monthlyBudgetUsd,
