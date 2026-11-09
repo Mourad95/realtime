@@ -134,13 +134,17 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
   return lines.join('\n');
 }
 
+/** La question rendue : texte libre de l'ancien catalogue, sinon celle que porte le code `missing`. */
+const questionOf = (entry: JournalEntry): string =>
+  entry.question ? clean(entry.question, REQUEST_MAX) : (CLARIFY_QUESTIONS[entry.code ?? ''] ?? reasonOf(entry.code));
+
 /** Ce que Chopy a rendu, selon l'issue du tour. */
 function outcomeOf(entry: JournalEntry): string {
   switch (entry.result) {
     case 'commands':
       return commandLines(entry);
     case 'clarify':
-      return entry.question ? `Chopy : « ${clean(entry.question, REQUEST_MAX)} »` : `Chopy : « ${CLARIFY_QUESTIONS[entry.code ?? ''] ?? reasonOf(entry.code)} »`;
+      return `Chopy : « ${questionOf(entry)} »`;
     case 'invalid':
       return entry.calls ? `Appels rejetés : ${clean(entry.calls, CALLS_MAX)}` : 'Appels rejetés.';
     case 'refusal':
