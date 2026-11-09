@@ -102,8 +102,19 @@ stages:
               # le cache d'outils de l'agent ; PNPM_NO_MODIFY_PATH laisse le shell du poste.
               export PNPM_HOME="$(Agent.ToolsDirectory)/pnpm/${PNPM_VERSION}"
               if [ "$(cd / && "$PNPM_HOME/bin/pnpm" -v 2>/dev/null)" != "$PNPM_VERSION" ]; then
-                curl -fsSL https://get.pnpm.io/install.sh \
-                  | env PNPM_VERSION="$PNPM_VERSION" PNPM_NO_MODIFY_PATH=1 sh -
+                # Script autonome de pnpm épinglé (ADR-0046) : commit de github.com/pnpm/get et sha256
+                # vérifié avant exécution ; le script vérifie ensuite la signature npm du paquet.
+                PNPM_GET_COMMIT=7c26e549143daf5cf072a38c428170ad8eccaf2d
+                PNPM_GET_SHA256=53d3ad6ef67d49d6951f3326bd3180e5c504c8f695bcdf73bb61ec7a4d4c9407
+                PNPM_GET_SH="$(mktemp)"
+                curl -fsSL "https://raw.githubusercontent.com/pnpm/get/${PNPM_GET_COMMIT}/install.sh" -o "$PNPM_GET_SH"
+                PNPM_GET_RECU="$( (sha256sum "$PNPM_GET_SH" 2>/dev/null || shasum -a 256 "$PNPM_GET_SH") | cut -d' ' -f1)"
+                if [ "$PNPM_GET_RECU" != "$PNPM_GET_SHA256" ]; then
+                  echo "install.sh de pnpm : sha256 ${PNPM_GET_RECU}, attendu ${PNPM_GET_SHA256}" >&2
+                  exit 1
+                fi
+                env PNPM_VERSION="$PNPM_VERSION" PNPM_NO_MODIFY_PATH=1 sh "$PNPM_GET_SH"
+                rm -f "$PNPM_GET_SH"
               fi
               echo "##vso[task.prependpath]$PNPM_HOME/bin"
             displayName: "Setup pnpm (version depuis package.json)"
