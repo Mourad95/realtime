@@ -137,9 +137,16 @@ function scopeOf(target: Target): string {
   return target.fromBar === undefined ? ` ${valueOf(target.scope)}` : rangeOf(target.fromBar, target.toBar);
 }
 
+/** Les hauteurs (MIDI) visées : une plage, ou une seule borne. */
+function pitchesOf(from: number | undefined, to: number | undefined): string {
+  if (from === undefined && to === undefined) return '';
+  if (to === undefined) return `hauteurs ≥ ${valueOf(from)}`;
+  return from === undefined ? `hauteurs ≤ ${valueOf(to)}` : `hauteurs ${valueOf(from)}–${valueOf(to)}`;
+}
+
 /** Ce qui restreint toute portée du roll : la piste, la plage de hauteurs (MIDI), la pièce de batterie. */
 function filtersOf({ scope, track, fromPitch, toPitch, piece }: Target): string[] {
-  const pitches = fromPitch === undefined && toPitch === undefined ? '' : `hauteurs ${valueOf(fromPitch)}–${valueOf(toPitch)}`;
+  const pitches = pitchesOf(fromPitch, toPitch);
   return [track !== undefined && scope !== 'track' && `piste ${valueOf(track)}`, pitches, piece !== undefined && `pièce ${valueOf(piece)}`].filter(
     (item): item is string => Boolean(item),
   );
