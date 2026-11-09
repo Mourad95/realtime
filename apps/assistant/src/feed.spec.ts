@@ -118,6 +118,18 @@ describe('turnMessage', () => {
     expect(JSON.stringify(message)).not.toMatch(/&a?m?p?…|&l?t?…/);
   });
 
+  it('une demande de mille lignes tient dans son bloc', () => {
+    const message = turnMessage(entry({ request: 'a\n'.repeat(1500) }), 'PROD');
+    for (const block of message.blocks as { text?: { text: string } }[]) expect(block.text?.text.length ?? 0).toBeLessThanOrEqual(3000);
+  });
+
+  it('un contexte démesuré se coupe, une raison absente se dit', () => {
+    const message = turnMessage(entry({ shape: { measures: 1, parts: Array.from({ length: 400 }, () => 'contrebasse'), selection: null, notesSent: 0 } }), 'PROD');
+    const context = (message.blocks as { elements?: { text: string }[] }[])[2]?.elements?.[0]?.text ?? '';
+    expect(context.length).toBeLessThanOrEqual(3000);
+    expect(textOf(turnMessage(entry({ result: 'clarify', code: undefined, commands: undefined, answer: undefined }), 'PROD'))).toContain('Raison : non précisée');
+  });
+
   it('une très longue demande se coupe', () => {
     const message = turnMessage(entry({ request: 'x'.repeat(5000) }), 'PROD');
     expect(textOf(message).length).toBeLessThan(4000);
@@ -195,7 +207,8 @@ describe('withFeed', () => {
     await feed.mark('u', 'r', 'appliedAt', AT);
     expect(post).not.toHaveBeenCalled();
     await feed.mark('u', 'r', 'undoneAt', AT);
+    await feed.mark('u', 'r', 'undoneAt', AT);
     expect(post).toHaveBeenCalledTimes(1);
-    expect(inner.mark).toHaveBeenCalledTimes(2);
+    expect(inner.mark).toHaveBeenCalledTimes(3);
   });
 });

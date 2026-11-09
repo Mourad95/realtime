@@ -24,6 +24,7 @@ const PARAMS_MAX = 120;
 const CALLS_MAX = 300;
 /** Le texte d'un bloc `section` : 3 000 caractères au plus (docs.slack.dev, « Section block »). */
 const SECTION_MAX = 2900;
+const UNDONE_MAX = 10_000;
 
 const HEADLINES: Record<JournalResult, string> = {
   commands: '✏️ Chopy a modifié la partition',
@@ -57,14 +58,18 @@ const decimal = (value: number, digits: number): string => value.toFixed(digits)
 const plural = (count: number, one: string, many: string): string => `${count} ${count > 1 ? many : one}`;
 const prefixOf = (envTag: EnvTag): string => (envTag === 'PROD' ? '' : `[${envTag}] `);
 
+/** Chaque ligne citée prend deux caractères de plus : la citation entière se recoupe au bloc. */
 const quote = (request: string): string =>
-  clean(request, REQUEST_MAX)
-    .split('\n')
-    .map((line) => `> ${line}`)
-    .join('\n');
+  clip(
+    clean(request, REQUEST_MAX)
+      .split('\n')
+      .map((line) => `> ${line}`)
+      .join('\n'),
+    SECTION_MAX - 100,
+  );
 
 const reasonOf = (reason: string | undefined): string => {
-  if (!reason) return '';
+  if (!reason) return 'non précisée';
   return REASONS[reason] ? `${REASONS[reason]} (${code(reason)})` : code(reason);
 };
 
@@ -156,7 +161,7 @@ function messageOf(entry: JournalEntry, envTag: EnvTag): SlackMessage {
     blocks: [
       { type: 'section', text: { type: 'mrkdwn', text: `*${prefix}${HEADLINES[entry.result]}*\n${quote(entry.request)}` } },
       { type: 'section', text: { type: 'mrkdwn', text: clip(outcomeOf(entry), SECTION_MAX) || '—' } },
-      { type: 'context', elements: [{ type: 'mrkdwn', text: contextOf(entry) }] },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: clip(contextOf(entry), SECTION_MAX) }] },
     ],
   };
 }
@@ -172,6 +177,17 @@ export const undoneMessage = (userId: string, requestId: string, envTag: EnvTag)
 });
 
 /** La clé d'un refus au journal (`AssistantJournal.recordBlocked`) : compte, raison, heure UTC. Oubliée à l'heure suivante. */
+/** Une annulation ne se poste qu'une fois par demande : un rejeu du front ne la répète pas. Oubli au-delà de 10 000. */
+function undoneOnce() {
+  const seen = new Set<string>();
+  return (requestId: string): boolean => {
+    if (seen.has(requestId)) return false;
+    if (seen.size >= UNDONE_MAX) seen.clear();
+    seen.add(requestId);
+    return true;
+  };
+}
+
 function blockedOnce() {
   let hour = '';
   const seen = new Set<string>();
@@ -194,6 +210,7 @@ function blockedOnce() {
  */
 export function withFeed(journal: FeedJournal, post: (message: SlackMessage) => Promise<unknown>, envTag: EnvTag, log: (what: string, error: unknown) => void = () => {}): FeedJournal {
   const first = blockedOnce();
+  const firstUndo = undoneOnce();
   const send = (build: () => SlackMessage): void => {
     try {
       post(build()).catch((error: unknown) => log('fil Chopy non posté', error));
@@ -211,7 +228,7 @@ export function withFeed(journal: FeedJournal, post: (message: SlackMessage) => 
       return journal.recordBlocked(entry);
     },
     mark: (userId, requestId, field, now) => {
-      if (field === 'undoneAt') send(() => undoneMessage(userId, requestId, envTag));
+      if (field === 'undoneAt' && firstUndo(requestId)) send(() => undoneMessage(userId, requestId, envTag));
       return journal.mark(userId, requestId, field, now);
     },
   };
