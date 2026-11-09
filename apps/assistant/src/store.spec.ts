@@ -75,10 +75,10 @@ describe('AssistantStore', () => {
   });
 
   it('quota par plan, remis à zéro avec les crédits de transcription', async () => {
-    expect(MONTHLY).toEqual({ free: 10, solo: 100, galaxy: 500, universe: 2000 });
+    expect(MONTHLY).toEqual({ free: 10, solo: 50, galaxy: 500, universe: 2000 });
     const RECHARGE = '2026-11-18T09:30:00.000Z';
     const { store } = setup();
-    expect(await store.quota('u', 'solo', RECHARGE, NOW)).toEqual({ plan: 'solo', limit: 100, used: 0, renewsAt: RECHARGE });
+    expect(await store.quota('u', 'solo', RECHARGE, NOW)).toEqual({ plan: 'solo', limit: 50, used: 0, renewsAt: RECHARGE });
     await store.reserve('u', 'solo', RECHARGE, NOW);
     await store.reserve('u', 'solo', RECHARGE, NOW);
     expect(await store.quota('u', 'solo', RECHARGE, NOW)).toMatchObject({ used: 2 });

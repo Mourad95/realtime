@@ -8,7 +8,7 @@ import type { Collection, Db } from 'mongodb';
  */
 
 /** Modifications Chopy par mois et par plan (spec §7.1, maquette v2 §4 bis). */
-export const MONTHLY = { free: 10, solo: 100, galaxy: 500, universe: 2000 } as const;
+export const MONTHLY = { free: 10, solo: 50, galaxy: 500, universe: 2000 } as const;
 /** Appels au modèle, tous plans : un script ne vide pas un quota en une soirée. */
 export const HOUR_MAX = 30;
 export const DAY_MAX = 100;
