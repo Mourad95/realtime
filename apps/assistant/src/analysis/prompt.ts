@@ -60,11 +60,7 @@ const template = (surface: Surface) => [ROLE[surface], NOTATION[surface], FACTS,
  * éditeur » (banc du front, 15:56Z), faux à l'écran puisque l'Édition vient de l'écrire.
  */
 export const AFTER_EDIT =
-  'Chopy has already made, in a separate step, the change this message asks for. Answer only the question the message also asks, about the notes above, and say nothing about the change: neither that it was made, nor that it was not, nor that you cannot make it.';
-
-/** La version des consignes, canari exclu, consigne d'après modification comprise : elle ne change qu'avec le texte. */
-const version = (surface: Surface) => fingerprint(`${template(surface)}\n${AFTER_EDIT}`);
-export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: version('score'), roll: version('roll') };
+  'Chopy has already made, in a separate step, the change this message asks for, so reroute edit does not apply to this message. Answer only the question the message also asks, about the notes above, and say nothing about the change: neither that it was made, nor that it was not, nor that you cannot make it.';
 
 export const analysisInstructions = (surface: Surface, canary: string = CANARY): string => template(surface).replace(CANARY_SLOT, () => canary);
 
@@ -132,7 +128,13 @@ export const ANALYSIS_SCHEMA = closed({ reply: { anyOf: [...ANSWERS, closed({ re
 
 /**
  * Après une modification (`AFTER_EDIT`), la sortie structurée retire le renvoi : la consigne seule laissait 4 demandes
- * sur 10 en `reroute edit` (banc `afterEdit.run.test.ts` du front, 2026-11-10 15:52Z). Le schéma est hors du préfixe en
- * cache (`anthropic.ts`, `output_config.format`).
+ * sur 10 en `reroute edit` (banc `afterEdit.run.test.ts` du front, 2026-11-10 15:52Z). Changer de format invalide le
+ * cache des consignes et du morceau (« setting or changing a structured-output format », guide du cache d'Anthropic) :
+ * un tour `afterEdit` relit le préfixe au tarif d'écriture, et la question suivante aussi. Accepté : la puce ne sert
+ * qu'après une demande mixte, rare au regard des questions simples.
  */
 export const ANALYSIS_SCHEMA_AFTER_EDIT = closed({ reply: { anyOf: ANSWERS } });
+
+/** La version des consignes, canari exclu : leur texte, la consigne d'après modification et les deux formats de sortie. */
+const version = (surface: Surface) => fingerprint([template(surface), AFTER_EDIT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n'));
+export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: version('score'), roll: version('roll') };

@@ -68,7 +68,7 @@ function parse(raw: unknown): Failure | { body: AnalyzeBody } {
 const given = <T extends Record<string, unknown>>(fields: T): Partial<T> => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
 
 function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<AnalyzeBody>): EntryBase {
-  const { requestId, turnId, conversationId, lang, app, history } = body;
+  const { requestId, turnId, conversationId, lang, app, history, afterEdit } = body;
   return {
     at: now,
     userId: identity.userId,
@@ -79,7 +79,7 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<AnalyzeBody>):
     model: deps.modelName,
     shape: body.surface === 'roll' ? rollShapeOf(body.context) : shapeOf(body.context),
     request: body.question,
-    ...given({ turnId, conversationId, lang, app }),
+    ...given({ turnId, conversationId, lang, app, afterEdit }),
   };
 }
 

@@ -49,6 +49,17 @@ describe('scoreAnalyze', () => {
     await scoreAnalyze(plain.all, body(), 'cookie');
     expect(plain.complete.mock.calls[0]![0].turn).not.toContain(AFTER_EDIT);
     expect(plain.complete.mock.calls[0]![0].text.schema).toBe(ANALYSIS_SCHEMA);
+    expect(after.journal.record).toHaveBeenCalledWith(expect.objectContaining({ afterEdit: true }));
+    expect(plain.journal.record.mock.calls[0]![0]).not.toHaveProperty('afterEdit');
+  });
+
+  it('après une modification sur le roll : même consigne, même format sans renvoi', async () => {
+    const { all, complete } = replying({ say: 'La mineur.', bars: [] });
+    await scoreAnalyze(all, body({ surface: 'roll', context: ROLL, question: 'Monte tout d un ton et dis-moi la tonalité', afterEdit: true }), 'cookie');
+    const sent = complete.mock.calls[0]![0];
+    expect(sent.catalog).toMatch(/^<roll>/);
+    expect(sent.turn).toContain(`</question>\n${AFTER_EDIT}\n`);
+    expect(sent.text.schema).toBe(ANALYSIS_SCHEMA_AFTER_EDIT);
   });
 
   it.each([false, 'true', 1])('afterEdit %j : corps refusé, sans appel au modèle', async (afterEdit) => {
