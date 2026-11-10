@@ -1,0 +1,133 @@
+{
+  "requests": [
+    {
+      "sha256": "abc5b8424695f03edf03c437fd0d26d1c59299c68e4d4563f0c884cf479def39",
+      "length": 34792
+    }
+  ],
+  "outcome": {
+    "status": 200,
+    "body": {
+      "commands": [
+        {
+          "command": "delete",
+          "target": {
+            "scope": "track",
+            "track": 2
+          },
+          "params": {}
+        }
+      ],
+      "quota": {
+        "plan": "free",
+        "limit": 10,
+        "used": 3,
+        "renewsAt": "2026-12-01T00:00:00.000Z"
+      }
+    }
+  },
+  "store": {
+    "spent": [
+      [
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "blocked": [
+      [
+        "u1",
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "throttle": [
+      [
+        "u1",
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "reserve": [
+      [
+        "u1",
+        "free",
+        null,
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "releaseSlot": [
+      [
+        "u1",
+        null,
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "remember": [
+      [
+        {
+          "userId": "u1",
+          "plan": "free",
+          "support": false,
+          "renewsAt": null
+        },
+        {
+          "requestId": "0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f",
+          "request": "baisse la piste 2"
+        },
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "spend": [
+      [
+        0.00015925,
+        "2026-11-05T10:00:00.000Z",
+        40
+      ]
+    ]
+  },
+  "journal": {
+    "record": [
+      [
+        {
+          "at": "2026-11-05T10:00:00.000Z",
+          "userId": "u1",
+          "requestId": "0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f",
+          "history": 0,
+          "plan": "free",
+          "catalogVersion": "27867157",
+          "model": "claude-haiku-5-5",
+          "shape": {
+            "measures": 12,
+            "parts": [
+              "gm-0",
+              "gm-2",
+              "gm-24",
+              "gm-33",
+              "gm-48",
+              "gm-88",
+              "drums"
+            ],
+            "selection": {
+              "notes": 14,
+              "measures": 5
+            },
+            "notesSent": 0
+          },
+          "request": "baisse la piste 2",
+          "latencyMs": 250,
+          "prefix": "d78c175dfd3f",
+          "usage": {
+            "input": 600,
+            "cacheRead": 2300,
+            "cacheWrite": 10,
+            "output": 150
+          },
+          "costUsd": 0.00015925,
+          "result": "commands",
+          "commands": [
+            "delete"
+          ],
+          "answer": "[{\"command\":\"delete\",\"target\":{\"scope\":\"track\",\"track\":2},\"params\":{}}]"
+        }
+      ]
+    ]
+  },
+  "alert": []
+}
