@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scoreEdit } from './service';
-import { body, deps } from '../test/service-deps';
+import { body, deps, REQUEST_ID } from '../test/service-deps';
 
 /**
  * Le débit (`store.ts`, `HOUR_MAX`, `DAY_MAX`) compte les demandes, pas les appels au modèle : un message coûte jusqu'à
@@ -19,5 +19,20 @@ describe('débit par demande', () => {
     store.claimRetry.mockResolvedValue(false);
     expect((await scoreEdit(all, body({ retry }), 'c')).status).toBe(429);
     expect(store.throttle).toHaveBeenCalledTimes(1);
+  });
+
+  it('un nouvel essai qui ne modifie rien prend un débit pour rendre son droit : rendu sans compter, il repartirait sans fin', async () => {
+    const refuse = [{ name: 'refuse', input: { params: { reason: 'unsupported' } } }];
+    const retry = { commands: [{ command: 'set_tempo' }], error: 'invalid_params' };
+    const open = deps({ calls: refuse });
+    open.store.claimRetry.mockResolvedValue(true);
+    expect((await scoreEdit(open.all, body({ retry }), 'c')).status).toBe(200);
+    expect(open.store.throttle).toHaveBeenCalledTimes(1);
+    expect(open.store.releaseRetry).toHaveBeenCalledWith('u1', REQUEST_ID);
+    const full = deps({ calls: refuse });
+    full.store.claimRetry.mockResolvedValue(true);
+    full.store.throttle.mockResolvedValue({ reason: 'quota_hour', resetsAt: new Date('2026-11-05T11:00:00Z') });
+    expect((await scoreEdit(full.all, body({ retry }), 'c')).status).toBe(200);
+    expect(full.store.releaseRetry).not.toHaveBeenCalled();
   });
 });

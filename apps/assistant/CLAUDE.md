@@ -37,7 +37,7 @@ dans cet ordre (`apps/assistant/src/service.ts`, `apps/assistant/src/pipeline.ts
    du blocage ; le front l'affiche comme tout 429 ;
 5. plafond mensuel atteint → `503 assistant_paused` ;
 6. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
-7. garde d'abus (60 demandes l'heure, 300 par jour ; un nouvel essai par `claimRetry` et la première capacité d'un tour aiguillé n'en prennent pas) → `429 rate_limited` avec `reason` et `resetsAt` ;
+7. garde d'abus (60 demandes l'heure, 300 par jour ; un nouvel essai par `claimRetry` et la première capacité d'un tour aiguillé n'en prennent pas ; un essai qui ne modifie rien en prend un pour rendre son droit, sinon il repartirait sans fin) → `429 rate_limited` avec `reason` et `resetsAt` ;
 8. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
    échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
