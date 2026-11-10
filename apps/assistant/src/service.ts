@@ -271,13 +271,19 @@ const unchanged = (commands: AssistantCommand[], replied: AssistantCommand[]) =>
 function settled(judged: Judged, body: EditBody): Judged {
   if (body.surface !== 'roll' || !('commands' in judged.reply)) return judged;
   const replied = judged.reply.commands;
-  const writes = replied.some(({ command }) => command === 'write_notes');
-  const retry = body.retry && (WRITE_ONLY.has(body.retry.error) || (body.retry.error === NO_TRACK && writes)) ? body.retry : undefined;
+  const retry = writeRetryOf(body.retry, replied);
   const written = retry ? replied.filter(({ command }) => command !== 'read_notes') : replied;
   if (written.length === 0) return judged;
   const commands = tracksFirst([...carriedOf(retry, written), ...written]).map(sourced);
   if (commands.length > MAX_COMMANDS || unchanged(commands, replied)) return judged;
   return { ...judged, reply: { commands } };
+}
+
+/** La relance qui impose l'écriture : toujours après une lecture, après `NO_TRACK` seulement si la réponse écrit. */
+function writeRetryOf(retry: Retry | undefined, replied: AssistantCommand[]): Retry | undefined {
+  if (!retry) return undefined;
+  if (WRITE_ONLY.has(retry.error)) return retry;
+  return retry.error === NO_TRACK && replied.some(({ command }) => command === 'write_notes') ? retry : undefined;
 }
 
 interface Completed {
