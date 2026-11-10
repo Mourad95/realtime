@@ -12,9 +12,12 @@ import type { Collection, Db } from 'mongodb';
  * compteur (spec 2026-11-10-chopy-analyse-musicale D5).
  */
 export const MONTHLY = { free: 10, solo: 50, galaxy: 500, universe: 2000 } as const;
-/** Appels au modèle, tous plans : un script ne vide pas un quota en une soirée. */
-export const HOUR_MAX = 30;
-export const DAY_MAX = 100;
+/**
+ * Demandes par compte, tous plans : un script ne vide pas un quota en une soirée. Les nouveaux essais n'y comptent pas
+ * (`pipeline.ts`, `throttle`) ; 30 et 100 appels arrêtaient une séance de travail en quelques échanges (2026-11-10).
+ */
+export const HOUR_MAX = 60;
+export const DAY_MAX = 300;
 /** Refus hors sujet dans l'heure qui bloquent le compte (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes). */
 export const OFFENSE_MAX = 5;
 export const BLOCK_MS = 3600_000;
