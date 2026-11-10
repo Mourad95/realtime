@@ -1,16 +1,20 @@
 /**
  * Le message d'une notification Apple ou Google dans #ltm-app-news : le Block
  * Kit de `hub/api` (`services/slackAppNews.js`, `buildPayload`), reproduit
- * champ pour champ. Le fil le remplace quand `ACCOUNT_EVENTS_SINK=queue`.
+ * champ pour champ. Avec `FEED_STORE_EVENTS=true` et hub/api en `queue`
+ * (`notifyAppNews` muet), le fil est le seul à annoncer ces notifications.
  *
- * Deux écarts voulus, parce que le fait n'est pas l'objet de l'annonce :
- * l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
- * compte est absent ou inconnu), et la date du pied est celle de l'écriture
- * du fait, non celle de la réception.
+ * Trois écarts voulus :
+ * - la prod ne porte pas d'étiquette, comme le reste du fil ; un achat sandbox y
+ *   reste marqué `[PREPROD]` ;
+ * - l'e-mail est lu dans `users` au moment de poster (« — » si l'identifiant du
+ *   compte est absent ou inconnu) ;
+ * - la date du pied est celle de l'écriture du fait, non celle de la réception.
  *
  * Une notification orpheline (aucun compte ne porte l'achat) n'avait pas de
- * message : `notifyAppNews` ne l'annonçait pas. Son en-tête le dit.
+ * message : hub/api ne l'annonçait pas. Son en-tête le dit.
  */
+import { envPrefix } from '../config';
 import type { SlackMessage } from '../slack/slack-webhook';
 import { escapeMrkdwn, formatDate, formatLanguage, formatPrice, formatRelativeAge, productLabel, providerLabel, shortId } from './store-event-format';
 import type { StoreEventFact } from './store-event-fact';
@@ -59,7 +63,7 @@ type Field = { type: 'mrkdwn'; text: string };
 const field = (text: string): Field => ({ type: 'mrkdwn', text });
 
 /** Une notification sandbox porte `[PREPROD]` même en prod, comme `getEnvTag`. */
-const envTagOf = (payload: Payload, ctx: StoreMessageContext) => (payload.sandbox ? 'PREPROD' : ctx.envTag);
+const envTagOf = (payload: Payload, ctx: StoreMessageContext): StoreMessageContext['envTag'] => (payload.sandbox ? 'PREPROD' : ctx.envTag);
 
 function cohort(payload: Payload): { suffix: string; color: string | null; field: Field | null } {
   if (!payload.b2b) return { suffix: '', color: null, field: null };
@@ -142,11 +146,12 @@ function brevoBlocks(brevo: NonNullable<Payload['brevo']>): object[] {
   return [{ type: 'divider' }, { type: 'section', text: { type: 'mrkdwn', text: `📝 *Brevo* — ${parts.join(' ')}` } }];
 }
 
-function footer(fact: StoreEventFact, envTag: string): object[] {
+function footer(fact: StoreEventFact, envTag: StoreMessageContext['envTag']): object[] {
   const { payload } = fact;
   const parts = [payload.kind];
   if (payload.subtype) parts.push(payload.subtype);
-  parts.push(formatDate(fact.recordedAt), `uuid ${shortId(payload.externalEventId)}`, `env ${envTag}`);
+  parts.push(formatDate(fact.recordedAt), `uuid ${shortId(payload.externalEventId)}`);
+  if (envTag !== 'PROD') parts.push(`env ${envTag}`);
   return [{ type: 'divider' }, { type: 'context', elements: [{ type: 'mrkdwn', text: parts.join(' · ') }] }];
 }
 
@@ -156,7 +161,7 @@ export function storeEventMessage(fact: StoreEventFact, ctx: StoreMessageContext
   const envTag = envTagOf(payload, ctx);
   const { suffix, color, field: cohortField } = cohort(payload);
   const orphan = payload.orphan ? ' · 🔗 sans compte rattaché' : '';
-  const header = `${meta.emoji} [${envTag}] ${meta.title} · ${providerLabel(payload.store)}${suffix}${orphan}`;
+  const header = `${meta.emoji} ${envPrefix(envTag)}${meta.title} · ${providerLabel(payload.store)}${suffix}${orphan}`;
   const blocks = [
     { type: 'header', text: { type: 'plain_text', text: header, emoji: true } },
     { type: 'divider' },
@@ -165,7 +170,7 @@ export function storeEventMessage(fact: StoreEventFact, ctx: StoreMessageContext
     ...footer(fact, envTag),
   ];
   return {
-    text: `${meta.emoji} [${envTag}] ${meta.title} — ${ctx.email || '(no email)'}`,
+    text: `${meta.emoji} ${envPrefix(envTag)}${meta.title} — ${ctx.email || '(no email)'}`,
     attachments: [{ color: color ?? meta.color, blocks }],
   };
 }

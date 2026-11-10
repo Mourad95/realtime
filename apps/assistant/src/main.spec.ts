@@ -1,0 +1,203 @@
+import 'reflect-metadata';
+import { Logger, Module } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CONFIG } from './app.module';
+import { AssistantController, ASSISTANT, type AppliedHandler, type FeedbackHandler, type QuotaHandler, type RouteHandler, type ScoreAnalyzeHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
+import { MAX_TOKENS } from './anthropic';
+import { NOTES_ENTRIES } from './context/context';
+import { BODY_LIMIT, bootstrap, buildApp } from './main';
+import { bodySchema } from './service';
+
+/**
+ * Le plus gros corps valide : chaque champ à la borne du schéma, en caractères de trois octets là où le schéma compte des
+ * caractères, notes lues au plafond, et une écriture de MAX_TOKENS jetons (4 caractères chacun) dans la relance comme
+ * dans chacun des deux tours d'historique.
+ */
+function largestBody() {
+  const wide = (length: number) => '音'.repeat(length);
+  const ascii = (length: number) => 'x'.repeat(length);
+  const write = [{ command: 'write_notes', params: { part: 1, staff: 1, bars: [{ measure: 1, notes: ascii(MAX_TOKENS * 4) }] } }];
+  const bar = `${Array.from({ length: 7 }, (_, index) => `${index + 1}@${index + 1}:C4/q`).join(' ')} …`;
+  const part = { name: wide(200), type: ascii(16), clefs: Array(4).fill(ascii(16)), tab: { mode: ascii(16), tuning: ascii(64), capo: 24 }, hidden: false, added: true };
+  const context = {
+    title: wide(200),
+    composer: wide(200),
+    time: { beats: 64, beatType: 64 },
+    tempo: { bpm: 1000, beatUnit: ascii(16), dotted: false },
+    keyFifths: -7,
+    measureCount: 10_000,
+    parts: Array(64).fill(part),
+    selection: { notes: 1_000_000, fromMeasure: 10_000, toMeasure: 10_000, parts: Array(64).fill(64) },
+    notes: Array.from({ length: NOTES_ENTRIES }, () => ({ measure: 10_000, part: 64, staff: 4, text: bar })),
+  };
+  const history = Array.from({ length: 2 }, () => ({ request: wide(300), commands: write }));
+  const journal = { conversationId: '00000000-0000-4000-8000-000000000001', lang: 'zh-Hant', app: ascii(32) };
+  return { catalogVersion: '0123abcd', partKinds: Array(64).fill(ascii(32)), context, history, request: wide(300), requestId: '00000000-0000-4000-8000-000000000000', retry: { commands: write, error: 'write_refused_write_real_notes_that_fit_each_bar' }, ...journal };
+}
+
+const handle = vi.fn<ScoreEditHandler>();
+const quota = vi.fn<QuotaHandler>();
+const applied = vi.fn<AppliedHandler>();
+const undone = vi.fn<UndoneHandler>();
+const scoreAnalyze = vi.fn<ScoreAnalyzeHandler>();
+const route = vi.fn<RouteHandler>();
+const feedback = vi.fn<FeedbackHandler>();
+
+// Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
+class TestModule {}
+Module({
+  controllers: [AssistantController],
+  providers: [
+    { provide: CONFIG, useValue: { port: 0 } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route, feedback } },
+  ],
+})(TestModule);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  handle.mockReset();
+  quota.mockReset();
+  applied.mockReset();
+  undone.mockReset();
+  scoreAnalyze.mockReset();
+  route.mockReset();
+  feedback.mockReset();
+});
+
+describe('application', () => {
+  it('expose /health', async () => {
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'GET', url: '/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ status: 'ok' });
+    await app.close();
+  });
+
+  it('POST score-edit rend le statut et le corps du service, cookie relayé', async () => {
+    handle.mockResolvedValue({ status: 503, body: { error: 'assistant_paused' } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { cookie: 'token=abc' }, payload: { request: 'x' } });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: 'assistant_paused' });
+    expect(handle).toHaveBeenCalledWith({ request: 'x' }, 'token=abc');
+    await app.close();
+  });
+
+  it('POST score-analyze rend le statut et le corps du service, cookie relayé', async () => {
+    scoreAnalyze.mockResolvedValue({ status: 503, body: { error: 'assistant_unavailable' } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-analyze', headers: { cookie: 'token=abc' }, payload: { question: 'x' } });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: 'assistant_unavailable' });
+    expect(scoreAnalyze).toHaveBeenCalledWith({ question: 'x' }, 'token=abc');
+    expect(handle).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('POST route rend le statut et le corps de l’aiguilleur, cookie relayé', async () => {
+    route.mockResolvedValue({ status: 429, body: { error: 'rate_limited', reason: 'quota_hour', resetsAt: '2026-11-05T11:00:00.000Z' } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/route', headers: { cookie: 'token=abc' }, payload: { request: 'x' } });
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toEqual({ error: 'rate_limited', reason: 'quota_hour', resetsAt: '2026-11-05T11:00:00.000Z' });
+    expect(route).toHaveBeenCalledWith({ request: 'x' }, 'token=abc');
+    expect(handle).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('GET quota rend le compteur du service, cookie relayé', async () => {
+    const body = { plan: 'solo' as const, limit: 100, used: 37, renewsAt: '2026-11-18T09:30:00.000Z' };
+    quota.mockResolvedValue({ status: 200, body });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'GET', url: '/api/assistant/quota', headers: { cookie: 'token=abc' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual(body);
+    expect(quota).toHaveBeenCalledWith('token=abc');
+    await app.close();
+  });
+
+  it('POST applied rend le statut et la jauge du service, cookie relayé', async () => {
+    const body = { plan: 'solo' as const, limit: 100, used: 38, renewsAt: '2026-11-18T09:30:00.000Z' };
+    applied.mockResolvedValue({ status: 200, body });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/applied', headers: { cookie: 'token=abc' }, payload: { requestId: 'r1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual(body);
+    expect(applied).toHaveBeenCalledWith({ requestId: 'r1' }, 'token=abc');
+    await app.close();
+  });
+
+  it('POST undone rend le statut du service, cookie relayé', async () => {
+    undone.mockResolvedValue({ status: 200, body: {} });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/undone', headers: { cookie: 'token=abc' }, payload: { requestId: 'r1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({});
+    expect(undone).toHaveBeenCalledWith({ requestId: 'r1' }, 'token=abc');
+    await app.close();
+  });
+
+  it('POST feedback rend le statut et le corps du service, cookie relayé', async () => {
+    feedback.mockResolvedValue({ status: 200, body: { recorded: true } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/feedback', headers: { cookie: 'token=abc' }, payload: { requestId: 'r1', vote: 'up' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ recorded: true });
+    expect(feedback).toHaveBeenCalledWith({ requestId: 'r1', vote: 'up' }, 'token=abc');
+    await app.close();
+  });
+
+  it("laisse passer une relance de cinq réécritures de seize mesures, contexte en plus", async () => {
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ request: 'x'.repeat(5 * 16 * 400 + 6000) }) });
+    expect(res.statusCode).not.toBe(413);
+    await app.close();
+  });
+
+  it("laisse passer le plus gros corps que le schéma admet : contexte, notes, relance et historique à leurs bornes", async () => {
+    const body = largestBody();
+    expect(bodySchema.safeParse(body).success).toBe(true);
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify(body) });
+    expect(res.statusCode).not.toBe(413);
+    await app.close();
+  });
+
+  it('refuse un corps au-delà de la borne sans appeler le service', async () => {
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/score-edit', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ request: 'x'.repeat(BODY_LIMIT) }) });
+    expect(res.statusCode).toBe(413);
+    expect(handle).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('un arrêt (SIGTERM) laisse finir la demande en vol, puis ferme sa connexion keep-alive : l\'arrêt aboutit', async () => {
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => (started = resolve));
+    handle.mockImplementation(async () => {
+      started();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { status: 503, body: { error: 'assistant_paused' } };
+    });
+    const app = await buildApp(TestModule);
+    await app.listen(0, '127.0.0.1');
+    const response = fetch(`${await app.getUrl()}/api/assistant/score-edit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request: 'x' }) });
+    await inFlight;
+    const closing = app.close();
+    const res = await response;
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'assistant_paused' });
+    await closing;
+  });
+
+  it('bootstrap sort en 1 sur une configuration absente, en ne nommant que les variables', async () => {
+    vi.stubEnv('MONGO_URI', '');
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const fatal = vi.spyOn(Logger.prototype, 'fatal').mockImplementation(() => {});
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    await bootstrap();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(fatal).toHaveBeenCalledWith(expect.stringContaining('MONGO_URI'));
+  });
+});

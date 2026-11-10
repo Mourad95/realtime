@@ -1,0 +1,82 @@
+{
+  "requests": [
+    {
+      "sha256": "8a1e82c92124a7430beefa8917aab45b5b43fd6cfc05ef80a8aa208e851ccd22",
+      "length": 37044
+    }
+  ],
+  "outcome": {
+    "status": 503,
+    "body": {
+      "error": "assistant_unavailable"
+    }
+  },
+  "store": {
+    "spent": [
+      [
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "blocked": [
+      [
+        "u1",
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "throttle": [
+      [
+        "u1",
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "reserve": [
+      [
+        "u1",
+        "free",
+        null,
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "releaseSlot": [
+      [
+        "u1",
+        null,
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ]
+  },
+  "journal": {
+    "record": [
+      [
+        {
+          "at": "2026-11-05T10:00:00.000Z",
+          "userId": "u1",
+          "requestId": "0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f",
+          "history": 0,
+          "plan": "free",
+          "catalogVersion": "8b3343ec",
+          "model": "claude-haiku-5-5",
+          "shape": {
+            "measures": 65,
+            "parts": [
+              "gtrA"
+            ],
+            "selection": {
+              "notes": 3,
+              "measures": 1
+            },
+            "notesSent": 0
+          },
+          "request": "tempo 90",
+          "latencyMs": 250,
+          "prefix": "5c3b58ebad00",
+          "usage": null,
+          "costUsd": 0,
+          "result": "provider_error",
+          "code": "HTTP 400"
+        }
+      ]
+    ]
+  },
+  "alert": []
+}

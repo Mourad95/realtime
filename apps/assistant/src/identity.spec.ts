@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import type { FetchLike } from './anthropic';
+import { identityClient } from './identity';
+
+const user = { userId: 'u1', plan: 'galaxy', support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
+
+function fake(response: Response | Error) {
+  const sent: { url: string; init: RequestInit }[] = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    sent.push({ url, init });
+    if (response instanceof Error) throw response;
+    return response;
+  };
+  return { sent, identify: identityClient('http://hub/api', fetchImpl) };
+}
+
+describe('identityClient', () => {
+  it('relaie le cookie au HUB et rend l’identité', async () => {
+    const { sent, identify } = fake(Response.json(user));
+    expect(await identify('session=abc')).toEqual({ kind: 'user', identity: user });
+    expect(sent[0]!.url).toBe('http://hub/api/v1/assistant/identity');
+    expect(sent[0]!.init.headers).toEqual({ cookie: 'session=abc', accept: 'application/json' });
+    expect(sent[0]!.init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('les quatre plans du quota ; sans recharge, renewsAt nul', async () => {
+    for (const plan of ['free', 'solo', 'galaxy', 'universe']) {
+      const identity = { ...user, plan, renewsAt: null };
+      expect(await fake(Response.json(identity)).identify('c')).toEqual({ kind: 'user', identity });
+    }
+  });
+
+  it('sans cookie, ou cookie refusé (401) : anonyme, sans appel inutile', async () => {
+    const none = fake(Response.json(user));
+    expect(await none.identify(undefined)).toEqual({ kind: 'anonymous' });
+    expect(none.sent).toHaveLength(0);
+    expect(await fake(new Response('', { status: 401 })).identify('c')).toEqual({ kind: 'anonymous' });
+  });
+
+  it('403 : jamais rendu par hub/api sur cette route, donc un intermédiaire : indisponible', async () => {
+    expect(await fake(new Response('', { status: 403 })).identify('c')).toEqual({ kind: 'unavailable', detail: 'HTTP 403' });
+  });
+
+  it('HUB en panne, injoignable ou réponse hors contrat : indisponible', async () => {
+    expect(await fake(new Response('', { status: 500 })).identify('c')).toEqual({ kind: 'unavailable', detail: 'HTTP 500' });
+    expect(await fake(Object.assign(new Error('x'), { name: 'TimeoutError' })).identify('c')).toEqual({ kind: 'unavailable', detail: 'TimeoutError' });
+    expect(await fake(Response.json({ ...user, plan: 'gold' })).identify('c')).toEqual({ kind: 'unavailable', detail: 'réponse illisible' });
+    expect(await fake(Response.json({ ...user, renewsAt: 'demain' })).identify('c')).toEqual({ kind: 'unavailable', detail: 'réponse illisible' });
+    expect(await fake(Response.json({ userId: 'u1', plan: 'free', support: false })).identify('c')).toEqual({ kind: 'unavailable', detail: 'réponse illisible' });
+    expect(await fake(new Response('pas du json')).identify('c')).toEqual({ kind: 'unavailable', detail: 'réponse illisible' });
+  });
+});

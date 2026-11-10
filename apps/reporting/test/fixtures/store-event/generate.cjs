@@ -1,8 +1,8 @@
 'use strict';
 /**
  * Régénère les fichiers dorés du message d'une notification store à partir de
- * `hub/api`, référence du portage (`src/feed/store-event-message.ts`) tant que
- * `notifyAppNews` existe :
+ * `buildPayload` de `hub/api` (`services/slackAppNews.js`), référence du
+ * portage (`src/feed/store-event-message.ts`) :
  *
  *   TZ=Europe/Paris node apps/reporting/test/fixtures/store-event/generate.cjs <chemin de hub/api>
  *
@@ -11,6 +11,8 @@
  * ajoutent les libellés des motifs de remboursement et la carte de chaque kind
  * de `STORE_EVENT_KINDS`. L'horloge
  * est figée, l'environnement est `prod` (ou `preprod` pour le cas qui le dit).
+ * `buildPayload` étiquette la prod `[PROD]` et `env PROD` ; le fil ne le fait
+ * plus (retiré du canal le 2026-11-05), le seul écart admis avec cette référence.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -96,9 +98,12 @@ const CASES = [
   ['Apple, caractères Slack à échapper dans l’UAI', base({ eventType: 'EXPIRED', user: { id: '6839cf91a2b34d8c5e6f0e2c', email: 'a&b<c>@d.fr', language: 'fr_FR', isB2b: true, garUai: 'A&B<1>' }, brevo: undefined })],
 ];
 
+const withoutProdTag = (payload) =>
+  JSON.parse(JSON.stringify(payload).replaceAll('[PROD] ', '').replaceAll(' · env PROD', ''));
+
 const out = CASES.map(([name, event]) => {
   const fact = buildStoreFact({ type: 'store.event', announcement: event, occurredAt: RECEIVED });
-  return { name, envTag: 'PROD', email: event.user.email ?? null, recordedAt: RECEIVED.toISOString(), fact, expected: JSON.parse(JSON.stringify(buildPayload(event))) };
+  return { name, envTag: 'PROD', email: event.user.email ?? null, recordedAt: RECEIVED.toISOString(), fact, expected: withoutProdTag(buildPayload(event)) };
 });
 // Même annonce en préprod : l'étiquette vient de l'environnement, pas du fait.
 process.env.NODE_ENV = 'preprod';
@@ -106,7 +111,7 @@ const pre = base({ eventType: 'DID_RENEW', subtype: undefined, brevo: undefined 
 const preFact = buildStoreFact({ type: 'store.event', announcement: pre, occurredAt: RECEIVED });
 out.push({ name: 'Apple, renouvellement en préprod', envTag: 'PREPROD', email: pre.user.email, recordedAt: RECEIVED.toISOString(), fact: preFact, expected: JSON.parse(JSON.stringify(buildPayload(pre))) });
 
-// La carte de chaque kind que hub/api peut écrire ; `null` = le repli de notifyAppNews.
+// La carte de chaque kind que hub/api peut écrire ; `null` = le repli de `buildPayload`.
 const storeEventMeta = Object.fromEntries(STORE_EVENT_KINDS.map((kind) => [kind, EVENT_META[kind] ?? null]));
 fs.writeFileSync(path.join(__dirname, 'golden.json'), `${JSON.stringify({ now: NOW.toISOString(), refundReasonLabels: REFUND_REASON_LABELS, storeEventMeta, cases: out }, null, 2)}\n`);
 console.log(`${out.length} cas écrits`);

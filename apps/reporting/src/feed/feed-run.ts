@@ -2,12 +2,13 @@
  * Un passage du fil : lire les faits nouveaux du journal, poster chacun au
  * plus une fois dans #ltm-app-news.
  *
- * Les faits de compte ne sont lus que de `relay: queue` : ceux de
- * `relay: script` sont déjà annoncés par l'Apps Script v57. À la bascule
- * `ACCOUNT_EVENTS_SINK`, chaque fait a donc exactement un annonceur, sans
- * doublon ni trou. Les `store.event` (`relay: journal` dans les deux modes) ne
- * sont lus que si `storeEvents` est posé, et seulement ceux écrits après la
- * première lecture : `notifyAppNews` a déjà annoncé les précédents.
+ * Les faits de compte ne sont lus que de `relay: queue` : les documents
+ * historiques en `relay: script` ont été annoncés par l'Apps Script v57, que
+ * hub/api n'appelle pas en `queue` ; les relire les doublerait. Les
+ * `store.event` (`relay: journal`) ne sont lus que si `storeEvents` est posé, et
+ * seulement ceux écrits après la première lecture : les précédents ont été
+ * annoncés par `notifyAppNews` de hub/api, muet en `queue` (wiki
+ * `03-bounded-contexts/notifications/README.md`, « Fil #ltm-app-news »).
  */
 import type { PostOutcome, SlackMessage } from '../slack/slack-webhook';
 import { parseFeedFact, SUPERSEDED_REASON, type FeedFact } from './feed-fact';
@@ -39,9 +40,9 @@ export interface FeedDeps {
   store: FeedStore;
   post: (message: string | SlackMessage) => Promise<PostOutcome>;
   alerts: FeedAlerts;
-  /** `[PREPROD] ` hors prod : le rapport ignore ces messages. */
+  /** `[PREPROD] ` hors prod, vide en prod. */
   prefix: string;
-  /** Le tag du message d'une notification store, qui porte déjà son environnement dans l'en-tête. */
+  /** L'environnement du processus : il étiquette une notification store (`envTagOf`) et décide de l'écho Google. */
   envTag: 'PROD' | 'PREPROD';
   /** Annoncer aussi les `store.event`. */
   storeEvents: boolean;
@@ -65,14 +66,22 @@ export async function decide(fact: FeedFact, deps: Pick<FeedDeps, 'store' | 'pre
 }
 
 /**
- * Une notification store se poste sans garde du sujet : `notifyAppNews` les
- * annonçait toutes, y compris celles d'un compte sans adresse (« — »).
+ * Le topic RTDN Google alimente les deux environnements : un achat réel qui ne
+ * trouve aucun compte en préprod est celui que la prod annonce déjà.
+ */
+const isProdEcho = ({ payload }: StoreEventFact, envTag: FeedDeps['envTag']) =>
+  envTag === 'PREPROD' && payload.store === 'google' && payload.orphan === true && !payload.sandbox;
+
+/**
+ * Une notification store se poste sans garde du sujet : `notifyAppNews` de
+ * hub/api les annonçait toutes, y compris celles d'un compte sans adresse (« — »).
  */
 export async function decideStoreEvent(
   fact: StoreEventFact,
   deps: Pick<FeedDeps, 'store' | 'envTag' | 'now'>,
 ): Promise<Decision> {
   if (deps.now().getTime() - fact.occurredAt.getTime() > FEED_MAX_AGE_MS) return { kind: 'skip', reason: 'stale' };
+  if (isProdEcho(fact, deps.envTag)) return { kind: 'skip', reason: 'prod_echo' };
   const { userId } = fact.payload;
   const user = userId ? await deps.store.findUser(userId) : null;
   const email = typeof user?.email === 'string' && user.email.trim() ? user.email.trim() : null;
@@ -156,8 +165,8 @@ async function startingPoint(store: FeedStore, now: Date): Promise<Date> {
 
 /**
  * Où commencent les `store.event` : à la première lecture. Un `store.event`
- * antérieur a déjà été annoncé par `notifyAppNews` (ou le sera, tant que
- * hub/api n'est pas passé en `queue`) ; les lire doublerait le canal.
+ * antérieur a déjà été annoncé par `notifyAppNews` de hub/api ; les lire
+ * doublerait le canal.
  */
 async function storeEventsStart(deps: FeedDeps): Promise<Date | null> {
   if (!deps.storeEvents) return null;

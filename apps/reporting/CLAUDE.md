@@ -31,12 +31,22 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   dans le même canal : les reprendre ferait doublon.
 - **`store.event`** (notifications Apple/Google, `store-event-message.ts`) :
   lu aussi, **quel que soit le relais** (`journal`), mais seulement si
-  `FEED_STORE_EVENTS=true`. À activer avant `ACCOUNT_EVENTS_SINK=queue` côté
-  `hub/api`, qui rend alors `notifyAppNews` muet. Format repris de
-  `hub/api/services/slackAppNews.js` (golden :
+  `FEED_STORE_EVENTS=true` (posé en prod et en préprod, `printenv` de
+  `ltm-reporting` du 2026-11-05 12:55Z). Prérequis : `hub/api` en
+  `ACCOUNT_EVENTS_SINK=queue` (seul mode une fois sa PR 2124 mergée ; relevé en
+  prod et en préprod le même jour), où `notifyAppNews` est muet ; sinon chaque
+  notification est postée deux fois (wiki
+  `03-bounded-contexts/notifications/README.md`, « Fil #ltm-app-news »). Format
+  repris de `hub/api/services/slackAppNews.js` (golden :
   `test/fixtures/store-event/golden.json`, régénéré par `generate.cjs`). Pas de
   garde du sujet (comme `notifyAppNews`) ; l'e-mail vient de `users` (« — » si
   le compte n'est pas résolu). Un `store.event` sandbox reste étiqueté `PREPROD`.
+- **Écho de la prod en préprod** : le topic RTDN Google alimente `hub-rtdn` et
+  `hub-rtdn-preprod`. La préprod ne trouve pas le compte d'un achat réel et
+  journalise un fait `orphan` non sandbox : le fil l'écarte (`feed_posts`,
+  raison `prod_echo`). Les achats de test (sandbox) y restent annoncés.
+- **Étiquette** : `[PREPROD]` seule ; la prod n'en porte pas (`envPrefix`), pas
+  plus dans le pied du message d'un `store.event`.
 - **Pas de rafale d'historique** : le premier passage avec le drapeau ouvert
   pose `feed_store_events_since` (`feed_checkpoint`, une seule fois) ; seuls les
   `store.event` dont `recordedAt >=` cette date sont lus, plus la garde 24 h.

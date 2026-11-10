@@ -16,6 +16,7 @@ ses fichiers.
 |---|---|---|
 | `apps/realtime` | `@ltm/realtime` | Canal temps réel : pub/sub Redis de `hub/api` → SSE navigateur |
 | `apps/reporting` | `@ltm/reporting` | Lecteur du journal `facts` de `hub/api` : fil `#ltm-app-news` (rapport du matin à venir). Pipeline et image propres (`apps/reporting/azure-pipelines.yml`) |
+| `apps/assistant` | `@ltm/assistant` | Assistants LLM du HUB (ADR-0045) : `score.edit`, l'assistant Chopy de l'éditeur de partition. Pipeline et image propres (`apps/assistant/azure-pipelines.yml`) |
 
 La racine ne porte que ce qui est commun : toolchain (`oxlint`), lockfile,
 garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
@@ -23,17 +24,20 @@ garde-fous, hooks, pipeline. Une dépendance d'app se déclare dans **son**
 `packages/` qu'à sa troisième occurrence, pas avant.
 
 Chaque image se construit depuis la racine, où vit le lockfile : `Dockerfile`
-pour realtime, `apps/reporting/Dockerfile` pour reporting. `pnpm deploy` en
-extrait l'app avec ses seules dépendances de production. Les deux sont
-construites et scannées par Trivy en CI, puis chargées telles quelles sur
+pour realtime, `apps/reporting/Dockerfile` pour reporting,
+`apps/assistant/Dockerfile` pour l'assistant. `pnpm deploy` en extrait l'app avec
+ses seules dépendances de production. Les trois sont construites et scannées par Trivy en CI, puis chargées telles quelles sur
 l'hôte : rien n'y est buildé.
 
 ## Toolchain
 
-- **Node ≥ 24.22.1**, **pnpm@12.16.1** (`packageManager` + `engines` fixés dans
+- **Node ≥ 26.13.0**, **pnpm@12.18.0** (`packageManager` + `engines` fixés dans
   `package.json`). La CI lit la version de Node dans `.nvmrc` : une montée de
-  Node touche `.nvmrc`, les `engines` des trois `package.json` (racine et
-  `apps/*`) et le `FROM` des deux Dockerfiles, tag **et** digest. Jamais
+  Node touche `.nvmrc`, les `engines` de chaque `package.json` (racine et
+  `apps/*`) et le `FROM` des trois Dockerfiles (tag exact, sans digest). Une
+  montée de pnpm touche aussi, dans ces trois Dockerfiles, l'image
+  `ghcr.io/pnpm/pnpm` (tag **et** digest) : le build échoue si elle ne suit pas
+  `packageManager`. Jamais
   `npm install`.
 - **TypeScript 7** (compilateur natif), **Vitest** (pas Jest), **oxlint** (pas
   ESLint : typescript-eslint ne supporte pas TypeScript 7).
