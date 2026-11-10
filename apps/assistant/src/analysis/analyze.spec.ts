@@ -44,11 +44,11 @@ describe('scoreAnalyze', () => {
     await scoreAnalyze(after.all, body({ question: 'Monte la mesure 3 d une octave et dis-moi l accord', afterEdit: true }), 'cookie');
     const sent = after.complete.mock.calls[0]![0];
     expect(sent.turn).toContain(`</question>\n${AFTER_EDIT}\n`);
-    expect(sent.text.schema).toBe(ANALYSIS_SCHEMA_AFTER_EDIT);
+    expect(sent.text?.schema).toBe(ANALYSIS_SCHEMA_AFTER_EDIT);
     const plain = replying({ say: 'Mi mineur.', bars: [3] });
     await scoreAnalyze(plain.all, body(), 'cookie');
     expect(plain.complete.mock.calls[0]![0].turn).not.toContain(AFTER_EDIT);
-    expect(plain.complete.mock.calls[0]![0].text.schema).toBe(ANALYSIS_SCHEMA);
+    expect(plain.complete.mock.calls[0]![0].text?.schema).toBe(ANALYSIS_SCHEMA);
     expect(after.journal.record).toHaveBeenCalledWith(expect.objectContaining({ afterEdit: true }));
     expect(plain.journal.record.mock.calls[0]![0]).not.toHaveProperty('afterEdit');
   });
@@ -59,7 +59,7 @@ describe('scoreAnalyze', () => {
     const sent = complete.mock.calls[0]![0];
     expect(sent.catalog).toMatch(/^<roll>/);
     expect(sent.turn).toContain(`</question>\n${AFTER_EDIT}\n`);
-    expect(sent.text.schema).toBe(ANALYSIS_SCHEMA_AFTER_EDIT);
+    expect(sent.text?.schema).toBe(ANALYSIS_SCHEMA_AFTER_EDIT);
   });
 
   it.each([false, 'true', 1])('afterEdit %j : corps refusé, sans appel au modèle', async (afterEdit) => {
