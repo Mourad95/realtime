@@ -4,10 +4,12 @@ import { stat, writeFile } from 'node:fs/promises';
 export const DEFAULT_HEARTBEAT_FILE = '/tmp/ltm-reporting-heartbeat';
 
 /**
- * Le fil bat pendant ses attentes (`KEEPALIVE_MS`, 1 min, y compris un
- * Retry-After de Slack de plusieurs minutes) et après chaque post : seul un
- * passage bloqué sur une opération (Mongo, Slack) reste muet. 5 min laissent une
- * marge sur ce délai sans masquer un fil bloqué.
+ * Le fil bat au démarrage, après chaque fait traité, à la fin de chaque passage
+ * (réussi ou non) et toutes les minutes pendant une attente, y compris un
+ * Retry-After de Slack de plusieurs minutes. Seul un blocage sans retour sur une
+ * opération (Mongo, Slack) reste muet : 5 min laissent une marge sur ce rythme.
+ * Une panne durable qui lève à chaque passage garde le conteneur healthy ; elle
+ * se lit dans l'alerte Slack `feed:error`, pas dans le HEALTHCHECK.
  */
 export const HEARTBEAT_MAX_AGE_MS = 5 * 60_000;
 

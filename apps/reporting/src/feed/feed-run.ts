@@ -48,6 +48,8 @@ export interface FeedDeps {
   storeEvents: boolean;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
+  /** Appelé après chaque fait traité, posté ou écarté : un passage long reste vivant pour le HEALTHCHECK. */
+  progress?: () => Promise<void>;
 }
 
 export type TickResult = { kind: 'done' } | { kind: 'halted'; retryInMs: number };
@@ -151,6 +153,7 @@ async function runPage(page: readonly RawFact[], deps: FeedDeps, signal: AbortSi
       if (result.kind === 'halted') return { last, halt: result.retryInMs, stopped: false };
     }
     last = raw.recordedAt;
+    await deps.progress?.();
   }
   return { last, stopped: false };
 }

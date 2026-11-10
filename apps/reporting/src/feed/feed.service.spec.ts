@@ -60,6 +60,7 @@ describe('FeedService', () => {
     await vi.advanceTimersByTimeAsync(HALT_DELAY_MS);
     expect(readFacts).toHaveBeenCalledTimes(2);
     expect(beat.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(beat.mock.calls.length).toBeLessThanOrEqual(4);
     await service.onModuleDestroy();
   });
 
@@ -102,8 +103,59 @@ describe('FeedService', () => {
     await service.onApplicationBootstrap();
     await vi.advanceTimersByTimeAsync(0);
     expect(deps.post).toHaveBeenCalledTimes(3);
-    // démarrage + 3 pauses après post + fin de passage
+    // démarrage + 3 faits traités + fin de passage
     expect(beat).toHaveBeenCalledTimes(5);
+    await service.onModuleDestroy();
+  });
+
+  it('bat pendant un passage long de faits écartés, sans aucun post', async () => {
+    const { store, deps, beat, service } = setup();
+    const old = new Date(NOW.getTime() - 48 * 3600_000);
+    for (const id of ['s1', 's2', 's3']) {
+      store.facts.push({
+        _id: id,
+        type: 'account.signed_up',
+        occurredAt: old,
+        recordedAt: NOW,
+        payload: { userId: '0123456789abcdef01234567', language: 'FR' },
+        relay: 'queue',
+      });
+    }
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.post).not.toHaveBeenCalled();
+    expect(beat).toHaveBeenCalledTimes(5);
+    await service.onModuleDestroy();
+  });
+
+  it('ne bat plus pendant un passage bloqué sur Mongo : le HEALTHCHECK le voit', async () => {
+    const { beat, readFacts, service } = setup();
+    readFacts.mockImplementationOnce(() => new Promise(() => {}));
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = beat.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * KEEPALIVE_MS);
+    expect(beat.mock.calls.length).toBe(before);
+  });
+
+  it('un battement qui rejette ne casse ni le fil ni le passage', async () => {
+    const { beat, log, readFacts, service } = setup();
+    beat.mockRejectedValue(new Error('disque plein'));
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(readFacts).toHaveBeenCalledTimes(2);
+    expect(log.error).toHaveBeenCalledWith('battement en échec : disque plein');
+    await service.onModuleDestroy();
+  });
+
+  it('une alerte qui échoue ne tue pas la boucle', async () => {
+    const { alerts, log, readFacts, service } = setup();
+    readFacts.mockRejectedValueOnce(new Error('Mongo injoignable'));
+    alerts.raise.mockRejectedValueOnce(new Error('Slack coupé'));
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(HALT_DELAY_MS);
+    expect(log.error).toHaveBeenCalledWith('alerte non postée : Slack coupé');
+    expect(readFacts).toHaveBeenCalledTimes(2);
     await service.onModuleDestroy();
   });
 
