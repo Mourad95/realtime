@@ -137,7 +137,8 @@ describe('FeedService', () => {
       payload: { userId: '0123456789abcdef01234567', language: 'FR' },
       relay: 'queue',
     });
-    await store.claim({ id: 'r1', type: 'account.signed_up', recordedAt: NOW }, 'sent');
+    await store.claim({ id: 'r1', type: 'account.signed_up', recordedAt: NOW }, 'processing');
+    await store.settle('r1', 'sent');
     await service.onApplicationBootstrap();
     await vi.advanceTimersByTimeAsync(0);
     // démarrage + fin de passage seulement
