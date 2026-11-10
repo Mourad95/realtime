@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { body, deps } from '../test/service-deps';
 import { CATALOGS } from './catalog/catalog';
 import { renderRollContext, type RollContextData } from './context/roll-context';
-import { ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS } from './prompt';
+import { MIXED_HINT, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS } from './prompt';
 import { scoreEdit } from './service';
 
 /** Le piano roll (spec 2026-11-09-chopy-piano-roll §7) : même route, catalogue `27867157`, cible et contexte propres. */
@@ -26,6 +26,13 @@ describe('scoreEdit sur le piano roll', () => {
       catalogVersion: '27867157',
       shape: { measures: context.bars, parts: context.tracks.map(({ instrument }) => instrument), notesSent: context.notes?.length ?? 0 },
     });
+  });
+
+  it('une demande mixte sur le roll : <mixed> part au modèle et se journalise', async () => {
+    const { all, complete, journal } = deps();
+    await scoreEdit(all, roll({ mixed: true, turnId: '3f2c1b0a-9e8d-4c7b-a6f5-e4d3c2b1a098' }), 'c');
+    expect(complete.mock.lastCall![0].turn).toContain(`<mixed>\n${MIXED_HINT}\n</mixed>\n<request>`);
+    expect(journal.record.mock.calls[0]![0]).toMatchObject({ mixed: true });
   });
 
   it('une relance d’écriture du roll impose write_notes, piste créée ou non, et porte sa consigne dans <retry>', async () => {

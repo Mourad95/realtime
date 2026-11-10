@@ -129,6 +129,7 @@ l'Édition, qui ne l'écrit pas ; `promptVersion` : l'empreinte des consignes d'
 catalogue (`fingerprint`, 8 caractères hexadécimaux), l'Édition se datant par
 `catalogVersion` et `prefix` ; `prefix` : empreinte des outils et du système mis
 en cache tels qu'envoyés au modèle (consignes et `Catalog.prompt`), qui lit les écritures du cache par combinaison d'instruments ;
+`mixed` : un tour de l'Édition aiguillé `both` (modification et question), qui a reçu le bloc `<mixed>` (`MIXED_HINT`, `src/prompt.ts`) ;
 `providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
 d'Anthropic, celle du tour de suite d'une demande mixte comprise, l'entrée gardant alors
 le résultat du premier tour et `notAloneError`). L'alerte à 80 % du plafond part une fois

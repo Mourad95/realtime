@@ -203,6 +203,8 @@ export interface TurnInput {
   history: readonly { request: string; commands: readonly AssistantCommand[] }[];
   request: string;
   retry?: { commands: readonly AssistantCommand[]; error: ErrorCode };
+  /** L'aiguilleur a lu une modification et une question (`both`) : la question est proposée en puce après l'Édition, l'Analyse n'y répond que si elle est posée. */
+  mixed?: true;
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
@@ -241,17 +243,27 @@ export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'This write_notes repeats the notes already in those bars: nothing changed. Compose new music now: write_notes once per track, every requested bar, with other pitches and rhythms in the style of the bars around; never copy the notes read.',
 };
 
+/**
+ * Posée dans <mixed> au tour d'une demande mixte seulement, comme les relances : une consigne fixe qui changerait
+ * ferait bouger toutes les demandes (banc A/B du 2026-11-08). Sans elle, la ligne « If the request is not an edit…
+ * call refuse with reason out_of_scope » faisait refuser au roll « Monte tout d'un ton et dis-moi la tonalité »
+ * (préprod, 2026-11-10 17:07:59Z), et la question ne recevait jamais sa réponse.
+ */
+export const MIXED_HINT =
+  'This request also asks a question about the music: another assistant answers it once your edit is applied. Do the edit part only, as if the question were absent; never refuse or clarify because of the question.';
+
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
   const hint = (surface === 'roll' ? ROLL_RETRY_HINTS : RETRY_HINTS)[retry.error];
   return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
 }
 
-export function composeTurn({ surface = 'score', context, history, request, retry }: TurnInput): string {
+export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
   const kept = history.slice(-HISTORY_MAX);
   return [
     block(surface, context),
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
+    ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', clip(request)),
   ].join('\n');
 }
