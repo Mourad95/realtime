@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analysisContextSchema, rollAnalysisContextSchema } from './analysis-context';
-import { ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, CANARY, LANGUAGE_REMINDER, analysisCatalog, languageReminder, analysisInstructions, analysisTurn } from './prompt';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, CANARY, LANGUAGE_REMINDER, analysisCatalog, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -74,6 +74,11 @@ describe('analysisTurn', () => {
     expect(Array.from(turn.replace(LANGUAGE_REMINDER, '').replace(/<\/?question>|\n/g, ''))).toHaveLength(300);
   });
 
+  it('après une modification : la consigne suit la question, avant le rappel de la langue', () => {
+    expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).toBe(`<question>\nMonte-la et dis-moi l accord\n</question>\n${AFTER_EDIT}\n${LANGUAGE_REMINDER}`);
+    expect(AFTER_EDIT).toContain('say nothing about the change');
+  });
+
   it('sans historique ni langue : la question seule', () => {
     expect(analysisTurn({ question: 'Quelle tonalité ?' })).toBe('<question>\nQuelle tonalité ?\n</question>\n' + LANGUAGE_REMINDER);
   });
@@ -86,5 +91,11 @@ describe('ANALYSIS_SCHEMA', () => {
     const objects = text.match(/"type":"object"/g) ?? [];
     expect(text.match(/"additionalProperties":false/g)).toHaveLength(objects.length);
     expect(objects).toHaveLength(5);
+  });
+
+  it('après une modification : les mêmes formes, sans le renvoi', () => {
+    const shapes = (schema: typeof ANALYSIS_SCHEMA) => (schema.properties.reply as { anyOf: unknown[] }).anyOf;
+    expect(shapes(ANALYSIS_SCHEMA_AFTER_EDIT)).toEqual(shapes(ANALYSIS_SCHEMA).slice(0, 3));
+    expect(JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)).not.toContain('reroute');
   });
 });
