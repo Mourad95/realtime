@@ -16,6 +16,17 @@ describe('journal des tours', () => {
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ conversationId: CONVERSATION, lang: 'pt', app: 'guitarconvert', history: 1, plan: 'free' }));
   });
 
+  it('une demande mixte : <mixed> part au modèle et se journalise ; sans elle, ni l’un ni l’autre', async () => {
+    const { all, journal, complete } = deps();
+    await scoreEdit(all, body({ mixed: true }), 'c');
+    expect(complete.mock.lastCall![0].turn).toContain('<mixed>');
+    expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ mixed: true });
+    await scoreEdit(all, body(), 'c');
+    expect(complete.mock.lastCall![0].turn).not.toContain('<mixed>');
+    expect(journal.record.mock.calls[1]?.[0]).not.toHaveProperty('mixed');
+    expect(await scoreEdit(all, body({ mixed: false }), 'c')).toMatchObject({ status: 400 });
+  });
+
   it('servi par la clé de secours : le journal en garde le coût, pour le rapprocher de la bonne organisation Console', async () => {
     const { all, journal, complete } = deps();
     await scoreEdit(all, body(), 'c');

@@ -64,6 +64,8 @@ const turnFields = <T extends z.ZodType>(commands: T) => ({
   retry: z.object({ commands, error: z.enum(ERROR_CODES) }).optional(),
   /** Le tour aiguillé (`POST /assistant/route`) ; absent, l'Édition se comporte comme avant l'aiguilleur. */
   turnId: z.uuid().optional(),
+  /** L'aiguilleur a rendu `both` : la question part à l'Analyse ensuite, l'Édition ne fait que la modification. */
+  mixed: z.literal(true).optional(),
   /** Pour le journal seulement : la conversation du panneau, la langue de l'interface, l'app de l'éditeur. */
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
@@ -146,7 +148,7 @@ const given = <T extends Record<string, string | undefined>>(fields: T) =>
 
 /** Ce que tout tour journalise : qui, quoi, dans quel contexte ; jamais la partition, seulement sa forme. */
 function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<Sent>): EntryBase {
-  const { conversationId, lang, app, retry, turnId } = body;
+  const { conversationId, lang, app, retry, turnId, mixed } = body;
   return {
     at: now,
     userId: identity.userId,
@@ -158,6 +160,7 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<Sent>): EntryB
     shape: body.surface === 'roll' ? rollShapeOf(body.context) : shapeOf(body.context),
     request: body.request,
     ...given({ conversationId, lang, app, retry: retry?.error, turnId }),
+    ...(mixed ? { mixed } : {}),
   };
 }
 
@@ -322,7 +325,7 @@ const surfaced = (body: Sent) =>
 
 async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number): Promise<Completed> {
   const { catalog, context } = surfaced(body);
-  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry });
+  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed });
   const request = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, tools: catalog.tools, toolCuts: catalog.cacheCuts, turn, forcedTool: forcedToolOf(body) };
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
