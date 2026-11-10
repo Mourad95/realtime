@@ -139,7 +139,7 @@ describe('AssistantJournal', () => {
 });
 
 describe('forme du tour', () => {
-  it('avis : posé avec son heure sur le dernier essai qui a appelé le modèle, changé, retiré ; ni un refus avant le modèle ni un autre utilisateur', async () => {
+  it('avis : posé avec son heure sur le dernier essai qui a appelé le modèle, changé, retiré (l’heure du retrait reste) ; ni un refus avant le modèle ni un autre utilisateur', async () => {
     const { journal, docs, collection } = memoryJournal();
     await journal.record(entry({ result: 'invalid' }));
     await journal.record(entry({ at: at('2026-11-05T10:00:02Z'), result: 'clarify' }));
@@ -151,7 +151,7 @@ describe('forme du tour', () => {
     expect(docs[1]).toMatchObject({ vote: 'down', votedAt: at('2026-11-05T10:02:00Z') });
     await journal.vote('u', 'r1', null, at('2026-11-05T10:03:00Z'));
     expect(docs[1]).not.toHaveProperty('vote');
-    expect(docs[1]).not.toHaveProperty('votedAt');
+    expect(docs[1]).toHaveProperty('votedAt', at('2026-11-05T10:03:00Z'));
     expect(await journal.vote('u', 'inconnue', 'up', at('2026-11-05T10:04:00Z'))).toBe(false);
     expect(collection.lastFilter).toEqual({ userId: 'u', requestId: 'inconnue', result: { $ne: 'blocked' } });
   });

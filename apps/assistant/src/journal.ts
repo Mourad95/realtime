@@ -14,13 +14,13 @@ export const JOURNAL_TTL_S = 30 * 24 * 3600;
 /** La réponse rendue, en JSON compact : 2 000 caractères couvrent toute réponse sans notes, et le début d'une écriture. */
 export const ANSWER_MAX = 2000;
 
+/** 👍 ou 👎 sous une réponse de Chopy. */
+export type Vote = 'up' | 'down';
+
 /**
  * `refusal` : le modèle a refusé (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le
  * modèle, `code` en dit la raison (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`).
  */
-/** 👍 ou 👎 sous une réponse de Chopy. */
-export type Vote = 'up' | 'down';
-
 export type JournalResult = 'commands' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
 
 /** Ce que l'utilisateur avait sous les yeux, sans le contenu : la taille de la partition, ses instruments, sa sélection. */
@@ -81,7 +81,7 @@ export interface JournalEntry {
   undoneAt?: Date;
   /** L'avis de l'utilisateur sur la réponse, par les pouces sous elle (`POST /api/assistant/feedback`) ; retiré s'il le reprend. */
   vote?: Vote;
-  /** L'heure du dernier avis posé. */
+  /** L'heure du dernier geste sur l'avis, posé ou retiré : un tour sans `vote` mais avec `votedAt` a été noté puis dénoté. */
   votedAt?: Date;
   /** Refus avant le modèle seulement : l'heure UTC (`AAAA-MM-JJTHH`) du document, qui regroupe les refus de même raison. */
   hour?: string;
@@ -153,10 +153,10 @@ export class AssistantJournal {
 
   /**
    * L'avis de l'utilisateur sur sa demande : posé sur son dernier essai qui a appelé le modèle (un refus avant lui n'a
-   * pas de réponse à juger), retiré par `null`. Rend `false` quand aucun tour ne correspond.
+   * pas de réponse à juger), retiré par `null` en gardant l'heure du retrait. Rend `false` quand aucun tour ne correspond.
    */
   async vote(userId: string, requestId: string, vote: Vote | null, now: Date): Promise<boolean> {
-    const update: UpdateFilter<JournalEntry> = vote ? { $set: { vote, votedAt: now } } : { $unset: { vote: true, votedAt: true } };
+    const update: UpdateFilter<JournalEntry> = vote ? { $set: { vote, votedAt: now } } : { $unset: { vote: true }, $set: { votedAt: now } };
     const found = await this.entries.findOneAndUpdate({ userId, requestId, result: { $ne: 'blocked' } }, update, { sort: { at: -1 } });
     return found !== null;
   }
