@@ -6,7 +6,7 @@ import type { IdentityResult } from './identity';
 function deps(who: IdentityResult = USER, vote: FeedbackDeps['journal']['vote'] = async () => true) {
   const all = {
     identify: vi.fn<FeedbackDeps['identify']>(async () => who),
-    journal: { vote: vi.fn(vote) },
+    journal: { vote: vi.fn<FeedbackDeps['journal']['vote']>(vote) },
     logFailure: vi.fn<FeedbackDeps['logFailure']>(),
     now: () => NOW,
   };
