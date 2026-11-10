@@ -23,8 +23,8 @@ const FREE_TEXT = ['request', 'question', 'answer', 'calls'] as const;
 /** Ce qui ne se voit pas : invisibles et contrôles, sauf la tabulation et les sauts de ligne, qui restent du texte. */
 const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
 
-/** Ce qui se retire à l'affichage : les invisibles, sauf ceux qui composent un emoji (ZWJ, sélecteurs de variation). */
-const UNSHOWN = /(?![\t\n\r])(?!\u200d|\ufe0e|\ufe0f)[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
+/** Ce qui se retire à l'affichage : les invisibles, sauf ceux qui composent un caractère (ZWJ, sélecteurs de variation, idéographiques compris). */
+const UNSHOWN = /(?![\t\n\r])(?!\u200d|\p{Variation_Selector})[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
 
 const mask = (text: string): string =>
   text

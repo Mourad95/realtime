@@ -28,6 +28,10 @@ describe('redact', () => {
     expect(redact('Sol\u202e majeur\u200b.')).toBe('Sol majeur.');
   });
 
+  it('garde les sélecteurs de variation, idéographiques compris : la variante d\u2019un kanji reste celle saisie', () => {
+    expect(redact('辻\u{e0100}さん、mesure 3\ufe0e')).toBe('辻\u{e0100}さん、mesure 3\ufe0e');
+  });
+
   it('garde la tabulation et les sauts de ligne autour d\u2019une adresse masquée', () => {
     expect(redact('mail\tjo\u200b@ex.com\nfin')).toBe('mail\t[email]\nfin');
   });
