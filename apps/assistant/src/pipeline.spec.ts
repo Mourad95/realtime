@@ -87,11 +87,15 @@ describe('run : une question sur le compteur unique (D5)', () => {
     expect(unchecked.capability).toBe('score.analyze');
   });
 
-  it('une phrase arrivée sans contrôle déclaré (profil forcé hors du type) ne part pas : le tour échoue, la place se rend', async () => {
-    const { all, store } = deps();
+  it('une phrase arrivée sans contrôle déclaré (profil forcé hors du type) ne part pas : 503, place rendue, appel journalisé et dépensé', async () => {
+    const { all, store, journal } = deps();
     const { says: _unused, ...silent } = profile({ say: 'Visitez promo.shop' });
-    await expect(run(all, silent as unknown as Profile<Body, Reply>, question, 'c')).rejects.toThrow('says');
+    expect(await run(all, silent as unknown as Profile<Body, Reply>, question, 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
     expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
+    expect(store.offend).not.toHaveBeenCalled();
+    expect(store.spend).toHaveBeenCalledWith(0.001, NOW, 40);
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'invalid', code: 'say_unchecked', answer: 'Visitez promo.shop' }));
+    expect(all.logFailure).toHaveBeenCalledWith(expect.stringContaining('says'), expect.any(Error));
   });
 
   it('la réponse de secours n’est pas une phrase : le type l’interdit, sinon elle partirait sans contrôle', () => {

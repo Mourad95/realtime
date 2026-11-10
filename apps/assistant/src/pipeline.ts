@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ModelClient } from './anthropic';
 import type { Identity, IdentityResult } from './identity';
 import { ANSWER_MAX, type AssistantJournal, type JournalEntry } from './journal';
-import { sayCode, sayFault } from './say';
+import { SAY_CODE, sayCode, sayFault } from './say';
 import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
 
 /**
@@ -207,16 +207,29 @@ const rejected = (say: unknown): string =>
     .join('');
 
 /**
+ * Le type exige `says` : un profil forcé hors du type ne laisse pas partir sa phrase non contrôlée. Le tour rend 503,
+ * la place se rend, et l'appel payé se journalise (`say_unchecked`) et se dépense comme les autres ; l'erreur se signale.
+ */
+function unchecked<Reply>(deps: ServiceDeps, answered: Answered<Reply>, say: unknown): Answered<Reply> {
+  deps.logFailure('phrase `say` sans contrôle déclaré (`says`), tour rendu en 503', new Error('profil sans `says`'));
+  return {
+    outcome: { status: 503, body: { error: 'assistant_unavailable' } },
+    entry: { ...answered.entry, result: 'invalid', code: `${SAY_CODE}unchecked`, answer: rejected(say) },
+    costUsd: answered.costUsd,
+    offense: false,
+  };
+}
+
+/**
  * Une phrase du modèle ne part que si le validateur commun l'accepte (D2, `say.ts`). Sinon la réponse devient celle du
  * profil (`not_understood`) : la place se rend, aucune infraction ne compte, et le journal garde le texte rejeté et son
  * motif (`say_domain`…). L'appel est payé : la dépense suit comme pour toute réponse.
  */
-function heard<Reply>(says: Speech<Reply> | undefined, answered: Answered<Reply>): Answered<Reply> {
+function heard<Reply>(deps: ServiceDeps, says: Speech<Reply> | undefined, answered: Answered<Reply>): Answered<Reply> {
   const { outcome } = answered;
   if (outcome.status !== 200 || !('say' in outcome.body)) return answered;
-  // Le type exige `says` ; un profil forcé hors du type échoue ici plutôt que de laisser partir une phrase non contrôlée.
-  if (!says) throw new Error('Assistant Chopy : phrase `say` sans contrôle déclaré (`says`)');
   const { say } = outcome.body as { say: unknown };
+  if (!says) return unchecked(deps, answered, say);
   const fault = sayFault(say, says.max);
   if (!fault) return answered;
   return {
@@ -229,7 +242,7 @@ function heard<Reply>(says: Speech<Reply> | undefined, answered: Answered<Reply>
 
 /** L'appel du profil, le contrôle de sa phrase, puis le journal et la dépense ; un échec du fournisseur (`costUsd: null`) ne dépense rien. */
 export async function answer<Body, Reply>(deps: ServiceDeps, profile: Profile<Body, Reply>, admitted: Admitted<Body>): Promise<Answered<Reply>> {
-  const answered = heard((profile as { says?: Speech<Reply> }).says, await profile.complete(deps, admitted, deps.clock()));
+  const answered = heard(deps, (profile as { says?: Speech<Reply> }).says, await profile.complete(deps, admitted, deps.clock()));
   await deps.journal.record({ ...answered.entry, ...stampOf(profile, admitted.body) });
   if (answered.costUsd !== null) await spend(deps, answered.costUsd, answered.entry.at);
   return answered;

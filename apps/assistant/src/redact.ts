@@ -9,7 +9,8 @@
  *
  * Le masquage porte sur la forme compatible (NFKC) du texte, privée de ce qui ne se voit pas (`HIDDEN`) : une adresse
  * coupée par un caractère invisible ou un lien écrit en pleine chasse (une phrase `say` rejetée, `say.ts`) redevient ce
- * qu'elle est, puis se masque. Les sauts de ligne restent : une demande sur plusieurs lignes se cite ligne à ligne.
+ * qu'elle est, puis se masque. Sans rien à masquer, le texte reste tel qu'il est saisi (emoji composés, pleine chasse),
+ * privé des seuls invisibles qui ne composent pas un emoji. Tabulation et sauts de ligne restent dans les deux cas.
  */
 export const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 const URL = /\b(?:https?:\/\/|www\.)[^\s"'<>()[\]{}]+/giu;
@@ -22,13 +23,20 @@ const FREE_TEXT = ['request', 'question', 'answer', 'calls'] as const;
 /** Ce qui ne se voit pas : invisibles et contrôles, sauf la tabulation et les sauts de ligne, qui restent du texte. */
 const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
 
-export function redact(text: string): string {
-  return text
-    .normalize('NFKC')
-    .replace(HIDDEN, '')
+/** Ce qui se retire à l'affichage : les invisibles, sauf ceux qui composent un emoji (ZWJ, sélecteurs de variation). */
+const UNSHOWN = /(?![\t\n\r])(?!\u200d|\ufe0e|\ufe0f)[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
+
+const mask = (text: string): string =>
+  text
     .replace(EMAIL, '[email]')
     .replace(URL, '[url]')
     .replace(PHONE, (match) => (isPhone(match) ? '[tel]' : match));
+
+/** Le texte masqué : sa forme visible s'il y a de quoi masquer, sinon le texte tel qu'il est saisi, sans ses invisibles. */
+export function redact(text: string): string {
+  const plain = text.normalize('NFKC').replace(HIDDEN, '');
+  const masked = mask(plain);
+  return masked === plain ? text.replace(UNSHOWN, '') : masked;
 }
 
 /** Copie d'un tour dont chaque champ de texte libre est masqué ; le reste (codes, nombres, dates) est rendu tel quel. */

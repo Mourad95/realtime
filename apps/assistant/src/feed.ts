@@ -59,7 +59,6 @@ const HEADLINES: Record<JournalResult, string> = {
 const READ_HEADLINE = '👀 Chopy relit des notes avant d’écrire';
 /** Une réponse `say` rejetée par le validateur commun (`say.ts`), et non par le juge des commandes. */
 const SAY_REJECTED_HEADLINE = '⚠️ Réponse de Chopy rejetée par le contrôle du texte';
-/** Le préfixe des motifs du validateur commun au journal (`pipeline.ts`, `heard`). */
 
 /** Les trois caractères que Slack demande d'échapper dans un texte (docs.slack.dev, « Formatting text for app surfaces »). */
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

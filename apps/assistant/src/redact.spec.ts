@@ -19,6 +19,18 @@ describe('redact', () => {
     expect(redact('ht\u200btps://promo.shop')).toBe('[url]');
     expect(redact('ht\u0000tps://x\u202e.fr\nfin\u00ad.')).toBe('[url]\nfin.');
   });
+
+  it('rend le texte tel qu\u2019il est saisi quand rien n\u2019est à masquer : emoji composés, pleine chasse et tabulation restent', () => {
+    expect(redact('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} ｍｅｓｕｒｅ １２\tfin \u2764\ufe0f')).toBe('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} ｍｅｓｕｒｅ １２\tfin \u2764\ufe0f');
+  });
+
+  it('retire à l\u2019affichage les invisibles qui ne composent pas un emoji : marques bidi, largeur nulle', () => {
+    expect(redact('Sol\u202e majeur\u200b.')).toBe('Sol majeur.');
+  });
+
+  it('garde la tabulation et les sauts de ligne autour d\u2019une adresse masquée', () => {
+    expect(redact('mail\tjo\u200b@ex.com\nfin')).toBe('mail\t[email]\nfin');
+  });
 });
 
 describe('redactEntry', () => {
