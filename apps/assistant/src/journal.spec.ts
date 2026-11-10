@@ -35,17 +35,24 @@ type UpdateOne = (
 /** Le journal en mémoire : insertion, index, et la mise à jour du plus récent des documents filtrés. */
 function memoryJournal() {
   const docs: Doc[] = [];
-  const matches = (doc: Doc, filter: Record<string, unknown>) => Object.entries(filter).every(([key, want]) => doc[key as keyof Doc] === want);
+  const matches = (doc: Doc, filter: Record<string, unknown>) =>
+    Object.entries(filter).every(([key, want]) => {
+      const value = doc[key as keyof Doc];
+      return want !== null && typeof want === 'object' && '$ne' in want ? value !== want.$ne : value === want;
+    });
   const collection = {
     createIndex: vi.fn<(keys: unknown, options?: unknown) => Promise<string>>(async () => 'ok'),
     insertOne: async (doc: JournalEntry) => {
       docs.push({ ...doc, _id: docs.length });
       return { acknowledged: true };
     },
-    findOneAndUpdate: async (filter: Record<string, unknown>, update: { $set: Record<string, unknown> }, options: { sort: { at: -1 } }) => {
+    lastFilter: undefined as Record<string, unknown> | undefined,
+    findOneAndUpdate: async (filter: Record<string, unknown>, update: { $set?: Record<string, unknown>; $unset?: Record<string, unknown> }, options: { sort: { at: -1 } }) => {
       expect(options.sort).toEqual({ at: -1 });
+      collection.lastFilter = filter;
       const latest = docs.filter((doc) => matches(doc, filter)).sort((one, other) => other.at.getTime() - one.at.getTime())[0];
       if (latest) Object.assign(latest, update.$set);
+      for (const key of Object.keys(update.$unset ?? {})) if (latest) delete latest[key as keyof Doc];
       return latest ?? null;
     },
     updateOne: vi.fn<UpdateOne>(async (filter, update, options) => {
@@ -132,6 +139,23 @@ describe('AssistantJournal', () => {
 });
 
 describe('forme du tour', () => {
+  it('avis : posé avec son heure sur le dernier essai qui a appelé le modèle, changé, retiré ; ni un refus avant le modèle ni un autre utilisateur', async () => {
+    const { journal, docs, collection } = memoryJournal();
+    await journal.record(entry({ result: 'invalid' }));
+    await journal.record(entry({ at: at('2026-11-05T10:00:02Z'), result: 'clarify' }));
+    await journal.record(entry({ at: at('2026-11-05T10:00:04Z'), result: 'blocked', code: 'quota_hour' }));
+    await journal.record(entry({ userId: 'v', at: at('2026-11-05T10:00:05Z') }));
+    expect(await journal.vote('u', 'r1', 'up', at('2026-11-05T10:01:00Z'))).toBe(true);
+    expect(docs.map(({ vote, votedAt }) => [vote, votedAt])).toEqual([[undefined, undefined], ['up', at('2026-11-05T10:01:00Z')], [undefined, undefined], [undefined, undefined]]);
+    await journal.vote('u', 'r1', 'down', at('2026-11-05T10:02:00Z'));
+    expect(docs[1]).toMatchObject({ vote: 'down', votedAt: at('2026-11-05T10:02:00Z') });
+    await journal.vote('u', 'r1', null, at('2026-11-05T10:03:00Z'));
+    expect(docs[1]).not.toHaveProperty('vote');
+    expect(docs[1]).not.toHaveProperty('votedAt');
+    expect(await journal.vote('u', 'inconnue', 'up', at('2026-11-05T10:04:00Z'))).toBe(false);
+    expect(collection.lastFilter).toEqual({ userId: 'u', requestId: 'inconnue', result: { $ne: 'blocked' } });
+  });
+
   it('la forme de la partition, jamais son contenu : mesures, types des parties, sélection, notes jointes', () => {
     const context = golden[0]!.data;
     const shape = shapeOf(context);

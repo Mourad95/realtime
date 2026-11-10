@@ -24,6 +24,8 @@ export interface DayStats {
   latencyMs: number;
   applied: number;
   undone: number;
+  /** Les avis posés sous les réponses, par sens (`up`, `down`) : ceux du journal au moment de l'archivage. */
+  vote: Counts;
   tokens: Counts;
   result: Counts;
   code: Counts;
@@ -67,6 +69,7 @@ export function tally(entries: JournalEntry[]): DayStats {
     latencyMs: sum(model, (entry) => entry.latencyMs),
     applied: having(entries, 'appliedAt'),
     undone: having(entries, 'undoneAt'),
+    vote: count(entries, (entry) => [entry.vote], () => 1),
     tokens,
     result: count(entries, (entry) => [entry.result]),
     code: count(entries, (entry) => [entry.code]),

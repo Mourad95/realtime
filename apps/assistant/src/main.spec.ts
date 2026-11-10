@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Logger, Module } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
-import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
+import { AssistantController, ASSISTANT, type AppliedHandler, type FeedbackHandler, type QuotaHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
 import { MAX_TOKENS } from './anthropic';
 import { NOTES_ENTRIES } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
@@ -39,6 +39,7 @@ const handle = vi.fn<ScoreEditHandler>();
 const quota = vi.fn<QuotaHandler>();
 const applied = vi.fn<AppliedHandler>();
 const undone = vi.fn<UndoneHandler>();
+const feedback = vi.fn<FeedbackHandler>();
 
 // Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
 class TestModule {}
@@ -46,7 +47,7 @@ Module({
   controllers: [AssistantController],
   providers: [
     { provide: CONFIG, useValue: { port: 0 } },
-    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, feedback } },
   ],
 })(TestModule);
 
@@ -57,6 +58,7 @@ afterEach(() => {
   quota.mockReset();
   applied.mockReset();
   undone.mockReset();
+  feedback.mockReset();
 });
 
 describe('application', () => {
@@ -107,6 +109,16 @@ describe('application', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({});
     expect(undone).toHaveBeenCalledWith({ requestId: 'r1' }, 'token=abc');
+    await app.close();
+  });
+
+  it('POST feedback rend le statut et le corps du service, cookie relayé', async () => {
+    feedback.mockResolvedValue({ status: 200, body: { recorded: true } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/feedback', headers: { cookie: 'token=abc' }, payload: { requestId: 'r1', vote: 'up' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ recorded: true });
+    expect(feedback).toHaveBeenCalledWith({ requestId: 'r1', vote: 'up' }, 'token=abc');
     await app.close();
   });
 
