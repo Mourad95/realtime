@@ -227,6 +227,8 @@ export interface TurnInput {
   history: readonly { request: string; commands: readonly AssistantCommand[] }[];
   request: string;
   retry?: { commands: readonly AssistantCommand[]; error: ErrorCode };
+  /** L'aiguilleur a lu une modification et une question (`both`) : la question est proposée en puce après l'Édition, l'Analyse n'y répond que si elle est posée. */
+  mixed?: true;
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
@@ -267,18 +269,28 @@ export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'These commands name a new track that no command of this reply adds: nothing is applied yet. Send the whole edit in one reply: add_track with the instrument the request names (or one that fits it), then write_notes on new1 with every requested bar, each filled with real music in the bar notation. Only if <roll> holds no notes: add_track and read_notes of the bars to follow instead. When <roll> holds notes, never read_notes again.',
 };
 
+/**
+ * Posée dans <mixed> au tour d'une demande mixte seulement, comme les relances : une consigne fixe qui changerait
+ * ferait bouger toutes les demandes (banc A/B du 2026-11-08). Sans elle, la ligne « If the request is not an edit…
+ * call refuse with reason out_of_scope » faisait refuser au roll « Monte tout d'un ton et dis-moi la tonalité »
+ * (préprod, 2026-11-10 17:07:59Z), et la question ne recevait jamais sa réponse.
+ */
+export const MIXED_HINT =
+  'This request also asks a question about the music: another assistant answers it once your edit is applied. Do the edit part only, as if the question were absent; never refuse or clarify because of the question.';
+
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
   const hint = (surface === 'roll' ? ROLL_RETRY_HINTS : RETRY_HINTS)[retry.error];
   return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
 }
 
-export function composeTurn({ surface = 'score', context, history, request, retry }: TurnInput): string {
+export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
   const kept = history.slice(-HISTORY_MAX);
   return [
     block(surface, context),
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
+    ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', clip(request)),
   ].join('\n');
 }
