@@ -36,6 +36,12 @@ describe('composeTurn', () => {
     }
   });
 
+  it('la relance NO_TRACK ne propose une lecture que sur un <roll> sans notes : le front ne relit qu\'une fois (fil 14570)', () => {
+    const hint = ROLL_RETRY_HINTS.new_track_not_added_send_add_track_then_write_notes!;
+    expect(hint).toContain('Only if <roll> holds no notes: add_track and read_notes of the bars to follow instead.');
+    expect(hint).toContain('When <roll> holds notes, never read_notes again.');
+  });
+
   it('le roll : bloc <roll>, ses relances dans <retry>, ses consignes hors de celles de la partition', () => {
     const notes = { command: 'read_notes', params: { fromBar: 1, toBar: 3 } };
     for (const error of ['notes_added_to_score_now_write_them', 'write_refused_write_real_notes_that_fit_each_bar', 'copied_score_write_different_notes'] as const) {
@@ -113,6 +119,7 @@ describe('la règle de transposition, posée dans le tour seulement quand la dem
     expect(INSTRUCTIONS).not.toContain(TRANSPOSE_RULE.slice(0, 40));
     expect(TRANSPOSE_RULE).toContain('A half step or semitone (demi-ton, medio tono, semitono, Halbton) is 1 semitone');
     expect(TRANSPOSE_RULE).toContain('all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target');
+    expect(TRANSPOSE_RULE).toContain('are the selected notes: transpose without target, or with no note selected the whole piece: transpose_score.');
     expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'Tout un demi-ton plus haut' })).not.toContain('<rule>');
     expect(composeTurn({ context: 'c', history: [], request: 'tempo 90' })).not.toContain('<rule>');
   });

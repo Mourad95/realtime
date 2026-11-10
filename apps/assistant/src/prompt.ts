@@ -146,7 +146,7 @@ export const INSTRUCTIONS = guarded(WITH_FINGERING, GUARD);
  * nomme une transposition ou un intervalle, comme les consignes de relance. Miroir de front `bench/prompt.ts`, export
  * `transpose-rule-<version>.json` du banc.
  */
-export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles), with no part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify; all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target. ${TRANSPOSE_UNITS}`;
+export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles), with no part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify; all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target, or with no note selected the whole piece: transpose_score. ${TRANSPOSE_UNITS}`;
 export const TRANSPOSING =
   /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|a|an|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
 export const transposeRuleFor = (request: string) => TRANSPOSING.test(request);
@@ -256,7 +256,7 @@ export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   copied_score_write_different_notes:
     'This write_notes repeats the notes already in those bars: nothing changed. Compose new music now: write_notes once per track, every requested bar, with other pitches and rhythms in the style of the bars around; never copy the notes read.',
   new_track_not_added_send_add_track_then_write_notes:
-    'These commands name a new track that no command of this reply adds: nothing is applied yet. Send the whole edit in one reply: add_track with the instrument the request names (or one that fits it), then write_notes on new1 with every requested bar, each filled with real music in the bar notation. Only if the music must follow bars that are not in notes: add_track and read_notes of those bars instead.',
+    'These commands name a new track that no command of this reply adds: nothing is applied yet. Send the whole edit in one reply: add_track with the instrument the request names (or one that fits it), then write_notes on new1 with every requested bar, each filled with real music in the bar notation. Only if <roll> holds no notes: add_track and read_notes of the bars to follow instead. When <roll> holds notes, never read_notes again.',
 };
 
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
