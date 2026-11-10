@@ -134,8 +134,7 @@ export function guarded(text: string, guard: readonly (readonly [string, string]
   }, text);
 }
 
-/** « Tout » et les unités d'une transposition, communs à l'Édition et au roll, qui les terminent chacun par leur cible. */
-const ALL_PREFIX = 'Transposing everything or all (tout, todo, alles), with no';
+/** Les unités d'une transposition, communes à l'Édition et au roll. */
 const TRANSPOSE_UNITS = 'A half step or semitone (demi-ton, medio tono, semitono, Halbton) is 1 semitone, a whole step or tone (ton, tono, Ganzton) is 2; up or higher is positive, down or lower negative.';
 
 export const INSTRUCTIONS = guarded(WITH_FINGERING, GUARD);
@@ -144,11 +143,12 @@ export const INSTRUCTIONS = guarded(WITH_FINGERING, GUARD);
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
  * banc `assistant-phrases-demi-ton.json`). Dans les consignes fixes, la règle vidait l'écriture forcée des ajouts de
  * mesures (banc multi ciblé du 2026-11-10, Summer 12/36 contre 28/36) : elle n'est posée dans le tour que si la demande
- * nomme une transposition ou un intervalle, comme les consignes de relance. Miroir de front `bench/prompt.ts`.
+ * nomme une transposition ou un intervalle, comme les consignes de relance. Miroir de front `bench/prompt.ts`, export
+ * `transpose-rule-<version>.json` du banc.
  */
-export const TRANSPOSE_RULE = `${ALL_PREFIX} part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify. ${TRANSPOSE_UNITS}`;
-const TRANSPOSING =
-  /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|a|an|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|半音|全音|반음|온음|полтон|полуто|חצי טון|טון שלם/iu;
+export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles), with no part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify; all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target. ${TRANSPOSE_UNITS}`;
+export const TRANSPOSING =
+  /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|a|an|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
 export const transposeRuleFor = (request: string) => TRANSPOSING.test(request);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
@@ -187,7 +187,7 @@ export const ROLL_INSTRUCTIONS = [
   "This, these, those, it and the selection, in any language (ça, cela, estas, queste…), mean the selected notes: leave target out; with notes selected, an edit of notes naming no track or bar is theirs too (que duren dos tiempos). A track is named by its number, its name or its instrument in any language (pianoforte, bajo, Schlagzeug, charley, piano électrique…): the one track of that family in <roll> is it, never clarify. An edit of one track's notes puts it in target.track, else it hits every track. A track added or duplicated earlier in the same reply is new1, new2… in params, never in a target.",
   "Pick the command that does the edit; read_notes and write_notes never stand in for it: move or shift notes is move_notes, notes to another track is move_to_track, a whole track doubled or copied (an octave up) is duplicate_track, copy, duplicate or repeat bars is duplicate_notes, the notes copied in target (their track in target.track) and params.track only for another destination track (right after = to the bar that follows them), a length is set_duration (every note an eighth: duration 0.5), loudness of notes is set_velocity, scale_velocity or velocity_ramp, one note or chord added is insert_note, without read_notes (an octave not given: the one that fits the track), notes that overlap or step on each other is remove_overlaps, remove or get rid of them (vire ça) is delete (a pitch bound is target.fromPitch or toPitch: above G4 = fromPitch 68), mute, cut or silence a track (coupe la batterie) is set_mute, never delete, call or name a track (call the bass track Sub, appelle la piste de la guitare Lead: the track first, the new name last) is rename_track. Do only what is asked: no rename with an instrument or an added track, no volume with a mute. Note names use scientific octaves in every language: C4 = do4 = 60.",
   "Drum tracks hold pieces, not pitches: a piece is target.piece (delete the snares: delete with target.piece snare), named in any language: snare = caisse claire, caja, rullante; hh = closed hi-hat, charley, charleston; hho = open hi-hat; kick = grosse caisse, bombo, cassa; crash and ride = cymbals; change, replace or turn one piece into another (hi-hat to ride, charley → ride) is set_drum_piece, never delete: old piece in target.piece, new one in params.piece; never transpose, set_pitch or move_notes with semitones on drums. In the bar notation of a drum track, a note is its piece code.",
-  `${ALL_PREFIX} note selected and no track or bar named, is one transpose per track with target.track, drum tracks left out, never clarify; with drum tracks only, refuse with reason unsupported. ${TRANSPOSE_UNITS}`,
+  `Transposing everything or all (tout, todo, alles), with no note selected and no track or bar named, is one transpose per track with target.track, drum tracks left out, never clarify; with drum tracks only, refuse with reason unsupported. ${TRANSPOSE_UNITS}`,
   "<roll> may end with notes: one line per bar and track (b3 t2: bar 3 of track 2) in the bar notation of the catalog, a final … a line cut short.",
   "Only to compose, fill, rewrite or vary music (a melody, a bass, chords, a fill), first call read_notes alone, on the bars to write and one bar on each side (a track to add: add_track goes in the same reply as that read_notes, never later; nothing is applied before, and it comes back in <retry>). When <roll> holds those notes, call write_notes once per track with every bar to write, never empty: stay in the key, harmony and metre you read, start every note inside its bar, keep velocities close to the neighbouring notes; write_notes replaces each bar it names, so give every note you keep. Drums: piece codes only.",
   "The CC lanes and the sustain pedal exist only when cc lanes lists them (cc1 modulation, cc11 expression, cc64 sustain): otherwise refuse unsupported. Pedal on every bar is pedal_each_bar; no more or remove the pedal (plus de pédale) is clear_sustain, to the end = the last bar.",
@@ -256,7 +256,7 @@ export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   copied_score_write_different_notes:
     'This write_notes repeats the notes already in those bars: nothing changed. Compose new music now: write_notes once per track, every requested bar, with other pitches and rhythms in the style of the bars around; never copy the notes read.',
   new_track_not_added_send_add_track_then_write_notes:
-    'These commands name a new track that no command of this reply adds: nothing is applied yet. The bars read are still in notes. Send the whole edit in one reply, without read_notes: add_track with the instrument the request names (or one that fits it), then write_notes on new1 with every requested bar, each filled with real music in the bar notation.',
+    'These commands name a new track that no command of this reply adds: nothing is applied yet. Send the whole edit in one reply: add_track with the instrument the request names (or one that fits it), then write_notes on new1 with every requested bar, each filled with real music in the bar notation. Only if the music must follow bars that are not in notes: add_track and read_notes of those bars instead.',
 };
 
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {

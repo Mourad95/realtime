@@ -265,12 +265,14 @@ const unchanged = (commands: AssistantCommand[], replied: AssistantCommand[]) =>
  * La réponse du roll, rangée (`tracksFirst`). À la relance après une lecture, les notes lues sont déjà là : une
  * nouvelle `read_notes` jointe à l'écriture ferait tout rejeter au front (une lecture n'applique rien, la deuxième
  * clôt la demande), elle se retire ; une piste que la première réponse créait, et sur laquelle la relance écrit sans
- * la recréer, reprend sa place. Une relance qui ne fait que relire reste ce qu'elle est.
+ * la recréer, reprend sa place. Une relance qui ne fait que relire reste ce qu'elle est ; après une piste neuve
+ * jamais ajoutée (`NO_TRACK`), rien n'a forcément été lu : la lecture ne se retire que si la réponse écrit.
  */
 function settled(judged: Judged, body: EditBody): Judged {
   if (body.surface !== 'roll' || !('commands' in judged.reply)) return judged;
   const replied = judged.reply.commands;
-  const retry = body.retry && (WRITE_ONLY.has(body.retry.error) || body.retry.error === NO_TRACK) ? body.retry : undefined;
+  const writes = replied.some(({ command }) => command === 'write_notes');
+  const retry = body.retry && (WRITE_ONLY.has(body.retry.error) || (body.retry.error === NO_TRACK && writes)) ? body.retry : undefined;
   const written = retry ? replied.filter(({ command }) => command !== 'read_notes') : replied;
   if (written.length === 0) return judged;
   const commands = tracksFirst([...carriedOf(retry, written), ...written]).map(sourced);

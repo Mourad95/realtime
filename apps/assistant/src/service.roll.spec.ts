@@ -78,7 +78,17 @@ describe('scoreEdit sur le piano roll', () => {
     expect(request.forcedTool).toBeUndefined();
     expect(request.turn).toContain(`=> ${error}\n${ROLL_RETRY_HINTS[error]}\n</retry>`);
     expect(ROLL_RETRY_HINTS[error]).toMatch(/add_track[^.]*then write_notes/);
-    expect(ROLL_RETRY_HINTS[error]).toContain('without read_notes');
+    expect(ROLL_RETRY_HINTS[error]).not.toContain('The bars read are still in notes');
+  });
+
+  it('relance NO_TRACK sans écriture : la lecture demandée avec add_track reste, le front la sert (fil 14561)', async () => {
+    const error = 'new_track_not_added_send_add_track_then_write_notes';
+    const orphan = [{ command: 'write_notes', params: write.input.params }];
+    const addCall = { name: 'add_track', input: { params: { instrument: 'gm-33', name: 'Bass' } } };
+    const outcome = await scoreEdit(deps({ calls: [readCall, addCall] }).all, roll({ retry: { commands: orphan, error } }), 'c');
+    expect(outcome).toMatchObject({ status: 200 });
+    // Le front lit l'une et l'autre dans n'importe quel ordre (`rollResolve.ts`, readResult) : seul compte que la lecture reste.
+    expect((outcome as { body: { commands: { command: string }[] } }).body.commands.map(({ command }) => command).sort()).toEqual(['add_track', 'read_notes']);
   });
 
   it('hors relance, le roll crée ses pistes juste avant la commande qui les vise ; un ordre déjà valide reste le sien', async () => {

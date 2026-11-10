@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, transposeRuleFor } from './prompt';
+import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -112,14 +112,15 @@ describe('la règle de transposition, posée dans le tour seulement quand la dem
     expect(turn).toBe(`<score>\nc\n</score>\n<rule>\n${TRANSPOSE_RULE}\n</rule>\n<request>\nTout un demi-ton plus haut\n</request>`);
     expect(INSTRUCTIONS).not.toContain(TRANSPOSE_RULE.slice(0, 40));
     expect(TRANSPOSE_RULE).toContain('A half step or semitone (demi-ton, medio tono, semitono, Halbton) is 1 semitone');
+    expect(TRANSPOSE_RULE).toContain('all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target');
     expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'Tout un demi-ton plus haut' })).not.toContain('<rule>');
     expect(composeTurn({ context: 'c', history: [], request: 'tempo 90' })).not.toContain('<rule>');
   });
 
   it('reconnaît les transpositions et intervalles du banc demi-ton, pas les demandes voisines', () => {
-    const transposing = ['Tout un demi-ton plus haut', 'Everything a half step up', 'Todo medio tono más alto', 'Alles einen Halbton höher', 'Hepsini yarım ton yükselt', 'transpose all down a whole step', '全部半音上げて', '전체를 반음 올려', 'Всё на полтона выше', 'Wszystko o półton wyżej', 'Alles einen Ganzton tiefer', 'Tudo meio tom acima', 'Alles een halve toon hoger', 'הכל חצי טון למעלה'];
+    const transposing = ['Tout un demi-ton plus haut', 'Everything a half step up', 'Todo medio tono más alto', 'Alles einen Halbton höher', 'Hepsini yarım ton yükselt', 'transpose all down a whole step', '全部半音上げて', '전체를 반음 올려', 'Всё на полтона выше', 'Wszystko o półton wyżej', 'Alles einen Ganzton tiefer', 'Tudo meio tom acima', 'Alles een halve toon hoger', 'הכל חצי טון למעלה', 'Всё на тон выше', 'Wszystko o cały ton wyżej', 'Всё на полтона ниже'];
     expect(transposing.filter((request) => !transposeRuleFor(request))).toEqual([]);
-    const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord'];
+    const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord', 'Всё на тональность выше'];
     expect(others.filter(transposeRuleFor)).toEqual([]);
   });
 });
@@ -142,6 +143,11 @@ describe('consignes', () => {
   it.each([...CATALOGS.keys()])('les consignes servies à la version %s restent celles de sa fixture', (version) => {
     const fixture = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
     expect(`${instructionsFor(version, surfaceOf(CATALOGS.get(version)!))}\n`).toBe(fixture);
+  });
+
+  it('la règle de transposition et son déclencheur sont ceux du banc du front (export `transpose-rule-8b3343ec.json`)', () => {
+    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/transpose-rule-8b3343ec.json'), 'utf8');
+    expect(`${JSON.stringify({ rule: TRANSPOSE_RULE, pattern: TRANSPOSING.source, flags: TRANSPOSING.flags }, null, 2)}\n`).toBe(fixture);
   });
 
   it('les consignes de relance sont celles du banc du front (export `retry-hints-8b3343ec.json`)', () => {
