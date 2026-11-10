@@ -7,7 +7,10 @@ import type { Collection, Db } from 'mongodb';
  * n'est lu ni écrit dans la base du HUB.
  */
 
-/** Modifications Chopy par mois et par plan (spec §7.1, maquette v2 §4 bis). */
+/**
+ * Demandes Chopy par mois et par plan (spec §7.1, maquette v2 §4 bis) : modifications et questions sur un seul
+ * compteur (spec 2026-11-10-chopy-analyse-musicale D5).
+ */
 export const MONTHLY = { free: 10, solo: 50, galaxy: 500, universe: 2000 } as const;
 /** Appels au modèle, tous plans : un script ne vide pas un quota en une soirée. */
 export const HOUR_MAX = 30;
@@ -113,7 +116,7 @@ export class AssistantStore {
 
   /**
    * Réserve une place du forfait le temps de l'appel au modèle et rend le forfait, cette demande comprise ; `null`
-   * s'il est épuisé. Le filtre et l'incrément vont dans la même opération : deux demandes simultanées ne dépassent
+   * s'il est épuisé. Une question dont la réponse part la garde (`settleOn: 'reply'`, `pipeline.ts`). Le filtre et l'incrément vont dans la même opération : deux demandes simultanées ne dépassent
    * pas la limite.
    * Au forfait plein, le filtre écarte le document et l'upsert bute sur la clé (E11000).
    */

@@ -1,6 +1,7 @@
 import type { Collection, Db } from 'mongodb';
 import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
+import type { Capability } from './pipeline';
 import type { Plan } from './store';
 
 /**
@@ -43,7 +44,11 @@ export interface JournalEntry {
   /** L'app de l'éditeur (`pianoconvert`, `scoreconvert`…). */
   app?: string;
   plan: Plan;
+  /** La capacité du tour (`pipeline.ts`) ; absente, c'est l'Édition (`score.edit`), qui ne l'écrit pas. */
+  capability?: Capability;
   catalogVersion: string;
+  /** L'empreinte des consignes d'un profil qui n'a pas de catalogue (`fingerprint`) ; l'Édition se date par `catalogVersion` et `prefix`. */
+  promptVersion?: string;
   model: string;
   shape: ScoreShape;
   usage: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;

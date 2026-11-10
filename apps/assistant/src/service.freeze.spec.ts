@@ -27,7 +27,7 @@ const replyOf = (calls: Call[]) =>
 async function replay(sent: unknown, responses: Response[], tweak: (doubles: ReturnType<typeof deps>) => void = () => undefined) {
   const bodies: string[] = [];
   const fetchImpl: FetchLike = async (_url, init) => {
-    bodies.push(String(init.body));
+    bodies.push(init.body as string);
     return responses[bodies.length - 1]!;
   };
   const doubles = deps();

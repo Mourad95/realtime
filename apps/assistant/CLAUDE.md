@@ -14,8 +14,17 @@ Une demande en langue naturelle devient une liste de commandes du catalogue de
 l'éditeur ; le front les applique. Ce service ne lit ni n'écrit jamais une
 partition.
 
+**Parcours commun** (`apps/assistant/src/pipeline.ts`, spec du front
+`docs/specs/2026-11-10-chopy-analyse-musicale.md` lot 0a) : `admit`, `gate`, `answer`,
+puis le règlement de la place (`run`), paramétrés par un `Profile` (capacités
+`score.edit`, `score.analyze`, `score.route`). L'Édition est le premier profil (`EDIT`,
+`service.ts`) ; `src/service.freeze.spec.ts` fige son comportement de bout en bout (corps
+envoyé à Anthropic, réponse, appels au compteur et au journal,
+`test/fixtures/edit-freeze/`). Un écart dans ces fichiers est un changement de
+comportement de l'Édition, qui repasse par ses bancs.
+
 `POST /api/assistant/score-edit` (`apps/assistant/src/assistant.controller.ts`),
-dans cet ordre (`apps/assistant/src/service.ts`) :
+dans cet ordre (`apps/assistant/src/service.ts`, `apps/assistant/src/pipeline.ts`) :
 
 1. corps validé par zod (`bodySchema`), sinon `400 invalid_body` ;
 2. `catalogVersion` connue (`apps/assistant/src/catalog/catalogs/`), sinon `409 catalog_outdated` ;
@@ -78,7 +87,11 @@ l'utilisateur paie à la livraison. Les nouveaux essais d'une demande retenue
 (3 au plus) n'ouvrent rien.
 
 Forfait (`apps/assistant/src/store.ts`, `MONTHLY`) : 10 gratuit, 50 Solo,
-500 Galaxy, 2000 Universe. La période se cale sur la recharge des crédits de
+500 Galaxy, 2000 Universe demandes par mois, modifications et questions sur un seul
+compteur (D5 de la spec d'analyse). Une modification se règle à l'application
+(`settleOn: 'applied'`) ; une question garde sa place dès que sa réponse `say` part
+(`settleOn: 'reply'`), et la rend sur un refus, une question en retour, un renvoi vers
+une autre capacité ou un échec. La période se cale sur la recharge des crédits de
 transcription : le HUB rend `renewsAt` dans l'identité (même calcul que le
 plugin desktop, `nextCreditsResetAt`). Quand le HUB recharge, la date change,
 la clé du compteur aussi : aucun cron ici. Sans recharge (gratuit, essai,
@@ -104,7 +117,10 @@ Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la r�
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
 `assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
-`assistant_journal` (TTL 30 jours ; `prefix` : empreinte des outils et du système mis
+`assistant_journal` (TTL 30 jours ; `capability` : la capacité du tour, absente pour
+l'Édition, qui ne l'écrit pas ; `promptVersion` : l'empreinte des consignes d'un profil sans
+catalogue (`fingerprint`, 8 caractères hexadécimaux), l'Édition se datant par
+`catalogVersion` et `prefix` ; `prefix` : empreinte des outils et du système mis
 en cache tels qu'envoyés au modèle (consignes et `Catalog.prompt`), qui lit les écritures du cache par combinaison d'instruments ;
 `providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
 d'Anthropic, celle du tour de suite d'une demande mixte comprise, l'entrée gardant alors
@@ -144,7 +160,7 @@ réponse.
 
 **Deux surfaces, une route.** Le champ `surface` de l'export (`"score"` ou `"roll"`,
 absent = `"score"`, `surfaceOf` dans `src/catalog/catalog.ts`) décide de tout le tour :
-`admit` (`src/service.ts`) lit d'abord `catalogVersion` (400 si mal formée, 409 si
+`parse`, du profil Édition (`src/service.ts`), lit d'abord `catalogVersion` (400 si mal formée, 409 si
 inconnue), puis valide le corps de la surface du catalogue, jamais celle que le client
 annonce. Partition : `bodySchema`, contexte `<score>` (`src/context/context.ts`),
 catalogue filtré par `partKinds`. Roll : `rollBodySchema`, `partKinds` vide, cible
