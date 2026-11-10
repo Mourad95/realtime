@@ -263,6 +263,12 @@ const NOTES_READ: ErrorCode = 'notes_added_to_score_now_write_them';
 const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
 
 /**
+ * Le roll a reçu un `write_notes` identique aux notes en place (« Compose la suite… » recopiée, préprod 2026-11-10,
+ * requestId a6de7f54) : seule une nouvelle écriture répond. La partition garde sa relance libre (`chopyRun.ts`).
+ */
+const COPIED: ErrorCode = 'copied_score_write_different_notes';
+
+/**
  * L'outil imposé à la relance : `write_notes` après une lecture ou un refus d'écriture, roll compris. Laissé libre,
  * Haiku y relisait (« Écris une ligne de basse… », « accords plaqués aux cordes ») ou renvoyait `add_track` seul
  * (« Ajoute une piste de flûte… »), banc du 2026-11-09. La piste créée par la première réponse, et l'ordre, se
@@ -270,7 +276,8 @@ const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_r
  */
 function forcedToolOf(body: EditBody): string | undefined {
   const retry = body.retry;
-  return retry && WRITE_ONLY.has(retry.error) ? 'write_notes' : undefined;
+  if (!retry) return undefined;
+  return WRITE_ONLY.has(retry.error) || (body.surface === 'roll' && retry.error === COPIED) ? 'write_notes' : undefined;
 }
 
 const isNewTrack = (command: AssistantCommand) => typeof command.params?.track === 'string' && command.params.track.startsWith('new');

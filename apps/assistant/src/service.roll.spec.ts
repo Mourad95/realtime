@@ -32,12 +32,20 @@ describe('scoreEdit sur le piano roll', () => {
     const { all, complete } = deps();
     const read = [{ command: 'read_notes', params: { fromBar: 1, toBar: 2 } }];
     const withTrack = [{ command: 'add_track', params: { instrument: 'gm-73' } }, ...read];
-    for (const [commands, error] of [[read, 'notes_added_to_score_now_write_them'], [read, 'write_refused_write_real_notes_that_fit_each_bar'], [withTrack, 'notes_added_to_score_now_write_them']] as const) {
+    const write = [{ command: 'write_notes', params: { track: 1, bars: [{ bar: 5, notes: '@1:E5/1~83' }] } }];
+    for (const [commands, error] of [[read, 'notes_added_to_score_now_write_them'], [read, 'write_refused_write_real_notes_that_fit_each_bar'], [withTrack, 'notes_added_to_score_now_write_them'], [write, 'copied_score_write_different_notes']] as const) {
       await scoreEdit(all, roll({ retry: { commands, error } }), 'c');
       const request = complete.mock.calls.at(-1)![0];
       expect(request.forcedTool).toBe('write_notes');
       expect(request.turn).toContain(`=> ${error}\n${ROLL_RETRY_HINTS[error]}\n</retry>`);
     }
+  });
+
+  it('une recopie n’impose write_notes que sur le roll : la partition garde sa relance libre', async () => {
+    const { all, complete } = deps();
+    const commands = [{ command: 'write_notes', params: { part: 1, bars: [] } }];
+    expect((await scoreEdit(all, body({ retry: { commands, error: 'copied_score_write_different_notes' } }), 'c')).status).toBe(200);
+    expect(complete.mock.calls.at(-1)![0].forcedTool).toBeUndefined();
   });
 
   const read = { command: 'read_notes', params: { fromBar: 2, toBar: 7 } };
