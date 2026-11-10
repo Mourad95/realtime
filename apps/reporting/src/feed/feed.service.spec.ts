@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryFeedStore } from '../../test/memory-feed-store';
 import { HALT_DELAY_MS, type FeedAlerts, type FeedDeps } from './feed-run';
-import { FeedService, POLL_MS } from './feed.service';
+import { HEARTBEAT_MAX_AGE_MS } from '../heartbeat';
+import { FeedService, KEEPALIVE_MS, POLL_MS } from './feed.service';
 
 const NOW = new Date('2026-10-19T10:00:00Z');
 
@@ -42,15 +43,67 @@ describe('FeedService', () => {
     await service.onModuleDestroy();
   });
 
+  it('bat dès le démarrage, avant le premier passage', async () => {
+    const { beat, readFacts, service } = setup();
+    await service.onApplicationBootstrap();
+    expect(beat).toHaveBeenCalledTimes(1);
+    expect(readFacts).not.toHaveBeenCalled();
+    await service.onModuleDestroy();
+  });
+
   it('bat à la fin de chaque passage, réussi ou en échec', async () => {
     const { beat, readFacts, service } = setup();
     readFacts.mockRejectedValueOnce(new Error('Mongo injoignable'));
     await service.onApplicationBootstrap();
     await vi.advanceTimersByTimeAsync(0);
-    expect(beat).toHaveBeenCalledTimes(1);
+    expect(beat).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(HALT_DELAY_MS);
     expect(readFacts).toHaveBeenCalledTimes(2);
-    expect(beat).toHaveBeenCalledTimes(2);
+    expect(beat.mock.calls.length).toBeGreaterThanOrEqual(3);
+    await service.onModuleDestroy();
+  });
+
+  it('bat pendant un Retry-After de Slack plus long que le seuil du HEALTHCHECK', async () => {
+    const { store, deps, beat, readFacts, service } = setup();
+    store.users.set('0123456789abcdef01234567', { email: 'a@b.fr' });
+    store.facts.push({
+      _id: 'e1',
+      type: 'account.signed_up',
+      occurredAt: NOW,
+      recordedAt: NOW,
+      payload: { userId: '0123456789abcdef01234567', language: 'FR' },
+      relay: 'queue',
+    });
+    const wait = 2 * HEARTBEAT_MAX_AGE_MS;
+    vi.mocked(deps.post).mockResolvedValueOnce({ kind: 'not_sent', detail: 'HTTP 429', retryAfterMs: wait });
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    const afterTick = beat.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(wait - 1);
+    expect(readFacts).toHaveBeenCalledTimes(1);
+    expect(beat.mock.calls.length - afterTick).toBeGreaterThanOrEqual(Math.floor((wait - 1) / KEEPALIVE_MS));
+    expect(KEEPALIVE_MS).toBeLessThan(HEARTBEAT_MAX_AGE_MS);
+    await service.onModuleDestroy();
+  });
+
+  it('bat après chaque pause entre deux posts d\u2019un passage long', async () => {
+    const { store, deps, beat, service } = setup();
+    for (const id of ['a', 'b', 'c']) {
+      store.users.set('0123456789abcdef01234567', { email: 'a@b.fr' });
+      store.facts.push({
+        _id: id,
+        type: 'account.signed_up',
+        occurredAt: NOW,
+        recordedAt: NOW,
+        payload: { userId: '0123456789abcdef01234567', language: 'FR' },
+        relay: 'queue',
+      });
+    }
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.post).toHaveBeenCalledTimes(3);
+    // démarrage + 3 pauses après post + fin de passage
+    expect(beat).toHaveBeenCalledTimes(5);
     await service.onModuleDestroy();
   });
 

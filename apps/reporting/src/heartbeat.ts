@@ -4,9 +4,10 @@ import { stat, writeFile } from 'node:fs/promises';
 export const DEFAULT_HEARTBEAT_FILE = '/tmp/ltm-reporting-heartbeat';
 
 /**
- * Le plus long silence normal du fil est la pause après un passage en échec
- * (`HALT_DELAY_MS`, 1 min), plus la durée du passage : 5 min laissent une marge
- * sans masquer un fil bloqué.
+ * Le fil bat pendant ses attentes (`KEEPALIVE_MS`, 1 min, y compris un
+ * Retry-After de Slack de plusieurs minutes) et après chaque post : seul un
+ * passage bloqué sur une opération (Mongo, Slack) reste muet. 5 min laissent une
+ * marge sur ce délai sans masquer un fil bloqué.
  */
 export const HEARTBEAT_MAX_AGE_MS = 5 * 60_000;
 
