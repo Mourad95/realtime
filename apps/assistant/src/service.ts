@@ -186,6 +186,13 @@ const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_r
 const COPIED: ErrorCode = 'copied_score_write_different_notes';
 
 /**
+ * Le roll a reçu une écriture sur `newK` sans `add_track` (« Ajoute une ligne de basse… » forcée à `write_notes`
+ * après la lecture, préprod 2026-11-10, conversation 84b3ad7c) : relance libre, pour que la piste puisse s'ajouter.
+ * Les notes lues sont toujours jointes : une relecture se retire, comme après `WRITE_ONLY` (`settled`).
+ */
+const NO_TRACK: ErrorCode = 'new_track_not_added_send_add_track_then_write_notes';
+
+/**
  * L'outil imposé à la relance : `write_notes` après une lecture ou un refus d'écriture, roll compris. Laissé libre,
  * Haiku y relisait (« Écris une ligne de basse… », « accords plaqués aux cordes ») ou renvoyait `add_track` seul
  * (« Ajoute une piste de flûte… »), banc du 2026-11-09. La piste créée par la première réponse, et l'ordre, se
@@ -261,17 +268,25 @@ const unchanged = (commands: AssistantCommand[], replied: AssistantCommand[]) =>
  * La réponse du roll, rangée (`tracksFirst`). À la relance après une lecture, les notes lues sont déjà là : une
  * nouvelle `read_notes` jointe à l'écriture ferait tout rejeter au front (une lecture n'applique rien, la deuxième
  * clôt la demande), elle se retire ; une piste que la première réponse créait, et sur laquelle la relance écrit sans
- * la recréer, reprend sa place. Une relance qui ne fait que relire reste ce qu'elle est.
+ * la recréer, reprend sa place. Une relance qui ne fait que relire reste ce qu'elle est ; après une piste neuve
+ * jamais ajoutée (`NO_TRACK`), rien n'a forcément été lu : la lecture ne se retire que si la réponse écrit.
  */
 function settled(judged: Judged, body: EditBody): Judged {
   if (body.surface !== 'roll' || !('commands' in judged.reply)) return judged;
   const replied = judged.reply.commands;
-  const retry = body.retry && WRITE_ONLY.has(body.retry.error) ? body.retry : undefined;
+  const retry = writeRetryOf(body.retry, replied);
   const written = retry ? replied.filter(({ command }) => command !== 'read_notes') : replied;
   if (written.length === 0) return judged;
   const commands = tracksFirst([...carriedOf(retry, written), ...written]).map(sourced);
   if (commands.length > MAX_COMMANDS || unchanged(commands, replied)) return judged;
   return { ...judged, reply: { commands } };
+}
+
+/** La relance qui impose l'écriture : toujours après une lecture, après `NO_TRACK` seulement si la réponse écrit. */
+function writeRetryOf(retry: Retry | undefined, replied: AssistantCommand[]): Retry | undefined {
+  if (!retry) return undefined;
+  if (WRITE_ONLY.has(retry.error)) return retry;
+  return retry.error === NO_TRACK && replied.some(({ command }) => command === 'write_notes') ? retry : undefined;
 }
 
 interface Completed {

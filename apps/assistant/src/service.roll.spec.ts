@@ -73,6 +73,31 @@ describe('scoreEdit sur le piano roll', () => {
     expect(copied).toMatchObject({ status: 200, body: { commands: [duplicate, { command: 'write_notes' }] } });
   });
 
+  it('une écriture sur une piste neuve jamais ajoutée (préprod 2026-11-10, 84b3ad7c) : relance libre pour add_track, relecture jointe retirée', async () => {
+    const error = 'new_track_not_added_send_add_track_then_write_notes';
+    const orphan = [{ command: 'write_notes', params: write.input.params }];
+    const addCall = { name: 'add_track', input: { params: { instrument: 'gm-33', name: 'Bass' } } };
+    const { all, complete } = deps({ calls: [readCall, addCall, write] });
+    const outcome = await scoreEdit(all, roll({ retry: { commands: orphan, error } }), 'c');
+    expect(outcome).toMatchObject({ status: 200, body: { commands: [{ command: 'add_track', params: addCall.input.params }, { command: 'write_notes', params: write.input.params }] } });
+    expect((outcome as { body: { commands: unknown[] } }).body.commands).toHaveLength(2);
+    const request = complete.mock.calls.at(-1)![0];
+    expect(request.forcedTool).toBeUndefined();
+    expect(request.turn).toContain(`=> ${error}\n${ROLL_RETRY_HINTS[error]}\n</retry>`);
+    expect(ROLL_RETRY_HINTS[error]).toMatch(/add_track[^.]*then write_notes/);
+    expect(ROLL_RETRY_HINTS[error]).not.toContain('The bars read are still in notes');
+  });
+
+  it('relance NO_TRACK sans écriture : la lecture demandée avec add_track reste, le front la sert (fil 14561)', async () => {
+    const error = 'new_track_not_added_send_add_track_then_write_notes';
+    const orphan = [{ command: 'write_notes', params: write.input.params }];
+    const addCall = { name: 'add_track', input: { params: { instrument: 'gm-33', name: 'Bass' } } };
+    const outcome = await scoreEdit(deps({ calls: [readCall, addCall] }).all, roll({ retry: { commands: orphan, error } }), 'c');
+    expect(outcome).toMatchObject({ status: 200 });
+    // Le front lit l'une et l'autre dans n'importe quel ordre (`rollResolve.ts`, readResult) : seul compte que la lecture reste.
+    expect((outcome as { body: { commands: { command: string }[] } }).body.commands.map(({ command }) => command).sort()).toEqual(['add_track', 'read_notes']);
+  });
+
   it('hors relance, le roll crée ses pistes juste avant la commande qui les vise ; un ordre déjà valide reste le sien', async () => {
     const mute = { name: 'set_mute', input: { params: { track: 'new1', muted: true } } };
     const addCall = { name: 'add_track', input: { params: { instrument: 'gm-42' } } };
