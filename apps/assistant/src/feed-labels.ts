@@ -122,6 +122,8 @@ export const RETRY_REASONS: Record<ErrorCode, string> = {
   write_refused_write_real_notes_that_fit_each_bar: 'écriture refusée',
   new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
   drum_part_takes_repeat_measure_or_insert_drum_never_write_notes: 'batterie écrite en notes',
+  drum_part_can_be_added_or_answer_again: 'refus sans les outils de batterie',
+  drum_bars_added_last_turn_still_silent_insert_drum_on_them: 'batterie muette sur les mesures ajoutées',
 };
 
 /** Le refus du modèle (`RefuseReason`) ; `not_understood` se journalise en `invalid` (`judge.ts`), sans libellé. */
