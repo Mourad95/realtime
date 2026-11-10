@@ -147,9 +147,14 @@ async function hold<Body>(deps: ServiceDeps, profile: Common<Body>, { identity, 
   return { status: 402, body: { error: 'quota_exceeded', quota: await deps.store.quota(userId, plan, renewsAt, now) } };
 }
 
-/** Rend ce que `hold` a pris. */
-const release = <Body>(deps: ServiceDeps, profile: Common<Body>, { hold, identity, body, now }: Admitted<Body>) =>
-  hold === 'retry' ? deps.store.releaseRetry(identity.userId, profile.counted(body).requestId) : deps.store.releaseSlot(identity.userId, identity.renewsAt, now);
+/**
+ * Rend ce que `hold` a pris. Un nouvel essai ne prend pas de débit (`throttle`), sauf pour rendre son droit : rendu sans
+ * compter, un essai qui ne modifie rien repartirait sans fin. Débit épuisé, le droit reste pris et `RETRIES_MAX` borne.
+ */
+async function release<Body>(deps: ServiceDeps, profile: Common<Body>, { hold, identity, body, now }: Admitted<Body>): Promise<void> {
+  if (hold === 'slot') return deps.store.releaseSlot(identity.userId, identity.renewsAt, now);
+  if ((await deps.store.throttle(identity.userId, now)) === null) await deps.store.releaseRetry(identity.userId, profile.counted(body).requestId);
+}
 
 const released = <Body>(deps: ServiceDeps, profile: Common<Body>, admitted: Admitted<Body>) =>
   traced(deps, 'place non rendue', admitted.identity.userId, release(deps, profile, admitted));
@@ -160,10 +165,14 @@ async function routed<Body>(deps: ServiceDeps, profile: Common<Body>, { identity
   return turnId !== undefined && deps.store.passTurn(identity.userId, turnId, profile.capability, now);
 }
 
-/** La place vient d'être réservée : une panne du limiteur la rend avant de remonter. */
+/**
+ * La place vient d'être réservée : une panne du limiteur la rend avant de remonter. Le débit compte les demandes, pas
+ * les appels : un nouvel essai (`claimRetry`) et la première capacité d'un tour aiguillé n'en prennent pas, la demande
+ * l'a déjà pris ; un essai qui rend son droit le paie (`release`) (recette du 2026-11-10 : 30 appels l'heure tenaient en 8 à 15 messages).
+ */
 async function throttle<Body>(deps: ServiceDeps, profile: Common<Body>, admitted: Admitted<Body>) {
   try {
-    if (await routed(deps, profile, admitted)) return null;
+    if (admitted.hold === 'retry' || (await routed(deps, profile, admitted))) return null;
     return await deps.store.throttle(admitted.identity.userId, admitted.now);
   } catch (error) {
     await released(deps, profile, admitted);

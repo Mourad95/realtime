@@ -298,14 +298,14 @@ describe('AssistantStore', () => {
     expect(await store.settle(U, 'r1', NOW)).toMatchObject({ used: 1 });
   });
 
-  it('30 appels par heure et 100 par jour ; le refusé ne consomme rien', async () => {
-    expect([HOUR_MAX, DAY_MAX]).toEqual([30, 100]);
+  it('60 demandes par heure et 300 par jour ; le refusé ne consomme rien', async () => {
+    expect([HOUR_MAX, DAY_MAX]).toEqual([60, 300]);
     const { store, assistant_quota } = setup();
     for (let index = 0; index < HOUR_MAX; index++) expect(await store.throttle('u', NOW)).toBeNull();
     expect(await store.throttle('u', NOW)).toEqual({ reason: 'quota_hour', resetsAt: at('2026-11-05T11:00:00Z') });
-    expect(assistant_quota.docs.get('u:d:2026-11-05')!.count).toBe(30);
+    expect(assistant_quota.docs.get('u:d:2026-11-05')!.count).toBe(HOUR_MAX);
     expect(assistant_quota.docs.get('u:h:2026-11-05T10')!.expiresAt).toEqual(at('2026-11-05T12:15:00Z'));
-    for (let hour = 11; hour < 21; hour++) for (let index = 0; index < 7; index++) await store.throttle('u', at(`2026-11-05T${hour}:00:00Z`));
+    for (let hour = 11; hour < 21; hour++) for (let index = 0; index < (DAY_MAX - HOUR_MAX) / 10; index++) await store.throttle('u', at(`2026-11-05T${hour}:00:00Z`));
     expect(assistant_quota.docs.get('u:d:2026-11-05')!.count).toBe(DAY_MAX);
     expect(await store.throttle('u', at('2026-11-05T21:00:00Z'))).toEqual({ reason: 'quota_day', resetsAt: at('2026-11-06T00:00:00Z') });
     // Le jour, compté en premier, refuse : l'heure n'est pas entamée.
