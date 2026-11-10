@@ -82,13 +82,24 @@ export interface AnalysisTurn {
   lang?: string;
 }
 
-/** Le tour, hors cache : l'historique, la langue de repli, puis la question. */
+/**
+ * Le rappel qui clôt le tour : consignes, notation et faits sont en anglais, et sans lui une réponse sur cinq ou six
+ * sortait en anglais pour une question française (banc du 2026-11-10 : langue 91 % sur la partition, 93 % sur le roll).
+ */
+export const LANGUAGE_REMINDER = 'Write your answer in the language of <question>.';
+
+/** Avec la langue de l'écran, le rappel la nomme : une question courte (« Est-ce jouable au violon ? ») se lit mal seule. */
+export const languageReminder = (lang?: string): string =>
+  lang ? `Write your answer in the language of <question>, which is ${lang} unless the question is plainly written in another language.` : LANGUAGE_REMINDER;
+
+/** Le tour, hors cache : l'historique, la langue de repli, la question, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang }: AnalysisTurn): string {
   const kept = history.slice(-ANALYSIS_HISTORY_MAX);
   return [
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.question, REQUEST_MAX)} => ${clip(turn.say, SAY_MAX)}`).join('\n'))] : []),
     ...(lang ? [block('lang', lang)] : []),
     block('question', clip(question, REQUEST_MAX)),
+    languageReminder(lang),
   ].join('\n');
 }
 

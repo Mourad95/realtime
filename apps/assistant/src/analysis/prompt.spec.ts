@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analysisContextSchema, rollAnalysisContextSchema } from './analysis-context';
-import { ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, CANARY, analysisCatalog, analysisInstructions, analysisTurn } from './prompt';
+import { ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, CANARY, LANGUAGE_REMINDER, analysisCatalog, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -65,16 +65,17 @@ describe('analysisTurn', () => {
   it('garde les 2 derniers échanges, la langue de repli, puis la question', () => {
     const history = [1, 2, 3].map((n) => ({ question: `q${n}`, say: `r${n}` }));
     const turn = analysisTurn({ question: 'Et la main gauche ?', history, lang: 'fr' });
-    expect(turn).toBe('<history>\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>');
+    expect(turn).toBe('<history>\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>\n' + languageReminder('fr'));
+    expect(languageReminder('fr')).toContain('which is fr unless');
   });
 
   it('coupe la question à 300 points de code, sans casser un emoji', () => {
     const turn = analysisTurn({ question: '🎹'.repeat(400) });
-    expect(Array.from(turn.replace(/<\/?question>|\n/g, ''))).toHaveLength(300);
+    expect(Array.from(turn.replace(LANGUAGE_REMINDER, '').replace(/<\/?question>|\n/g, ''))).toHaveLength(300);
   });
 
   it('sans historique ni langue : la question seule', () => {
-    expect(analysisTurn({ question: 'Quelle tonalité ?' })).toBe('<question>\nQuelle tonalité ?\n</question>');
+    expect(analysisTurn({ question: 'Quelle tonalité ?' })).toBe('<question>\nQuelle tonalité ?\n</question>\n' + LANGUAGE_REMINDER);
   });
 });
 
