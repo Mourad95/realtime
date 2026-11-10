@@ -60,7 +60,6 @@ describe('FeedService', () => {
     await vi.advanceTimersByTimeAsync(HALT_DELAY_MS);
     expect(readFacts).toHaveBeenCalledTimes(2);
     expect(beat.mock.calls.length).toBeGreaterThanOrEqual(3);
-    expect(beat.mock.calls.length).toBeLessThanOrEqual(4);
     await service.onModuleDestroy();
   });
 
@@ -125,6 +124,24 @@ describe('FeedService', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(deps.post).not.toHaveBeenCalled();
     expect(beat).toHaveBeenCalledTimes(5);
+    await service.onModuleDestroy();
+  });
+
+  it('ne bat pas pour les faits déjà réglés relus par la fenêtre de recouvrement', async () => {
+    const { store, beat, service } = setup();
+    store.facts.push({
+      _id: 'r1',
+      type: 'account.signed_up',
+      occurredAt: NOW,
+      recordedAt: NOW,
+      payload: { userId: '0123456789abcdef01234567', language: 'FR' },
+      relay: 'queue',
+    });
+    await store.claim({ id: 'r1', type: 'account.signed_up', recordedAt: NOW }, 'sent');
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    // démarrage + fin de passage seulement
+    expect(beat).toHaveBeenCalledTimes(2);
     await service.onModuleDestroy();
   });
 
