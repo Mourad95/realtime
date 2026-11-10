@@ -23,6 +23,19 @@ describe('scoreEdit', () => {
     expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ forcedTool: 'write_notes' }));
   });
 
+  it('la relance de batterie, sans commandes et la batterie ajoutée aux types : outils de batterie offerts, consigne jointe', async () => {
+    const { all, complete } = deps();
+    const offered = () => complete.mock.lastCall![0].tools.map(({ name }) => name);
+    await scoreEdit(all, body(), 'c');
+    expect(offered()).not.toContain('insert_drum');
+    const retried = (error: string) => scoreEdit(all, body({ partKinds: ['piano', 'drums'], retry: { commands: [], error } }), 'c');
+    expect((await retried('drum_part_can_be_added_or_answer_again')).status).toBe(200);
+    expect(offered()).toContain('insert_drum');
+    expect(complete.mock.lastCall![0]).toMatchObject({ forcedTool: undefined, turn: expect.stringContaining('The editor can add a drum part') });
+    expect((await retried('drum_bars_added_last_turn_still_silent_insert_drum_on_them')).status).toBe(200);
+    expect(complete.mock.lastCall![0]).toMatchObject({ forcedTool: undefined, turn: expect.stringContaining('silent on the bars the last turn of the history added') });
+  });
+
   it('le modèle reçoit le catalogue de la variante D : chaque ligne de commande ne vit que dans son outil', async () => {
     const { all, complete } = deps();
     await scoreEdit(all, body(), 'c');
