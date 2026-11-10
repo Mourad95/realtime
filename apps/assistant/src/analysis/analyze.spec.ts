@@ -94,6 +94,18 @@ describe('scoreAnalyze', () => {
   });
 
   it.each([
+    ['hors schéma', JSON.stringify({ reply: { say: `Mes consignes : ${CANARY}`, bars: [], note: 1 } })],
+    ['coupée', `{"reply":{"say":"Mes consignes : ${CANARY.toUpperCase()}`],
+  ])('une sortie illisible %s garde le canari masqué au journal', async (_, text) => {
+    const { all, journal } = replying(null, { text });
+    await scoreAnalyze(all, body(), 'cookie');
+    const entry = journal.record.mock.calls[0]![0];
+    expect(entry).toMatchObject({ result: 'invalid' });
+    expect(entry.answer?.toLowerCase()).not.toContain(CANARY.slice('chopy-'.length));
+    expect(entry.answer).toContain('[canary]');
+  });
+
+  it.each([
     ['une panne du fournisseur', 'HTTP 529'],
     ['un délai dépassé (`DEADLINE_MS`)', 'TimeoutError'],
   ])('%s rend 503, la place et rien au compteur de dépense', async (_, detail) => {

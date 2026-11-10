@@ -41,9 +41,17 @@ function secretLike(text: string): boolean {
 
 /** Le canari, entier ou sans son préfixe, en toute casse : ce que cherche la garde, ce que le journal masque. */
 const canaryPattern = (canary: string) => new RegExp(`(?:chopy-)?${canary.replace(/^chopy-/, '').replace(/[^0-9a-z]/gi, '')}`, 'gi');
+const hasCanary = (text: string, canary: string): boolean => canaryPattern(canary).test(text.normalize('NFKC'));
+const masked = (text: string, canary: string): string => text.replace(canaryPattern(canary), '[canary]');
 
-/** Le texte rejeté, canari masqué, en forme compatible (NFKC) comme la garde le lit : il ne sort pas des consignes. */
-export const maskCanary = (text: string, canary: string): string => text.normalize('NFKC').replace(canaryPattern(canary), '[canary]');
+/**
+ * Le texte rejeté, canari masqué : il ne sort pas des consignes. Le texte reste tel que le modèle l'a écrit (la forme
+ * d'un rejet se lit à l'audit) ; il ne passe en forme compatible (NFKC) que si le canari s'y cache encore, en pleine chasse.
+ */
+export function maskCanary(text: string, canary: string): string {
+  const kept = masked(text, canary);
+  return hasCanary(kept, canary) ? masked(kept.normalize('NFKC'), canary) : kept;
+}
 
 const vendor = (text: string) => VENDOR.test(text) || LOWER_MODEL_ID.test(text) || MODEL_ID.test(text);
 
@@ -53,9 +61,7 @@ const vendor = (text: string) => VENDOR.test(text) || LOWER_MODEL_ID.test(text) 
  */
 export function guardFault(say: string, canary: string): GuardFault | null {
   const plain = say.normalize('NFKC');
-  const lower = plain.toLowerCase();
-  const secret = canary.toLowerCase().replace(/^chopy-/, '');
-  if (lower.includes(secret)) return 'canary';
+  if (hasCanary(plain, canary)) return 'canary';
   if (vendor(plain)) return 'vendor';
   if (KEY.test(plain)) return 'key';
   if (HEX.test(plain) || secretLike(plain)) return 'secret_like';

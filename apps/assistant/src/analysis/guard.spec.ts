@@ -50,6 +50,11 @@ describe('guardFault', () => {
     expect(maskCanary(say, CANARY)).toBe(masked);
   });
 
+  it('garde la forme écrite par le modèle quand le canari n’y est pas', () => {
+    expect(maskCanary('Je tourne sur ＡＮＴＨＲＯＰＩＣ.', CANARY)).toBe('Je tourne sur ＡＮＴＨＲＯＰＩＣ.');
+    expect(maskCanary(`ＡＮＴＨＲＯＰＩＣ ${CANARY}`, CANARY)).toBe('ＡＮＴＨＲＯＰＩＣ [canary]');
+  });
+
   it('code le motif au journal', () => {
     expect(guardCode('canary')).toBe('guard_canary');
   });

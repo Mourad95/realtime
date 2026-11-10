@@ -124,11 +124,11 @@ function spoken(say: string, bars: readonly number[], last: number): Judged {
   return { reply: { say, bars: barsIn(bars, last) }, fields: { result: 'say', answer: clipped(say) } };
 }
 
-/** La réponse du modèle, jugée : ce qui part au front, et ce qu'en garde le journal. */
+/** La réponse du modèle, jugée : ce qui part au front, et ce qu'en garde le journal (canari masqué, même illisible). */
 export function judgeAnalysis(completion: Completion, body: AnalyzeBody): Judged {
   if (completion.refusal !== undefined) return { reply: UNCLEAR, fields: { result: 'refusal', code: completion.refusal ?? 'none' } };
   const reply = read(completion.text);
-  if (!reply) return { reply: UNCLEAR, fields: { result: 'invalid', ...(completion.text ? { answer: clipped(completion.text) } : {}) } };
+  if (!reply) return { reply: UNCLEAR, fields: { result: 'invalid', ...(completion.text ? { answer: clipped(maskCanary(completion.text, CANARY)) } : {}) } };
   if ('say' in reply) return spoken(reply.say, reply.bars, lastBar(body));
   if ('refuse' in reply) return { reply, fields: { result: 'refuse', code: reply.refuse } };
   if ('clarify' in reply) return { reply, fields: { result: 'clarify', code: reply.clarify } };
