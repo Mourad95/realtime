@@ -29,7 +29,7 @@ export type Outcome<Reply> = { status: 200; body: Reply & { quota: Quota } } | F
 
 export interface ServiceDeps {
   identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend'>;
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn'>;
   journal: Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
   model: ModelClient;
   modelName: string;
@@ -85,6 +85,13 @@ export type Profile<Body, Reply> = Settling<Body> &
   capability: Capability;
   /** L'empreinte des consignes du profil (`fingerprint`), au journal : un changement de prompt se lit tour par tour. */
   promptVersion?: (body: Body) => string;
+  /**
+   * Le tour aiguillé que porte la demande (`POST /assistant/route`, spec §4.6) : l'aiguilleur a déjà pris le débit
+   * de ce message, la première demande de chaque capacité sous ce tour ne le reprend pas.
+   */
+  turnOf?: (body: Body) => string | undefined;
+  /** Le premier refus hors sujet sous un tour aiguillé ne compte pas : l'Analyse reprend la demande, son refus seul compte. */
+  pardons?: true;
   /** Le corps validé, ou le refus à rendre ; avant l'identité, du moins cher au plus cher. */
   parse: (raw: unknown) => Failure | { body: Body };
   counted: (body: Body) => Counted;
@@ -102,7 +109,7 @@ type Common<Body> = Profile<Body, never> extends infer Each ? (Each extends unkn
 export const fingerprint = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 8);
 
 export const fail = (status: 400 | 401 | 403 | 409 | 503, error: ErrorName): Failure => ({ status, body: { error } });
-const limited = ({ reason, resetsAt }: Throttled): Failure => ({ status: 429, body: { error: 'rate_limited', reason, resetsAt: resetsAt.toISOString() } });
+export const limited = ({ reason, resetsAt }: Throttled): Failure => ({ status: 429, body: { error: 'rate_limited', reason, resetsAt: resetsAt.toISOString() } });
 
 export async function identify(deps: ServiceDeps, cookie: string | undefined): Promise<Failure | Identity> {
   const who = await deps.identify(cookie);
@@ -147,9 +154,16 @@ const release = <Body>(deps: ServiceDeps, profile: Common<Body>, { hold, identit
 const released = <Body>(deps: ServiceDeps, profile: Common<Body>, admitted: Admitted<Body>) =>
   traced(deps, 'place non rendue', admitted.identity.userId, release(deps, profile, admitted));
 
+/** La première demande d'une capacité sous un tour aiguillé : l'aiguilleur a pris le débit du message. */
+async function routed<Body>(deps: ServiceDeps, profile: Common<Body>, { identity, body, now }: Turn<Body>): Promise<boolean> {
+  const turnId = profile.turnOf?.(body);
+  return turnId !== undefined && deps.store.passTurn(identity.userId, turnId, profile.capability, now);
+}
+
 /** La place vient d'être réservée : une panne du limiteur la rend avant de remonter. */
 async function throttle<Body>(deps: ServiceDeps, profile: Common<Body>, admitted: Admitted<Body>) {
   try {
+    if (await routed(deps, profile, admitted)) return null;
     return await deps.store.throttle(admitted.identity.userId, admitted.now);
   } catch (error) {
     await released(deps, profile, admitted);
@@ -157,12 +171,19 @@ async function throttle<Body>(deps: ServiceDeps, profile: Common<Body>, admitted
   }
 }
 
-/** Les refus qui suivent l'identité : compte bloqué, plafond du mois, forfait, débit. Communs à toutes les capacités. */
-export async function gate<Body>(deps: ServiceDeps, profile: Common<Body>, turn: Turn<Body>): Promise<Failure | Admitted<Body>> {
-  const blocked = await deps.store.blocked(turn.identity.userId, turn.now);
+/** Les deux premiers refus après l'identité : compte bloqué, plafond du mois. Communs aussi à l'aiguilleur. */
+export async function opened(deps: ServiceDeps, { identity, now }: Turn<unknown>): Promise<Failure | null> {
+  const blocked = await deps.store.blocked(identity.userId, now);
   if (blocked) return limited(blocked);
   // Le plafond ne se réserve pas : des tours simultanés peuvent le dépasser, d'au plus un tour chacun (MAX_TOKENS en sortie, 8 192 jetons : 0,004 $).
-  if ((await deps.store.spent(turn.now)) >= deps.monthlyBudgetUsd) return fail(503, 'assistant_paused');
+  if ((await deps.store.spent(now)) >= deps.monthlyBudgetUsd) return fail(503, 'assistant_paused');
+  return null;
+}
+
+/** Les refus qui suivent l'identité : compte bloqué, plafond du mois, forfait, débit. Communs à toutes les capacités. */
+export async function gate<Body>(deps: ServiceDeps, profile: Common<Body>, turn: Turn<Body>): Promise<Failure | Admitted<Body>> {
+  const closed = await opened(deps, turn);
+  if (closed) return closed;
   const held = await hold(deps, profile, turn);
   if ('status' in held) return held;
   const admitted: Admitted<Body> = { ...held, ...turn };
@@ -173,7 +194,7 @@ export async function gate<Body>(deps: ServiceDeps, profile: Common<Body>, turn:
 }
 
 /** La raison d'un refus au journal : `quota_hour` ou `quota_day` plutôt que `rate_limited`. */
-const blockedCode = (failure: Failure) => (failure.status === 429 ? failure.body.reason : failure.body.error);
+export const blockedCode = (failure: Failure) => (failure.status === 429 ? failure.body.reason : failure.body.error);
 
 /**
  * Tout ce qui se refuse avant d'appeler le modèle, du moins cher au plus cher. Un refus qui suit l'identité se
@@ -195,7 +216,7 @@ export async function admit<Body>(deps: ServiceDeps, profile: Common<Body>, raw:
 }
 
 /** Ajoute le coût au mois et alerte une fois au franchissement de 80 %, sans attendre l'alerte : la réponse n'en dépend pas. */
-async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
+export async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
   if (!(await deps.store.spend(usd, now, ALERT_RATIO * deps.monthlyBudgetUsd))) return;
   void deps.alert(`Assistant Chopy : ${Math.round(ALERT_RATIO * 100)} % du plafond mensuel de ${deps.monthlyBudgetUsd} $ atteint. Au plafond, la route rend 503 assistant_paused.`).catch(() => undefined);
 }
@@ -249,10 +270,17 @@ export async function answer<Body, Reply>(deps: ServiceDeps, profile: Profile<Bo
 }
 
 /** Un refus hors sujet compte, toutes capacités confondues ; au seuil, le compte est bloqué et l'équipe alertée, sans attendre l'alerte. */
-async function offend(deps: ServiceDeps, { identity, now }: Turn<unknown>): Promise<void> {
+export async function offend(deps: ServiceDeps, { identity, now }: Turn<unknown>): Promise<void> {
   const until = await deps.store.offend(identity.userId, now);
   if (!until) return;
   void deps.alert(`Assistant Chopy : utilisateur ${identity.userId} bloqué jusqu'à ${until.toISOString()} après ${OFFENSE_MAX} refus hors sujet dans l'heure (assistant_journal).`).catch(() => undefined);
+}
+
+/** L'infraction d'un refus hors sujet, sauf le premier d'un profil qui le pardonne sous un tour aiguillé (`forgive`, une fois par tour). */
+async function counted<Body>(deps: ServiceDeps, profile: Common<Body>, admitted: Admitted<Body>): Promise<void> {
+  const turnId = profile.pardons ? profile.turnOf?.(admitted.body) : undefined;
+  if (turnId !== undefined && (await deps.store.forgive(admitted.identity.userId, turnId, admitted.now))) return;
+  await offend(deps, admitted);
 }
 
 /**
@@ -283,7 +311,7 @@ async function settle<Body, Reply>(deps: ServiceDeps, profile: Profile<Body, Rep
   const { outcome } = answered;
   const delivered = outcome.status === 200 && profile.delivers(outcome.body);
   const charged = delivered && admitted.hold === 'slot' && (await kept(deps, profile, admitted));
-  if (answered.offense) await traced(deps, 'refus non compté', admitted.identity.userId, offend(deps, admitted));
+  if (answered.offense) await traced(deps, 'refus non compté', admitted.identity.userId, counted(deps, profile, admitted));
   // La réponse est payée : une place qui ne se rend pas reste prise, la réponse part quand même.
   const freed = !charged && (!delivered || admitted.hold === 'slot');
   if (freed) await released(deps, profile, admitted);

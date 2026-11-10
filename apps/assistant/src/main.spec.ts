@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Logger, Module } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
-import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type ScoreAnalyzeHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
+import { AssistantController, ASSISTANT, type AppliedHandler, type QuotaHandler, type RouteHandler, type ScoreAnalyzeHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
 import { MAX_TOKENS } from './anthropic';
 import { NOTES_ENTRIES } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
@@ -40,6 +40,7 @@ const quota = vi.fn<QuotaHandler>();
 const applied = vi.fn<AppliedHandler>();
 const undone = vi.fn<UndoneHandler>();
 const scoreAnalyze = vi.fn<ScoreAnalyzeHandler>();
+const route = vi.fn<RouteHandler>();
 
 // Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
 class TestModule {}
@@ -47,7 +48,7 @@ Module({
   controllers: [AssistantController],
   providers: [
     { provide: CONFIG, useValue: { port: 0 } },
-    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route } },
   ],
 })(TestModule);
 
@@ -59,6 +60,7 @@ afterEach(() => {
   applied.mockReset();
   undone.mockReset();
   scoreAnalyze.mockReset();
+  route.mockReset();
 });
 
 describe('application', () => {
@@ -87,6 +89,17 @@ describe('application', () => {
     expect(res.statusCode).toBe(503);
     expect(res.json()).toEqual({ error: 'assistant_unavailable' });
     expect(scoreAnalyze).toHaveBeenCalledWith({ question: 'x' }, 'token=abc');
+    expect(handle).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('POST route rend le statut et le corps de l’aiguilleur, cookie relayé', async () => {
+    route.mockResolvedValue({ status: 429, body: { error: 'rate_limited', reason: 'quota_hour', resetsAt: '2026-11-05T11:00:00.000Z' } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/route', headers: { cookie: 'token=abc' }, payload: { request: 'x' } });
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toEqual({ error: 'rate_limited', reason: 'quota_hour', resetsAt: '2026-11-05T11:00:00.000Z' });
+    expect(route).toHaveBeenCalledWith({ request: 'x' }, 'token=abc');
     expect(handle).not.toHaveBeenCalled();
     await app.close();
   });

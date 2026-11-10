@@ -52,6 +52,7 @@ const HEADLINES: Record<JournalResult, string> = {
   clarify: '❓ Chopy demande une précision',
   refuse: '🙅 Chopy décline la demande',
   reroute: '↪️ Chopy renvoie vers Modifier',
+  route: '🔀 Chopy aiguille la demande',
   invalid: '⚠️ Réponse de Chopy rejetée par le juge',
   refusal: '🛑 Le modèle a refusé de répondre',
   provider_error: '🔥 Anthropic n’a pas répondu',
@@ -235,27 +236,19 @@ function rejectedOf(entry: JournalEntry): string {
   return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(entry.answer ?? '', CALLS_MAX)}`;
 }
 
-/** Ce que Chopy a rendu, selon l'issue du tour. */
-function outcomeOf(entry: JournalEntry): string {
-  switch (entry.result) {
-    case 'commands':
-      return commandLines(entry);
-    case 'say':
-      return `Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`;
-    case 'clarify':
-      return `Chopy : « ${questionOf(entry)} »`;
-    case 'reroute':
-      return 'La question demande une modification : le front la passe à Modifier.';
-    case 'invalid':
-      return rejectedOf(entry);
-    case 'refusal':
-      return `Catégorie : ${reasonOf(entry.code)}`;
-    case 'provider_error':
-      return `Erreur : ${clean(entry.code ?? 'inconnue', TEXT_MAX)}`;
-    default:
-      return `Raison : ${reasonOf(entry.code)}`;
-  }
-}
+/** Ce que Chopy a rendu, selon l'issue du tour ; une issue absente de la table montre sa raison. */
+const OUTCOMES: Partial<Record<JournalEntry['result'], (entry: JournalEntry) => string>> = {
+  commands: commandLines,
+  say: (entry) => `Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`,
+  clarify: (entry) => `Chopy : « ${questionOf(entry)} »`,
+  reroute: () => 'La question demande une modification : le front la passe à Modifier.',
+  route: (entry) => `Profil : ${clean(entry.code ?? 'inconnu', TEXT_MAX)}`,
+  invalid: rejectedOf,
+  refusal: (entry) => `Catégorie : ${reasonOf(entry.code)}`,
+  provider_error: (entry) => `Erreur : ${clean(entry.code ?? 'inconnue', TEXT_MAX)}`,
+};
+
+const outcomeOf = (entry: JournalEntry): string => (OUTCOMES[entry.result] ?? ((other) => `Raison : ${reasonOf(other.code)}`))(entry);
 
 const retryOf = (retry: string): string => `2e essai : ${labelIn(RETRY_REASONS, retry) ?? code(retry)}`;
 
@@ -352,7 +345,8 @@ export function withFeed(journal: FeedJournal, post: (message: SlackMessage) => 
   };
   return {
     record: (entry) => {
-      send(() => turnMessage(entry, envTag));
+      // Un aiguillage réussi n'a rien à dire de plus que le tour du profil qui le suit, posté lui aussi.
+      if (entry.result !== 'route') send(() => turnMessage(entry, envTag));
       return journal.record(entry);
     },
     recordBlocked: (entry) => {

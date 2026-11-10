@@ -39,6 +39,9 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
     remember: vi.fn<ServiceDeps['store']['remember']>(async () => false),
     settle: vi.fn<ServiceDeps['store']['settle']>(async () => ({ ...QUOTA, used: 4 })),
     spend: vi.fn<ServiceDeps['store']['spend']>(async () => false),
+    routeTurn: vi.fn<ServiceDeps['store']['routeTurn']>(async () => undefined),
+    passTurn: vi.fn<ServiceDeps['store']['passTurn']>(async () => false),
+    forgive: vi.fn<ServiceDeps['store']['forgive']>(async () => false),
   };
   const journal = {
     record: vi.fn<ServiceDeps['journal']['record']>(async () => undefined),

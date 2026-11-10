@@ -20,9 +20,10 @@ export const ANSWER_MAX = 2000;
  * ou par le validateur de `say` (`code` : `say_domain`…, le texte dans `answer`). `refusal` : le modèle a refusé
  * (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le modèle, `code` en dit la raison
  * (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`). `reroute` : l'Analyse renvoie vers
- * Modifier (`code` : `edit`), sans compter au forfait ni comme refus.
+ * Modifier (`code` : `edit`), sans compter au forfait ni comme refus. `route` : l'aiguilleur a choisi un profil (`code` :
+ * `edit`, `analyze` ou `both`) ; son refus hors sujet s'écrit `refuse`.
  */
-export type JournalResult = 'commands' | 'say' | 'refuse' | 'clarify' | 'reroute' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
+export type JournalResult = 'commands' | 'say' | 'refuse' | 'clarify' | 'reroute' | 'route' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
 
 /** Ce que l'utilisateur avait sous les yeux, sans le contenu : la taille de la partition, ses instruments, sa sélection. */
 export interface ScoreShape {

@@ -201,6 +201,11 @@ describe('turnMessage', () => {
     expect(textOf(turnMessage(entry({ result: 'refuse', code: 'not_understood', commands: undefined, answer: undefined }), 'PROD'))).toContain('question non comprise');
   });
 
+  it('un aiguillage se titre et nomme son profil', () => {
+    const routed = textOf(turnMessage(entry({ result: 'route', code: 'both', capability: 'score.route', commands: undefined, answer: undefined }), 'PROD'));
+    expect(routed).toMatch(/🔀 Chopy aiguille la demande.*Profil : both/s);
+  });
+
   it('un motif de rejet inconnu se montre en code, un rejet du juge garde son titre', () => {
     expect(textOf(turnMessage(entry({ result: 'invalid', code: 'say_futur', commands: undefined, answer: 'x' }), 'PROD'))).toContain('`say_futur`');
     expect(textOf(turnMessage(entry({ result: 'invalid', calls: '[]', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/⚠️ Réponse de Chopy rejetée par le juge.*Appels rejetés/s);
@@ -375,6 +380,17 @@ describe('withFeed', () => {
     await feed.recordBlocked({ ...blocked, at: new Date('2026-11-09T11:00:00Z') });
     expect(inner.recordBlocked).toHaveBeenCalledTimes(5);
     expect(post).toHaveBeenCalledTimes(4);
+  });
+
+  it('un aiguillage réussi se journalise sans se poster : le profil appelé ensuite poste le tour ; son refus se poste', async () => {
+    const inner = journal();
+    const post = vi.fn<(message: SlackMessage) => Promise<void>>(async () => {});
+    const feed = withFeed(inner, post, 'PROD');
+    await feed.record(entry({ result: 'route', code: 'edit', capability: 'score.route' }));
+    expect(inner.record).toHaveBeenCalledTimes(1);
+    expect(post).not.toHaveBeenCalled();
+    await feed.record(entry({ result: 'refuse', code: 'out_of_scope', capability: 'score.route' }));
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it('une annulation se poste ; une modification appliquée, non (issue attendue d’un tour à commandes)', async () => {

@@ -62,6 +62,8 @@ const turnFields = <T extends z.ZodType>(commands: T) => ({
   /** Porté par la demande et son nouvel essai : ils comptent une fois. */
   requestId: z.uuid(),
   retry: z.object({ commands, error: z.enum(ERROR_CODES) }).optional(),
+  /** Le tour aiguillé (`POST /assistant/route`) ; absent, l'Édition se comporte comme avant l'aiguilleur. */
+  turnId: z.uuid().optional(),
   /** Pour le journal seulement : la conversation du panneau, la langue de l'interface, l'app de l'éditeur. */
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
@@ -144,7 +146,7 @@ const given = <T extends Record<string, string | undefined>>(fields: T) =>
 
 /** Ce que tout tour journalise : qui, quoi, dans quel contexte ; jamais la partition, seulement sa forme. */
 function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<Sent>): EntryBase {
-  const { conversationId, lang, app, retry } = body;
+  const { conversationId, lang, app, retry, turnId } = body;
   return {
     at: now,
     userId: identity.userId,
@@ -155,7 +157,7 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<Sent>): EntryB
     model: deps.modelName,
     shape: body.surface === 'roll' ? rollShapeOf(body.context) : shapeOf(body.context),
     request: body.request,
-    ...given({ conversationId, lang, app, retry: retry?.error }),
+    ...given({ conversationId, lang, app, retry: retry?.error, turnId }),
   };
 }
 
@@ -388,6 +390,8 @@ export const EDIT: Profile<Sent, ScoreEditReply> = {
   parse,
   counted: ({ requestId, request }) => ({ requestId, request }),
   retries: (body) => body.retry !== undefined,
+  turnOf: (body) => body.turnId,
+  pardons: true,
   entryOf,
   delivers: (reply) => 'commands' in reply,
   complete: answerEdit,

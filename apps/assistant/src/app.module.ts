@@ -9,6 +9,7 @@ import { withFallbackKey } from './fallback';
 import { type FeedJournal, withFeed } from './feed';
 import { identityClient } from './identity';
 import { AssistantJournal } from './journal';
+import { scoreRoute } from './route/route';
 import { applied, readQuota, scoreEdit, undone } from './service';
 import { postToSlack, type SlackMessage } from './slack/slack-webhook';
 import { AssistantStore } from './store';
@@ -124,6 +125,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     applied: (raw, cookie) => applied(deps, raw, cookie),
     undone: (raw, cookie) => undone(deps, raw, cookie),
     scoreAnalyze: (raw, cookie) => scoreAnalyze(deps, raw, cookie),
+    route: (raw, cookie) => scoreRoute(deps, raw, cookie),
   };
 }
 

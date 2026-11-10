@@ -160,6 +160,7 @@ export const ANALYZE: Profile<AnalyzeBody, ScoreAnalyzeReply> = {
   promptVersion: (body) => ANALYSIS_PROMPT_VERSIONS[body.surface],
   parse,
   counted: ({ requestId, question: asked }) => ({ requestId, request: asked }),
+  turnOf: (body) => body.turnId,
   entryOf,
   delivers: (reply) => 'say' in reply,
   complete: answerAnalysis,

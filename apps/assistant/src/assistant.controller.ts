@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, Inject, Post, Res } from '@nestjs/common';
 import type { ScoreAnalyzeReply } from './analysis/analyze';
 import type { Outcome as ReplyOutcome } from './pipeline';
+import type { RouteOutcome } from './route/route';
 import type { Outcome, QuotaOutcome, UndoneOutcome } from './service';
 
 export const ASSISTANT = Symbol('ASSISTANT');
@@ -10,12 +11,14 @@ export type AppliedHandler = (raw: unknown, cookie: string | undefined) => Promi
 export type UndoneHandler = (raw: unknown, cookie: string | undefined) => Promise<UndoneOutcome>;
 export type AnalyzeOutcome = ReplyOutcome<ScoreAnalyzeReply>;
 export type ScoreAnalyzeHandler = (raw: unknown, cookie: string | undefined) => Promise<AnalyzeOutcome>;
+export type RouteHandler = (raw: unknown, cookie: string | undefined) => Promise<RouteOutcome>;
 export interface AssistantHandlers {
   scoreEdit: ScoreEditHandler;
   quota: QuotaHandler;
   applied: AppliedHandler;
   undone: UndoneHandler;
   scoreAnalyze: ScoreAnalyzeHandler;
+  route: RouteHandler;
 }
 
 /** Le sous-ensemble de la réponse Fastify dont la route a besoin. */
@@ -39,6 +42,14 @@ export class AssistantController {
   @Post('api/assistant/score-analyze')
   async scoreAnalyze(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<AnalyzeOutcome['body']> {
     const outcome = await this.handlers.scoreAnalyze(body, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** L'aiguilleur : un message, le profil qui le traite (Modifier, Analyse ou les deux), avant tout autre appel. */
+  @Post('api/assistant/route')
+  async route(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<RouteOutcome['body']> {
+    const outcome = await this.handlers.route(body, cookie);
     reply.status(outcome.status);
     return outcome.body;
   }
