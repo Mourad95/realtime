@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { deps, NOW, QUOTA, REQUEST_ID } from '../test/service-deps';
 import { fingerprint, run, type Answered, type Profile } from './pipeline';
+import { SAY_MAX } from './say';
 
 /**
  * Un profil qui répond par une phrase (`say`), comme le fera l'Analyse (spec 2026-11-10-chopy-analyse-musicale D5) :
@@ -16,6 +17,7 @@ function profile(reply: Reply | Error | 'provider_error'): Profile<Body, Reply> 
   return {
     capability: 'score.analyze',
     settleOn: 'reply',
+    says: { max: SAY_MAX, unclear: { refuse: 'not_understood' } },
     promptVersion: () => 'abcd1234',
     parse: (raw) => {
       const parsed = bodySchema.safeParse(raw);
@@ -41,7 +43,7 @@ function profile(reply: Reply | Error | 'provider_error'): Profile<Body, Reply> 
       const usage = { input: 10, cacheRead: 0, cacheWrite: 0, output: 5 };
       return {
         outcome: { status: 200, body: { ...reply, quota: admitted.quota } },
-        entry: { ...base, usage, costUsd: 0.001, result: 'say' in reply ? 'commands' : 'refuse' },
+        entry: { ...base, usage, costUsd: 0.001, ...('say' in reply ? { result: 'say', answer: reply.say } : { result: 'refuse', code: 'refuse' in reply ? reply.refuse : 'other' }) },
         costUsd: 0.001,
         offense: 'refuse' in reply && reply.refuse === 'out_of_scope',
       };
@@ -61,7 +63,28 @@ describe('run : une question sur le compteur unique (D5)', () => {
     expect(store.remember).not.toHaveBeenCalled();
     expect(store.settle).not.toHaveBeenCalled();
     expect(store.spend).toHaveBeenCalledWith(0.001, NOW, 40);
-    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.analyze', promptVersion: 'abcd1234', request: question.question }));
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.analyze', promptVersion: 'abcd1234', request: question.question, result: 'say', answer: 'Sol majeur.' }));
+  });
+
+  it.each([
+    ['Visitez bit.ly/x pour la suite.', 'say_domain'],
+    ['Sol\u200b majeur.', 'say_invisible'],
+    ['a'.repeat(SAY_MAX + 1), 'say_too_long'],
+  ])('une phrase refusée par le validateur commun (D2) rend not_understood : place rendue, sans infraction, journalisée avec son motif (%#)', async (say, code) => {
+    const { all, store, journal } = deps();
+    const outcome = await run(all, profile({ say }), question, 'c');
+    expect(outcome).toEqual({ status: 200, body: { refuse: 'not_understood', quota: QUOTA } });
+    expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
+    expect(store.offend).not.toHaveBeenCalled();
+    expect(store.spend).toHaveBeenCalledWith(0.001, NOW, 40);
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.analyze', result: 'invalid', code, answer: say.slice(0, 2000) }));
+  });
+
+  it('un profil qui peut répondre par une phrase déclare son contrôle : le type l’exige', () => {
+    const { says: _unused, ...silent } = profile({ say: 'x' });
+    // @ts-expect-error une réponse `say` sans `says` partirait sans passer par le validateur commun
+    const unchecked: Profile<Body, Reply> = silent;
+    expect(unchecked.capability).toBe('score.analyze');
   });
 
   it.each<Reply>([{ refuse: 'not_understood' }, { refuse: 'out_of_scope' }, { clarify: 'which_part' }, { reroute: 'edit' }])('%o ne coûte rien : la place se rend', async (reply) => {

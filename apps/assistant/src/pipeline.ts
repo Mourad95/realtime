@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { ModelClient } from './anthropic';
 import type { Identity, IdentityResult } from './identity';
-import type { AssistantJournal, JournalEntry } from './journal';
+import { ANSWER_MAX, type AssistantJournal, type JournalEntry } from './journal';
+import { sayFault } from './say';
 import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
 
 /**
@@ -70,7 +71,14 @@ type Settling<Body> =
     }
   | { settleOn: 'reply'; retries?: never };
 
-export type Profile<Body, Reply> = Settling<Body> & {
+/** Le contrôle d'une phrase du modèle (`say`, D2) : sa longueur maximale, et la réponse qui la remplace quand elle échoue. */
+export type Speech<Reply> = { max: number; unclear: Reply };
+
+/** Un profil dont la réponse peut porter `say` déclare son contrôle (`says`) : le type refuse une phrase qui partirait sans lui. */
+type Speaking<Reply> = [Extract<Reply, { say: unknown }>] extends [never] ? { says?: never } : { says: Speech<Reply> };
+
+export type Profile<Body, Reply> = Settling<Body> &
+  Speaking<Reply> & {
   capability: Capability;
   /** L'empreinte des consignes du profil (`fingerprint`), au journal : un changement de prompt se lit tour par tour. */
   promptVersion?: (body: Body) => string;
@@ -85,7 +93,7 @@ export type Profile<Body, Reply> = Settling<Body> & {
 };
 
 /** Ce qui ne dépend pas de la réponse : les étapes avant et après l'appel n'en ont pas besoin. `Omit` par membre, pour garder `settleOn` discriminant. */
-type Common<Body> = Profile<Body, never> extends infer Each ? (Each extends unknown ? Omit<Each, 'delivers' | 'complete'> : never) : never;
+type Common<Body> = Profile<Body, never> extends infer Each ? (Each extends unknown ? Omit<Each, 'delivers' | 'complete' | 'says'> : never) : never;
 
 /** 8 caractères hexadécimaux, comme `catalogVersion`. */
 export const fingerprint = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 8);
@@ -189,9 +197,34 @@ async function spend(deps: ServiceDeps, usd: number, now: Date): Promise<void> {
   void deps.alert(`Assistant Chopy : ${Math.round(ALERT_RATIO * 100)} % du plafond mensuel de ${deps.monthlyBudgetUsd} $ atteint. Au plafond, la route rend 503 assistant_paused.`).catch(() => undefined);
 }
 
-/** L'appel du profil, puis le journal et la dépense ; un échec du fournisseur (`costUsd: null`) ne dépense rien. */
+/** Le texte rejeté, au journal : tel quel s'il en est un, borné à `ANSWER_MAX` points de code. */
+const rejected = (say: unknown): string =>
+  Array.from(typeof say === 'string' ? say : (JSON.stringify(say) ?? ''))
+    .slice(0, ANSWER_MAX)
+    .join('');
+
+/**
+ * Une phrase du modèle ne part que si le validateur commun l'accepte (D2, `say.ts`). Sinon la réponse devient celle du
+ * profil (`not_understood`) : la place se rend, aucune infraction ne compte, et le journal garde le texte rejeté et son
+ * motif (`say_domain`…). L'appel est payé : la dépense suit comme pour toute réponse.
+ */
+function heard<Reply>(says: Speech<Reply> | undefined, answered: Answered<Reply>): Answered<Reply> {
+  const { outcome } = answered;
+  if (!says || outcome.status !== 200 || !('say' in outcome.body)) return answered;
+  const { say } = outcome.body as { say: unknown };
+  const fault = sayFault(say, says.max);
+  if (!fault) return answered;
+  return {
+    outcome: { status: 200, body: { ...says.unclear, quota: outcome.body.quota } },
+    entry: { ...answered.entry, result: 'invalid', code: `say_${fault}`, answer: rejected(say) },
+    costUsd: answered.costUsd,
+    offense: false,
+  };
+}
+
+/** L'appel du profil, le contrôle de sa phrase, puis le journal et la dépense ; un échec du fournisseur (`costUsd: null`) ne dépense rien. */
 export async function answer<Body, Reply>(deps: ServiceDeps, profile: Profile<Body, Reply>, admitted: Admitted<Body>): Promise<Answered<Reply>> {
-  const answered = await profile.complete(deps, admitted, deps.clock());
+  const answered = heard((profile as { says?: Speech<Reply> }).says, await profile.complete(deps, admitted, deps.clock()));
   await deps.journal.record({ ...answered.entry, ...stampOf(profile, admitted.body) });
   if (answered.costUsd !== null) await spend(deps, answered.costUsd, answered.entry.at);
   return answered;

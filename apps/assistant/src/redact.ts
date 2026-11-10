@@ -7,7 +7,7 @@
  * d'au moins deux chiffres : une suite de doigtés (`1 2 3 1 2 3 4 5 1`) reste lisible. Une liste de numéros de mesure à
  * deux chiffres sans virgule (`10 11 12 13 14`) a la forme d'un numéro français et se masque : la vie privée l'emporte.
  */
-const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
+export const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 const URL = /\b(?:https?:\/\/|www\.)[^\s"'<>()[\]{}]+/giu;
 const PHONE = /\+?\d[\d\s().-]{7,}\d/g;
 const PHONE_DIGITS = 9;

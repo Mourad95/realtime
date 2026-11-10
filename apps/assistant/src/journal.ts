@@ -16,10 +16,12 @@ export const JOURNAL_TTL_S = 30 * 24 * 3600;
 export const ANSWER_MAX = 2000;
 
 /**
- * `refusal` : le modèle a refusé (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le
- * modèle, `code` en dit la raison (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`).
+ * `say` : une phrase rendue (l'Analyse), son texte dans `answer`. `invalid` : la sortie rejetée, par le juge (`calls`)
+ * ou par le validateur de `say` (`code` : `say_domain`…, le texte dans `answer`). `refusal` : le modèle a refusé
+ * (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le modèle, `code` en dit la raison
+ * (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`).
  */
-export type JournalResult = 'commands' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
+export type JournalResult = 'commands' | 'say' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
 
 /** Ce que l'utilisateur avait sous les yeux, sans le contenu : la taille de la partition, ses instruments, sa sélection. */
 export interface ScoreShape {
@@ -74,7 +76,7 @@ export interface JournalEntry {
   fallbackCostUsd?: number;
   /** Les noms des commandes rendues, entiers : la base des statistiques. */
   commands?: string[];
-  /** Les commandes rendues, bornées à `ANSWER_MAX`. */
+  /** Les commandes rendues, ou la phrase `say` (rendue ou rejetée), bornées à `ANSWER_MAX`. */
   answer?: string;
   request: string;
   /** Le front a appliqué la modification (`POST /api/assistant/applied`). */
