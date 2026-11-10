@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS } from './prompt';
+import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -103,6 +103,24 @@ describe('composeTurn', () => {
     expect(instructionsFor('2e3be3ac')).toContain('call clarify with one short question');
     expect(instructionsFor('2e3be3ac').split('\n')).toHaveLength(10);
     expect(instructionsFor('2e3be3ac')).not.toContain('fromNote');
+  });
+});
+
+describe('la règle de transposition, posée dans le tour seulement quand la demande transpose', () => {
+  it('<rule> juste avant <request>, sur la partition seule, hors des consignes fixes', () => {
+    const turn = composeTurn({ context: 'c', history: [], request: 'Tout un demi-ton plus haut' });
+    expect(turn).toBe(`<score>\nc\n</score>\n<rule>\n${TRANSPOSE_RULE}\n</rule>\n<request>\nTout un demi-ton plus haut\n</request>`);
+    expect(INSTRUCTIONS).not.toContain(TRANSPOSE_RULE.slice(0, 40));
+    expect(TRANSPOSE_RULE).toContain('A half step or semitone (demi-ton, medio tono, semitono, Halbton) is 1 semitone');
+    expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'Tout un demi-ton plus haut' })).not.toContain('<rule>');
+    expect(composeTurn({ context: 'c', history: [], request: 'tempo 90' })).not.toContain('<rule>');
+  });
+
+  it('reconnaît les transpositions et intervalles du banc demi-ton, pas les demandes voisines', () => {
+    const transposing = ['Tout un demi-ton plus haut', 'Everything a half step up', 'Todo medio tono más alto', 'Alles einen Halbton höher', 'Hepsini yarım ton yükselt', 'transpose all down a whole step', '全部半音上げて', '전체를 반음 올려', 'Всё на полтона выше', 'Wszystko o półton wyżej', 'Alles einen Ganzton tiefer', 'Tudo meio tom acima', 'Alles een halve toon hoger', 'הכל חצי טון למעלה'];
+    expect(transposing.filter((request) => !transposeRuleFor(request))).toEqual([]);
+    const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord'];
+    expect(others.filter(transposeRuleFor)).toEqual([]);
   });
 });
 

@@ -134,19 +134,22 @@ export function guarded(text: string, guard: readonly (readonly [string, string]
   }, text);
 }
 
-/**
- * Les unités d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons) et
- * « tout » sans sélection, qui partait en transpose de la partie 1 ou en clarify : banc `assistant-phrases-demi-ton.json`.
- */
-/** « Tout », commun à l'Édition (sélection comprise) et au roll (sans sélection), qui le terminent chacun par leur cible. */
+/** « Tout » et les unités d'une transposition, communs à l'Édition et au roll, qui les terminent chacun par leur cible. */
 const ALL_PREFIX = 'Transposing everything or all (tout, todo, alles), with no';
-const TRANSPOSE_ALL = `${ALL_PREFIX} part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify.`;
 const TRANSPOSE_UNITS = 'A half step or semitone (demi-ton, medio tono, semitono, Halbton) is 1 semitone, a whole step or tone (ton, tono, Ganzton) is 2; up or higher is positive, down or lower negative.';
-const UNITS: readonly (readonly [string, string])[] = [
-  ['(si bémol, סי במול: Bb).', `(si bémol, סי במול, Bes: Bb). ${TRANSPOSE_ALL} ${TRANSPOSE_UNITS}`],
-];
 
-export const INSTRUCTIONS = guarded(WITH_FINGERING, [...GUARD, ...UNITS]);
+export const INSTRUCTIONS = guarded(WITH_FINGERING, GUARD);
+
+/**
+ * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
+ * banc `assistant-phrases-demi-ton.json`). Dans les consignes fixes, la règle vidait l'écriture forcée des ajouts de
+ * mesures (banc multi ciblé du 2026-11-10, Summer 12/36 contre 28/36) : elle n'est posée dans le tour que si la demande
+ * nomme une transposition ou un intervalle, comme les consignes de relance. Miroir de front `bench/prompt.ts`.
+ */
+export const TRANSPOSE_RULE = `${ALL_PREFIX} part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify. ${TRANSPOSE_UNITS}`;
+const TRANSPOSING =
+  /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|a|an|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|半音|全音|반음|온음|полтон|полуто|חצי טון|טון שלם/iu;
+export const transposeRuleFor = (request: string) => TRANSPOSING.test(request);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
 const WITHOUT_NOTE_TARGET = [
@@ -267,6 +270,7 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     block(surface, context),
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
+    ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', TRANSPOSE_RULE)] : []),
     block('request', clip(request)),
   ].join('\n');
 }
