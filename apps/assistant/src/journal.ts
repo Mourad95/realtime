@@ -86,6 +86,8 @@ export interface JournalEntry {
   /** Les commandes rendues, ou la phrase `say` (rendue ou rejetée), bornées à `ANSWER_MAX`. */
   answer?: string;
   request: string;
+  /** Analyse seulement : la question suit une modification déjà faite (puce « Et ma question », `AFTER_EDIT`). */
+  afterEdit?: true;
   /** Le front a appliqué la modification (`POST /api/assistant/applied`). */
   appliedAt?: Date;
   /** L'utilisateur l'a annulée par « Annuler » (`POST /api/assistant/undone`). */

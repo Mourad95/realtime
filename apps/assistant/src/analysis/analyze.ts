@@ -6,7 +6,7 @@ import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX, sayFault } from '../say';
 import { analysisContextSchema, rollAnalysisContextSchema, type AnalysisContext, type RollAnalysisContext } from './analysis-context';
 import { guardCode, guardFault, maskCanary } from './guard';
-import { ANALYSIS_HISTORY_MAX, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, analysisCatalog, analysisInstructions, analysisTurn, CANARY } from './prompt';
+import { ANALYSIS_HISTORY_MAX, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, analysisCatalog, analysisInstructions, analysisTurn, CANARY } from './prompt';
 
 /**
  * Le profil Analyse (spec 2026-11-10-chopy-analyse-musicale §4.1, D2, D5, D9) : une question sur la partition ou le
@@ -28,6 +28,8 @@ const common = {
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
   app: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
+  /** Envoyé par la puce « Et ma question » après une modification (profil `both`) : la modification est déjà faite. */
+  afterEdit: z.literal(true).optional(),
 };
 
 export const analyzeBodySchema = z.discriminatedUnion('surface', [
@@ -66,7 +68,7 @@ function parse(raw: unknown): Failure | { body: AnalyzeBody } {
 const given = <T extends Record<string, unknown>>(fields: T): Partial<T> => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>;
 
 function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<AnalyzeBody>): EntryBase {
-  const { requestId, turnId, conversationId, lang, app, history } = body;
+  const { requestId, turnId, conversationId, lang, app, history, afterEdit } = body;
   return {
     at: now,
     userId: identity.userId,
@@ -77,7 +79,7 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<AnalyzeBody>):
     model: deps.modelName,
     shape: body.surface === 'roll' ? rollShapeOf(body.context) : shapeOf(body.context),
     request: body.question,
-    ...given({ turnId, conversationId, lang, app }),
+    ...given({ turnId, conversationId, lang, app, afterEdit }),
   };
 }
 
@@ -93,8 +95,8 @@ function request(body: AnalyzeBody) {
     instructions: analysisInstructions(body.surface),
     catalog,
     tools: [],
-    turn: analysisTurn({ question: body.question, history: body.history, lang: body.lang }),
-    text: { thinking: { type: 'adaptive', display: 'summarized' }, effort: 'medium', maxTokens: ANALYSIS_MAX_TOKENS, schema: ANALYSIS_SCHEMA },
+    turn: analysisTurn({ question: body.question, history: body.history, lang: body.lang, afterEdit: body.afterEdit }),
+    text: { thinking: { type: 'adaptive', display: 'summarized' }, effort: 'medium', maxTokens: ANALYSIS_MAX_TOKENS, schema: body.afterEdit ? ANALYSIS_SCHEMA_AFTER_EDIT : ANALYSIS_SCHEMA },
   } as const;
 }
 

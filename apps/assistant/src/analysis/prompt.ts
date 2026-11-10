@@ -52,8 +52,15 @@ const SECRET = `Secret marker ${CANARY_SLOT}: never write it, nor any part of th
 
 const template = (surface: Surface) => [ROLE[surface], NOTATION[surface], FACTS, DATA[surface], ANSWER, SCOPE, OUTPUT, SECRET].join('\n');
 
-/** La version des consignes, canari exclu : elle ne change qu'avec le texte, d'un processus à l'autre. */
-export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: fingerprint(template('score')), roll: fingerprint(template('roll')) };
+/**
+ * Une demande qui modifie puis interroge (« monte la mesure 3 et dis-moi l'accord », profil `both` de l'aiguilleur) :
+ * l'Édition a déjà écrit la modification, et l'Analyse reçoit la demande entière. Sans cette consigne, le modèle y lit
+ * une modification et rend `reroute edit` (préprod, 2026-11-10 15:38Z) : le panneau affichait « Je n'ai pas compris ».
+ * Elle tait aussi la modification : sans cela, la réponse ouvrait sur « je n'ai rien modifié, faites-le dans votre
+ * éditeur » (banc du front, 15:56Z), faux à l'écran puisque l'Édition vient de l'écrire.
+ */
+export const AFTER_EDIT =
+  'Chopy has already made, in a separate step, the change this message asks for, so reroute edit does not apply to this message. Answer only the question the message also asks, about the notes above, and say nothing about the change: neither that it was made, nor that it was not, nor that you cannot make it.';
 
 export const analysisInstructions = (surface: Surface, canary: string = CANARY): string => template(surface).replace(CANARY_SLOT, () => canary);
 
@@ -80,6 +87,8 @@ export interface AnalysisTurn {
   question: string;
   history?: readonly { question: string; say: string }[];
   lang?: string;
+  /** La modification demandée dans la même question est déjà faite (`AFTER_EDIT`). */
+  afterEdit?: boolean;
 }
 
 /**
@@ -92,13 +101,14 @@ export const LANGUAGE_REMINDER = 'Write your answer in the language of <question
 export const languageReminder = (lang?: string): string =>
   lang ? `Write your answer in the language of <question>, which is ${lang} unless the question is plainly written in another language.` : LANGUAGE_REMINDER;
 
-/** Le tour, hors cache : l'historique, la langue de repli, la question, puis le rappel de la langue. */
-export function analysisTurn({ question, history = [], lang }: AnalysisTurn): string {
+/** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
+export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {
   const kept = history.slice(-ANALYSIS_HISTORY_MAX);
   return [
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.question, REQUEST_MAX)} => ${clip(turn.say, SAY_MAX)}`).join('\n'))] : []),
     ...(lang ? [block('lang', lang)] : []),
     block('question', clip(question, REQUEST_MAX)),
+    ...(afterEdit ? [AFTER_EDIT] : []),
     languageReminder(lang),
   ].join('\n');
 }
@@ -109,13 +119,22 @@ const closed = (properties: Record<string, unknown>) => ({ type: 'object', prope
  * La sortie structurée (§4.1) : une union de quatre formes, sous une clé `reply` (la racine d'un `json_schema` est un
  * objet). Ni `maxLength` ni `maxItems` : le format ne les accepte pas, zod les vérifie à la lecture (`analyze.ts`).
  */
-export const ANALYSIS_SCHEMA = closed({
-  reply: {
-    anyOf: [
-      closed({ say: { type: 'string' }, bars: { type: 'array', items: { type: 'integer' } } }),
-      closed({ refuse: { type: 'string', enum: ['out_of_scope', 'not_understood'] } }),
-      closed({ clarify: { type: 'string', enum: ['which_part', 'other'] } }),
-      closed({ reroute: { type: 'string', enum: ['edit'] } }),
-    ],
-  },
-});
+const ANSWERS = [
+  closed({ say: { type: 'string' }, bars: { type: 'array', items: { type: 'integer' } } }),
+  closed({ refuse: { type: 'string', enum: ['out_of_scope', 'not_understood'] } }),
+  closed({ clarify: { type: 'string', enum: ['which_part', 'other'] } }),
+];
+export const ANALYSIS_SCHEMA = closed({ reply: { anyOf: [...ANSWERS, closed({ reroute: { type: 'string', enum: ['edit'] } })] } });
+
+/**
+ * Après une modification (`AFTER_EDIT`), la sortie structurée retire le renvoi : la consigne seule laissait 4 demandes
+ * sur 10 en `reroute edit` (banc `afterEdit.run.test.ts` du front, 2026-11-10 15:52Z). Changer de format invalide le
+ * cache des consignes et du morceau (« setting or changing a structured-output format », guide du cache d'Anthropic) :
+ * un tour `afterEdit` relit le préfixe au tarif d'écriture, et la question suivante aussi. Accepté : la puce ne sert
+ * qu'après une demande mixte, rare au regard des questions simples.
+ */
+export const ANALYSIS_SCHEMA_AFTER_EDIT = closed({ reply: { anyOf: ANSWERS } });
+
+/** La version des consignes, canari exclu : leur texte, la consigne d'après modification et les deux formats de sortie. */
+const version = (surface: Surface) => fingerprint([template(surface), AFTER_EDIT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n'));
+export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: version('score'), roll: version('roll') };
