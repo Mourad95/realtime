@@ -78,3 +78,8 @@ USER node
 
 EXPOSE 1340
 CMD ["node", "dist/main.js"]
+
+# Traçabilité du commit : en dernier, pour que le SHA (qui change à chaque commit)
+# n'invalide aucune couche en amont. Passé par `--build-arg` du build CI.
+ARG GIT_SHA=unknown
+LABEL org.opencontainers.image.revision=$GIT_SHA

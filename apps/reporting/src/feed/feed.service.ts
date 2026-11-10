@@ -21,6 +21,8 @@ export class FeedService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly deps: FeedDeps,
     private readonly log: FeedLog,
+    /** Appelé à la fin de chaque passage, réussi ou non : le battement du HEALTHCHECK. */
+    private readonly beat: () => Promise<void> = async () => {},
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -56,6 +58,7 @@ export class FeedService implements OnApplicationBootstrap, OnModuleDestroy {
         `${name} — détail dans les journaux du conteneur`,
       ]);
     }
+    await this.beat();
     this.schedule(next);
   }
 }

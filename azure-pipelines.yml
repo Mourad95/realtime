@@ -250,6 +250,7 @@ stages:
           # les agents sont des Mac.
           - script: |
               docker build --pull --platform linux/amd64 \
+                --build-arg GIT_SHA=$(Build.SourceVersion) \
                 -t ltm-hub-realtime:$(Build.SourceVersion) .
             displayName: "Build image (linux/amd64)"
             # Le build tire node (docker.io) et pnpm (ghcr.io) : un flake de registre

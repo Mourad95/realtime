@@ -21,7 +21,8 @@ function setup() {
   };
   const log = { error: vi.fn<(message: string) => void>() };
   const readFacts = vi.spyOn(store, 'readFacts');
-  return { store, alerts, deps, log, readFacts, service: new FeedService(deps, log) };
+  const beat = vi.fn<() => Promise<void>>(async () => {});
+  return { store, alerts, deps, log, readFacts, beat, service: new FeedService(deps, log, beat) };
 }
 
 describe('FeedService', () => {
@@ -38,6 +39,18 @@ describe('FeedService', () => {
     expect(readFacts).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(readFacts).toHaveBeenCalledTimes(2);
+    await service.onModuleDestroy();
+  });
+
+  it('bat à la fin de chaque passage, réussi ou en échec', async () => {
+    const { beat, readFacts, service } = setup();
+    readFacts.mockRejectedValueOnce(new Error('Mongo injoignable'));
+    await service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(beat).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(HALT_DELAY_MS);
+    expect(readFacts).toHaveBeenCalledTimes(2);
+    expect(beat).toHaveBeenCalledTimes(2);
     await service.onModuleDestroy();
   });
 
