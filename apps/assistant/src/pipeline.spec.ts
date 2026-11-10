@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { deps, NOW, QUOTA, REQUEST_ID } from '../test/service-deps';
-import { fingerprint, run, type Answered, type Profile } from './pipeline';
+import { fingerprint, run, type Answered, type Profile, type Speech } from './pipeline';
 import { SAY_MAX } from './say';
 
 /**
@@ -85,6 +85,19 @@ describe('run : une question sur le compteur unique (D5)', () => {
     // @ts-expect-error une réponse `say` sans `says` partirait sans passer par le validateur commun
     const unchecked: Profile<Body, Reply> = silent;
     expect(unchecked.capability).toBe('score.analyze');
+  });
+
+  it('une phrase arrivée sans contrôle déclaré (profil forcé hors du type) ne part pas : le tour échoue, la place se rend', async () => {
+    const { all, store } = deps();
+    const { says: _unused, ...silent } = profile({ say: 'Visitez promo.shop' });
+    await expect(run(all, silent as unknown as Profile<Body, Reply>, question, 'c')).rejects.toThrow('says');
+    expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
+  });
+
+  it('la réponse de secours n’est pas une phrase : le type l’interdit, sinon elle partirait sans contrôle', () => {
+    // @ts-expect-error une phrase de secours ne passerait pas par le validateur et garderait la place
+    const speech: Speech<Reply> = { max: SAY_MAX, unclear: { say: 'x' } };
+    expect(speech.max).toBe(SAY_MAX);
   });
 
   it.each<Reply>([{ refuse: 'not_understood' }, { refuse: 'out_of_scope' }, { clarify: 'which_part' }, { reroute: 'edit' }])('%o ne coûte rien : la place se rend', async (reply) => {

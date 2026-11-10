@@ -1,7 +1,7 @@
 import { CLARIFY_QUESTIONS, COMMAND_LABELS, labelIn, REASONS, RETRY_REASONS, SAY_FAULTS } from './feed-labels';
 import type { AssistantJournal, JournalEntry, JournalResult } from './journal';
 import { redact } from './redact';
-import { visible } from './say';
+import { SAY_CODE } from './say';
 import type { SlackMessage } from './slack/slack-webhook';
 
 /**
@@ -9,7 +9,7 @@ import type { SlackMessage } from './slack/slack-webhook';
  * tour journalisé y part aussi, lisible d'un coup d'œil. La demande, ce que Chopy a fait ou demandé, en français, puis
  * le contexte du tour en une ligne courte. Le texte libre passe par `redact` (e-mails, numéros, liens), comme dans
  * l'archive : la demande, la question posée, et la phrase `say` d'une réponse (spec 2026-11-10-chopy-analyse-musicale
- * §4.4). Une phrase `say` rejetée se montre en code, sur une ligne, sans ses caractères invisibles (`visible`). Aucun
+ * §4.4). Une phrase `say` rejetée se montre en code, sur une ligne, sans ses caractères invisibles (`redact`). Aucun
  * identifiant de l'utilisateur n'y est joint, pas même son identifiant HUB : Slack gratuit efface au-delà d'un an (aide
  * Slack « Message and file retention », relevé du 2026-11-09), le journal à 30 jours (`JOURNAL_TTL_S`) ; seule la
  * demande, en texte libre, peut encore citer un nom. La conversation et la référence du tour renvoient au
@@ -60,7 +60,6 @@ const READ_HEADLINE = '👀 Chopy relit des notes avant d’écrire';
 /** Une réponse `say` rejetée par le validateur commun (`say.ts`), et non par le juge des commandes. */
 const SAY_REJECTED_HEADLINE = '⚠️ Réponse de Chopy rejetée par le contrôle du texte';
 /** Le préfixe des motifs du validateur commun au journal (`pipeline.ts`, `heard`). */
-const SAY_CODE = 'say_';
 
 /** Les trois caractères que Slack demande d'échapper dans un texte (docs.slack.dev, « Formatting text for app surfaces »). */
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -225,7 +224,7 @@ function rejectedOf(entry: JournalEntry): string {
   if (!sayRejected(entry)) return 'Appels rejetés.';
   const reason = entry.code ?? '';
   const label = labelIn(SAY_FAULTS, reason.slice(SAY_CODE.length));
-  return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(visible(entry.answer ?? ''), CALLS_MAX)}`;
+  return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(entry.answer ?? '', CALLS_MAX)}`;
 }
 
 /** Ce que Chopy a rendu, selon l'issue du tour. */

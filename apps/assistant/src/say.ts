@@ -11,12 +11,14 @@ export const SAY_MAX = 1200;
 
 export type SayFault = 'not_text' | 'empty' | 'too_long' | 'control' | 'invisible' | 'link' | 'html' | 'email' | 'domain';
 
+/** Le préfixe du code de rejet au journal (`say_domain`…), écrit par `pipeline.ts` et lu par le fil Slack (`feed.ts`). */
+export const SAY_CODE = 'say_';
+export const sayCode = (fault: SayFault): string => `${SAY_CODE}${fault}`;
+
 /** Les caractères de contrôle (C0, DEL, C1, saut de ligne compris) et les séparateurs Unicode de ligne et de paragraphe. */
 const CONTROL = /[\p{Cc}\u2028\u2029]/u;
 /** Ce qu'Unicode tient pour invisible : largeur nulle, marques bidi, sélecteurs de variation, étiquettes (comme `RAW`, `context/context.ts`). */
 const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
-const CONTROLS = new RegExp(CONTROL.source, 'gu');
-const INVISIBLES = new RegExp(INVISIBLE.source, 'gu');
 /** Spec 2247 lot 0 : `http` et `www.`. */
 const LINK = /http|www\./i;
 /** D2 : un domaine nu (`bit.ly/x`, `exemple.fr`), un mot, un point, un suffixe de 2 lettres ou plus. Un point collé au mot suivant y tombe aussi. */
@@ -39,10 +41,3 @@ export function sayFault(say: unknown, max: number): SayFault | null {
   if (plain.search(EMAIL) !== -1) return 'email';
   return DOMAIN.test(plain) ? 'domain' : null;
 }
-
-/**
- * Un texte rejeté, tel qu'on peut le montrer (fil Slack, `feed.ts`) : sa forme compatible, sans invisible, chaque
- * contrôle changé en espace. Un lien coupé par un caractère invisible ou écrit en pleine chasse redevient un lien, que
- * `redact` masque ensuite.
- */
-export const visible = (text: string): string => text.normalize('NFKC').replace(INVISIBLES, '').replace(CONTROLS, ' ');

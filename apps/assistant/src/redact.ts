@@ -6,6 +6,10 @@
  * Un numéro, c'est au moins 9 chiffres séparés seulement par des espaces, points, tirets ou parenthèses, dont un groupe
  * d'au moins deux chiffres : une suite de doigtés (`1 2 3 1 2 3 4 5 1`) reste lisible. Une liste de numéros de mesure à
  * deux chiffres sans virgule (`10 11 12 13 14`) a la forme d'un numéro français et se masque : la vie privée l'emporte.
+ *
+ * Le masquage porte sur la forme compatible (NFKC) du texte, privée de ce qui ne se voit pas (`HIDDEN`) : une adresse
+ * coupée par un caractère invisible ou un lien écrit en pleine chasse (une phrase `say` rejetée, `say.ts`) redevient ce
+ * qu'elle est, puis se masque. Les sauts de ligne restent : une demande sur plusieurs lignes se cite ligne à ligne.
  */
 export const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
 const URL = /\b(?:https?:\/\/|www\.)[^\s"'<>()[\]{}]+/giu;
@@ -15,8 +19,13 @@ const isPhone = (match: string): boolean => match.replace(/\D/g, '').length >= P
 
 const FREE_TEXT = ['request', 'question', 'answer', 'calls'] as const;
 
+/** Ce qui ne se voit pas : invisibles et contrôles, sauf la tabulation et les sauts de ligne, qui restent du texte. */
+const HIDDEN = /(?![\t\n\r])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
+
 export function redact(text: string): string {
   return text
+    .normalize('NFKC')
+    .replace(HIDDEN, '')
     .replace(EMAIL, '[email]')
     .replace(URL, '[url]')
     .replace(PHONE, (match) => (isPhone(match) ? '[tel]' : match));

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ModelClient } from './anthropic';
 import type { Identity, IdentityResult } from './identity';
 import { ANSWER_MAX, type AssistantJournal, type JournalEntry } from './journal';
-import { sayFault } from './say';
+import { sayCode, sayFault } from './say';
 import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
 
 /**
@@ -71,8 +71,11 @@ type Settling<Body> =
     }
   | { settleOn: 'reply'; retries?: never };
 
-/** Le contrôle d'une phrase du modèle (`say`, D2) : sa longueur maximale, et la réponse qui la remplace quand elle échoue. */
-export type Speech<Reply> = { max: number; unclear: Reply };
+/**
+ * Le contrôle d'une phrase du modèle (`say`, D2) : sa longueur maximale, et la réponse qui la remplace quand elle échoue.
+ * Celle-ci n'est pas une phrase : elle ne passerait par aucun contrôle et garderait la place.
+ */
+export type Speech<Reply> = { max: number; unclear: Exclude<Reply, { say: unknown }> };
 
 /** Un profil dont la réponse peut porter `say` déclare son contrôle (`says`) : le type refuse une phrase qui partirait sans lui. */
 type Speaking<Reply> = [Extract<Reply, { say: unknown }>] extends [never] ? { says?: never } : { says: Speech<Reply> };
@@ -210,13 +213,15 @@ const rejected = (say: unknown): string =>
  */
 function heard<Reply>(says: Speech<Reply> | undefined, answered: Answered<Reply>): Answered<Reply> {
   const { outcome } = answered;
-  if (!says || outcome.status !== 200 || !('say' in outcome.body)) return answered;
+  if (outcome.status !== 200 || !('say' in outcome.body)) return answered;
+  // Le type exige `says` ; un profil forcé hors du type échoue ici plutôt que de laisser partir une phrase non contrôlée.
+  if (!says) throw new Error('Assistant Chopy : phrase `say` sans contrôle déclaré (`says`)');
   const { say } = outcome.body as { say: unknown };
   const fault = sayFault(say, says.max);
   if (!fault) return answered;
   return {
     outcome: { status: 200, body: { ...says.unclear, quota: outcome.body.quota } },
-    entry: { ...answered.entry, result: 'invalid', code: `say_${fault}`, answer: rejected(say) },
+    entry: { ...answered.entry, result: 'invalid', code: sayCode(fault), answer: rejected(say) },
     costUsd: answered.costUsd,
     offense: false,
   };

@@ -12,6 +12,13 @@ describe('redact', () => {
       expect(redact(text)).toBe(text);
     }
   });
+
+  it('masque aussi ce qu’un caractère invisible ou la pleine chasse déguise : la forme compatible est masquée', () => {
+    expect(redact('écrivez à jo\u200b@ex.com')).toBe('écrivez à [email]');
+    expect(redact('voir ｈｔｔｐｓ：／／promo．shop／x')).toBe('voir [url]');
+    expect(redact('ht\u200btps://promo.shop')).toBe('[url]');
+    expect(redact('ht\u0000tps://x\u202e.fr\nfin\u00ad.')).toBe('[url]\nfin.');
+  });
 });
 
 describe('redactEntry', () => {
