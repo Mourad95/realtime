@@ -130,7 +130,8 @@ function trackBlock({ input, timeline, spelling }: TrackFacts, index: number): s
 
 function windowLine(input: RollFactsInput): string | null {
   const window = input.notesWindow;
-  if (!window || window.toBar < window.fromBar) return null;
+  if (!window) return null;
+  if (window.toBar < window.fromBar) return `FENÊTRE — aucune note envoyée : la mesure ${window.fromBar} dépasse seule le plafond, sur ${input.bars} : le dire, ne rien déduire des notes.`;
   return `FENÊTRE — faits calculés sur les mesures ${window.fromBar} à ${window.toBar} seulement, sur ${input.bars} : le dire si la question porte sur tout le morceau.`;
 }
 

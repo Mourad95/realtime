@@ -32,6 +32,12 @@ const analysisNotes = <T extends z.ZodType<{ text: string }>>(entry: T) =>
 const at = () => z.int().min(1).max(10_000);
 
 /**
+ * La fin d'une fenêtre : `from - 1` au plus bas, la fenêtre vide du front (`analysisWindow.ts`) quand la mesure de
+ * départ dépasse seule le plafond ; le service le dit plutôt que de lire une mesure coupée.
+ */
+const end = () => z.int().min(0).max(10_000);
+
+/**
  * `Part.transpose` du front (`scoreModel.ts:98-102`), comme `<transpose>` en MusicXML : l'intervalle de l'écrit au
  * réel. Les deux valeurs servent à orthographier une note écrite.
  */
@@ -41,8 +47,8 @@ export const analysisContextSchema = contextSchema.extend({
   parts: z.array(contextSchema.shape.parts.element.extend({ transpose: transposeSchema.optional() })).max(64),
   notes: analysisNotes(scoreEntry),
   notesWindow: z
-    .object({ fromMeasure: at(), toMeasure: at() })
-    .refine((window) => window.toMeasure >= window.fromMeasure)
+    .object({ fromMeasure: at(), toMeasure: end() })
+    .refine((window) => window.toMeasure >= window.fromMeasure - 1)
     .optional(),
 });
 export type AnalysisContext = z.infer<typeof analysisContextSchema>;
@@ -50,8 +56,8 @@ export type AnalysisContext = z.infer<typeof analysisContextSchema>;
 export const rollAnalysisContextSchema = rollContextSchema.extend({
   notes: analysisNotes(rollEntry),
   notesWindow: z
-    .object({ fromBar: at(), toBar: at() })
-    .refine((window) => window.toBar >= window.fromBar)
+    .object({ fromBar: at(), toBar: end() })
+    .refine((window) => window.toBar >= window.fromBar - 1)
     .optional(),
 });
 export type RollAnalysisContext = z.infer<typeof rollAnalysisContextSchema>;
@@ -67,12 +73,21 @@ function transposeLines(parts: AnalysisContext['parts']): string[] {
 /** L'en-tête des notes : `notes:` seul pour un morceau entier, la fenêtre et le total sinon. */
 const notesHead = (window: { from: number; to: number } | undefined, unit: string, count: number) => (window ? `notes: ${unit} ${window.from}-${window.to} of ${count}` : 'notes:');
 
+type Span = { from: number; to: number };
+type Line<E> = (entry: E) => string;
+
+/** Les lignes de notes ; une fenêtre vide dit pourquoi aucune note n'est venue. */
+function noteLines<E>(notes: readonly E[], window: Span | undefined, { unit, count, line }: { unit: string; count: number; line: Line<E> }): string[] {
+  if (window && window.to < window.from) return [`notes: none, ${unit.slice(0, -1)} ${window.from} alone is over the size limit (${count} ${unit})`];
+  return notes.length ? [notesHead(window, unit, count), ...notes.map(line)] : [];
+}
+
 /** L'en-tête de l'Édition, rendu par son propre code (sans notes), puis la transposition et les notes de l'Analyse. */
 export function renderAnalysisContext(data: AnalysisContext): string {
   const { notes = [], notesWindow, parts, ...rest } = data;
   const head = renderAssistantContext({ ...rest, parts: parts.map(({ transpose: _transpose, ...part }) => part) });
   const window = notesWindow && { from: notesWindow.fromMeasure, to: notesWindow.toMeasure };
-  const lines = notes.length ? [notesHead(window, 'measures', data.measureCount), ...notes.map(({ measure, part, staff, text }) => `m${measure} p${part} s${staff}: ${text}`)] : [];
+  const lines = noteLines(notes, window, { unit: 'measures', count: data.measureCount, line: ({ measure, part, staff, text }) => `m${measure} p${part} s${staff}: ${text}` });
   return [head, ...transposeLines(parts), ...lines].join('\n');
 }
 
@@ -80,6 +95,6 @@ export function renderRollAnalysisContext(data: RollAnalysisContext): string {
   const { notes = [], notesWindow, ...rest } = data;
   const head = renderRollContext(rest);
   const window = notesWindow && { from: notesWindow.fromBar, to: notesWindow.toBar };
-  const lines = notes.length ? [notesHead(window, 'bars', data.bars), ...notes.map(({ bar, track, text }) => `b${bar} t${track}: ${text}`)] : [];
+  const lines = noteLines(notes, window, { unit: 'bars', count: data.bars, line: ({ bar, track, text }) => `b${bar} t${track}: ${text}` });
   return [head, ...lines].join('\n');
 }

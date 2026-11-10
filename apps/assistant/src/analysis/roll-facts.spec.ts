@@ -91,6 +91,10 @@ describe('rollFacts', () => {
     expect(facts).toContain('Incomplet : mesure(s) coupée(s) au plafond de la notation, notes au-delà non lues : m2.');
   });
 
+  it('une fenêtre vide le dit en premier fait', () => {
+    expect(rollFacts(input({ bars: 300, notesWindow: { fromBar: 1, toBar: 0 }, notes: [] })).split('\n')[0]).toBe('FENÊTRE — aucune note envoyée : la mesure 1 dépasse seule le plafond, sur 300 : le dire, ne rien déduire des notes.');
+  });
+
   it('sans voix écrites, aucune conduite des voix', () => {
     expect(rollFacts(input({ notes: F_MAJOR }))).not.toContain('CONDUITE DES VOIX');
   });

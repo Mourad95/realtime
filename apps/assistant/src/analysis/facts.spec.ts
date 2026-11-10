@@ -80,6 +80,11 @@ describe('scoreFacts', () => {
     expect(facts.split('\n')[0]).toBe('FENÊTRE — faits calculés sur les mesures 1 à 4 seulement, sur 120 : le dire si la question porte sur tout le morceau.');
   });
 
+  it('une fenêtre vide le dit en premier fait', () => {
+    const facts = scoreFacts(input({ measureCount: 120, notesWindow: { fromMeasure: 7, toMeasure: 6 }, notes: [] }));
+    expect(facts.split('\n')[0]).toBe('FENÊTRE — aucune note envoyée : la mesure 7 dépasse seule le plafond, sur 120 : le dire, ne rien déduire des notes.');
+  });
+
   it('relève les quintes parallèles des voix extrêmes et le croisement des mains', () => {
     const notes = [
       { measure: 1, part: 1, staff: 1, text: '1@1:G4/q 2@2:A4/q' },

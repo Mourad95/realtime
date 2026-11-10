@@ -100,7 +100,8 @@ function partBlock(input: ScoreFactsInput, timeline: Timeline, index: number): s
 /** La fenêtre envoyée quand le morceau dépasse le plafond (§4.2, point 2) : les faits ne portent que sur elle. */
 function windowLine(input: ScoreFactsInput): string | null {
   const window = input.notesWindow;
-  if (!window || window.toMeasure < window.fromMeasure) return null;
+  if (!window) return null;
+  if (window.toMeasure < window.fromMeasure) return `FENÊTRE — aucune note envoyée : la mesure ${window.fromMeasure} dépasse seule le plafond, sur ${input.measureCount} : le dire, ne rien déduire des notes.`;
   return `FENÊTRE — faits calculés sur les mesures ${window.fromMeasure} à ${window.toMeasure} seulement, sur ${input.measureCount} : le dire si la question porte sur tout le morceau.`;
 }
 
