@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -287,5 +287,67 @@ describe('costUsd', () => {
 
   it('refuse un modèle sans prix', () => {
     expect(() => costUsd('inconnu', { input: 1, cacheRead: 0, cacheWrite: 0, output: 0 })).toThrow('prix inconnu');
+  });
+});
+
+describe('mode texte (profil Analyse, aiguilleur)', () => {
+  const text = { thinking: { type: 'adaptive', display: 'summarized' }, effort: 'medium', maxTokens: 8000, schema: { type: 'object' } } as const;
+  const analysis: ModelRequest = { instructions: 'consignes', catalog: '<score>…</score>', tools: [], turn: '<question>tonalité ?</question>', text };
+  const written = {
+    content: [
+      { type: 'thinking', thinking: 'résumé du raisonnement', signature: 's' },
+      { type: 'text', text: '{"say":' },
+      { type: 'text', text: '"Sol majeur."}' },
+    ],
+    usage: { input_tokens: 40, cache_read_input_tokens: 5000, output_tokens: 300 },
+    stop_reason: 'end_turn',
+  };
+
+  it('envoie raisonnement, effort, longueur et format du profil ; données en cache dans le message, sans outils', async () => {
+    const http = fake(reply(200, written));
+    await anthropicClient({ key: 'k', model: 'claude-haiku-5-5', fetch: http.fetchImpl, sleep: http.sleep }).complete(analysis);
+    expect(JSON.parse(http.sent[0]!.init.body as string)).toEqual({
+      model: 'claude-haiku-5-5',
+      max_tokens: 8000,
+      thinking: { type: 'adaptive', display: 'summarized' },
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: { type: 'object' } } },
+      system: [{ type: 'text', text: 'consignes' }],
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: '<score>…</score>', cache_control: { type: 'ephemeral' } },
+            { type: 'text', text: '<question>tonalité ?</question>' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('rend le texte écrit, sans le résumé du raisonnement', async () => {
+    const http = fake(reply(200, written));
+    const completion = await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete(analysis);
+    expect(completion).toEqual({ calls: [], usage: { input: 40, cacheRead: 5000, cacheWrite: 0, output: 300 }, text: '{"say":"Sol majeur."}' });
+  });
+
+  it('sans données (aiguilleur) : le message ne porte que le tour, aucun bloc vide', async () => {
+    const http = fake(reply(200, written));
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...analysis, catalog: '' });
+    expect(JSON.parse(http.sent[0]!.init.body as string).messages).toEqual([{ role: 'user', content: [{ type: 'text', text: '<question>tonalité ?</question>' }] }]);
+  });
+
+  it('count_tokens compte le même corps, sans max_tokens ni tool_choice', () => {
+    const counted = countBody('m', analysis);
+    expect(counted).not.toHaveProperty('max_tokens');
+    expect(counted).not.toHaveProperty('tool_choice');
+    expect(counted).not.toHaveProperty('tools');
+    expect(counted).toMatchObject({ thinking: text.thinking, output_config: { format: { type: 'json_schema' } } });
+  });
+
+  it('refus ou sortie coupée : aucun texte rendu', async () => {
+    const refused = fake(reply(200, { ...written, stop_reason: 'refusal', stop_details: { category: 'cyber' } }));
+    expect(await anthropicClient({ key: 'k', model: 'm', fetch: refused.fetchImpl, sleep: refused.sleep }).complete(analysis)).toEqual({ calls: [], usage: expect.any(Object), refusal: 'cyber' });
+    const cut = fake(reply(200, { ...written, stop_reason: 'max_tokens' }));
+    expect(await anthropicClient({ key: 'k', model: 'm', fetch: cut.fetchImpl, sleep: cut.sleep }).complete(analysis)).toEqual({ calls: [], usage: expect.any(Object) });
   });
 });

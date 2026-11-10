@@ -12,6 +12,29 @@ describe('redact', () => {
       expect(redact(text)).toBe(text);
     }
   });
+
+  it('masque aussi ce qu’un caractère invisible ou la pleine chasse déguise : la forme compatible est masquée', () => {
+    expect(redact('écrivez à jo\u200b@ex.com')).toBe('écrivez à [email]');
+    expect(redact('voir ｈｔｔｐｓ：／／promo．shop／x')).toBe('voir [url]');
+    expect(redact('ht\u200btps://promo.shop')).toBe('[url]');
+    expect(redact('ht\u0000tps://x\u202e.fr\nfin\u00ad.')).toBe('[url]\nfin.');
+  });
+
+  it('rend le texte tel qu\u2019il est saisi quand rien n\u2019est à masquer : emoji composés, pleine chasse et tabulation restent', () => {
+    expect(redact('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} ｍｅｓｕｒｅ １２\tfin \u2764\ufe0f')).toBe('\u{1f468}\u200d\u{1f469}\u200d\u{1f467} ｍｅｓｕｒｅ １２\tfin \u2764\ufe0f');
+  });
+
+  it('retire à l\u2019affichage les invisibles qui ne composent pas un emoji : marques bidi, largeur nulle', () => {
+    expect(redact('Sol\u202e majeur\u200b.')).toBe('Sol majeur.');
+  });
+
+  it('garde les sélecteurs de variation, idéographiques compris : la variante d\u2019un kanji reste celle saisie', () => {
+    expect(redact('辻\u{e0100}さん、mesure 3\ufe0e')).toBe('辻\u{e0100}さん、mesure 3\ufe0e');
+  });
+
+  it('garde la tabulation et les sauts de ligne autour d\u2019une adresse masquée', () => {
+    expect(redact('mail\tjo\u200b@ex.com\nfin')).toBe('mail\t[email]\nfin');
+  });
 });
 
 describe('redactEntry', () => {

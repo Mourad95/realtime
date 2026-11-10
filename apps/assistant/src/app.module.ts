@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap, type OnApplicationShutdown, type OnModuleDestroy } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
+import { scoreAnalyze } from './analysis/analyze';
 import { anthropicClient, type ModelClient } from './anthropic';
 import { JournalArchive, scheduleArchive } from './archive';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
@@ -9,6 +10,7 @@ import { type FeedJournal, withFeed } from './feed';
 import { feedback } from './feedback';
 import { identityClient } from './identity';
 import { AssistantJournal } from './journal';
+import { scoreRoute } from './route/route';
 import { applied, readQuota, scoreEdit, undone } from './service';
 import { postToSlack, type SlackMessage } from './slack/slack-webhook';
 import { AssistantStore } from './store';
@@ -123,6 +125,8 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     quota: (cookie) => readQuota(deps, cookie),
     applied: (raw, cookie) => applied(deps, raw, cookie),
     undone: (raw, cookie) => undone(deps, raw, cookie),
+    scoreAnalyze: (raw, cookie) => scoreAnalyze(deps, raw, cookie),
+    route: (raw, cookie) => scoreRoute(deps, raw, cookie),
     feedback: (raw, cookie) => feedback({ identify: deps.identify, journal, logFailure: deps.logFailure, now: deps.now }, raw, cookie),
   };
 }

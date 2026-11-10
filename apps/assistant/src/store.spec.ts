@@ -1,18 +1,20 @@
 import type { Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { AssistantStore, BLOCK_MS, DAY_MAX, HOUR_MAX, OFFENSE_MAX, MONTHLY, periodEnd } from './store';
+import { AssistantStore, BLOCK_MS, DAY_MAX, HOUR_MAX, OFFENSE_MAX, MONTHLY, periodEnd, TURN_TTL_MS } from './store';
 
 type Doc = Record<string, unknown> & { _id: string };
-type Update = { $inc?: Record<string, number>; $max?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown> };
+type Update = { $inc?: Record<string, number>; $max?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $set?: Record<string, unknown>; $addToSet?: Record<string, unknown> };
 
 const test = (value: unknown, want: unknown) => {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
-  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number; $lte?: Date; $ne?: unknown };
+  const op = want as { $in?: unknown[]; $lt?: number; $gt?: number | Date; $lte?: Date; $ne?: unknown };
   if (op.$in) return op.$in.includes(value);
   if (op.$lte) return value instanceof Date && value <= op.$lte;
-  if ('$ne' in op) return value !== op.$ne;
+  // Sur un tableau, `$ne` exige qu'aucun élément ne vaille la valeur (sémantique Mongo).
+  if ('$ne' in op) return Array.isArray(value) ? !value.includes(op.$ne) : value !== op.$ne;
+  if (op.$gt instanceof Date) return value instanceof Date && value > op.$gt;
   if (op.$lt !== undefined) return typeof value === 'number' && value < op.$lt;
-  return typeof value === 'number' && value > op.$gt!;
+  return typeof value === 'number' && value > (op.$gt as number);
 };
 
 /**
@@ -22,7 +24,8 @@ const test = (value: unknown, want: unknown) => {
 function memoryCollection() {
   const docs = new Map<string, Doc>();
   const matches = (doc: Doc, filter: Record<string, unknown>) => Object.entries(filter).every(([key, want]) => test(doc[key], want));
-  const apply = (doc: Doc, { $inc = {}, $max = {}, $set = {} }: Update) => {
+  const apply = (doc: Doc, { $inc = {}, $max = {}, $set = {}, $addToSet = {} }: Update) => {
+    for (const [key, item] of Object.entries($addToSet)) doc[key] = [...new Set([...((doc[key] as unknown[] | undefined) ?? []), item])];
     for (const [key, by] of Object.entries($inc)) doc[key] = ((doc[key] as number | undefined) ?? 0) + by;
     for (const [key, floor] of Object.entries($max)) doc[key] = Math.max((doc[key] as number | undefined) ?? floor, floor);
     Object.assign(doc, $set);
@@ -373,5 +376,41 @@ describe('AssistantStore', () => {
     expect(await store.spend(1, NOW, 40)).toBe(false);
     expect(await store.spent(NOW)).toBe(46);
     expect(await store.spent(at('2026-12-01T00:00:00Z'))).toBe(0);
+  });
+
+  it('tour aiguillé : un passage gratuit par capacité, pour son seul utilisateur, jusqu’à l’expiration', async () => {
+    const { store, assistant_quota } = setup();
+    const TURN = 't1';
+    expect(await store.passTurn('u', TURN, 'score.edit', NOW)).toBe(false);
+    await store.routeTurn('u', TURN, 'both', NOW);
+    expect(assistant_quota.docs.get('u:t:t1')).toMatchObject({ route: 'both', passed: [], expiresAt: new Date(NOW.getTime() + TURN_TTL_MS) });
+    expect(await store.passTurn('u', TURN, 'score.edit', NOW)).toBe(true);
+    expect(await store.passTurn('u', TURN, 'score.edit', NOW)).toBe(false);
+    expect(await store.passTurn('u', TURN, 'score.analyze', NOW)).toBe(true);
+    expect(await store.passTurn('autre', TURN, 'score.analyze', NOW)).toBe(false);
+    await store.routeTurn('u', 't2', 'edit', NOW);
+    expect(await store.passTurn('u', 't2', 'score.edit', new Date(NOW.getTime() + TURN_TTL_MS))).toBe(false);
+  });
+
+  it('tour aiguillé : un second aiguillage du même tour ne rouvre rien', async () => {
+    const { store } = setup();
+    await store.routeTurn('u', 't1', 'edit', NOW);
+    expect(await store.passTurn('u', 't1', 'score.edit', NOW)).toBe(true);
+    await store.routeTurn('u', 't1', 'analyze', NOW);
+    expect(await store.passTurn('u', 't1', 'score.edit', NOW)).toBe(false);
+  });
+
+  it('tour aiguillé : le premier refus hors sujet de l’Édition se pardonne une fois, sur un tour qui la prévoit', async () => {
+    const { store } = setup();
+    await store.routeTurn('u', 'e', 'edit', NOW);
+    await store.routeTurn('u', 'b', 'both', NOW);
+    await store.routeTurn('u', 'a', 'analyze', NOW);
+    expect(await store.forgive('u', 'e', NOW)).toBe(true);
+    expect(await store.forgive('u', 'e', NOW)).toBe(false);
+    expect(await store.forgive('u', 'b', NOW)).toBe(true);
+    expect(await store.forgive('u', 'a', NOW)).toBe(false);
+    expect(await store.forgive('u', 'inconnu', NOW)).toBe(false);
+    await store.routeTurn('u', 'tard', 'edit', NOW);
+    expect(await store.forgive('u', 'tard', new Date(NOW.getTime() + TURN_TTL_MS))).toBe(false);
   });
 });

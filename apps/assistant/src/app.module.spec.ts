@@ -43,6 +43,8 @@ describe('câblage', () => {
       expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
       expect(await handlers.applied({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.undone({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.scoreAnalyze({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.route({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.feedback({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {

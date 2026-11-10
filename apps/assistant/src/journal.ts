@@ -1,6 +1,7 @@
 import type { Collection, Db, UpdateFilter } from 'mongodb';
 import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
+import type { Capability } from './pipeline';
 import type { Plan } from './store';
 
 /**
@@ -18,10 +19,14 @@ export const ANSWER_MAX = 2000;
 export type Vote = 'up' | 'down';
 
 /**
- * `refusal` : le modèle a refusé (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le
- * modèle, `code` en dit la raison (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`).
+ * `say` : une phrase rendue (l'Analyse), son texte dans `answer`. `invalid` : la sortie rejetée, par le juge (`calls`)
+ * ou par le validateur de `say` (`code` : `say_domain`…, le texte dans `answer`). `refusal` : le modèle a refusé
+ * (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le modèle, `code` en dit la raison
+ * (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`). `reroute` : l'Analyse renvoie vers
+ * Modifier (`code` : `edit`), sans compter au forfait ni comme refus. `route` : l'aiguilleur a choisi un profil (`code` :
+ * `edit`, `analyze` ou `both`) ; son refus hors sujet s'écrit `refuse`.
  */
-export type JournalResult = 'commands' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
+export type JournalResult = 'commands' | 'say' | 'refuse' | 'clarify' | 'reroute' | 'route' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
 
 /** Ce que l'utilisateur avait sous les yeux, sans le contenu : la taille de la partition, ses instruments, sa sélection. */
 export interface ScoreShape {
@@ -40,13 +45,19 @@ export interface JournalEntry {
   requestId: string;
   /** La conversation du panneau, remise à neuf par « Effacer ». */
   conversationId?: string;
+  /** Le tour aiguillé (`POST /assistant/route`) : l'aiguillage et ses profils partagent cet identifiant. */
+  turnId?: string;
   /** Les échanges précédents envoyés au modèle avec la demande. */
   history: number;
   lang?: string;
   /** L'app de l'éditeur (`pianoconvert`, `scoreconvert`…). */
   app?: string;
   plan: Plan;
+  /** La capacité du tour (`pipeline.ts`) ; absente, c'est l'Édition (`score.edit`), qui ne l'écrit pas. */
+  capability?: Capability;
   catalogVersion: string;
+  /** L'empreinte des consignes d'un profil qui n'a pas de catalogue (`fingerprint`) ; l'Édition se date par `catalogVersion` et `prefix`. */
+  promptVersion?: string;
   model: string;
   shape: ScoreShape;
   usage: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;
@@ -72,7 +83,7 @@ export interface JournalEntry {
   fallbackCostUsd?: number;
   /** Les noms des commandes rendues, entiers : la base des statistiques. */
   commands?: string[];
-  /** Les commandes rendues, bornées à `ANSWER_MAX`. */
+  /** Les commandes rendues, ou la phrase `say` (rendue ou rejetée), bornées à `ANSWER_MAX`. */
   answer?: string;
   request: string;
   /** Le front a appliqué la modification (`POST /api/assistant/applied`). */

@@ -7,7 +7,10 @@ import type { Collection, Db } from 'mongodb';
  * n'est lu ni écrit dans la base du HUB.
  */
 
-/** Modifications Chopy par mois et par plan (spec §7.1, maquette v2 §4 bis). */
+/**
+ * Demandes Chopy par mois et par plan (spec §7.1, maquette v2 §4 bis) : modifications et questions sur un seul
+ * compteur (spec 2026-11-10-chopy-analyse-musicale D5).
+ */
 export const MONTHLY = { free: 10, solo: 50, galaxy: 500, universe: 2000 } as const;
 /** Appels au modèle, tous plans : un script ne vide pas un quota en une soirée. */
 export const HOUR_MAX = 30;
@@ -33,6 +36,8 @@ export interface Quota {
 
 export type Throttled = { reason: 'quota_hour' | 'quota_day' | 'abuse'; resetsAt: Date };
 
+const turnKey = (userId: string, turnId: string) => `${userId}:t:${turnId}`;
+
 interface Counter {
   _id: string;
   count: number;
@@ -47,7 +52,22 @@ interface Counter {
   period?: string;
   /** Sur le compteur d'un `requestId` : une de ses livraisons a compté à la livraison (seuil, ou nouvelle livraison). */
   charged?: boolean;
+  /** Sur le compteur d'un tour aiguillé (`:t:<turnId>`) : le profil que l'aiguilleur a retenu. */
+  route?: RouteProfile;
+  /** Sur le compteur d'un tour aiguillé : les capacités qui ont déjà passé le débit sans le reprendre. */
+  passed?: string[];
+  /** Sur le compteur d'un tour aiguillé : le premier refus hors sujet de l'Édition a été pardonné. */
+  forgiven?: boolean;
 }
+
+/** Le profil d'un tour aiguillé (spec 2026-11-10-chopy-analyse-musicale §4.6). */
+export type RouteProfile = 'edit' | 'analyze' | 'both';
+
+/**
+ * La décision de l'aiguilleur se garde « quelques minutes » (D7) : le temps que le front construise le contexte et
+ * appelle le profil, renvoi éventuel compris. Au-delà, le tour se traite comme un appel direct.
+ */
+export const TURN_TTL_MS = 10 * 60_000;
 
 /** Une demande comptée : son identifiant et son texte. */
 export interface CountedTurn {
@@ -113,7 +133,7 @@ export class AssistantStore {
 
   /**
    * Réserve une place du forfait le temps de l'appel au modèle et rend le forfait, cette demande comprise ; `null`
-   * s'il est épuisé. Le filtre et l'incrément vont dans la même opération : deux demandes simultanées ne dépassent
+   * s'il est épuisé. Une question dont la réponse part la garde (`settleOn: 'reply'`, `pipeline.ts`). Le filtre et l'incrément vont dans la même opération : deux demandes simultanées ne dépassent
    * pas la limite.
    * Au forfait plein, le filtre écarte le document et l'upsert bute sur la clé (E11000).
    */
@@ -251,6 +271,33 @@ export class AssistantStore {
       throw error;
     }
     return until;
+  }
+
+  /** Garde la décision de l'aiguilleur sous son `turnId`, tiré par le serveur : la clé porte le compte, un autre ne la réutilise pas. */
+  async routeTurn(userId: string, turnId: string, route: RouteProfile, now: Date): Promise<void> {
+    await this.counters.updateOne({ _id: turnKey(userId, turnId) }, { $setOnInsert: { count: 0, route, passed: [], expiresAt: new Date(now.getTime() + TURN_TTL_MS) } }, { upsert: true });
+  }
+
+  /**
+   * `true` une fois par capacité et par tour aiguillé encore valable : cet appel ne reprend pas de place au débit, que
+   * l'aiguilleur a déjà pris (D7). Le filtre et la marque vont dans la même opération : deux appels simultanés de la même
+   * capacité n'en font passer qu'un. Un `turnId` inconnu, expiré ou d'un autre compte rend `false`.
+   */
+  async passTurn(userId: string, turnId: string, capability: string, now: Date): Promise<boolean> {
+    const passed = await this.counters.findOneAndUpdate({ _id: turnKey(userId, turnId), expiresAt: { $gt: now }, passed: { $ne: capability } }, { $addToSet: { passed: capability } });
+    return passed !== null;
+  }
+
+  /**
+   * `true` au premier refus hors sujet de l'Édition sur un tour aiguillé vers elle (`edit` ou `both`) : l'aiguillage
+   * s'est trompé, la demande repart vers l'Analyse et seul le refus de l'Analyse compte (D7). Atomique, une fois par tour.
+   */
+  async forgive(userId: string, turnId: string, now: Date): Promise<boolean> {
+    const forgiven = await this.counters.findOneAndUpdate(
+      { _id: turnKey(userId, turnId), expiresAt: { $gt: now }, route: { $in: ['edit', 'both'] }, forgiven: { $ne: true } },
+      { $set: { forgiven: true } },
+    );
+    return forgiven !== null;
   }
 
   private async bump(_id: string, expiresAt: Date): Promise<Counter> {

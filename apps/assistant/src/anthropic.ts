@@ -62,6 +62,20 @@ export interface Completion {
   content?: readonly unknown[];
   /** Servi par la clé de secours (`fallback.ts`) : le journal en tire `fallbackCostUsd`, à rapprocher de l'autre organisation Console. */
   fallbackKey?: true;
+  /** La réponse écrite d'un tour en mode texte (`ModelRequest.text`) : ses blocs `text` mis bout à bout, sans le résumé du raisonnement. */
+  text?: string;
+}
+
+/**
+ * Le mode texte d'un profil sans outils (Analyse, aiguilleur ; spec 2026-11-10-chopy-analyse-musicale §4.5) : la sortie
+ * suit `schema` (`output_config.format`), le raisonnement et la longueur sont ceux du profil. Le profil Modifier ne le
+ * pose pas : son corps reste celui du banc.
+ */
+export interface TextMode {
+  thinking: { type: 'adaptive'; display: 'summarized' } | { type: 'disabled' };
+  effort: 'low' | 'medium' | 'high';
+  maxTokens: number;
+  schema: Readonly<Record<string, unknown>>;
 }
 
 /** Un résultat d'outil en erreur (doc « Handle tool calls ») : le modèle corrige son appel au tour suivant. */
@@ -85,6 +99,11 @@ export interface ModelRequest {
   followUp?: { content: readonly unknown[]; results: readonly ToolError[] };
   /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut. */
   budgetMs?: number;
+  /**
+   * Le mode texte : ni outils ni `tool_choice` ; `catalog` porte alors les données mises en cache (partition et faits),
+   * en premier bloc du message de l'utilisateur comme au banc (`bancs/banc.mjs`), et `turn` le suit.
+   */
+  text?: TextMode;
 }
 
 /**
@@ -121,7 +140,7 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 interface Reply {
   stop_reason?: string;
   stop_details?: { category?: string | null } | null;
-  content: { type: string; id?: string; name?: string; input?: unknown }[];
+  content: { type: string; id?: string; name?: string; input?: unknown; text?: string }[];
   usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
 }
 
@@ -140,11 +159,29 @@ const toolsOf = ({ tools, toolCuts = [] }: ModelRequest) => {
 };
 
 function body(model: string, request: ModelRequest) {
+  if (request.text) return textBody(model, request, request.text);
   return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: EFFORT } };
+}
+
+/** Un bloc de texte vide est refusé par l'API : sans données (l'aiguilleur), le message ne porte que le tour. */
+function textBody(model: string, request: ModelRequest, mode: TextMode) {
+  const cached = request.catalog ? [{ type: 'text', text: request.catalog, cache_control: { type: 'ephemeral' } }] : [];
+  return {
+    model,
+    max_tokens: mode.maxTokens,
+    thinking: mode.thinking,
+    output_config: { effort: mode.effort, format: { type: 'json_schema', schema: mode.schema } },
+    system: [{ type: 'text', text: request.instructions }],
+    messages: [{ role: 'user', content: [...cached, { type: 'text', text: request.turn }] }],
+  };
 }
 
 /** Le corps de `count_tokens` : celui de l'appel sans `max_tokens`, pour compter exactement ce qui part. */
 export function countBody(model: string, request: ModelRequest) {
+  if (request.text) {
+    const { max_tokens: _, ...counted } = textBody(model, request, request.text);
+    return counted;
+  }
   return {
     model,
     system: system(request),
@@ -174,19 +211,31 @@ export const prefixOf = (request: ModelRequest): string =>
     .digest('hex')
     .slice(0, 12);
 
+const usageOf = (usage: Reply['usage']): Usage => ({ input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, output: usage.output_tokens });
+
 /**
  * Une sortie coupée par `max_tokens` porte des appels tronqués : aucun n'est rendu, le juge la tient pour invalide.
  * Un refus se lit avant le contenu (skill claude-api, `model-migration.md`, Haiku 5.5) : vide ou partiel, il ne
  * rend aucun appel. Seul un tour arrêté sur `tool_use` garde son contenu : la boucle d'outils ne continue
  * que « while `stop_reason` is `"tool_use"` » (doc « How tool use works »), donc lui seul se reprend en tour de suite.
  */
-const parse = ({ stop_reason, stop_details, content, usage }: Reply): Completion => {
+const parse = ({ stop_reason, stop_details, content, usage }: Reply, textMode: boolean): Completion => {
+  if (textMode) return parseText({ stop_reason, stop_details, content, usage });
   const calls = content.filter((block) => block.type === 'tool_use').map((block) => ({ name: block.name ?? '', input: block.input, ...(block.id ? { id: block.id } : {}) }));
-  const counted = { input: usage.input_tokens, cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0, output: usage.output_tokens };
+  const counted = usageOf(usage);
   if (stop_reason === 'refusal') return { calls: [], usage: counted, refusal: stop_details?.category ?? null };
   if (stop_reason === 'max_tokens') return { calls: [], usage: counted };
   return { calls, usage: counted, ...(stop_reason === 'tool_use' ? { content } : {}) };
 };
+
+/** Le mode texte : les blocs `text` seuls, jamais ceux du raisonnement ; un refus ou une sortie coupée ne rend aucun texte. */
+function parseText({ stop_reason, stop_details, content, usage }: Reply): Completion {
+  const counted = usageOf(usage);
+  if (stop_reason === 'refusal') return { calls: [], usage: counted, refusal: stop_details?.category ?? null };
+  if (stop_reason === 'max_tokens') return { calls: [], usage: counted };
+  const text = content.flatMap((block) => (block.type === 'text' && typeof block.text === 'string' ? [block.text] : [])).join('');
+  return { calls: [], usage: counted, text };
+}
 
 /** Un corps non lu garde la connexion occupée : on le libère avant de passer à la suite. */
 const release = (response: Response) => response.body?.cancel().catch(() => undefined);
@@ -256,7 +305,7 @@ export function anthropicClient(options: ClientOptions): ModelClient {
       if ('error' in last) throw last.error;
       if (!last.response.ok) throw await failure(last.response);
       try {
-        return parse((await last.response.json()) as Reply);
+        return parse((await last.response.json()) as Reply, request.text !== undefined);
       } catch {
         throw new ProviderError('réponse illisible');
       }

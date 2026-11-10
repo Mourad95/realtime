@@ -14,8 +14,17 @@ Une demande en langue naturelle devient une liste de commandes du catalogue de
 l'éditeur ; le front les applique. Ce service ne lit ni n'écrit jamais une
 partition.
 
+**Parcours commun** (`apps/assistant/src/pipeline.ts`, spec du front
+`docs/specs/2026-11-10-chopy-analyse-musicale.md` lot 0a) : `admit`, `gate`, `answer`,
+puis le règlement de la place (`run`), paramétrés par un `Profile` (capacités
+`score.edit`, `score.analyze`, `score.route`). L'Édition est le premier profil (`EDIT`,
+`service.ts`) ; `src/service.freeze.spec.ts` fige son comportement de bout en bout (corps
+envoyé à Anthropic, réponse, appels au compteur et au journal,
+`test/fixtures/edit-freeze/`). Un écart dans ces fichiers est un changement de
+comportement de l'Édition, qui repasse par ses bancs.
+
 `POST /api/assistant/score-edit` (`apps/assistant/src/assistant.controller.ts`),
-dans cet ordre (`apps/assistant/src/service.ts`) :
+dans cet ordre (`apps/assistant/src/service.ts`, `apps/assistant/src/pipeline.ts`) :
 
 1. corps validé par zod (`bodySchema`), sinon `400 invalid_body` ;
 2. `catalogVersion` connue (`apps/assistant/src/catalog/catalogs/`), sinon `409 catalog_outdated` ;
@@ -78,7 +87,18 @@ l'utilisateur paie à la livraison. Les nouveaux essais d'une demande retenue
 (3 au plus) n'ouvrent rien.
 
 Forfait (`apps/assistant/src/store.ts`, `MONTHLY`) : 10 gratuit, 50 Solo,
-500 Galaxy, 2000 Universe. La période se cale sur la recharge des crédits de
+500 Galaxy, 2000 Universe demandes par mois, modifications et questions sur un seul
+compteur (D5 de la spec d'analyse). Une modification se règle à l'application
+(`settleOn: 'applied'`) ; une question garde sa place dès que sa réponse `say` part
+(`settleOn: 'reply'`), et la rend sur un refus, une question en retour, un renvoi vers
+une autre capacité ou un échec. Une réponse `say` passe d'abord le validateur commun
+(`src/say.ts`, D2 de la spec d'analyse, déclaré par le profil dans `says`, que le type
+exige dès que la réponse peut porter `say`) : texte simple, longueur du profil en points
+de code (1 200 pour l'Analyse), ni lien (`http`, `www.`), ni domaine nu, ni adresse mail,
+ni `<`, ni caractère de contrôle (saut de ligne compris) ou invisible, contrôlés sur la
+forme NFKC. Un échec rend `not_understood`, rend la place, ne compte pas comme abus et se
+journalise `result: invalid`, `code: say_<motif>`, le texte rejeté dans `answer`. Un profil
+forcé sans `says` rend 503 et se journalise `say_unchecked`. Une réponse qui part se journalise `result: say`, la phrase dans `answer`. La période se cale sur la recharge des crédits de
 transcription : le HUB rend `renewsAt` dans l'identité (même calcul que le
 plugin desktop, `nextCreditsResetAt`). Quand le HUB recharge, la date change,
 la clé du compteur aussi : aucun cron ici. Sans recharge (gratuit, essai,
@@ -104,7 +124,10 @@ Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la r�
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
 `assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
-`assistant_journal` (TTL 30 jours ; `prefix` : empreinte des outils et du système mis
+`assistant_journal` (TTL 30 jours ; `capability` : la capacité du tour, absente pour
+l'Édition, qui ne l'écrit pas ; `promptVersion` : l'empreinte des consignes d'un profil sans
+catalogue (`fingerprint`, 8 caractères hexadécimaux), l'Édition se datant par
+`catalogVersion` et `prefix` ; `prefix` : empreinte des outils et du système mis
 en cache tels qu'envoyés au modèle (consignes et `Catalog.prompt`), qui lit les écritures du cache par combinaison d'instruments ;
 `providerRequestId` : le `request_id` d'une erreur du fournisseur, à donner au support
 d'Anthropic, celle du tour de suite d'une demande mixte comprise, l'entrée gardant alors
@@ -116,7 +139,7 @@ Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`, `src/ar
 | Collection | Contenu | Durée |
 |---|---|---|
 | `assistant_journal` | Un document par appel au modèle : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front (`undoneAt` : défaite au moins une fois ; un rétablissement ne l'efface pas). Une demande refusée avant le modèle (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`) tient en un document par compte, raison et heure UTC (`hour`, index unique partiel) : la première demande et `repeats`, le nombre d'essais ; deux refus simultanés comptent tous deux (le perdant de l'upsert se rattrape sur le doublon). Un compte refusé en boucle écrit donc 5 documents par heure au plus. Texte brut, pour le support | 30 jours (TTL) |
-| `assistant_archive` | Un jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user` (pseudonyme HMAC-SHA256 stable), e-mails, numéros de téléphone (9 chiffres au moins, dont un groupe de deux : une suite de doigtés reste lisible) et liens du texte libre remplacés par `[email]`, `[tel]`, `[url]`. Au-delà de 8 Mio de JSON, le jour se découpe en parties (`<jour>/<lot>/<n>`), sous la limite de 16 Mo d'un document. Lecture par `JournalArchive.read(jour)` | 365 jours (TTL) |
+| `assistant_archive` | Un jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user` (pseudonyme HMAC-SHA256 stable), e-mails, numéros de téléphone (9 chiffres au moins, dont un groupe de deux : une suite de doigtés reste lisible) et liens du texte libre remplacés par `[email]`, `[tel]`, `[url]`, cherchés sur la forme compatible (NFKC) sans caractère invisible ni contrôle hors sauts de ligne : un lien coupé par un invisible ou écrit en pleine chasse se masque aussi. Sans rien à masquer, le texte reste tel qu'il est saisi, privé des invisibles qui ne composent pas un emoji. Au-delà de 8 Mio de JSON, le jour se découpe en parties (`<jour>/<lot>/<n>`), sous la limite de 16 Mo d'un document. Lecture par `JournalArchive.read(jour)` | 365 jours (TTL) |
 | `assistant_meta` | Le sel du pseudonyme (`_id: pseudonym`), tiré une fois | sans limite |
 | `assistant_stats` | Les chiffres d'un jour actif (`_id` `AAAA-MM-JJ`) : demandes (`turns`, essais refusés compris), appels au modèle (`modelTurns`), utilisateurs, conversations, nouveaux essais, coût, latence et jetons (appels au modèle seuls), résultats, codes, commandes, langues, apps, forfaits, appliquées, annulées. Un mois se lit par `JournalArchive.month('AAAA-MM')`, somme de ses jours | sans limite |
 
@@ -144,7 +167,7 @@ réponse.
 
 **Deux surfaces, une route.** Le champ `surface` de l'export (`"score"` ou `"roll"`,
 absent = `"score"`, `surfaceOf` dans `src/catalog/catalog.ts`) décide de tout le tour :
-`admit` (`src/service.ts`) lit d'abord `catalogVersion` (400 si mal formée, 409 si
+`parse`, du profil Édition (`src/service.ts`), lit d'abord `catalogVersion` (400 si mal formée, 409 si
 inconnue), puis valide le corps de la surface du catalogue, jamais celle que le client
 annonce. Partition : `bodySchema`, contexte `<score>` (`src/context/context.ts`),
 catalogue filtré par `partKinds`. Roll : `rollBodySchema`, `partKinds` vide, cible
@@ -194,7 +217,8 @@ Facultative aussi : `SLACK_WEBHOOK_URL_CHOPY_MESSAGES`, webhook entrant du canal
 #chopy-messages. Posée, chaque tour du journal y part en direct (`src/feed.ts`, décorateur
 du journal câblé par `feedJournal` dans `app.module.ts`) : la demande citée, ce que Chopy a
 fait (une commande par ligne en français, cible et paramètres en `clé valeur`), demandé
-(la question de `clarify` en clair) ou refusé, puis le contexte (forfait, app, sélection,
+(la question de `clarify` en clair), répondu (la phrase `say`, masquée par `redact`), ou
+refusé (une phrase `say` rejetée : son motif, puis le texte en code, sans ses invisibles), puis le contexte (forfait, app, sélection,
 motif d'un 2e essai, coût, latence, référence de la demande et de la conversation).
 Libellés dans `src/feed-labels.ts` : une commande ajoutée au catalogue sans libellé fait
 échouer `feed.spec.ts`, un code du contrat (`ErrorCode`, `ClarifyCode`) sans libellé ne
