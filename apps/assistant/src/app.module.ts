@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Module, type OnApplicationBootstrap, type OnApplicationShutdown, type OnModuleDestroy } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
+import { scoreAnalyze } from './analysis/analyze';
 import { anthropicClient, type ModelClient } from './anthropic';
 import { JournalArchive, scheduleArchive } from './archive';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
@@ -122,6 +123,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     quota: (cookie) => readQuota(deps, cookie),
     applied: (raw, cookie) => applied(deps, raw, cookie),
     undone: (raw, cookie) => undone(deps, raw, cookie),
+    scoreAnalyze: (raw, cookie) => scoreAnalyze(deps, raw, cookie),
   };
 }
 

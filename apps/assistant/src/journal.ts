@@ -19,9 +19,10 @@ export const ANSWER_MAX = 2000;
  * `say` : une phrase rendue (l'Analyse), son texte dans `answer`. `invalid` : la sortie rejetée, par le juge (`calls`)
  * ou par le validateur de `say` (`code` : `say_domain`…, le texte dans `answer`). `refusal` : le modèle a refusé
  * (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le modèle, `code` en dit la raison
- * (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`).
+ * (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`). `reroute` : l'Analyse renvoie vers
+ * Modifier (`code` : `edit`), sans compter au forfait ni comme refus.
  */
-export type JournalResult = 'commands' | 'say' | 'refuse' | 'clarify' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
+export type JournalResult = 'commands' | 'say' | 'refuse' | 'clarify' | 'reroute' | 'invalid' | 'refusal' | 'provider_error' | 'blocked';
 
 /** Ce que l'utilisateur avait sous les yeux, sans le contenu : la taille de la partition, ses instruments, sa sélection. */
 export interface ScoreShape {
@@ -40,6 +41,8 @@ export interface JournalEntry {
   requestId: string;
   /** La conversation du panneau, remise à neuf par « Effacer ». */
   conversationId?: string;
+  /** Le tour aiguillé (`POST /assistant/route`) : l'aiguillage et ses profils partagent cet identifiant. */
+  turnId?: string;
   /** Les échanges précédents envoyés au modèle avec la demande. */
   history: number;
   lang?: string;

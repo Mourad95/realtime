@@ -194,6 +194,13 @@ describe('turnMessage', () => {
     expect(outcome).toContain('`[url]`');
   });
 
+  it('une réponse de l’Analyse arrêtée par sa garde nomme son motif ; un renvoi vers Modifier se titre', () => {
+    const guarded = turnMessage(entry({ result: 'invalid', code: 'guard_vendor', commands: undefined, answer: 'I run on anthropic' }), 'PROD');
+    expect(textOf(guarded)).toMatch(/⚠️.*contrôle du texte.*nom du fournisseur \(`guard_vendor`\)/s);
+    expect(textOf(turnMessage(entry({ result: 'reroute', code: 'edit', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/↪️ Chopy renvoie vers Modifier.*passe à Modifier/s);
+    expect(textOf(turnMessage(entry({ result: 'refuse', code: 'not_understood', commands: undefined, answer: undefined }), 'PROD'))).toContain('question non comprise');
+  });
+
   it('un motif de rejet inconnu se montre en code, un rejet du juge garde son titre', () => {
     expect(textOf(turnMessage(entry({ result: 'invalid', code: 'say_futur', commands: undefined, answer: 'x' }), 'PROD'))).toContain('`say_futur`');
     expect(textOf(turnMessage(entry({ result: 'invalid', calls: '[]', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/⚠️ Réponse de Chopy rejetée par le juge.*Appels rejetés/s);

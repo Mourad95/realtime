@@ -1,4 +1,5 @@
-import { CLARIFY_QUESTIONS, COMMAND_LABELS, labelIn, REASONS, RETRY_REASONS, SAY_FAULTS } from './feed-labels';
+import { GUARD_CODE } from './analysis/guard';
+import { CLARIFY_QUESTIONS, COMMAND_LABELS, GUARD_FAULTS, labelIn, REASONS, RETRY_REASONS, SAY_FAULTS } from './feed-labels';
 import type { AssistantJournal, JournalEntry, JournalResult } from './journal';
 import { redact } from './redact';
 import { SAY_CODE } from './say';
@@ -50,6 +51,7 @@ const HEADLINES: Record<JournalResult, string> = {
   say: '💬 Chopy répond à une question',
   clarify: '❓ Chopy demande une précision',
   refuse: '🙅 Chopy décline la demande',
+  reroute: '↪️ Chopy renvoie vers Modifier',
   invalid: '⚠️ Réponse de Chopy rejetée par le juge',
   refusal: '🛑 Le modèle a refusé de répondre',
   provider_error: '🔥 Anthropic n’a pas répondu',
@@ -215,14 +217,21 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
 const questionOf = (entry: JournalEntry): string =>
   entry.question ? clean(entry.question.replace(/\s+/g, ' '), REQUEST_MAX) : (labelIn(CLARIFY_QUESTIONS, entry.code) ?? CLARIFY_QUESTIONS.other);
 
-const sayRejected = ({ result, code: reason }: JournalEntry): boolean => result === 'invalid' && reason?.startsWith(SAY_CODE) === true;
+/** Le préfixe du contrôle qui a rejeté la phrase, et ses libellés : le validateur commun (`say.ts`) ou la garde de l'Analyse (D9). */
+const TEXT_CHECKS: readonly { prefix: string; labels: Record<string, string> }[] = [
+  { prefix: SAY_CODE, labels: SAY_FAULTS },
+  { prefix: GUARD_CODE, labels: GUARD_FAULTS },
+];
+const textCheckOf = ({ result, code: reason }: JournalEntry) => (result === 'invalid' ? TEXT_CHECKS.find(({ prefix }) => reason?.startsWith(prefix)) : undefined);
+const sayRejected = (entry: JournalEntry): boolean => textCheckOf(entry) !== undefined;
 
 /** Le rejet d'un tour : les appels refusés par le juge, ou la phrase refusée par le validateur commun, en code sur une ligne. */
 function rejectedOf(entry: JournalEntry): string {
   if (entry.calls) return `Appels rejetés : ${clean(entry.calls, CALLS_MAX)}`;
-  if (!sayRejected(entry)) return 'Appels rejetés.';
+  const check = textCheckOf(entry);
+  if (!check) return 'Appels rejetés.';
   const reason = entry.code ?? '';
-  const label = labelIn(SAY_FAULTS, reason.slice(SAY_CODE.length));
+  const label = labelIn(check.labels, reason.slice(check.prefix.length));
   return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(entry.answer ?? '', CALLS_MAX)}`;
 }
 
@@ -235,6 +244,8 @@ function outcomeOf(entry: JournalEntry): string {
       return `Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`;
     case 'clarify':
       return `Chopy : « ${questionOf(entry)} »`;
+    case 'reroute':
+      return 'La question demande une modification : le front la passe à Modifier.';
     case 'invalid':
       return rejectedOf(entry);
     case 'refusal':

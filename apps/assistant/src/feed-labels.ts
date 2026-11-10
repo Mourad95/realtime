@@ -1,4 +1,5 @@
 import type { ClarifyCode, ErrorCode, RefuseReason } from './contract';
+import type { GuardFault } from './analysis/guard';
 import type { SayFault } from './say';
 
 /**
@@ -139,8 +140,11 @@ const BLOCKED_LABELS: Record<string, string> = {
   abuse: 'compte bloqué après des demandes hors sujet',
 };
 
+/** Le refus propre à l'Analyse : elle le journalise en `refuse`, l'Édition en `invalid`. */
+const ANALYSIS_REFUSE_LABELS: Record<string, string> = { not_understood: 'question non comprise' };
+
 /** La raison d'un refus du modèle ou d'un blocage avant lui (`JournalEntry.code`). */
-export const REASONS: Record<string, string> = { ...REFUSE_LABELS, ...BLOCKED_LABELS };
+export const REASONS: Record<string, string> = { ...REFUSE_LABELS, ...ANALYSIS_REFUSE_LABELS, ...BLOCKED_LABELS };
 
 /** Le libellé d'une clé venue du journal, sans jamais lire le prototype (`constructor`, `toString`…). */
 export function labelIn<K extends string>(labels: Record<K, string>, key: string | undefined): string | undefined {
@@ -158,4 +162,13 @@ export const SAY_FAULTS: Record<SayFault, string> = {
   html: 'balise HTML',
   email: 'adresse mail',
   domain: 'domaine nu',
+};
+
+/** Le motif d'une réponse de l'Analyse arrêtée par sa garde de sortie (`analysis/guard.ts`, D9), journalisé en `guard_<motif>`. */
+export const GUARD_FAULTS: Record<GuardFault, string> = {
+  canary: 'marqueur secret des consignes',
+  vendor: 'nom du fournisseur',
+  key: 'clé',
+  secret_like: 'secret probable',
+  env_name: 'nom de variable d’environnement',
 };
