@@ -7,6 +7,7 @@ import { AssistantController, ASSISTANT, type AssistantHandlers } from './assist
 import { readConfig, type AssistantConfig } from './config';
 import { withFallbackKey } from './fallback';
 import { type FeedJournal, withFeed } from './feed';
+import { feedback } from './feedback';
 import { identityClient } from './identity';
 import { AssistantJournal } from './journal';
 import { scoreRoute } from './route/route';
@@ -126,6 +127,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     undone: (raw, cookie) => undone(deps, raw, cookie),
     scoreAnalyze: (raw, cookie) => scoreAnalyze(deps, raw, cookie),
     route: (raw, cookie) => scoreRoute(deps, raw, cookie),
+    feedback: (raw, cookie) => feedback({ identify: deps.identify, journal, logFailure: deps.logFailure, now: deps.now }, raw, cookie),
   };
 }
 

@@ -2,6 +2,7 @@ import { Body, Controller, Get, Headers, Inject, Post, Res } from '@nestjs/commo
 import type { ScoreAnalyzeReply } from './analysis/analyze';
 import type { Outcome as ReplyOutcome } from './pipeline';
 import type { RouteOutcome } from './route/route';
+import type { FeedbackOutcome } from './feedback';
 import type { Outcome, QuotaOutcome, UndoneOutcome } from './service';
 
 export const ASSISTANT = Symbol('ASSISTANT');
@@ -12,6 +13,7 @@ export type UndoneHandler = (raw: unknown, cookie: string | undefined) => Promis
 export type AnalyzeOutcome = ReplyOutcome<ScoreAnalyzeReply>;
 export type ScoreAnalyzeHandler = (raw: unknown, cookie: string | undefined) => Promise<AnalyzeOutcome>;
 export type RouteHandler = (raw: unknown, cookie: string | undefined) => Promise<RouteOutcome>;
+export type FeedbackHandler = (raw: unknown, cookie: string | undefined) => Promise<FeedbackOutcome>;
 export interface AssistantHandlers {
   scoreEdit: ScoreEditHandler;
   quota: QuotaHandler;
@@ -19,6 +21,7 @@ export interface AssistantHandlers {
   undone: UndoneHandler;
   scoreAnalyze: ScoreAnalyzeHandler;
   route: RouteHandler;
+  feedback: FeedbackHandler;
 }
 
 /** Le sous-ensemble de la réponse Fastify dont la route a besoin. */
@@ -74,6 +77,14 @@ export class AssistantController {
   @Post('api/assistant/undone')
   async undone(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<UndoneOutcome['body']> {
     const outcome = await this.handlers.undone(body, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** 👍 ou 👎 sous une réponse de Chopy, ou l'avis retiré : pour le journal seulement. */
+  @Post('api/assistant/feedback')
+  async feedback(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<FeedbackOutcome['body']> {
+    const outcome = await this.handlers.feedback(body, cookie);
     reply.status(outcome.status);
     return outcome.body;
   }

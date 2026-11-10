@@ -45,6 +45,7 @@ describe('câblage', () => {
       expect(await handlers.undone({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.scoreAnalyze({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.route({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.feedback({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
