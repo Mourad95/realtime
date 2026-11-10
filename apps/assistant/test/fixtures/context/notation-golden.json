@@ -1,0 +1,178 @@
+[
+  {
+    "case": "chopin.musicxml",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:Bb4/e"
+      },
+      {
+        "measure": 1,
+        "part": 2,
+        "staff": 1,
+        "text": "rest"
+      },
+      {
+        "measure": 2,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:G6~/q. 2@4:G6/e 3@5:F6/e 4@6:G6/e 5@7:F5/q. 6@10:Eb5/q 7@12:Bb4/e"
+      },
+      {
+        "measure": 2,
+        "part": 2,
+        "staff": 1,
+        "text": "1@1:Eb2/e 2@2:G3,Eb4/e 3@3:Bb3,Eb4,G4/e 4@4:Eb3/e 5@5:Ab3,D4/e 6@6:Cb4,Db4,Ab4/e 7@7:Eb2/e 8@8:G3,Eb4/e 9@9:Bb3,Eb4,G4/e 10@10:D2/e 11@11:G3,Eb4/e 12@12:Bb3,Eb4,G4/e"
+      },
+      {
+        "measure": 3,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:G5/q 2@3:C5/e 3@4:C6/q 4@6:G5/e 5@7:Bb5/q. 6@10:Ab5/q 7@12:G5/e"
+      },
+      {
+        "measure": 3,
+        "part": 2,
+        "staff": 1,
+        "text": "1@1:C2/e 2@2:G3,E4/e 3@3:Bb3,E4,G4/e 4@4:C3/e 5@5:G3,E4/e 6@6:Bb3,E4,Bb4/e 7@7:F2/e 8@8:F3,Db4/e 9@9:Bb3,Db4,E4/e 10@10:F2/e 11@11:F3,C4/e 12@12:Ab3,C4,F4/e"
+      },
+      {
+        "measure": 4,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:F5/q. 2@4:G5/q 3@6:D5/e 4@7:Eb5/q. 5@10:C5/q."
+      },
+      {
+        "measure": 4,
+        "part": 2,
+        "staff": 1,
+        "text": "1@1:Bb2/e 2@2:F3,D4/e 3@3:Bb3,D4,Ab4/e 4@4:B2/e 5@5:G3,F4/e 6@6:D4,F4,G4/e 7@7:C3/e 8@8:G3,Eb4/e 9@9:C4,Eb4,G4/e 10@10:A2/e 11@11:Gb3,Eb4/e 12@12:C4,Eb4,Gb4/e"
+      }
+    ]
+  },
+  {
+    "case": "celine.musicxml",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "rest"
+      },
+      {
+        "measure": 2,
+        "part": 1,
+        "staff": 1,
+        "text": "r@1/h r@3/e 1@3.5:F4/s 2@3.75:Bb4/q 3@4.75:A4~/s"
+      },
+      {
+        "measure": 3,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:A4/e. 2@1.75:Ab4/e 3@2.25:A4/e 4@2.75:G4~/s 5@3:G4/s 6@3.25:F4/s 7@3.5:G4/s 8@3.75:G4/q 9@4.75:Eb4~/s"
+      },
+      {
+        "measure": 4,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:Eb4/s 2@1.25:F4/s 3@1.5:F4~/q. 4@3:F4/e r@3.5/e 5@4:Eb4/e 6@4.5:F4/e"
+      }
+    ]
+  },
+  {
+    "case": "sax-bach-courante.musicxml",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "rest"
+      },
+      {
+        "measure": 2,
+        "part": 1,
+        "staff": 1,
+        "text": "r@1/q 1@2:Ab3/q r@3/s 2@3.25:C5/s 3@3.5:Db5/e 4@4:Eb5/s 5@4.25:Db5/e 6@4.75:C5/s"
+      },
+      {
+        "measure": 3,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:Bb4/e 2@1.5:C5/s 3@1.75:C5/s 4@2:C5/e 5@2.5:Eb4/e 6@3:Ab3/q 7@4:Ab4/e. 8@4.75:Bb4/s"
+      },
+      {
+        "measure": 4,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:C5/e 2@1.5:Ab4/s 3@1.75:Ab4/q r@2.75/s 4@3:F4/q. 5@4.5:Db4/e"
+      }
+    ]
+  },
+  {
+    "case": "hallelujah.musicxml",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "r@1/q. 1@4:D#4/q 2@6:D#3,F#4/e"
+      },
+      {
+        "measure": 2,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:E2,G#4/e 2@2:B3,G#4/e 3@3:E4/e 4@4:G#4/e 5@5:E4/e 6@6:B3/e"
+      },
+      {
+        "measure": 3,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:E2/e 2@2:B3/e 3@3:E4/e 4@4:G#4/e 5@5:E4/e 6@6:F#4/e"
+      },
+      {
+        "measure": 4,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:G#2,D#4/e 2@2:B3,D#4/q 3@4:F#4/e 4@5:D#4/e 5@6:B3/e"
+      }
+    ]
+  },
+  {
+    "case": "deux-voix",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:C5/h+E4/q 2@2:F4/q 3@3:E5/h"
+      },
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 2,
+        "text": "rest"
+      }
+    ]
+  },
+  {
+    "case": "mesure-coupee",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:C4,E4,G4/t 2@1.125:C4,E4,G4/t 3@1.25:C4,E4,G4/t 4@1.375:C4,E4,G4/t 5@1.5:C4,E4,G4/t 6@1.625:C4,E4,G4/t 7@1.75:C4,E4,G4/t 8@1.875:C4,E4,G4/t 9@2:C4,E4,G4/t 10@2.125:C4,E4,G4/t 11@2.25:C4,E4,G4/t 12@2.375:C4,E4,G4/t 13@2.5:C4,E4,G4/t 14@2.625:C4,E4,G4/t 15@2.75:C4,E4,G4/t 16@2.875:C4,E4,G4/t 17@3:C4,E4,G4/t 18@3.125:C4,E4,G4/t 19@3.25:C4,E4,G4/t 20@3.375:C4,E4,G4/t 21@3.5:C4,E4,G4/t …",
+        "full": "1@1:C4,E4,G4/t 2@1.125:C4,E4,G4/t 3@1.25:C4,E4,G4/t 4@1.375:C4,E4,G4/t 5@1.5:C4,E4,G4/t 6@1.625:C4,E4,G4/t 7@1.75:C4,E4,G4/t 8@1.875:C4,E4,G4/t 9@2:C4,E4,G4/t 10@2.125:C4,E4,G4/t 11@2.25:C4,E4,G4/t 12@2.375:C4,E4,G4/t 13@2.5:C4,E4,G4/t 14@2.625:C4,E4,G4/t 15@2.75:C4,E4,G4/t 16@2.875:C4,E4,G4/t 17@3:C4,E4,G4/t 18@3.125:C4,E4,G4/t 19@3.25:C4,E4,G4/t 20@3.375:C4,E4,G4/t 21@3.5:C4,E4,G4/t 22@3.625:C4,E4,G4/t 23@3.75:C4,E4,G4/t 24@3.875:C4,E4,G4/t 25@4:C4,E4,G4/t 26@4.125:C4,E4,G4/t 27@4.25:C4,E4,G4/t 28@4.375:C4,E4,G4/t 29@4.5:C4,E4,G4/t 30@4.625:C4,E4,G4/t 31@4.75:C4,E4,G4/t 32@4.875:C4,E4,G4/t 33@5:C4,E4,G4/t 34@5.125:C4,E4,G4/t 35@5.25:C4,E4,G4/t 36@5.375:C4,E4,G4/t 37@5.5:C4,E4,G4/t 38@5.625:C4,E4,G4/t 39@5.75:C4,E4,G4/t 40@5.875:C4,E4,G4/t 41@6:C4,E4,G4/t 42@6.125:C4,E4,G4/t 43@6.25:C4,E4,G4/t 44@6.375:C4,E4,G4/t 45@6.5:C4,E4,G4/t 46@6.625:C4,E4,G4/t 47@6.75:C4,E4,G4/t 48@6.875:C4,E4,G4/t 49@7:C4,E4,G4/t 50@7.125:C4,E4,G4/t 51@7.25:C4,E4,G4/t 52@7.375:C4,E4,G4/t 53@7.5:C4,E4,G4/t 54@7.625:C4,E4,G4/t 55@7.75:C4,E4,G4/t 56@7.875:C4,E4,G4/t 57@8:C4,E4,G4/t 58@8.125:C4,E4,G4/t 59@8.25:C4,E4,G4/t 60@8.375:C4,E4,G4/t 61@8.5:C4,E4,G4/t 62@8.625:C4,E4,G4/t 63@8.75:C4,E4,G4/t 64@8.875:C4,E4,G4/t"
+      },
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 2,
+        "text": "rest",
+        "full": "rest"
+      }
+    ]
+  }
+]

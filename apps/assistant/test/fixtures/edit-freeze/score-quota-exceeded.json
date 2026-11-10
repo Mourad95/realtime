@@ -1,0 +1,77 @@
+{
+  "requests": [],
+  "outcome": {
+    "status": 402,
+    "body": {
+      "error": "quota_exceeded",
+      "quota": {
+        "plan": "free",
+        "limit": 10,
+        "used": 3,
+        "renewsAt": "2026-12-01T00:00:00.000Z"
+      }
+    }
+  },
+  "store": {
+    "spent": [
+      [
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "quota": [
+      [
+        "u1",
+        "free",
+        null,
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "blocked": [
+      [
+        "u1",
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ],
+    "reserve": [
+      [
+        "u1",
+        "free",
+        null,
+        "2026-11-05T10:00:00.000Z"
+      ]
+    ]
+  },
+  "journal": {
+    "recordBlocked": [
+      [
+        {
+          "at": "2026-11-05T10:00:00.000Z",
+          "userId": "u1",
+          "requestId": "0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f",
+          "history": 0,
+          "plan": "free",
+          "catalogVersion": "8b3343ec",
+          "model": "claude-haiku-5-5",
+          "shape": {
+            "measures": 65,
+            "parts": [
+              "gtrA"
+            ],
+            "selection": {
+              "notes": 3,
+              "measures": 1
+            },
+            "notesSent": 0
+          },
+          "request": "tempo 90",
+          "usage": null,
+          "costUsd": 0,
+          "latencyMs": 0,
+          "result": "blocked",
+          "code": "quota_exceeded"
+        }
+      ]
+    ]
+  },
+  "alert": []
+}

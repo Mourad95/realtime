@@ -41,9 +41,8 @@ export interface ReportingConfig {
   alertWebhook: string;
   envTag: 'PROD' | 'PREPROD';
   /**
-   * Le fil annonce les `store.event` (Apple, Google). À poser en même temps que
-   * `ACCOUNT_EVENTS_SINK=queue` de hub/api, qui rend `notifyAppNews` muet : sinon
-   * chaque notification store est annoncée deux fois.
+   * Le fil annonce les `store.event` (Apple, Google). hub/api ne les annonce plus
+   * lui-même : sans ce drapeau, aucune notification store n'arrive dans le canal.
    */
   feedStoreEvents: boolean;
   /** `null` : rapport désactivé, le fil tourne seul. */

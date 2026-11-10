@@ -54,15 +54,60 @@ function setup(facts: RawFact[], options: { storeEvents?: boolean; checkpoint?: 
 const textOf = (message: string | SlackMessage | undefined) => (typeof message === 'string' ? message : (message?.text ?? ''));
 
 describe('le fil et les store.event', () => {
-  it('annonce une notification store, au format de notifyAppNews', async () => {
+  it('annonce une notification store, au format de buildPayload (hub/api)', async () => {
     const { store, posted, tick, primed } = setup([]);
     await primed(storeEvent('s1', after(30)));
     await tick();
     expect(posted).toHaveLength(1);
-    expect(textOf(posted[0])).toBe('🔁 [PROD] Renouvellement (rebill) — a@b.fr');
+    expect(textOf(posted[0])).toBe('🔁 Renouvellement (rebill) — a@b.fr');
     expect(posted[0]).toMatchObject({ attachments: [{ color: '#36a64f' }] });
     expect(store.posts.get('s1')?.status).toBe('sent');
     expect(store.checkpoint).toEqual(after(30));
+  });
+
+  describe('en préprod, sur le topic Google partagé avec la prod', () => {
+    const orphan = { store: 'google', orphan: true, userId: undefined };
+
+    it('écarte une notification réelle sans compte, écho de la prod', async () => {
+      const { store, posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('echo', after(30), orphan));
+      await tick();
+      expect(posted).toHaveLength(0);
+      expect(store.posts.get('echo')).toMatchObject({ status: 'skipped', reason: 'prod_echo' });
+    });
+
+    it('annonce une notification Apple réelle sans compte : Apple n’alimente pas les deux environnements', async () => {
+      const { store, posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('apple', after(30), { store: 'apple', orphan: true, userId: undefined }));
+      await tick();
+      expect(textOf(posted[0])).toBe('🔁 [PREPROD] Renouvellement (rebill) — (no email)');
+      expect(store.posts.get('apple')?.status).toBe('sent');
+    });
+
+    it('annonce un achat de test sans compte', async () => {
+      const { posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('test', after(30), { ...orphan, sandbox: true }));
+      await tick();
+      expect(textOf(posted[0])).toBe('🔁 [PREPROD] Renouvellement (rebill) — (no email)');
+    });
+
+    it('annonce une notification rattachée à un compte de la préprod', async () => {
+      const { posted, deps, tick, primed } = setup([]);
+      deps.envTag = 'PREPROD';
+      await primed(storeEvent('compte', after(30), { store: 'google' }));
+      await tick();
+      expect(textOf(posted[0])).toBe('🔁 [PREPROD] Renouvellement (rebill) — a@b.fr');
+    });
+  });
+
+  it('en prod, une notification réelle sans compte reste annoncée', async () => {
+    const { posted, tick, primed } = setup([]);
+    await primed(storeEvent('orpheline', after(30), { store: 'google', orphan: true, userId: undefined }));
+    await tick();
+    expect(textOf(posted[0])).toBe('🔁 Renouvellement (rebill) — (no email)');
   });
 
   it('premier passage : aucun store.event antérieur n’est annoncé, même récent, et la date de début est posée', async () => {
@@ -117,7 +162,7 @@ describe('le fil et les store.event', () => {
     expect(store.posts.get('vieux')).toMatchObject({ status: 'skipped', reason: 'stale' });
   });
 
-  it('annonce comme notifyAppNews : sans garde du sujet, adresse « — » si le compte est inconnu', async () => {
+  it('annonce comme hub/api : sans garde du sujet, adresse « — » si le compte est inconnu', async () => {
     const { posted, tick, primed, store } = setup([]);
     store.users.set(USER, { email: 'a@b.fr', marketingExcluded: true });
     await primed(
@@ -127,9 +172,9 @@ describe('le fil et les store.event', () => {
     );
     await tick();
     expect(posted.map(textOf)).toEqual([
-      '🔁 [PROD] Renouvellement (rebill) — a@b.fr',
-      '🔁 [PROD] Renouvellement (rebill) — (no email)',
-      '🔁 [PROD] Renouvellement (rebill) — (no email)',
+      '🔁 Renouvellement (rebill) — a@b.fr',
+      '🔁 Renouvellement (rebill) — (no email)',
+      '🔁 Renouvellement (rebill) — (no email)',
     ]);
   });
 

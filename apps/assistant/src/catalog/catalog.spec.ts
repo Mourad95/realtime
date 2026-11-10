@@ -1,0 +1,148 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { isPinned } from '../prompt';
+import { type CatalogExport, canonicalKinds, catalogFor, CATALOGS, fnv1a, MAX_TOOL_CUTS, surfaceOf, VARIANT_D } from './catalog';
+
+/** Les goldens de `hub/front` (`commands/__golden__`), copiés tels quels : leur nom porte les types présents. */
+const GOLDENS = path.join(__dirname, '../../test/fixtures/catalog');
+const exported = CATALOGS.get('8b3343ec')!;
+
+describe('catalogue', () => {
+  it('chaque version connue est le haché de son catalogue canonique', () => {
+    expect(CATALOGS.size).toBeGreaterThan(0);
+    for (const [version, catalog] of CATALOGS) expect(fnv1a(catalogFor(catalog, canonicalKinds(catalog)).text)).toBe(version);
+  });
+
+  it('rend au caractère près chaque golden du front', () => {
+    const files = readdirSync(GOLDENS);
+    expect(files.length).toBeGreaterThan(10);
+    for (const file of files) {
+      const name = file.replace(/^catalog-|\.txt$/g, '');
+      const kinds = name === 'canonical' ? canonicalKinds(exported) : new Set(name.split('+'));
+      expect(`${file}\n${catalogFor(exported, kinds).text}`).toBe(`${file}\n${readFileSync(path.join(GOLDENS, file), 'utf8').replace(/\n$/, '')}`);
+    }
+  });
+
+  it('un outil par commande retenue, description = ligne du catalogue, méta-commandes comprises', () => {
+    const { text, tools } = catalogFor(exported, new Set(['piano']));
+    expect(tools.map((tool) => tool.name)).toContain('split_hands');
+    expect(tools.map((tool) => tool.name)).not.toContain('set_hihat');
+    expect(tools.slice(-2).map((tool) => tool.name)).toEqual(['clarify', 'refuse']);
+    for (const tool of tools) expect(text).toContain(tool.description);
+  });
+
+  it('le catalogue envoyé au modèle est la variante D du banc : le texte canonique sans les descriptions des outils', () => {
+    const measured = [...VARIANT_D].map((version) => CATALOGS.get(version)!);
+    for (const catalog of measured) {
+      for (const kinds of [new Set(['piano']), new Set(['drums', 'guitar']), canonicalKinds(catalog)]) {
+        const { text, prompt, tools } = catalogFor(catalog, kinds);
+        const described = new Set(tools.map((tool) => tool.description));
+        expect(prompt).toBe(text.split('\n').filter((line) => !described.has(line)).join('\n'));
+        expect(prompt.split('\n').slice(0, catalog.header.length)).toEqual(catalog.header);
+        for (const command of catalog.commands) expect(prompt).not.toContain(command.line);
+      }
+    }
+    expect(catalogFor(exported, new Set(['drums', 'guitar'])).prompt).toContain(exported.drumLine);
+    expect(catalogFor(exported, new Set(['piano'])).prompt).not.toContain(exported.drumLine);
+  });
+
+  it('seule une version D reçoit les dernières consignes ; une version D plus ancienne peut figer les siennes', () => {
+    const latest = [...CATALOGS].filter(([version, catalog]) => surfaceOf(catalog) === 'score' && !isPinned(version)).map(([version]) => version);
+    expect(latest).toHaveLength(1);
+    expect([...VARIANT_D]).toContain(latest[0]);
+    expect([...CATALOGS.keys()]).toEqual(expect.arrayContaining([...VARIANT_D]));
+  });
+
+  it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
+    const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
+    expect(roll.map(({ version }) => version)).toEqual(['27867157']);
+    const { tools, prompt } = catalogFor(roll[0]!, canonicalKinds(roll[0]!));
+    expect(tools).toHaveLength(roll[0]!.commands.length);
+    expect(tools.map(({ name }) => name)).toContain('set_drum_piece');
+    expect(prompt).toContain(roll[0]!.drumLine);
+    expect([...CATALOGS.values()].filter((catalog) => catalog.surface === undefined)).toHaveLength(CATALOGS.size - 1);
+  });
+
+  it('une version non mesurée avec la variante D garde le catalogue canonique de son banc', () => {
+    const older = [...CATALOGS].filter(([version]) => !VARIANT_D.has(version)).map(([, catalog]) => catalog);
+    expect(older.length).toBeGreaterThan(0);
+    for (const catalog of older) {
+      const { text, prompt } = catalogFor(catalog, canonicalKinds(catalog));
+      expect(prompt).toBe(text);
+    }
+  });
+
+  it('FNV-1a 32 bits : valeurs de référence', () => {
+    expect(fnv1a('')).toBe('811c9dc5');
+    expect(fnv1a('a')).toBe('e40c292c');
+  });
+
+  it('un outil sans paramètre ne montre pas de params au modèle : il y rangeait la cible (« delete the notes of the first measure », 3 fois sur 3)', () => {
+    const { tools } = catalogFor(exported, new Set(['piano']));
+    const schema = (name: string) => tools.find((tool) => tool.name === name)!.input_schema as { properties: Record<string, unknown>; required?: string[] };
+    for (const name of ['delete', 'to_rest', 'to_note']) {
+      expect(Object.keys(schema(name).properties)).toEqual(['target']);
+      expect(schema(name).required).toEqual([]);
+    }
+    expect(schema('clean_short_notes').properties).toEqual({});
+    const before = catalogFor(CATALOGS.get('31778462')!, new Set(['piano'])).tools.find((tool) => tool.name === 'delete')!;
+    expect(Object.keys((before.input_schema as { properties: object }).properties)).toEqual(['target']);
+    expect(Object.keys(schema('transpose').properties)).toEqual(['target', 'params']);
+    expect(schema('set_tempo').required).toEqual(['params']);
+  });
+
+  it('coupe la tête d’outils là où elle cesse d’être commune : universelles, parties à hauteur, doigtés', () => {
+    const cuts = (...kinds: string[]) => catalogFor(exported, new Set(kinds)).cacheCuts;
+    expect(cuts('piano')).toEqual([4, 12, 19]);
+    expect(cuts('voice')).toEqual([4, 12]);
+    expect(cuts('drums')).toEqual([4]);
+    expect(cuts('piano', 'drums')).toEqual([4, 12, 19]);
+  });
+
+  it('une tête coupée est la même, outil pour outil, pour toute combinaison qui porte la coupure', () => {
+    const combos = [['piano'], ['voice'], ['drums'], ['violin'], ['gtrA', 'bass'], ['piano', 'other', 'choir', 'gtrE', 'bass', 'drums'], [...canonicalKinds(exported)]];
+    const heads = new Map<number, string>();
+    for (const kinds of combos) {
+      const { tools, cacheCuts } = catalogFor(exported, new Set(kinds));
+      expect(cacheCuts.length).toBeLessThanOrEqual(MAX_TOOL_CUTS);
+      for (const cut of cacheCuts) {
+        const head = JSON.stringify(tools.slice(0, cut));
+        expect(heads.get(cut) ?? head).toBe(head);
+        heads.set(cut, head);
+      }
+    }
+    expect([...heads.keys()].sort((a, b) => a - b)).toEqual([4, 12, 19]);
+  });
+
+  it('une commande qui énumère tous les types ne coupe rien ; au-delà de trois coupures, les plus profondes restent', () => {
+    const types = ['a', 'b', 'c', 'd', 'e'];
+    const synthetic: CatalogExport = {
+      version: '00000000',
+      header: [],
+      drumLine: '',
+      familyLines: {},
+      instrumentTypes: types.map((type) => ({ type, family: null })),
+      commands: [null, types, types.slice(0, 4), types.slice(0, 3), types.slice(0, 2), ['a']].map((appliesTo, index) => ({
+        name: `c${index}`,
+        line: `c${index}`,
+        appliesTo,
+        input_schema: { type: 'object', properties: {} },
+      })),
+    };
+    const cuts = (...kinds: string[]) => catalogFor(synthetic, new Set(kinds)).cacheCuts;
+    expect(cuts('a')).toEqual([3, 4, 5]);
+    expect(cuts('e')).toEqual([2]);
+  });
+
+  it('chaque version connue garde au plus trois coupures, toutes à l’intérieur des outils', () => {
+    for (const catalog of CATALOGS.values()) {
+      const { tools, cacheCuts } = catalogFor(catalog, canonicalKinds(catalog));
+      expect(cacheCuts.length).toBeLessThanOrEqual(MAX_TOOL_CUTS);
+      for (const cut of cacheCuts) {
+        expect(cut).toBeGreaterThan(0);
+        expect(cut).toBeLessThan(tools.length);
+      }
+    }
+  });
+});

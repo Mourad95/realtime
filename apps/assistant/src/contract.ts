@@ -1,0 +1,48 @@
+/**
+ * Le contrat de la route, recopié de `hub/front`
+ * `src/containers/score-editor/model/commands/types.ts` (spec Chopy §5).
+ */
+
+export const ERROR_CODES = ['unknown_command', 'invalid_params', 'not_applicable', 'empty_target', 'out_of_range', 'too_many_commands', 'confirmation_required', 'measure_broken', 'copied_score_write_different_notes', 'bars_are_named_act_on_their_notes_in_score', 'notes_are_selected_act_on_them', 'text_and_bar_are_given_write_the_lyrics', 'added_already_in_score_never_add_again_do_the_rest_or_refuse', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums', 'notes_added_to_score_now_write_them', 'write_refused_write_real_notes_that_fit_each_bar', 'drum_part_takes_repeat_measure_or_insert_drum_never_write_notes', 'drum_part_can_be_added_or_answer_again', 'drum_bars_added_last_turn_still_silent_insert_drum_on_them', 'new_track_not_added_send_add_track_then_write_notes'] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export const REFUSE_REASONS = ['out_of_scope', 'unsupported', 'ambiguous'] as const;
+export type RefuseReason = (typeof REFUSE_REASONS)[number];
+
+export const MAX_COMMANDS = 17;
+
+export interface Target {
+  scope: 'selection' | 'measures' | 'part' | 'all';
+  fromMeasure?: number;
+  toMeasure?: number;
+  fromNote?: number;
+  toNote?: number;
+  part?: number;
+  staff?: number;
+}
+
+/** La cible du piano roll (spec 2026-11-09-chopy-piano-roll §6.2), recopiée de `hub/front` `roll-assistant/rollTarget.ts`. */
+export interface RollTarget {
+  scope: 'selection' | 'bars' | 'track' | 'all';
+  track?: number;
+  fromBar?: number;
+  toBar?: number;
+  fromPitch?: number;
+  toPitch?: number;
+  piece?: string;
+}
+
+export interface AssistantCommand {
+  command: string;
+  target?: Target | RollTarget;
+  params?: Record<string, unknown>;
+}
+
+/** Ce qu'il faut préciser (catalogue `31778462`) ; `ambiguous` : un front resté sur l'ancien catalogue. */
+export type ClarifyCode = 'lyric_change' | 'note_position' | 'which_part' | 'which_notes' | 'which_value' | 'other' | 'ambiguous';
+
+/**
+ * Jamais de texte du modèle dans la réponse (spec §5.1) : des commandes, ou un
+ * code. `not_understood` : sortie du modèle inexploitable.
+ */
+export type ScoreEditReply = { commands: AssistantCommand[] } | { refuse: RefuseReason | 'not_understood' } | { clarify: ClarifyCode };

@@ -1,7 +1,8 @@
 /**
  * Les formats d'affichage du message d'une notification store. Repris de
- * `hub/api` (`services/slackAppNews.js`), qu'ils doivent reproduire au
- * caractère près tant que le fil remplace `notifyAppNews`.
+ * `hub/api` (`services/slackAppNews.js`, `buildPayload`), qu'ils doivent
+ * reproduire au caractère près : les fichiers dorés en sont générés
+ * (`test/fixtures/store-event/generate.cjs`).
  */
 
 export const escapeMrkdwn = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

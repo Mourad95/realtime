@@ -1,0 +1,1994 @@
+{
+  "surface": "roll",
+  "version": "27867157",
+  "header": [
+    "commands: name(params); ? = optional; int a..b = bounds included; a|b = one of",
+    "target: S=selection (when absent), B=bars {fromBar, toBar?}, T=track {track}, A=all; track?, fromBar?, toBar?, fromPitch?, toPitch? (MIDI) and piece? (drums) narrow any scope",
+    "tracks, bars and beats count from 1; a track added earlier in the same request is new1, new2…",
+    "bar notation: @beat:PITCH/BEATS~VEL sorted by beat (C4=60, # sharps; drum tracks: piece code), chord = same @beat, ~VEL 7..127 optional, rest = empty bar"
+  ],
+  "commands": [
+    {
+      "name": "read_notes",
+      "line": "read_notes(track?:int|text 1..64; fromBar:int >=1; toBar:int >=1) — avant toute création musicale (mélodie, basse, accords, variation) : lit les mesures sur toutes les pistes, une de part et d'autre ; rien n'est exécuté",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "fromBar",
+              "toBar"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "write_notes",
+      "line": "write_notes(track:int|text 1..64; bars:object[] >=1) — réécrit chaque mesure nommée de la piste en entier (rest : vide), notes en notation de mesure ; lire d'abord par read_notes",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "bars": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "bar": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "notes": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1200
+                    }
+                  },
+                  "required": [
+                    "bar",
+                    "notes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "track",
+              "bars"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "insert_note",
+      "line": "insert_note(track:int|text 1..64; at:object; pitch:int|text 0..127; duration:num 0.125..64; velocity?:int 7..127) — une note ; duration en temps ; sans velocity, la médiane de la piste",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "at": {
+                "type": "object",
+                "properties": {
+                  "bar": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "beat": {
+                    "type": "number",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "bar",
+                  "beat"
+                ],
+                "additionalProperties": false
+              },
+              "pitch": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "maximum": 127,
+                "minLength": 2,
+                "maxLength": 5
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0.125,
+                "maximum": 64
+              },
+              "velocity": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 127
+              }
+            },
+            "required": [
+              "track",
+              "at",
+              "pitch",
+              "duration"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete",
+      "line": "delete(target:S|B|T|A)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "move_notes",
+      "line": "move_notes(target:S|B|T|A; beats?:num -256..256; semitones?:int -48..48) — beats : décalage en temps (négatif : plus tôt) ; semitones : jamais sur la batterie",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "beats": {
+                "type": "number",
+                "minimum": -256,
+                "maximum": 256
+              },
+              "semitones": {
+                "type": "integer",
+                "minimum": -48,
+                "maximum": 48
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_pitch",
+      "line": "set_pitch(target:S|B|T|A; pitch:int|text 0..127) — jamais sur la batterie (set_drum_piece)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "pitch": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 0,
+                "maximum": 127,
+                "minLength": 2,
+                "maxLength": 5
+              }
+            },
+            "required": [
+              "pitch"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_duration",
+      "line": "set_duration(target:S|B|T|A; duration:num 0.125..64) — duration en temps",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "duration": {
+                "type": "number",
+                "minimum": 0.125,
+                "maximum": 64
+              }
+            },
+            "required": [
+              "duration"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "transpose",
+      "line": "transpose(target:S|B|T|A; semitones:int -48..48) — ≠ 0 ; jamais sur la batterie",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "semitones": {
+                "type": "integer",
+                "minimum": -48,
+                "maximum": 48
+              }
+            },
+            "required": [
+              "semitones"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "duplicate_notes",
+      "line": "duplicate_notes(target:S|B|T|A; to:object; track?:int|text 1..64) — copier-coller : la première note copiée tombe sur to ; sans track, chaque copie reste sur sa piste",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "object",
+                "properties": {
+                  "bar": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "beat": {
+                    "type": "number",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "bar",
+                  "beat"
+                ],
+                "additionalProperties": false
+              },
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              }
+            },
+            "required": [
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "move_to_track",
+      "line": "move_to_track(target:S|B|T|A; track:int|text 1..64) — jamais entre batterie et piste mélodique ; vers newK : aucune commande sur des notes après",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              }
+            },
+            "required": [
+              "track"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove_overlaps",
+      "line": "remove_overlaps(target:S|B|T|A) — raccourcit chaque note qui chevauche la suivante de même hauteur",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "quantize",
+      "line": "quantize(target:S|B|T|A; grid:1/4|1/8|1/16|1/32|1/8T|1/16T|1/32T; strength?:int 1..100; ends?:bool) — strength en % (100 par défaut) ; ends : aussi les fins ; en dernier : aucune commande sur des notes après",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "grid": {
+                "enum": [
+                  "1/4",
+                  "1/8",
+                  "1/16",
+                  "1/32",
+                  "1/8T",
+                  "1/16T",
+                  "1/32T"
+                ]
+              },
+              "strength": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "ends": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "grid"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_drum_piece",
+      "line": "set_drum_piece(target:S|B|T|A; piece:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash) — batterie seulement : change l'élément",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "piece"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_velocity",
+      "line": "set_velocity(target:S|B|T|A; velocity:int 7..127)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "velocity": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 127
+              }
+            },
+            "required": [
+              "velocity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "scale_velocity",
+      "line": "scale_velocity(target:S|B|T|A; percent:int 1..1000) — 100 = inchangé ; plafonné à 127",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "percent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              }
+            },
+            "required": [
+              "percent"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "velocity_ramp",
+      "line": "velocity_ramp(target:S|B|T|A; from:int 7..127; to:int 7..127) — crescendo ou decrescendo, de la première note à la dernière",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "bars",
+                  "track",
+                  "all"
+                ]
+              },
+              "track": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "toPitch": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 127
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 7,
+                "maximum": 127
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "write_cc",
+      "line": "write_cc(track:int|text 1..64; lane:modulation|expression; fromBar:int >=1; toBar:int >=1; from:int 0..127; to:int 0..127) — une ligne de from à to (0-127) sur les mesures, un point par temps ; remplace la voie sur la plage",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "lane": {
+                "enum": [
+                  "modulation",
+                  "expression"
+                ]
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "required": [
+              "track",
+              "lane",
+              "fromBar",
+              "toBar",
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "clear_cc",
+      "line": "clear_cc(track:int|text 1..64; lane:modulation|expression; fromBar:int >=1; toBar:int >=1) — efface la voie sur les mesures",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "lane": {
+                "enum": [
+                  "modulation",
+                  "expression"
+                ]
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "track",
+              "lane",
+              "fromBar",
+              "toBar"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "write_sustain",
+      "line": "write_sustain(track:int|text 1..64; segments:object[] >=1) — appui à from, relevé à to, pour chaque segment ; remplace la pédale entre le premier appui et le dernier relevé",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "segments": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 256,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "object",
+                      "properties": {
+                        "bar": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "beat": {
+                          "type": "number",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "bar",
+                        "beat"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "to": {
+                      "type": "object",
+                      "properties": {
+                        "bar": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "beat": {
+                          "type": "number",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "bar",
+                        "beat"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "track",
+              "segments"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pedal_each_bar",
+      "line": "pedal_each_bar(track:int|text 1..64; fromBar:int >=1; toBar:int >=1) — appui au début de chaque mesure, relevé un 1/32 avant la barre",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "track",
+              "fromBar",
+              "toBar"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "clear_sustain",
+      "line": "clear_sustain(track:int|text 1..64; fromBar:int >=1; toBar:int >=1) — retire la pédale sur les mesures",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "fromBar": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toBar": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "track",
+              "fromBar",
+              "toBar"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_instrument",
+      "line": "set_instrument(track:int|text 1..64; instrument:text 1..16) — un des choix d'instrument de la piste, donnés par le contexte",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "instrument": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16,
+                "description": "drums, ou gm-<programme General MIDI 0-127>"
+              }
+            },
+            "required": [
+              "track",
+              "instrument"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "rename_track",
+      "line": "rename_track(track:int|text 1..64; name:text 1..64)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "track",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_track",
+      "line": "add_track(instrument:text 1..16; name?:text 1..64) — la piste créée se nomme new1, new2… dans les commandes suivantes",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "instrument": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16,
+                "description": "drums, ou gm-<programme General MIDI 0-127>"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "instrument"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "duplicate_track",
+      "line": "duplicate_track(track:int|text 1..64; octave?:int -2..2) — copie la piste, décalée d'octaves ; la copie se nomme newK",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "octave": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "track"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove_track",
+      "line": "remove_track(track:int|text 1..64) — toujours confirmée par l'utilisateur",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              }
+            },
+            "required": [
+              "track"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_mute",
+      "line": "set_mute(track:int|text 1..64; muted:bool)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "muted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "track",
+              "muted"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_solo",
+      "line": "set_solo(track:int|text 1..64; solo:bool)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "solo": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "track",
+              "solo"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_volume",
+      "line": "set_volume(track:int|text 1..64; percent:int 0..150)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "percent": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 150
+              }
+            },
+            "required": [
+              "track",
+              "percent"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_pan",
+      "line": "set_pan(track:int|text 1..64; pan:int -100..100)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "track": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 64,
+                "maxLength": 8,
+                "description": "n° de piste depuis 1, ou newK : la K-ième piste créée par la demande"
+              },
+              "pan": {
+                "type": "integer",
+                "minimum": -100,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "track",
+              "pan"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "clarify",
+      "line": "clarify(missing:lyric_change|note_position|which_part|which_notes|which_value|other) — seule dans la demande : ce qu'il faut préciser, par son code ; rien n'est exécuté",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "missing": {
+                "enum": [
+                  "lyric_change",
+                  "note_position",
+                  "which_part",
+                  "which_notes",
+                  "which_value",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "missing"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "refuse",
+      "line": "refuse(reason:out_of_scope|unsupported|ambiguous) — seule dans la demande : l'éditeur ne sait pas le faire, rien n'est exécuté",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "enum": [
+                  "out_of_scope",
+                  "unsupported",
+                  "ambiguous"
+                ]
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "drumLine": "drum pieces: hhp=Pedal Hi-Hat, kick=Acoustic Bass Drum, tom3=Low Floor Tom, snare=Acoustic Snare, rim=Side Stick, tom2=Low Tom, tom=Low-Mid Tom, ride=Ride Cymbal 1, hh=Closed Hi-Hat, hho=Open Hi-Hat, crash=Crash Cymbal 1",
+  "instrumentTypes": [
+    {
+      "type": "drums",
+      "family": null
+    }
+  ],
+  "familyLines": {}
+}
