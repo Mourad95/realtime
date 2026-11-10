@@ -124,6 +124,7 @@ export const RETRY_REASONS: Record<ErrorCode, string> = {
   drum_part_takes_repeat_measure_or_insert_drum_never_write_notes: 'batterie écrite en notes',
   drum_part_can_be_added_or_answer_again: 'refus sans les outils de batterie',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them: 'batterie muette sur les mesures ajoutées',
+  new_track_not_added_send_add_track_then_write_notes: 'piste neuve jamais créée',
 };
 
 /** Le refus du modèle (`RefuseReason`) ; `not_understood` se journalise en `invalid` (`judge.ts`), sans libellé. */
