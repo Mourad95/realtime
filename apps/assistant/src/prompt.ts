@@ -203,7 +203,7 @@ export interface TurnInput {
   history: readonly { request: string; commands: readonly AssistantCommand[] }[];
   request: string;
   retry?: { commands: readonly AssistantCommand[]; error: ErrorCode };
-  /** L'aiguilleur a lu une modification et une question (`both`) : l'Analyse répond à la question après l'Édition. */
+  /** L'aiguilleur a lu une modification et une question (`both`) : la question est proposée en puce après l'Édition, l'Analyse n'y répond que si elle est posée. */
   mixed?: true;
 }
 
