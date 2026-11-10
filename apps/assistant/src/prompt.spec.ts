@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, TRANSPOSING, transposeRuleFor } from './prompt';
+import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, NO_SELECTION, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -113,14 +113,24 @@ describe('composeTurn', () => {
 });
 
 describe('la règle de transposition, posée dans le tour seulement quand la demande transpose', () => {
+  it("sans note sélectionnée (ligne `selection: none` du contexte), la règle dit que « tout ça » vaut la pièce entière (fil 14571)", () => {
+    const turn = composeTurn({ context: 'parts: 0 Piano\nselection: none', history: [], request: "Baisse toutes ces notes d'un ton" });
+    expect(turn.endsWith(`<rule>\n${TRANSPOSE_RULE_NO_SELECTION}\n</rule>\n<request>\nBaisse toutes ces notes d'un ton\n</request>`)).toBe(true);
+    expect(TRANSPOSE_RULE_NO_SELECTION).toContain('No note is selected: everything, all, and all of this, these or that (tout, tout ça, toutes ces notes, todo, todo esto, alles, das alles)');
+    expect(TRANSPOSE_RULE_NO_SELECTION).toContain('is the whole piece: transpose_score, never transpose on the selection');
+    expect(composeTurn({ context: 'selection: 2 notes; measures 1-1; parts 0', history: [], request: "Baisse toutes ces notes d'un ton" })).toContain(`<rule>\n${TRANSPOSE_RULE}\n</rule>`);
+    expect(NO_SELECTION.test('selection: nonetheless')).toBe(false);
+  });
+
   it('<rule> juste avant <request>, sur la partition seule, hors des consignes fixes', () => {
     const turn = composeTurn({ context: 'c', history: [], request: 'Tout un demi-ton plus haut' });
     expect(turn).toBe(`<score>\nc\n</score>\n<rule>\n${TRANSPOSE_RULE}\n</rule>\n<request>\nTout un demi-ton plus haut\n</request>`);
     expect(INSTRUCTIONS).not.toContain(TRANSPOSE_RULE.slice(0, 40));
     expect(TRANSPOSE_RULE).toContain('A half step or semitone (demi-ton, medio tono, semitono, Halbton) is 1 semitone');
     expect(TRANSPOSE_RULE).toContain('all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target');
-    expect(TRANSPOSE_RULE).toContain('are the selected notes: transpose without target, or with no note selected the whole piece: transpose_score.');
+    expect(TRANSPOSE_RULE).not.toContain('no note selected');
     expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'Tout un demi-ton plus haut' })).not.toContain('<rule>');
+    expect(composeTurn({ surface: 'roll', context: 'selection: none', history: [], request: 'Tout un demi-ton plus haut' })).not.toContain('<rule>');
     expect(composeTurn({ context: 'c', history: [], request: 'tempo 90' })).not.toContain('<rule>');
   });
 
@@ -154,7 +164,7 @@ describe('consignes', () => {
 
   it('la règle de transposition et son déclencheur sont ceux du banc du front (export `transpose-rule-8b3343ec.json`)', () => {
     const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/transpose-rule-8b3343ec.json'), 'utf8');
-    expect(`${JSON.stringify({ rule: TRANSPOSE_RULE, pattern: TRANSPOSING.source, flags: TRANSPOSING.flags }, null, 2)}\n`).toBe(fixture);
+    expect(`${JSON.stringify({ rule: TRANSPOSE_RULE, ruleNoSelection: TRANSPOSE_RULE_NO_SELECTION, noSelection: NO_SELECTION.source, pattern: TRANSPOSING.source, flags: TRANSPOSING.flags }, null, 2)}\n`).toBe(fixture);
   });
 
   it('les consignes de relance sont celles du banc du front (export `retry-hints-8b3343ec.json`)', () => {

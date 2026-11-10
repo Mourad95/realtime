@@ -146,7 +146,15 @@ export const INSTRUCTIONS = guarded(WITH_FINGERING, GUARD);
  * nomme une transposition ou un intervalle, comme les consignes de relance. Miroir de front `bench/prompt.ts`, export
  * `transpose-rule-<version>.json` du banc.
  */
-export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles), with no part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify; all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target, or with no note selected the whole piece: transpose_score. ${TRANSPOSE_UNITS}`;
+export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles), with no part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify; all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target. ${TRANSPOSE_UNITS}`;
+/**
+ * Sans note sélectionnée, « tout ça » vaut la pièce (fil 14571). Dite dans la règle de la sélection, la clause faisait
+ * transposer la pièce à « Das alles » sélectionné ; dite seule, elle laissait `transpose` sur une sélection vide (banc
+ * demi-ton du 2026-11-10, deux ratés 3 sur 3). La ligne `selection: none` du contexte choisit la règle.
+ */
+export const TRANSPOSE_RULE_NO_SELECTION = `No note is selected: everything, all, and all of this, these or that (tout, tout ça, toutes ces notes, todo, todo esto, alles, das alles), with no part or bar named, is the whole piece: transpose_score, never transpose on the selection, never a part target, never clarify. ${TRANSPOSE_UNITS}`;
+export const NO_SELECTION = /^selection: none$/m;
+export const transposeRuleOf = (context: string) => (NO_SELECTION.test(context) ? TRANSPOSE_RULE_NO_SELECTION : TRANSPOSE_RULE);
 export const TRANSPOSING =
   /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|a|an|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
 export const transposeRuleFor = (request: string) => TRANSPOSING.test(request);
@@ -270,7 +278,7 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     block(surface, context),
     ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
-    ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', TRANSPOSE_RULE)] : []),
+    ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     block('request', clip(request)),
   ].join('\n');
 }
