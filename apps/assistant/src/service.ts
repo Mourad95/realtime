@@ -312,7 +312,6 @@ async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion
   }
 }
 
-
 /** Le catalogue et le contexte de la surface : le roll garde tout son catalogue, la partition le filtre par ses types. */
 const surfaced = (body: Sent) =>
   body.surface === 'roll'

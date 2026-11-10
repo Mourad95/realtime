@@ -66,7 +66,7 @@ export interface Profile<Body, Reply> {
   /** Le corps validé, ou le refus à rendre ; avant l'identité, du moins cher au plus cher. */
   parse: (raw: unknown) => Failure | { body: Body };
   counted: (body: Body) => Counted;
-  /** La demande se présente comme le nouvel essai d'une demande retenue (`claimRetry`). */
+  /** La demande se présente comme le nouvel essai d'une demande retenue (`claimRetry`) ; lu pour `settleOn: 'applied'` seulement. */
   retries: (body: Body) => boolean;
   entryOf: (deps: ServiceDeps, turn: Turn<Body>) => EntryBase;
   /** La réponse livre ce que l'utilisateur a demandé : elle seule peut compter au forfait. */
@@ -105,10 +105,14 @@ function stampOf<Body>(profile: Common<Body>, body: Body): Pick<JournalEntry, 'c
   return { capability: profile.capability, ...(profile.promptVersion ? { promptVersion: profile.promptVersion(body) } : {}) };
 }
 
-/** Le nouvel essai d'une demande retenue ne reprend pas de place : le forfait épuisé ne le bloque pas. */
+/**
+ * Le nouvel essai d'une demande retenue ne reprend pas de place : le forfait épuisé ne le bloque pas. Seul un profil
+ * qui se règle à l'application retient ses demandes (`remember`) : une question n'a pas de nouvel essai, même sous
+ * l'identifiant et le texte d'une modification retenue, sinon elle passerait gratuite.
+ */
 async function hold<Body>(deps: ServiceDeps, profile: Common<Body>, { identity, body, now }: Turn<Body>): Promise<Failure | Hold> {
   const { userId, plan, renewsAt } = identity;
-  if (profile.retries(body) && (await deps.store.claimRetry(userId, profile.counted(body)))) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+  if (profile.settleOn === 'applied' && profile.retries(body) &&(await deps.store.claimRetry(userId, profile.counted(body)))) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
   const quota = await deps.store.reserve(userId, plan, renewsAt, now);
   if (quota) return { hold: 'slot', quota };
   return { status: 402, body: { error: 'quota_exceeded', quota: await deps.store.quota(userId, plan, renewsAt, now) } };
