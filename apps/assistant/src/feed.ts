@@ -1,15 +1,18 @@
-import { CLARIFY_QUESTIONS, COMMAND_LABELS, labelIn, REASONS, RETRY_REASONS } from './feed-labels';
+import { CLARIFY_QUESTIONS, COMMAND_LABELS, labelIn, REASONS, RETRY_REASONS, SAY_FAULTS } from './feed-labels';
 import type { AssistantJournal, JournalEntry, JournalResult } from './journal';
 import { redact } from './redact';
+import { visible } from './say';
 import type { SlackMessage } from './slack/slack-webhook';
 
 /**
  * Le fil des conversations avec Chopy, en direct sur Slack (#chopy-messages, demandé par Joris le 2026-11-09) : chaque
  * tour journalisé y part aussi, lisible d'un coup d'œil. La demande, ce que Chopy a fait ou demandé, en français, puis
  * le contexte du tour en une ligne courte. Le texte libre passe par `redact` (e-mails, numéros, liens), comme dans
- * l'archive. Aucun identifiant de l'utilisateur n'y est joint, pas même son identifiant HUB : Slack gratuit efface au-delà
- * d'un an (aide Slack « Message and file retention », relevé du 2026-11-09), le journal à 30 jours (`JOURNAL_TTL_S`) ;
- * seule la demande, en texte libre, peut encore citer un nom. La conversation et la référence du tour renvoient au
+ * l'archive : la demande, la question posée, et la phrase `say` d'une réponse (spec 2026-11-10-chopy-analyse-musicale
+ * §4.4). Une phrase `say` rejetée se montre en code, sur une ligne, sans ses caractères invisibles (`visible`). Aucun
+ * identifiant de l'utilisateur n'y est joint, pas même son identifiant HUB : Slack gratuit efface au-delà d'un an (aide
+ * Slack « Message and file retention », relevé du 2026-11-09), le journal à 30 jours (`JOURNAL_TTL_S`) ; seule la
+ * demande, en texte libre, peut encore citer un nom. La conversation et la référence du tour renvoient au
  * journal (`db_chopy_turns`).
  *
  * Le fil décore le journal : le parcours d'une demande ne change pas. L'envoi ne s'attend jamais et n'échoue jamais
@@ -44,6 +47,7 @@ const UNDONE_MAX = 10_000;
 
 const HEADLINES: Record<JournalResult, string> = {
   commands: '✏️ Chopy a modifié la partition',
+  say: '💬 Chopy répond à une question',
   clarify: '❓ Chopy demande une précision',
   refuse: '🙅 Chopy décline la demande',
   invalid: '⚠️ Réponse de Chopy rejetée par le juge',
@@ -53,6 +57,10 @@ const HEADLINES: Record<JournalResult, string> = {
 };
 /** Un tour qui n'a rendu que `read_notes` : il lit la partition, n'y touche pas. */
 const READ_HEADLINE = '👀 Chopy relit des notes avant d’écrire';
+/** Une réponse `say` rejetée par le validateur commun (`say.ts`), et non par le juge des commandes. */
+const SAY_REJECTED_HEADLINE = '⚠️ Réponse de Chopy rejetée par le contrôle du texte';
+/** Le préfixe des motifs du validateur commun au journal (`pipeline.ts`, `heard`). */
+const SAY_CODE = 'say_';
 
 /** Les trois caractères que Slack demande d'échapper dans un texte (docs.slack.dev, « Formatting text for app surfaces »). */
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -209,15 +217,28 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
 const questionOf = (entry: JournalEntry): string =>
   entry.question ? clean(entry.question.replace(/\s+/g, ' '), REQUEST_MAX) : (labelIn(CLARIFY_QUESTIONS, entry.code) ?? CLARIFY_QUESTIONS.other);
 
+const sayRejected = ({ result, code: reason }: JournalEntry): boolean => result === 'invalid' && reason?.startsWith(SAY_CODE) === true;
+
+/** Le rejet d'un tour : les appels refusés par le juge, ou la phrase refusée par le validateur commun, en code sur une ligne. */
+function rejectedOf(entry: JournalEntry): string {
+  if (entry.calls) return `Appels rejetés : ${clean(entry.calls, CALLS_MAX)}`;
+  if (!sayRejected(entry)) return 'Appels rejetés.';
+  const reason = entry.code ?? '';
+  const label = labelIn(SAY_FAULTS, reason.slice(SAY_CODE.length));
+  return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(visible(entry.answer ?? ''), CALLS_MAX)}`;
+}
+
 /** Ce que Chopy a rendu, selon l'issue du tour. */
 function outcomeOf(entry: JournalEntry): string {
   switch (entry.result) {
     case 'commands':
       return commandLines(entry);
+    case 'say':
+      return `Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`;
     case 'clarify':
       return `Chopy : « ${questionOf(entry)} »`;
     case 'invalid':
-      return entry.calls ? `Appels rejetés : ${clean(entry.calls, CALLS_MAX)}` : 'Appels rejetés.';
+      return rejectedOf(entry);
     case 'refusal':
       return `Catégorie : ${reasonOf(entry.code)}`;
     case 'provider_error':
@@ -229,8 +250,11 @@ function outcomeOf(entry: JournalEntry): string {
 
 const retryOf = (retry: string): string => `2e essai : ${labelIn(RETRY_REASONS, retry) ?? code(retry)}`;
 
-const headlineOf = ({ result, commands }: JournalEntry): string =>
-  result === 'commands' && commands?.length && commands.every((name) => name === 'read_notes') ? READ_HEADLINE : HEADLINES[result];
+function headlineOf(entry: JournalEntry): string {
+  const { result, commands } = entry;
+  if (result === 'commands' && commands?.length && commands.every((name) => name === 'read_notes')) return READ_HEADLINE;
+  return sayRejected(entry) ? SAY_REJECTED_HEADLINE : HEADLINES[result];
+}
 
 /**
  * Le contexte du tour, en une ligne courte : forfait, app, sélection, prix, durée, puis les renvois au journal. La forme

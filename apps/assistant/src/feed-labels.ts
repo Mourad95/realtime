@@ -1,4 +1,5 @@
 import type { ClarifyCode, ErrorCode, RefuseReason } from './contract';
+import type { SayFault } from './say';
 
 /**
  * Les libellés du fil Slack de Chopy (`feed.ts`) : ce qu'un lecteur du canal comprend sans connaître le catalogue.
@@ -144,3 +145,16 @@ export const REASONS: Record<string, string> = { ...REFUSE_LABELS, ...BLOCKED_LA
 export function labelIn<K extends string>(labels: Record<K, string>, key: string | undefined): string | undefined {
   return key !== undefined && Object.hasOwn(labels, key) ? labels[key as K] : undefined;
 }
+
+/** Le motif d'une réponse `say` rejetée par le validateur commun (`say.ts`), journalisé en `say_<motif>`. */
+export const SAY_FAULTS: Record<SayFault, string> = {
+  not_text: 'pas du texte',
+  empty: 'texte vide',
+  too_long: 'texte trop long',
+  control: 'caractère de contrôle',
+  invisible: 'caractère invisible',
+  link: 'lien',
+  html: 'balise HTML',
+  email: 'adresse mail',
+  domain: 'domaine nu',
+};

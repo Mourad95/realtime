@@ -91,7 +91,14 @@ Forfait (`apps/assistant/src/store.ts`, `MONTHLY`) : 10 gratuit, 50 Solo,
 compteur (D5 de la spec d'analyse). Une modification se règle à l'application
 (`settleOn: 'applied'`) ; une question garde sa place dès que sa réponse `say` part
 (`settleOn: 'reply'`), et la rend sur un refus, une question en retour, un renvoi vers
-une autre capacité ou un échec. La période se cale sur la recharge des crédits de
+une autre capacité ou un échec. Une réponse `say` passe d'abord le validateur commun
+(`src/say.ts`, D2 de la spec d'analyse, déclaré par le profil dans `says`, que le type
+exige dès que la réponse peut porter `say`) : texte simple, longueur du profil en points
+de code (1 200 pour l'Analyse), ni lien (`http`, `www.`), ni domaine nu, ni adresse mail,
+ni `<`, ni caractère de contrôle (saut de ligne compris) ou invisible, contrôlés sur la
+forme NFKC. Un échec rend `not_understood`, rend la place, ne compte pas comme abus et se
+journalise `result: invalid`, `code: say_<motif>`, le texte rejeté dans `answer`. Une
+réponse qui part se journalise `result: say`, la phrase dans `answer`. La période se cale sur la recharge des crédits de
 transcription : le HUB rend `renewsAt` dans l'identité (même calcul que le
 plugin desktop, `nextCreditsResetAt`). Quand le HUB recharge, la date change,
 la clé du compteur aussi : aucun cron ici. Sans recharge (gratuit, essai,
@@ -210,7 +217,8 @@ Facultative aussi : `SLACK_WEBHOOK_URL_CHOPY_MESSAGES`, webhook entrant du canal
 #chopy-messages. Posée, chaque tour du journal y part en direct (`src/feed.ts`, décorateur
 du journal câblé par `feedJournal` dans `app.module.ts`) : la demande citée, ce que Chopy a
 fait (une commande par ligne en français, cible et paramètres en `clé valeur`), demandé
-(la question de `clarify` en clair) ou refusé, puis le contexte (forfait, app, sélection,
+(la question de `clarify` en clair), répondu (la phrase `say`, masquée par `redact`), ou
+refusé (une phrase `say` rejetée : son motif, puis le texte en code, sans ses invisibles), puis le contexte (forfait, app, sélection,
 motif d'un 2e essai, coût, latence, référence de la demande et de la conversation).
 Libellés dans `src/feed-labels.ts` : une commande ajoutée au catalogue sans libellé fait
 échouer `feed.spec.ts`, un code du contrat (`ErrorCode`, `ClarifyCode`) sans libellé ne
