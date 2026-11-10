@@ -94,7 +94,7 @@ function seeded(partBytes?: number) {
   put(
     memory.rows('assistant_journal'),
     entry({ conversationId: 'c1', lang: 'fr', app: 'pianoconvert', appliedAt: at('2026-11-05T09:00:05Z') }),
-    entry({ at: at('2026-11-05T21:00:00Z'), userId: 'u2', plan: 'solo', commands: ['transpose', 'set_tempo'], appliedAt: at('2026-11-05T21:00:02Z'), undoneAt: at('2026-11-05T21:01:00Z') }),
+    entry({ at: at('2026-11-05T21:00:00Z'), userId: 'u2', plan: 'solo', commands: ['transpose', 'set_tempo'], appliedAt: at('2026-11-05T21:00:02Z'), undoneAt: at('2026-11-05T21:01:00Z'), vote: 'down', votedAt: at('2026-11-05T21:01:05Z') }),
     entry({ at: at('2026-11-05T22:00:00Z'), result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0, commands: undefined, answer: undefined, retry: 'invalid_params', request: 'écris à jean.dupont@mail.fr ou au 06 12 34 56 78' }),
     entry({ at: at('2026-10-31T12:00:00Z'), result: 'blocked', code: 'quota_exceeded', usage: null, costUsd: 0, latencyMs: 0, commands: undefined, answer: undefined, hour: '2026-10-31T12', repeats: 3 }),
     // La veille n'est pas close pour les marques du front ; le 8 octobre sort déjà du journal chaud.
@@ -168,12 +168,13 @@ describe('JournalArchive', () => {
       command: { set_tempo: 2, transpose: 1 },
       applied: 2,
       undone: 1,
+      vote: { down: 1 },
       lang: { fr: 1 },
       app: { pianoconvert: 1 },
       plan: { free: 2, solo: 1 },
     });
     // Un document « blocked » regroupe les essais refusés d'une heure : chacun compte, aucun n'a de latence.
-    expect(day('2026-10-31')).toMatchObject({ turns: 3, modelTurns: 0, latencyMs: 0, costUsd: 0, result: { blocked: 3 }, code: { quota_exceeded: 3 }, plan: { free: 3 }, command: {} });
+    expect(day('2026-10-31')).toMatchObject({ vote: {}, turns: 3, modelTurns: 0, latencyMs: 0, costUsd: 0, result: { blocked: 3 }, code: { quota_exceeded: 3 }, plan: { free: 3 }, command: {} });
     expect(rows('assistant_stats')).toHaveLength(2);
   });
 

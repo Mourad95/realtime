@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Headers, Inject, Post, Res } from '@nestjs/common';
+import type { FeedbackOutcome } from './feedback';
 import type { Outcome, QuotaOutcome, UndoneOutcome } from './service';
 
 export const ASSISTANT = Symbol('ASSISTANT');
@@ -6,11 +7,13 @@ export type ScoreEditHandler = (raw: unknown, cookie: string | undefined) => Pro
 export type QuotaHandler = (cookie: string | undefined) => Promise<QuotaOutcome>;
 export type AppliedHandler = (raw: unknown, cookie: string | undefined) => Promise<QuotaOutcome>;
 export type UndoneHandler = (raw: unknown, cookie: string | undefined) => Promise<UndoneOutcome>;
+export type FeedbackHandler = (raw: unknown, cookie: string | undefined) => Promise<FeedbackOutcome>;
 export interface AssistantHandlers {
   scoreEdit: ScoreEditHandler;
   quota: QuotaHandler;
   applied: AppliedHandler;
   undone: UndoneHandler;
+  feedback: FeedbackHandler;
 }
 
 /** Le sous-ensemble de la réponse Fastify dont la route a besoin. */
@@ -50,6 +53,14 @@ export class AssistantController {
   @Post('api/assistant/undone')
   async undone(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<UndoneOutcome['body']> {
     const outcome = await this.handlers.undone(body, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** 👍 ou 👎 sous une réponse de Chopy, ou l'avis retiré : pour le journal seulement. */
+  @Post('api/assistant/feedback')
+  async feedback(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<FeedbackOutcome['body']> {
+    const outcome = await this.handlers.feedback(body, cookie);
     reply.status(outcome.status);
     return outcome.body;
   }

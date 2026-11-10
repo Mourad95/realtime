@@ -1,4 +1,4 @@
-import type { Collection, Db } from 'mongodb';
+import type { Collection, Db, UpdateFilter } from 'mongodb';
 import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
 import type { Plan } from './store';
@@ -13,6 +13,9 @@ import type { Plan } from './store';
 export const JOURNAL_TTL_S = 30 * 24 * 3600;
 /** La réponse rendue, en JSON compact : 2 000 caractères couvrent toute réponse sans notes, et le début d'une écriture. */
 export const ANSWER_MAX = 2000;
+
+/** 👍 ou 👎 sous une réponse de Chopy. */
+export type Vote = 'up' | 'down';
 
 /**
  * `refusal` : le modèle a refusé (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le
@@ -76,6 +79,10 @@ export interface JournalEntry {
   appliedAt?: Date;
   /** L'utilisateur l'a annulée par « Annuler » (`POST /api/assistant/undone`). */
   undoneAt?: Date;
+  /** L'avis de l'utilisateur sur la réponse, par les pouces sous elle (`POST /api/assistant/feedback`) ; retiré s'il le reprend. */
+  vote?: Vote;
+  /** L'heure du dernier geste sur l'avis, posé ou retiré : un tour sans `vote` mais avec `votedAt` a été noté puis dénoté. */
+  votedAt?: Date;
   /** Refus avant le modèle seulement : l'heure UTC (`AAAA-MM-JJTHH`) du document, qui regroupe les refus de même raison. */
   hour?: string;
   /** Refus avant le modèle seulement : les demandes refusées dans l'heure pour cette raison, la première comprise. */
@@ -142,5 +149,15 @@ export class AssistantJournal {
   /** Marque le dernier essai de cette demande qui a rendu des commandes : c'est lui que le front a appliqué ou annulé. */
   async mark(userId: string, requestId: string, field: 'appliedAt' | 'undoneAt', now: Date): Promise<void> {
     await this.entries.findOneAndUpdate({ userId, requestId, result: 'commands' }, { $set: { [field]: now } }, { sort: { at: -1 } });
+  }
+
+  /**
+   * L'avis de l'utilisateur sur sa demande : posé sur son dernier essai qui a appelé le modèle (un refus avant lui n'a
+   * pas de réponse à juger), retiré par `null` en gardant l'heure du retrait. Rend `false` quand aucun tour ne correspond.
+   */
+  async vote(userId: string, requestId: string, vote: Vote | null, now: Date): Promise<boolean> {
+    const update: UpdateFilter<JournalEntry> = vote ? { $set: { vote, votedAt: now } } : { $unset: { vote: true }, $set: { votedAt: now } };
+    const found = await this.entries.findOneAndUpdate({ userId, requestId, result: { $ne: 'blocked' } }, update, { sort: { at: -1 } });
+    return found !== null;
   }
 }
