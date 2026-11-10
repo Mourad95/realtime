@@ -183,6 +183,13 @@ const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_r
 const COPIED: ErrorCode = 'copied_score_write_different_notes';
 
 /**
+ * Le roll a reçu une écriture sur `newK` sans `add_track` (« Ajoute une ligne de basse… » forcée à `write_notes`
+ * après la lecture, préprod 2026-11-10, conversation 84b3ad7c) : relance libre, pour que la piste puisse s'ajouter.
+ * Les notes lues sont toujours jointes : une relecture se retire, comme après `WRITE_ONLY` (`settled`).
+ */
+const NO_TRACK: ErrorCode = 'new_track_not_added_send_add_track_then_write_notes';
+
+/**
  * L'outil imposé à la relance : `write_notes` après une lecture ou un refus d'écriture, roll compris. Laissé libre,
  * Haiku y relisait (« Écris une ligne de basse… », « accords plaqués aux cordes ») ou renvoyait `add_track` seul
  * (« Ajoute une piste de flûte… »), banc du 2026-11-09. La piste créée par la première réponse, et l'ordre, se
@@ -263,7 +270,7 @@ const unchanged = (commands: AssistantCommand[], replied: AssistantCommand[]) =>
 function settled(judged: Judged, body: EditBody): Judged {
   if (body.surface !== 'roll' || !('commands' in judged.reply)) return judged;
   const replied = judged.reply.commands;
-  const retry = body.retry && WRITE_ONLY.has(body.retry.error) ? body.retry : undefined;
+  const retry = body.retry && (WRITE_ONLY.has(body.retry.error) || body.retry.error === NO_TRACK) ? body.retry : undefined;
   const written = retry ? replied.filter(({ command }) => command !== 'read_notes') : replied;
   if (written.length === 0) return judged;
   const commands = tracksFirst([...carriedOf(retry, written), ...written]).map(sourced);

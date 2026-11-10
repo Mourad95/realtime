@@ -252,6 +252,8 @@ export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'The editor refused this write: every note starts inside its bar, whose beats run from @1 to below the upper number of its meter plus one (4/4: @1 to @4.75; @5 or later is the next bar, write it in that bar\'s own entry), pitches 0-127 (drum tracks: piece codes of the catalog), bar text within the limit. Call write_notes again with every requested bar, each filled with real music.',
   copied_score_write_different_notes:
     'This write_notes repeats the notes already in those bars: nothing changed. Compose new music now: write_notes once per track, every requested bar, with other pitches and rhythms in the style of the bars around; never copy the notes read.',
+  new_track_not_added_send_add_track_then_write_notes:
+    'These commands name a new track that no command of this reply adds: nothing is applied yet. The bars read are still in notes. Send the whole edit in one reply, without read_notes: add_track with the instrument the request names (or one that fits it), then write_notes on new1 with every requested bar, each filled with real music in the bar notation.',
 };
 
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
