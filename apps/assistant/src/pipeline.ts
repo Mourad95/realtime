@@ -57,26 +57,35 @@ export type EntryBase = Omit<JournalEntry, 'usage' | 'costUsd' | 'latencyMs' | '
 /** Ce que rend l'appel d'un profil : la réponse, son document de journal, son coût (`null` sans appel facturé), et si elle refuse hors sujet. */
 export type Answered<Reply> = { outcome: Outcome<Reply>; entry: JournalEntry; costUsd: number | null; offense: boolean };
 
-export interface Profile<Body, Reply> {
+/**
+ * `applied` : la place se règle quand le front a appliqué la réponse, et la demande retenue peut revenir en nouvel
+ * essai (`retries`, `claimRetry`). `reply` : la place se règle quand la réponse part ; rien n'est retenu, donc pas de
+ * nouvel essai, et le type refuse un `retries` qui serait ignoré.
+ */
+type Settling<Body> =
+  | {
+      settleOn: 'applied';
+      /** La demande se présente comme le nouvel essai d'une demande retenue (`claimRetry`). */
+      retries: (body: Body) => boolean;
+    }
+  | { settleOn: 'reply'; retries?: never };
+
+export type Profile<Body, Reply> = Settling<Body> & {
   capability: Capability;
-  /** `applied` : la place se règle quand le front a appliqué la réponse ; `reply` : quand la réponse part. */
-  settleOn: 'applied' | 'reply';
   /** L'empreinte des consignes du profil (`fingerprint`), au journal : un changement de prompt se lit tour par tour. */
   promptVersion?: (body: Body) => string;
   /** Le corps validé, ou le refus à rendre ; avant l'identité, du moins cher au plus cher. */
   parse: (raw: unknown) => Failure | { body: Body };
   counted: (body: Body) => Counted;
-  /** La demande se présente comme le nouvel essai d'une demande retenue (`claimRetry`) ; lu pour `settleOn: 'applied'` seulement. */
-  retries: (body: Body) => boolean;
   entryOf: (deps: ServiceDeps, turn: Turn<Body>) => EntryBase;
   /** La réponse livre ce que l'utilisateur a demandé : elle seule peut compter au forfait. */
   delivers: (reply: Reply) => boolean;
   /** Le modèle et le juge ; `start` est l'horloge au départ, pour la latence et le temps restant. */
   complete: (deps: ServiceDeps, admitted: Admitted<Body>, start: number) => Promise<Answered<Reply>>;
-}
+};
 
-/** Ce qui ne dépend pas de la réponse : les étapes avant et après l'appel n'en ont pas besoin. */
-type Common<Body> = Omit<Profile<Body, never>, 'delivers' | 'complete'>;
+/** Ce qui ne dépend pas de la réponse : les étapes avant et après l'appel n'en ont pas besoin. `Omit` par membre, pour garder `settleOn` discriminant. */
+type Common<Body> = Profile<Body, never> extends infer Each ? (Each extends unknown ? Omit<Each, 'delivers' | 'complete'> : never) : never;
 
 /** 8 caractères hexadécimaux, comme `catalogVersion`. */
 export const fingerprint = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 8);
@@ -112,7 +121,9 @@ function stampOf<Body>(profile: Common<Body>, body: Body): Pick<JournalEntry, 'c
  */
 async function hold<Body>(deps: ServiceDeps, profile: Common<Body>, { identity, body, now }: Turn<Body>): Promise<Failure | Hold> {
   const { userId, plan, renewsAt } = identity;
-  if (profile.settleOn === 'applied' && profile.retries(body) &&(await deps.store.claimRetry(userId, profile.counted(body)))) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+  if (profile.settleOn === 'applied' && profile.retries(body) && (await deps.store.claimRetry(userId, profile.counted(body)))) {
+    return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+  }
   const quota = await deps.store.reserve(userId, plan, renewsAt, now);
   if (quota) return { hold: 'slot', quota };
   return { status: 402, body: { error: 'quota_exceeded', quota: await deps.store.quota(userId, plan, renewsAt, now) } };

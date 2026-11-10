@@ -22,7 +22,6 @@ function profile(reply: Reply | Error | 'provider_error'): Profile<Body, Reply> 
       return parsed.success ? { body: parsed.data } : { status: 400, body: { error: 'invalid_body' } };
     },
     counted: ({ requestId, question }) => ({ requestId, request: question }),
-    retries: () => false,
     entryOf: (all, { identity, body, now }) => ({
       at: now,
       userId: identity.userId,
@@ -112,7 +111,8 @@ describe('run : une question sur le compteur unique (D5)', () => {
   it('une question ne prend jamais de nouvel essai gratuit, même sous l’identifiant d’une modification retenue', async () => {
     const { all, store } = deps();
     store.claimRetry.mockResolvedValue(true);
-    const retrying = { ...profile({ say: 'Sol majeur.' }), retries: () => true };
+    // @ts-expect-error un profil réglé à la réponse ne déclare pas de nouvel essai : le type l'interdit
+    const retrying: Profile<Body, Reply> = { ...profile({ say: 'Sol majeur.' }), retries: () => true };
     await run(all, retrying, question, 'c');
     expect(store.claimRetry).not.toHaveBeenCalled();
     expect(store.reserve).toHaveBeenCalledWith('u1', 'free', null, NOW);
