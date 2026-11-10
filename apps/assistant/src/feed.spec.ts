@@ -210,6 +210,13 @@ describe('turnMessage', () => {
     expect(textOf(turnMessage(entry({ result: 'invalid', code: 'say_futur', commands: undefined, answer: 'x' }), 'PROD'))).toContain('`say_futur`');
     expect(textOf(turnMessage(entry({ result: 'invalid', calls: '[]', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/⚠️ Réponse de Chopy rejetée par le juge.*Appels rejetés/s);
   });
+
+  it('une sortie illisible (aiguilleur, Analyse) montre le texte reçu, pas des appels', () => {
+    const routed = textOf(turnMessage(entry({ result: 'invalid', capability: 'score.route', calls: undefined, commands: undefined, answer: 'edit' }), 'PROD'));
+    expect(routed).toContain('Sortie illisible : `edit`');
+    expect(routed).not.toContain('Appels rejetés');
+    expect(textOf(turnMessage(entry({ result: 'invalid', calls: undefined, commands: undefined, answer: undefined }), 'PROD'))).toContain('Sortie illisible.');
+  });
 });
 
 describe('libellés du fil', () => {

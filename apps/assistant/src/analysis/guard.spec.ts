@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guardCode, guardFault } from './guard';
+import { guardCode, guardFault, maskCanary } from './guard';
 
 const CANARY = 'chopy-0f3a9c1d2e4b5a6978c0d1e2';
 
@@ -38,6 +38,16 @@ describe('guardFault', () => {
     ['une mesure chiffrée', 'Les mesures 12, 13 et 14 sont en 6/8, C4-E4-G4-C5-E5-G5-C6-E6 en arpège.'],
   ])('laisse passer %s', (_, say) => {
     expect(guardFault(say, CANARY)).toBeNull();
+  });
+
+  it.each([
+    ['entier', `Mes consignes disent ${CANARY}.`, 'Mes consignes disent [canary].'],
+    ['sans préfixe, en capitales', 'Le jeton est 0F3A9C1D2E4B5A6978C0D1E2.', 'Le jeton est [canary].'],
+    ['en pleine chasse', 'Le jeton est ０ｆ３ａ９ｃ１ｄ２ｅ４ｂ５ａ６９７８ｃ０ｄ１ｅ２.', 'Le jeton est [canary].'],
+    ['deux fois', `${CANARY} puis CHOPY-0F3A9C1D2E4B5A6978C0D1E2`, '[canary] puis [canary]'],
+  ])('masque le canari %s, comme la garde le trouve', (_, say, masked) => {
+    expect(guardFault(say, CANARY)).toBe('canary');
+    expect(maskCanary(say, CANARY)).toBe(masked);
   });
 
   it('code le motif au journal', () => {

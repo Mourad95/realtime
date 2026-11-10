@@ -226,11 +226,14 @@ const TEXT_CHECKS: readonly { prefix: string; labels: Record<string, string> }[]
 const textCheckOf = ({ result, code: reason }: JournalEntry) => (result === 'invalid' ? TEXT_CHECKS.find(({ prefix }) => reason?.startsWith(prefix)) : undefined);
 const sayRejected = (entry: JournalEntry): boolean => textCheckOf(entry) !== undefined;
 
-/** Le rejet d'un tour : les appels refusés par le juge, ou la phrase refusée par le validateur commun, en code sur une ligne. */
+/**
+ * Le rejet d'un tour : les appels refusés par le juge, la phrase refusée par un contrôle de texte, ou une sortie
+ * illisible (Analyse, aiguilleur), en code sur une ligne.
+ */
 function rejectedOf(entry: JournalEntry): string {
   if (entry.calls) return `Appels rejetés : ${clean(entry.calls, CALLS_MAX)}`;
   const check = textCheckOf(entry);
-  if (!check) return 'Appels rejetés.';
+  if (!check) return entry.answer ? `Sortie illisible : ${literal(entry.answer, CALLS_MAX)}` : 'Sortie illisible.';
   const reason = entry.code ?? '';
   const label = labelIn(check.labels, reason.slice(check.prefix.length));
   return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(entry.answer ?? '', CALLS_MAX)}`;

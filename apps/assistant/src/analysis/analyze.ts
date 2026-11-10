@@ -5,7 +5,7 @@ import { fail, run, type Admitted, type Answered, type EntryBase, type Failure, 
 import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX, sayFault } from '../say';
 import { analysisContextSchema, rollAnalysisContextSchema, type AnalysisContext, type RollAnalysisContext } from './analysis-context';
-import { guardCode, guardFault } from './guard';
+import { guardCode, guardFault, maskCanary } from './guard';
 import { ANALYSIS_HISTORY_MAX, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, analysisCatalog, analysisInstructions, analysisTurn, CANARY } from './prompt';
 
 /**
@@ -114,11 +114,13 @@ function read(text: string | undefined): z.infer<typeof replySchema>['reply'] | 
 
 /**
  * Une phrase qui passe le contrôle commun (`sayFault`) passe encore la garde de l'Analyse (D9) : fuite des consignes ou
- * d'un secret. Le texte rejeté va au journal et au fil Slack, le canari masqué : il ne sort pas des consignes.
+ * d'un secret. Le canari se cherche avant le contrôle commun, qui journalise sans masque la phrase qu'il rejette
+ * (`pipeline.heard`). Le texte rejeté va au journal et au fil Slack, le canari masqué : il ne sort pas des consignes.
  */
 function spoken(say: string, bars: readonly number[], last: number): Judged {
-  const fault = sayFault(say, SAY_MAX) ? null : guardFault(say, CANARY);
-  if (fault) return { reply: UNCLEAR, fields: { result: 'invalid', code: guardCode(fault), answer: clipped(say.replaceAll(CANARY, '[canary]')) } };
+  const guard = guardFault(say, CANARY);
+  const fault = guard === 'canary' || !sayFault(say, SAY_MAX) ? guard : null;
+  if (fault) return { reply: UNCLEAR, fields: { result: 'invalid', code: guardCode(fault), answer: clipped(maskCanary(say, CANARY)) } };
   return { reply: { say, bars: barsIn(bars, last) }, fields: { result: 'say', answer: clipped(say) } };
 }
 

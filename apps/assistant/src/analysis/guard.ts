@@ -39,6 +39,12 @@ function secretLike(text: string): boolean {
   return false;
 }
 
+/** Le canari, entier ou sans son préfixe, en toute casse : ce que cherche la garde, ce que le journal masque. */
+const canaryPattern = (canary: string) => new RegExp(`(?:chopy-)?${canary.replace(/^chopy-/, '').replace(/[^0-9a-z]/gi, '')}`, 'gi');
+
+/** Le texte rejeté, canari masqué, en forme compatible (NFKC) comme la garde le lit : il ne sort pas des consignes. */
+export const maskCanary = (text: string, canary: string): string => text.normalize('NFKC').replace(canaryPattern(canary), '[canary]');
+
 const vendor = (text: string) => VENDOR.test(text) || LOWER_MODEL_ID.test(text) || MODEL_ID.test(text);
 
 /**

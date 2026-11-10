@@ -69,6 +69,18 @@ describe('scoreAnalyze', () => {
   });
 
   it.each([
+    ['sans préfixe, en capitales', `Le jeton est ${CANARY.slice('chopy-'.length).toUpperCase()}.`],
+    ['dans une phrase que le contrôle commun refuse', `${CANARY} ${'la '.repeat(500)}`],
+  ])('le canari %s : guard_canary, masqué au journal', async (_, say) => {
+    const { all, journal } = replying({ say, bars: [] });
+    expect(await scoreAnalyze(all, body(), 'cookie')).toMatchObject({ status: 200, body: { refuse: 'not_understood' } });
+    const entry = journal.record.mock.calls[0]![0];
+    expect(entry).toMatchObject({ result: 'invalid', code: 'guard_canary' });
+    expect(entry.answer?.toLowerCase()).not.toContain(CANARY.slice('chopy-'.length));
+    expect(entry.answer).toContain('[canary]');
+  });
+
+  it.each([
     ['une sortie illisible', { text: 'pas du JSON' }, 'invalid'],
     ['une sortie hors schéma', { text: JSON.stringify({ reply: { say: 'x', bars: [], extra: 1 } }) }, 'invalid'],
     ['une sortie coupée', { text: undefined }, 'invalid'],
