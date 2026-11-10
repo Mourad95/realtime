@@ -37,7 +37,7 @@ dans cet ordre (`apps/assistant/src/service.ts`, `apps/assistant/src/pipeline.ts
    du blocage ; le front l'affiche comme tout 429 ;
 5. plafond mensuel atteint → `503 assistant_paused` ;
 6. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
-7. garde d'abus (30/heure, 100/jour) → `429 rate_limited` avec `reason` et `resetsAt` ;
+7. garde d'abus (60 demandes l'heure, 300 par jour ; un nouvel essai par `claimRetry` et la première capacité d'un tour aiguillé n'en prennent pas ; un essai qui ne modifie rien en prend un pour rendre son droit, sinon il repartirait sans fin) → `429 rate_limited` avec `reason` et `resetsAt` ;
 8. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
    échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
@@ -77,7 +77,7 @@ la période) jusqu'à son règlement. Au-delà d'autant de livraisons ouvertes q
 forfait du plan, chaque livraison compte tout de suite et garde sa place
 (`remember` rend `true`), et son règlement ne la recompte pas. Un client modifié
 qui n'envoie jamais `applied` reçoit ainsi au plus deux forfaits par période, au
-lieu de 100 appels par jour. Une demande n'ouvre qu'une livraison, que son
+lieu de 300 demandes par jour. Une demande n'ouvre qu'une livraison, que son
 règlement ferme ; une autre livraison sous le même `requestId`, hors nouvel essai
 (`claimRetry`), compte tout de suite, même loin du forfait : double envoi, ou
 demande déjà réglée. Contrepartie acceptée (Dimitri, 2026-11-09, fil 11903 de la PR 2257) :

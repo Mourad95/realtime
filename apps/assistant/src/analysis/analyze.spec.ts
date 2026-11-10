@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ProviderError, type Completion, type ModelRequest } from '../anthropic';
 import { deps, QUOTA, REQUEST_ID, usage } from '../../test/service-deps';
 import { ANALYSIS_MAX_TOKENS, scoreAnalyze } from './analyze';
-import { ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, CANARY } from './prompt';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, CANARY } from './prompt';
 
 const read = (name: string) => JSON.parse(readFileSync(join(__dirname, `../../test/fixtures/context/${name}`), 'utf8')) as { data: Record<string, unknown> }[];
 const SCORE = read('golden.json')[0]!.data;
@@ -37,6 +37,35 @@ describe('scoreAnalyze', () => {
     expect(request.instructions).toContain(CANARY);
     expect(request.catalog).toMatch(/^<score>[\s\S]*<facts>/);
     expect(request.turn).toContain('<question>\nQuelle est la tonalité ?\n</question>');
+  });
+
+  it('après une modification (« Et ma question ») : la consigne part dans le tour, et seulement alors', async () => {
+    const after = replying({ say: 'Mi mineur.', bars: [3] });
+    await scoreAnalyze(after.all, body({ question: 'Monte la mesure 3 d une octave et dis-moi l accord', afterEdit: true }), 'cookie');
+    const sent = after.complete.mock.calls[0]![0];
+    expect(sent.turn).toContain(`</question>\n${AFTER_EDIT}\n`);
+    expect(sent.text?.schema).toBe(ANALYSIS_SCHEMA_AFTER_EDIT);
+    const plain = replying({ say: 'Mi mineur.', bars: [3] });
+    await scoreAnalyze(plain.all, body(), 'cookie');
+    expect(plain.complete.mock.calls[0]![0].turn).not.toContain(AFTER_EDIT);
+    expect(plain.complete.mock.calls[0]![0].text?.schema).toBe(ANALYSIS_SCHEMA);
+    expect(after.journal.record).toHaveBeenCalledWith(expect.objectContaining({ afterEdit: true }));
+    expect(plain.journal.record.mock.calls[0]![0]).not.toHaveProperty('afterEdit');
+  });
+
+  it('après une modification sur le roll : même consigne, même format sans renvoi', async () => {
+    const { all, complete } = replying({ say: 'La mineur.', bars: [] });
+    await scoreAnalyze(all, body({ surface: 'roll', context: ROLL, question: 'Monte tout d un ton et dis-moi la tonalité', afterEdit: true }), 'cookie');
+    const sent = complete.mock.calls[0]![0];
+    expect(sent.catalog).toMatch(/^<roll>/);
+    expect(sent.turn).toContain(`</question>\n${AFTER_EDIT}\n`);
+    expect(sent.text?.schema).toBe(ANALYSIS_SCHEMA_AFTER_EDIT);
+  });
+
+  it.each([false, 'true', 1])('afterEdit %j : corps refusé, sans appel au modèle', async (afterEdit) => {
+    const { all, complete } = replying({ say: 'x', bars: [] });
+    expect(await scoreAnalyze(all, body({ afterEdit }), 'cookie')).toMatchObject({ status: 400 });
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it.each([
