@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Surface } from '../catalog/catalog';
+import { clip, head, isEdit, MEMORY_MAX, type MemoryEntry, OLD_MAX, summarize, TEXT_MAX } from '../memory';
 import { fingerprint } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX } from '../say';
@@ -65,8 +66,6 @@ export const AFTER_EDIT =
 export const analysisInstructions = (surface: Surface, canary: string = CANARY): string => template(surface).replace(CANARY_SLOT, () => canary);
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
-/** En points de code, comme la borne du corps (`fits`, `service.ts`) : une coupe en UTF-16 casserait un emoji. */
-const clip = (text: string, max: number) => Array.from(text).slice(0, max).join('');
 
 /** Le préfixe en cache (§4.4) : la partition ou le roll, puis ses faits. Une 2e question sur le même morceau le relit au tarif du cache. */
 export function analysisCatalog(surface: 'score', context: AnalysisContext): string;
@@ -80,12 +79,13 @@ export function analysisCatalog(surface: Surface, context: AnalysisContext | Rol
   return [block('score', renderAnalysisContext(score)), block('facts', scoreFacts(score))].join('\n');
 }
 
-/** Les 2 derniers échanges (D8) : une suite (« et la main gauche ? ») se lit avec eux. */
+/** Les 2 dernières réponses en entier (D8) : une suite (« et la main gauche ? ») se lit avec elles ; les plus anciennes, coupées. */
 export const ANALYSIS_HISTORY_MAX = 2;
 
 export interface AnalysisTurn {
   question: string;
-  history?: readonly { question: string; say: string }[];
+  /** La mémoire commune, jusqu'à `MEMORY_MAX` entrées : réponses et modifications de la conversation. */
+  history?: readonly MemoryEntry[];
   lang?: string;
   /** La modification demandée dans la même question est déjà faite (`AFTER_EDIT`). */
   afterEdit?: boolean;
@@ -101,13 +101,44 @@ export const LANGUAGE_REMINDER = 'Write your answer in the language of <question
 export const languageReminder = (lang?: string): string =>
   lang ? `Write your answer in the language of <question>, which is ${lang} unless the question is plainly written in another language.` : LANGUAGE_REMINDER;
 
+/** Une modification en une ligne, sans ses notes ; deux réponses seules se rendent comme avant la mémoire commune. */
+function historyLines(history: readonly MemoryEntry[]): { lines: string[]; edited: boolean; undone: boolean } {
+  const kept = history.slice(-MEMORY_MAX);
+  const answers = kept.flatMap((entry, index) => (isEdit(entry) ? [] : [index]));
+  const recent = new Set(answers.slice(-ANALYSIS_HISTORY_MAX));
+  const lines = kept.map((entry, index) => {
+    if (isEdit(entry)) return `${head(entry.request, REQUEST_MAX)} => ${entry.undone ? 'you edited, since undone' : 'you edited'}: ${summarize(entry.commands)}`;
+    return `${head(entry.question, REQUEST_MAX)} => ${recent.has(index) ? head(entry.say, SAY_MAX) : clip(entry.say, OLD_MAX)}`;
+  });
+  return { lines, edited: answers.length < kept.length, undone: kept.some((entry) => isEdit(entry) && entry.undone === true) };
+}
+
+/**
+ * La mémoire commune (`memory.ts`), posée au tour et seulement quand le fil porte une modification : la consigne fixe
+ * reste celle d'avant, octet pour octet, et un tour sans modification ne change pas. Sans elle, l'Analyse attribuait à la
+ * transcription les trois mesures qu'elle venait d'écrire (préprod, 2026-11-11) ; posée dans la consigne fixe, elle
+ * déplaçait les réponses sans historique (garde du banc, 2026-11-11 : un extrait des consignes 3 fois sur 20).
+ */
+export const EDITED_HINT =
+  'Lines "=> you edited:" in <history> are edits you made to this piece earlier in this conversation, at the user\'s request; the notes above show the piece as it is now. Notes those edits wrote or changed, where the notes above still show them, are yours: speak of them in the first person (I wrote, I added), never as the transcription\'s or the user\'s.';
+
+/**
+ * Ajouté à `<edited>` quand le fil garde une modification annulée. Sans la trace, l'Analyse reniait la réponse qui
+ * l'avait proposée (« et non 40 comme affirmé précédemment ») et, lisant « nothing is edited here » de la consigne
+ * fixe, renvoyait l'utilisateur vers « un logiciel de séquençage » (préprod, 2026-11-11). La consigne fixe ne change
+ * pas : y toucher déplaçait la garde (voir `EDITED_HINT`).
+ */
+export const UNDONE_HINT =
+  'Lines "=> you edited, since undone:" are edits you made that were then undone: the notes above no longer show them. Asked about one, say you made it and it was undone; your earlier answers in <history> still stand, never take them back. Edits are made by you, Chopy, in a separate step of this conversation, never in other software.';
+
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {
-  const kept = history.slice(-ANALYSIS_HISTORY_MAX);
+  const { lines, edited, undone } = historyLines(history);
   return [
-    ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.question, REQUEST_MAX)} => ${clip(turn.say, SAY_MAX)}`).join('\n'))] : []),
+    ...(lines.length ? [block('history', lines.join('\n'))] : []),
+    ...(edited ? [block('edited', undone ? `${EDITED_HINT} ${UNDONE_HINT}` : EDITED_HINT)] : []),
     ...(lang ? [block('lang', lang)] : []),
-    block('question', clip(question, REQUEST_MAX)),
+    block('question', head(question, REQUEST_MAX)),
     ...(afterEdit ? [AFTER_EDIT] : []),
     languageReminder(lang),
   ].join('\n');
@@ -135,6 +166,37 @@ export const ANALYSIS_SCHEMA = closed({ reply: { anyOf: [...ANSWERS, closed({ re
  */
 export const ANALYSIS_SCHEMA_AFTER_EDIT = closed({ reply: { anyOf: ANSWERS } });
 
-/** La version des consignes, canari exclu : leur texte, la consigne d'après modification et les deux formats de sortie. */
-const version = (surface: Surface) => fingerprint([template(surface), AFTER_EDIT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n'));
+/** Un texte qui dépasse la borne d'un point de code. */
+const over = (max: number) => '~'.repeat(max + 1);
+const BOUNDS_EDIT = { command: 'transpose', target: { part: 1, measures: [2, 3, 7] }, params: { semitones: 2, label: over(TEXT_MAX) } };
+
+/**
+ * Le tour repère des bornes : il dépasse chacune (fil de `MEMORY_MAX`, réponses récentes `ANALYSIS_HISTORY_MAX`, coupe
+ * `OLD_MAX` d'une réponse ancienne, `SAY_MAX`, `REQUEST_MAX`) et résume une vraie commande (`summarize`, plages, coupe
+ * des textes et du résumé). Une borne ou un résumé qui change de rendu change ainsi la version.
+ */
+export const VERSION_BOUNDS_TURN: AnalysisTurn = {
+  question: over(REQUEST_MAX),
+  history: [
+    { question: 'dropped', say: 'dropped' },
+    { request: 'dropped', commands: [] },
+    { question: 'old', say: over(OLD_MAX) },
+    { request: over(REQUEST_MAX), commands: [BOUNDS_EDIT, BOUNDS_EDIT, BOUNDS_EDIT, BOUNDS_EDIT] },
+    { question: 'older', say: over(OLD_MAX) },
+    { request: 'short', commands: [] },
+    { question: 'recent', say: over(OLD_MAX) },
+    { question: 'latest', say: over(SAY_MAX) },
+  ],
+};
+
+/**
+ * Ce que date la version, canari exclu : les consignes, deux tours rendus par `analysisTurn` sur des valeurs repères
+ * (l'un avec fil, langue et modification déjà faite, l'autre nu) et les deux formats de sortie. Tout texte fixe du tour
+ * (rappel de langue, libellés du fil, `<edited>` et `UNDONE_HINT`, `AFTER_EDIT`) y entre ainsi sans liste à tenir.
+ */
+export function analysisVersionSource(surface: Surface): string {
+  const full = analysisTurn({ question: '{{question}}', lang: '{{lang}}', afterEdit: true, history: [{ request: '{{request}}', commands: [] }, { request: '{{undone}}', commands: [], undone: true }, { question: '{{question}}', say: '{{say}}' }] });
+  return [template(surface), full, analysisTurn({ question: '{{question}}' }), analysisTurn(VERSION_BOUNDS_TURN), JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n');
+}
+const version = (surface: Surface) => fingerprint(analysisVersionSource(surface));
 export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: version('score'), roll: version('roll') };

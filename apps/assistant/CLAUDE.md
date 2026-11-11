@@ -120,10 +120,54 @@ forfait, d'autant de modifications en cours ; la jauge affichée reste bornée �
 Une lecture de la jauge pendant un appel au modèle compte la place réservée : le front ne relit pas pendant sa propre demande, et sa réponse ou sa relecture suivante rétablit le compte.
 Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la réponse partir et se lit dans le journal du conteneur (`quota`) : la jauge compte alors une action de plus, ou la modification ne comptera pas.
 
+## Historique des conversations
+
+Spec du front `docs/specs/2026-11-11-chopy-historique-conversations.md` (lot R1, PR front 2440).
+Quatre routes (`src/conversation-routes.ts`), aucune ne décompte de tour du forfait, et une
+route interne de purge (lot R2, plus bas) :
+
+- `GET /api/assistant/conversations?scoreId=` : les conversations vivantes de la
+  transcription pour le compte qui appelle, la plus récente d'abord, sans leurs messages ;
+- `GET /api/assistant/conversations/:id` : la conversation, `404 not_found` si elle est
+  absente, supprimée ou à un autre compte (sans différence visible) ;
+- `POST /api/assistant/conversations/:id/messages` : 1 à 4 messages ; crée la conversation
+  au premier échange (l'`id` est un UUID tiré par le front), puis ajoute. `409
+  conversation_taken` si l'id est à un autre compte ou une autre transcription, `410
+  conversation_deleted` si elle est supprimée ; la réponse porte `requests` et `updatedAt` ;
+- `DELETE /api/assistant/conversations/:id` : `204`, idempotent.
+
+Ordre : corps ou paramètre validé par zod (`400 invalid_body`), identité (`401`, `503
+assistant_unavailable`, `403 support_session` : une session de support ne lit ni n'écrit
+l'historique d'un autre), puis, pour `POST` et `DELETE`, le plafond de 600 écritures par
+heure et par compte (`WRITE_HOUR_MAX`, `store.ts`, clé `<userId>:w:<heure>` d'`assistant_quota`,
+indépendante de la garde des demandes) → `429 rate_limited` avec `resetsAt`. Un texte au-delà
+de 2 000 caractères se coupe, un champ inconnu ne se range pas. `POST /api/assistant/undone`
+passe aussi la réponse appliquée de Chopy pour cette demande en `result: undone`
+(`markUndone`, erreur seulement tracée, comme le journal). Le front peut signaler
+l'annulation avant d'avoir rangé l'échange : à chaque ajout, les réponses `applied` dont le
+journal sait déjà l'annulation (`AssistantJournal.undoneAmong`) passent aussi en `undone`.
+
+Un ajout est idempotent : un message dont l'`id` est déjà rangé ne se range pas deux fois
+(renvoi après une réponse perdue), et seuls les nouveaux comptent dans `requests`. Deux
+premiers ajouts simultanés sur le même `id` : l'upsert perdant bute sur la clé (E11000),
+relit le document et réessaie, 3 essais au plus (`conversations.ts`).
+
+Purge d'un compte supprimé (lot R2, `src/erase.ts`) : `POST /api/assistant/internal/erase`,
+corps `{userId}` (identifiant HUB, `[A-Za-z0-9_-]{1,64}`), en-tête `x-internal-secret`,
+appelée par `purgeAccount` du HUB avant `User.destroyOne`. Elle supprime les conversations
+du compte (pierres tombales comprises), ses lignes de journal et ses compteurs
+d'`assistant_quota` (clés `<userId>:…`, préfixe ancré, `quotaKeysOf`), et rend
+`200 {removed: {conversations, journal, quota}}` ; idempotente (zéros sur un compte déjà
+purgé). Ni le budget (global), ni l'archive (pseudonyme HMAC, sans le compte en clair), ni
+les chiffres ne sont touchés. Ordre : secret (`503 erase_unconfigured` sans
+`ASSISTANT_ERASE_SECRET`, `401 unauthenticated` si l'en-tête diffère, comparé en temps
+constant sur les empreintes SHA-256), puis corps (`400 invalid_body`), puis suppression
+(`500 erase_failed`, journalisée sous `purge` avec le compte : le HUB relance).
+
 ## Données
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
-`assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
+`assistant_quota` (compteur par période, `lastAt` : sa dernière demande comptée, absent des périodes anciennes, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
 `assistant_journal` (TTL 30 jours ; `capability` : la capacité du tour, absente pour
 l'Édition, qui ne l'écrit pas ; `promptVersion` : l'empreinte des consignes d'un profil sans
 catalogue (`fingerprint`, 8 caractères hexadécimaux), l'Édition se datant par
@@ -141,6 +185,7 @@ Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`, `src/ar
 |---|---|---|
 | `assistant_journal` | Un document par appel au modèle : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front (`undoneAt` : défaite au moins une fois ; un rétablissement ne l'efface pas). Une demande refusée avant le modèle (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`) tient en un document par compte, raison et heure UTC (`hour`, index unique partiel) : la première demande et `repeats`, le nombre d'essais ; deux refus simultanés comptent tous deux (le perdant de l'upsert se rattrape sur le doublon). Un compte refusé en boucle écrit donc 5 documents par heure au plus. Texte brut, pour le support | 30 jours (TTL) |
 | `assistant_archive` | Un jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user` (pseudonyme HMAC-SHA256 stable), e-mails, numéros de téléphone (9 chiffres au moins, dont un groupe de deux : une suite de doigtés reste lisible) et liens du texte libre remplacés par `[email]`, `[tel]`, `[url]`, cherchés sur la forme compatible (NFKC) sans caractère invisible ni contrôle hors sauts de ligne : un lien coupé par un invisible ou écrit en pleine chasse se masque aussi. Sans rien à masquer, le texte reste tel qu'il est saisi, privé des invisibles qui ne composent pas un emoji. Au-delà de 8 Mio de JSON, le jour se découpe en parties (`<jour>/<lot>/<n>`), sous la limite de 16 Mo d'un document. Lecture par `JournalArchive.read(jour)` | 365 jours (TTL) |
+| `assistant_conversations` | Une conversation affichée de Chopy (`_id` UUID du front, `userId`, `scoreId`, `title` : la première demande coupée à 80 caractères, `requests`, `messages` : texte, rôle, date, surface, `requestId`, mesures, `result`). 200 messages au plus (les plus anciens tombent), 30 conversations vivantes par compte et transcription, 500 par compte toutes transcriptions confondues (au-delà, la moins récente passe en pierre tombale). Une conversation vivante porte `live: true`. Une suppression laisse une pierre tombale (`deletedAt`, messages et titre vidés, `scoreId`, `createdAt` et `live` retirés) pour qu'une écriture en vol ne la recrée pas. Index `{userId, scoreId, updatedAt}` (liste, plafond par transcription ; purge à la suppression du compte par son préfixe `userId`, `src/erase.ts`), `{userId, updatedAt, _id}` partiel sur `live: true` (plafond par compte, couvert : aucun document lu), TTL `{updatedAt}` et `{deletedAt}` | 30 jours après le dernier message (TTL sur `updatedAt`, décision de Joris du 2026-11-11 ; un index posé avec une autre durée est remis à celle du code au démarrage, `src/ttl-index.ts` ; une image d'avant ce changement repose l'index par un `createIndex` simple et ne démarre plus : retirer d'abord `updatedAt_1` pour un retour arrière) ; une pierre tombale, 30 jours (TTL sur `deletedAt`) |
 | `assistant_meta` | Le sel du pseudonyme (`_id: pseudonym`), tiré une fois | sans limite |
 | `assistant_stats` | Les chiffres d'un jour actif (`_id` `AAAA-MM-JJ`) : demandes (`turns`, essais refusés compris), appels au modèle (`modelTurns`), utilisateurs, conversations, nouveaux essais, coût, latence et jetons (appels au modèle seuls), résultats, codes, commandes, langues, apps, forfaits, appliquées, annulées. Un mois se lit par `JournalArchive.month('AAAA-MM')`, somme de ses jours | sans limite |
 
@@ -214,6 +259,10 @@ principale puis la secours. Toute autre erreur ne bascule pas. Le journal garde 
 `fallbackCostUsd` la part du coût servie par la clé de secours (un seul des deux tours
 d'une demande mixte peut l'être).
 
+Facultative aussi : `ASSISTANT_ERASE_SECRET`, secret partagé avec `hub/api` qui ouvre la
+purge d'un compte (32 caractères au moins, sinon le démarrage échoue en nommant la variable ;
+`openssl rand -hex 32`). Absente, la purge rend 503 et le HUB la note `skipped`.
+
 Facultative aussi : `SLACK_WEBHOOK_URL_CHOPY_MESSAGES`, webhook entrant du canal
 #chopy-messages. Posée, chaque tour du journal y part en direct (`src/feed.ts`, décorateur
 du journal câblé par `feedJournal` dans `app.module.ts`) : la demande citée, ce que Chopy a
@@ -261,4 +310,10 @@ publique) : une autre réponse que 401 émet un avertissement Azure
 
 Hors dépôt : la route nginx `location ^~ /api/assistant/` vers `127.0.0.1:1341` se
 pose à la main sur chaque hôte, sinon `/api/assistant/*` part vers `hub/api` et rend
-404. Runbook du wiki : `06-runbooks/deployer-assistant.md`.
+404. La purge a son propre bloc, avant celui-là, qui ne laisse passer que le réseau
+docker du HUB : `location ^~ /api/assistant/internal/ { allow <sous-réseau>; deny all;
+proxy_pass http://127.0.0.1:1341; … }`. `hub/api` appelle l'URL publique : nginx voit
+l'adresse du conteneur `ltm-hub-api` sur `ltm-hub-network`, qui change à chaque
+recréation ; on autorise donc le sous-réseau, lu par
+`sudo docker network inspect ltm-hub-network` (relevé du 2026-11-11 : `172.21.0.0/16` en
+préprod, `192.168.0.0/20` en prod). Runbook du wiki : `06-runbooks/deployer-assistant.md`.

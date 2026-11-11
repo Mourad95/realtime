@@ -1,6 +1,8 @@
-import { Body, Controller, Get, Headers, Inject, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import type { ScoreAnalyzeReply } from './analysis/analyze';
 import type { Outcome as ReplyOutcome } from './pipeline';
+import type { AppendOutcome, ListOutcome, ReadOutcome, RemoveOutcome } from './conversation-routes';
+import type { EraseOutcome } from './erase';
 import type { RouteOutcome } from './route/route';
 import type { FeedbackOutcome } from './feedback';
 import type { Outcome, QuotaOutcome, UndoneOutcome } from './service';
@@ -14,6 +16,11 @@ export type AnalyzeOutcome = ReplyOutcome<ScoreAnalyzeReply>;
 export type ScoreAnalyzeHandler = (raw: unknown, cookie: string | undefined) => Promise<AnalyzeOutcome>;
 export type RouteHandler = (raw: unknown, cookie: string | undefined) => Promise<RouteOutcome>;
 export type FeedbackHandler = (raw: unknown, cookie: string | undefined) => Promise<FeedbackOutcome>;
+export type ConversationsHandler = (scoreId: unknown, cookie: string | undefined) => Promise<ListOutcome>;
+export type ConversationHandler = (id: unknown, cookie: string | undefined) => Promise<ReadOutcome>;
+export type AppendHandler = (id: unknown, raw: unknown, cookie: string | undefined) => Promise<AppendOutcome>;
+export type RemoveHandler = (id: unknown, cookie: string | undefined) => Promise<RemoveOutcome>;
+export type EraseHandler = (raw: unknown, secret: unknown) => Promise<EraseOutcome>;
 export interface AssistantHandlers {
   scoreEdit: ScoreEditHandler;
   quota: QuotaHandler;
@@ -22,6 +29,11 @@ export interface AssistantHandlers {
   scoreAnalyze: ScoreAnalyzeHandler;
   route: RouteHandler;
   feedback: FeedbackHandler;
+  conversations: ConversationsHandler;
+  conversation: ConversationHandler;
+  appendMessages: AppendHandler;
+  removeConversation: RemoveHandler;
+  erase: EraseHandler;
 }
 
 /** Le sous-ensemble de la réponse Fastify dont la route a besoin. */
@@ -85,6 +97,53 @@ export class AssistantController {
   @Post('api/assistant/feedback')
   async feedback(@Body() body: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<FeedbackOutcome['body']> {
     const outcome = await this.handlers.feedback(body, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** L'historique de Chopy pour une transcription : les conversations, la plus récente d'abord, sans leurs messages. */
+  @Get('api/assistant/conversations')
+  async conversations(@Query('scoreId') scoreId: unknown, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<ListOutcome['body']> {
+    const outcome = await this.handlers.conversations(scoreId, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** Une conversation de l'historique, pour la rouvrir. */
+  @Get('api/assistant/conversations/:id')
+  async conversation(@Param('id') id: string, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<ReadOutcome['body']> {
+    const outcome = await this.handlers.conversation(id, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** Les messages d'un échange, rangés à sa fin ; la conversation naît au premier. Hors forfait. */
+  @Post('api/assistant/conversations/:id/messages')
+  @HttpCode(200)
+  async appendMessages(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Headers('cookie') cookie: string | undefined,
+    @Res({ passthrough: true }) reply: StatusReply,
+  ): Promise<AppendOutcome['body']> {
+    const outcome = await this.handlers.appendMessages(id, body, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** Supprime une conversation de l'historique ; 204 qu'elle existe encore ou non. */
+  @Delete('api/assistant/conversations/:id')
+  async removeConversation(@Param('id') id: string, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<RemoveOutcome['body']> {
+    const outcome = await this.handlers.removeConversation(id, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** La purge d'un compte supprimé, appelée par le HUB seul : nginx la réserve à son réseau, le secret partagé la garde. */
+  @Post('api/assistant/internal/erase')
+  @HttpCode(200)
+  async erase(@Body() body: unknown, @Headers('x-internal-secret') secret: unknown, @Res({ passthrough: true }) reply: StatusReply): Promise<EraseOutcome['body']> {
+    const outcome = await this.handlers.erase(body, secret);
     reply.status(outcome.status);
     return outcome.body;
   }

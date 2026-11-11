@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -11,7 +11,7 @@ describe('composeTurn', () => {
     expect(composeTurn({ context: 'title: X', history: [], request: 'tempo 90' })).toBe('<score>\ntitle: X\n</score>\n<request>\ntempo 90\n</request>');
   });
 
-  it('garde les deux derniers tours, coupe les demandes à 300, ajoute le nouvel essai', () => {
+  it('garde les deux dernières modifications en entier, résume les plus anciennes, coupe les demandes à 300, ajoute le nouvel essai', () => {
     const history = [
       { request: 'un', commands: [tempo] },
       { request: 'deux', commands: [tempo] },
@@ -21,7 +21,7 @@ describe('composeTurn', () => {
     expect(turn).toBe(
       [
         '<score>\nc\n</score>',
-        `<history>\ndeux => ${JSON.stringify([tempo])}\n${'x'.repeat(300)} => []\n</history>`,
+        `<history>\nun => set_tempo bpm=90\ndeux => ${JSON.stringify([tempo])}\n${'x'.repeat(300)} => []\n</history>`,
         `<retry>\n${JSON.stringify([tempo])} => out_of_range\n</retry>`,
         `<request>\n${'y'.repeat(300)}\n</request>`,
       ].join('\n'),
@@ -74,6 +74,53 @@ describe('composeTurn', () => {
     expect(composeTurn({ context: 'title: X', history: [], request: 'tempo 90' })).toBe('<score>\ntitle: X\n</score>\n<request>\ntempo 90\n</request>');
     expect(INSTRUCTIONS).not.toContain(MIXED_HINT.slice(0, 40));
     expect(ROLL_INSTRUCTIONS).not.toContain(MIXED_HINT.slice(0, 40));
+  });
+
+  it('mémoire commune : les réponses de l’analyste, la dernière en entier, six entrées au plus', () => {
+    const answer = (n: number, say = `r${n}`) => ({ question: `q${n}`, say });
+    const history = [answer(0), { request: 'vieux', commands: [tempo] }, answer(1, 'a'.repeat(400)), { request: 'un', commands: [tempo] }, { request: 'deux', commands: [tempo] }, answer(2, 'b'.repeat(400)), answer(3, `Je propose de doubler la basse à l’octave. ${'c'.repeat(300)}`)];
+    const turn = composeTurn({ context: 'c', history, request: 'fais ce que tu viens de proposer' });
+    expect(turn).toContain(
+      [
+        '<history>',
+        'vieux => set_tempo bpm=90',
+        `q1 => you answered: ${'a'.repeat(159)}…`,
+        `un => ${JSON.stringify([tempo])}`,
+        `deux => ${JSON.stringify([tempo])}`,
+        `q2 => you answered: ${'b'.repeat(159)}…`,
+        `q3 => you answered: Je propose de doubler la basse à l’octave. ${'c'.repeat(300)}`,
+        '</history>',
+      ].join('\n'),
+    );
+    expect(turn).not.toContain('q0');
+  });
+
+  it('une modification annulée ne se lit pas à l’Édition : le tour est celui d’un fil qui ne l’a jamais portée', () => {
+    const answer = { question: 'Quel tempo ?', say: 'Je propose 40.' };
+    const undone = { request: 'fais-le', commands: [{ command: 'set_tempo', params: { bpm: 40 } }], undone: true as const };
+    for (const surface of ['score', 'roll'] as const) {
+      const live = [{ request: 'un', commands: [tempo] }, { request: 'deux', commands: [tempo] }, { request: 'trois', commands: [tempo] }];
+      // Les deux dernières modifications en entier se comptent sans elle : « encore » ne la recopie jamais.
+      expect(composeTurn({ surface, context: 'c', history: [...live.slice(0, 2), undone, live[2]!], request: 'encore' })).toBe(composeTurn({ surface, context: 'c', history: live, request: 'encore' }));
+      expect(composeTurn({ surface, context: 'c', history: [answer, undone], request: 'vas-y' })).toBe(composeTurn({ surface, context: 'c', history: [answer], request: 'vas-y' }));
+      expect(composeTurn({ surface, context: 'c', history: [undone], request: 'y' })).toBe(composeTurn({ surface, context: 'c', history: [], request: 'y' }));
+    }
+  });
+
+  it('une réponse de l’analyste dans le fil : <answered> juste après <history>, sur les deux surfaces ; sans réponse, le tour ne change pas', () => {
+    const answer = { question: 'Comment mieux entendre la basse ?', say: 'Coupe la batterie.' };
+    for (const surface of ['score', 'roll'] as const) {
+      for (const history of [[answer], [answer, { request: 'fais-le', commands: [tempo] }]]) {
+        const turn = composeTurn({ surface, context: 'c', history, request: 'vas-y' });
+        expect(turn).toContain(`</history>\n<answered>\n${ANSWER_HINT}\n</answered>\n<request>`);
+      }
+      expect(composeTurn({ surface, context: 'c', history: [{ request: 'x', commands: [tempo] }], request: 'encore' })).not.toContain('<answered>');
+      expect(composeTurn({ surface, context: 'c', history: [], request: 'y' })).not.toContain('<answered>');
+      const edits = Array.from({ length: 6 }, (_, n) => ({ request: `e${n}`, commands: [tempo] }));
+      expect(composeTurn({ surface, context: 'c', history: [answer, ...edits], request: 'encore' })).not.toContain('<answered>');
+    }
+    expect(INSTRUCTIONS).not.toContain(ANSWER_HINT.slice(0, 40));
+    expect(ROLL_INSTRUCTIONS).not.toContain(ANSWER_HINT.slice(0, 40));
   });
 
   it('coupe en caractères : un emoji n’est jamais coupé en deux', () => {
@@ -153,9 +200,9 @@ describe('la règle de transposition, posée dans le tour seulement quand la dem
   });
 
   it('reconnaît les transpositions et intervalles du banc demi-ton, pas les demandes voisines', () => {
-    const transposing = ['Tout un demi-ton plus haut', 'Everything a half step up', 'Todo medio tono más alto', 'Alles einen Halbton höher', 'Hepsini yarım ton yükselt', 'transpose all down a whole step', '全部半音上げて', '전체를 반음 올려', 'Всё на полтона выше', 'Wszystko o półton wyżej', 'Alles einen Ganzton tiefer', 'Tudo meio tom acima', 'Alles een halve toon hoger', 'הכל חצי טון למעלה', 'Всё на тон выше', 'Wszystko o cały ton wyżej', 'Всё на полтона ниже'];
+    const transposing = ['Tout un demi-ton plus haut', 'Everything a half step up', 'Todo medio tono más alto', 'Alles einen Halbton höher', 'Hepsini yarım ton yükselt', 'transpose all down a whole step', '全部半音上げて', '전체를 반음 올려', 'Всё на полтона выше', 'Wszystko o półton wyżej', 'Alles einen Ganzton tiefer', 'Tudo meio tom acima', 'Alles een halve toon hoger', 'הכל חצי טון למעלה', 'Всё на тон выше', 'Wszystko o cały ton wyżej', 'Всё на полтона ниже', 'Um tom acima', 'Podnieś wszystko o ton', 'Sobe o tom', 'Raise it a tone', 'Move everything up a tone', 'a tone higher please', 'Shift everything a tone', 'Move everything a tone', 'Drop it a tone', 'Bring the bass down a tone', 'Lower bars 3, 4 and 5 a tone', 'Raise violin, viola a tone', 'I want it lowered a tone', 'Shifting the melody a tone', 'Lift everything a tone', 'Lifting the melody a tone'];
     expect(transposing.filter((request) => !transposeRuleFor(request))).toEqual([]);
-    const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord', 'Всё на тональность выше'];
+    const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord', 'Всё на тональность выше', 'add a ton of notes in bar 4', 'add a tom fill', 'Add a tom fill in bar 2', 'a tone of sadness in bar 4', 'Make the melody higher, with a tone like a violin', 'Raise the cello, give it a tone of warmth', 'Move bar 3. Add a tone cluster', 'Move bar 3; add a tone cluster', 'Lower the volume and add a tone cluster', 'Raise bar 2! Add a tone row', 'Lift the cello? It needs a tone colour'];
     expect(others.filter(transposeRuleFor)).toEqual([]);
   });
 });
