@@ -5,8 +5,8 @@ import type { Collection, Db } from 'mongodb';
  * un document par conversation, sous l'id que le front a tiré. Le service n'y range que le texte affiché ; jamais le
  * contexte de partition, les commandes, le cookie ni l'adresse électronique.
  *
- * Une conversation supprimée reste en pierre tombale (messages, titre et transcription retirés, `deletedAt`) : une
- * écriture en vol sur son id ne la recrée pas. Elle expire 30 jours après la suppression ; une conversation vivante,
+ * Une conversation vivante porte `live: true`. Supprimée, elle reste en pierre tombale (marqueur, messages, titre et
+ * transcription retirés, `deletedAt`) : une écriture en vol sur son id ne la recrée pas. Elle expire 30 jours après la suppression ; une conversation vivante,
  * 12 mois après `updatedAt`.
  */
 
@@ -41,6 +41,8 @@ export interface StoredConversation {
   requests: number;
   createdAt?: Date;
   updatedAt: Date;
+  /** Posé à la création (égalité du filtre recopiée par l'upsert), retiré à la suppression : l'index partiel du plafond par compte ne porte que les vivantes. */
+  live?: true;
   deletedAt?: Date;
   messages: StoredMessage[];
 }
@@ -64,7 +66,7 @@ export interface AppendedMessages {
 
 const isDuplicateKey = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
 
-const LIVE = { deletedAt: { $exists: false } } as const;
+const LIVE = { live: true } as const;
 
 /** La première demande de l'écriture, coupée : le titre d'une conversation qui commence. */
 const titleOf = (messages: StoredMessage[]) => messages.find((message) => message.role === 'user')?.text.slice(0, TITLE_MAX) ?? '';
@@ -81,8 +83,10 @@ export class AssistantConversations {
     await this.conversations.createIndex({ updatedAt: 1 }, { expireAfterSeconds: CONVERSATION_TTL_S });
     // Index TTL : un document sans `deletedAt` (une conversation vivante) n'expire pas par celui-ci.
     await this.conversations.createIndex({ deletedAt: 1 }, { expireAfterSeconds: TOMBSTONE_TTL_S });
-    // Le plafond du compte trie ses conversations par date, toutes transcriptions ; la purge du compte lit le même préfixe.
-    await this.conversations.createIndex({ userId: 1, updatedAt: -1 });
+    // Le plafond du compte trie ses vivantes par date, toutes transcriptions. Partiel et avec `_id`, il répond sans lire un
+    // document (mongod 8.2.6, explain : 0 document lu contre un par conversation du compte, pierres tombales comprises).
+    // La purge du compte lit le préfixe `userId` du premier index, qui porte aussi les pierres tombales.
+    await this.conversations.createIndex({ userId: 1, updatedAt: -1, _id: 1 }, { partialFilterExpression: LIVE });
   }
 
   /** Les conversations vivantes de la transcription, la plus récente d'abord, sans leurs messages. */
@@ -174,7 +178,7 @@ export class AssistantConversations {
   private async bury(filter: { _id: string | { $in: string[] }; userId: string }, now: Date): Promise<void> {
     await this.conversations.updateMany({ ...filter, ...LIVE }, {
       $set: { messages: [], title: '', deletedAt: now, updatedAt: now },
-      $unset: { scoreId: true, createdAt: true },
+      $unset: { scoreId: true, createdAt: true, live: true },
     });
   }
 

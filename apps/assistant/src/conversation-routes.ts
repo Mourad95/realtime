@@ -44,6 +44,7 @@ export interface ConversationDeps {
   conversations: Pick<AssistantConversations, 'list' | 'read' | 'append' | 'remove' | 'markUndone'>;
   journal: Pick<AssistantJournal, 'undoneAmong'>;
   store: Pick<AssistantStore, 'writeThrottle'>;
+  logFailure: (what: string, error: unknown) => void;
   now: () => Date;
 }
 
@@ -92,10 +93,15 @@ export async function readConversation(deps: ConversationDeps, id: unknown, cook
 /**
  * Le signal d'annulation (`POST api/assistant/undone`) peut devancer l'écriture de l'échange : les deux partent du front
  * sans s'attendre. Une réponse rangée « appliquée » dont le journal sait déjà l'annulation passe alors en « Annulée ».
+ * L'échange est déjà rangé : un échec ici se journalise sans faire échouer la route, sinon le front le renverrait pour rien.
  */
 async function settleUndone(deps: ConversationDeps, userId: string, messages: StoredMessage[]): Promise<void> {
   const applied = messages.flatMap(({ role, requestId, result }) => (role === 'chopy' && requestId && result === 'applied' ? [requestId] : []));
-  for (const requestId of await deps.journal.undoneAmong(userId, applied)) await deps.conversations.markUndone(userId, requestId);
+  try {
+    for (const requestId of await deps.journal.undoneAmong(userId, applied)) await deps.conversations.markUndone(userId, requestId);
+  } catch (error) {
+    deps.logFailure(`annulation non reportée dans l'historique, utilisateur ${userId}`, error);
+  }
 }
 
 /** `POST api/assistant/conversations/:id/messages` : crée la conversation au premier échange, puis ajoute. */

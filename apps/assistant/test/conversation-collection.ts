@@ -70,7 +70,8 @@ export function conversationCollection() {
     createIndex: vi.fn<(keys: unknown, options?: unknown) => Promise<string>>(async () => 'ok'),
     find: (filter: Filter) => cursor(all(filter)),
     findOne: async (filter: Filter) => structuredClone(all(filter)[0] ?? null),
-    findOneAndUpdate: async (filter: Filter & { _id: string }, update: Update) => {
+    // Comme le pilote : `value` peut être nul, `updatedExisting` absent.
+    findOneAndUpdate: async (filter: Filter & { _id: string }, update: Update): Promise<{ value: Doc | null; lastErrorObject: { updatedExisting?: boolean } }> => {
       const found = docs.get(filter._id);
       if (found && !matches(found, filter)) throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
       // Comme Mongo, l'upsert recopie dans le document créé les égalités du filtre (pas les opérateurs).

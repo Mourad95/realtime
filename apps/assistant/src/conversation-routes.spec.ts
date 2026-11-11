@@ -17,8 +17,9 @@ function deps(who: IdentityResult = USER) {
   };
   const journal = { undoneAmong: vi.fn<ConversationDeps['journal']['undoneAmong']>(async () => []) };
   const store = { writeThrottle: vi.fn<ConversationDeps['store']['writeThrottle']>(async () => null) };
-  const all: ConversationDeps = { identify: vi.fn<ConversationDeps['identify']>(async () => who), conversations, journal, store, now: () => NOW };
-  return { all, conversations, journal, store };
+  const logFailure = vi.fn<ConversationDeps['logFailure']>();
+  const all: ConversationDeps = { identify: vi.fn<ConversationDeps['identify']>(async () => who), conversations, journal, store, logFailure, now: () => NOW };
+  return { all, conversations, journal, store, logFailure };
 }
 
 const message = (over: Record<string, unknown> = {}) => ({ id: MESSAGE_ID, role: 'user', text: 'tempo 90', at: '2026-11-11T10:00:00.000Z', surface: 'score', ...over });
@@ -112,6 +113,19 @@ describe('POST api/assistant/conversations/:id/messages', () => {
     conversations.append.mockResolvedValueOnce({ kind: 'taken' });
     await appendMessages(all, ID, exchange(), 'c');
     expect(journal.undoneAmong).not.toHaveBeenCalled();
+  });
+
+  it('échec du report d’annulation : l’échange rangé rend quand même 200, l’échec se journalise', async () => {
+    const { all, conversations, journal, logFailure } = deps();
+    const failure = new Error('mongo down');
+    journal.undoneAmong.mockRejectedValueOnce(failure);
+    const answer = message({ id: '6b5c4d3e-2f1a-4b0c-9d8e-7f6a5b4c3d2e', role: 'chopy', text: 'Fait.', requestId: REQUEST_ID, result: 'applied' });
+    expect(await appendMessages(all, ID, exchange({ messages: [message(), answer] }), 'c')).toEqual({ status: 200, body: { requests: 2, updatedAt: NOW } });
+    expect(logFailure).toHaveBeenCalledWith("annulation non reportée dans l'historique, utilisateur u1", failure);
+    journal.undoneAmong.mockResolvedValueOnce([REQUEST_ID]);
+    conversations.markUndone.mockRejectedValueOnce(failure);
+    expect(await appendMessages(all, ID, exchange({ messages: [message(), answer] }), 'c')).toMatchObject({ status: 200 });
+    expect(logFailure).toHaveBeenCalledTimes(2);
   });
 
   it('le texte se coupe à 2000 caractères ; un champ inconnu ne se range pas', async () => {

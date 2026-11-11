@@ -27,7 +27,7 @@ describe('AssistantConversations', () => {
       [{ userId: 1, scoreId: 1, updatedAt: -1 }],
       [{ updatedAt: 1 }, { expireAfterSeconds: CONVERSATION_TTL_S }],
       [{ deletedAt: 1 }, { expireAfterSeconds: TOMBSTONE_TTL_S }],
-      [{ userId: 1, updatedAt: -1 }],
+      [{ userId: 1, updatedAt: -1, _id: 1 }, { partialFilterExpression: { live: true } }],
     ]);
     expect(CONVERSATION_TTL_S).toBe(365 * 24 * 3600);
     expect(TOMBSTONE_TTL_S).toBe(30 * 24 * 3600);
@@ -36,7 +36,7 @@ describe('AssistantConversations', () => {
   it('le premier échange crée la conversation : titre de la première demande, une demande, dates posées', async () => {
     const { conversations, collection } = setup();
     expect(await conversations.append('u1', exchange(ID, [user('tempo 90'), chopy('Fait.')]), NOW)).toEqual({ kind: 'appended', requests: 1, updatedAt: NOW });
-    expect(collection.docs.get(ID)).toMatchObject({ userId: 'u1', scoreId: 's1', title: 'tempo 90', requests: 1, createdAt: NOW, updatedAt: NOW });
+    expect(collection.docs.get(ID)).toMatchObject({ userId: 'u1', scoreId: 's1', live: true, title: 'tempo 90', requests: 1, createdAt: NOW, updatedAt: NOW });
     expect(await conversations.read('u1', ID)).toMatchObject({ scoreId: 's1', title: 'tempo 90', messages: [user('tempo 90'), chopy('Fait.')] });
   });
 
@@ -72,7 +72,7 @@ describe('AssistantConversations', () => {
       if (!crossed) {
         crossed = true;
         // L'autre onglet crée la conversation entre la lecture du filtre et l'insertion : celle-ci bute sur l'_id.
-        await upsert({ _id: ID, userId: 'u1', scoreId: 's1' }, { $push: { messages: { $each: [user('premier')], $slice: -MESSAGES_MAX } }, $inc: { requests: 1 }, $set: { updatedAt: NOW }, $setOnInsert: { title: 'premier', createdAt: NOW } });
+        await upsert({ _id: ID, userId: 'u1', scoreId: 's1', live: true }, { $push: { messages: { $each: [user('premier')], $slice: -MESSAGES_MAX } }, $inc: { requests: 1 }, $set: { updatedAt: NOW }, $setOnInsert: { title: 'premier', createdAt: NOW } });
         throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
       }
       return upsert(filter, update);
@@ -91,6 +91,13 @@ describe('AssistantConversations', () => {
     };
     expect(await conversations.append('u1', exchange(ID, [user('tempo 90')]), NOW)).toEqual({ kind: 'taken' });
     expect(attempts).toBe(3);
+    expect(collection.docs.size).toBe(0);
+  });
+
+  it('upsert sans document rendu (Mongo ne rend rien) : taken, sans plafond ni titre', async () => {
+    const { conversations, collection } = setup();
+    collection.findOneAndUpdate = async () => ({ value: null, lastErrorObject: {} });
+    expect(await conversations.append('u1', exchange(ID, [user('tempo 90')]), NOW)).toEqual({ kind: 'taken' });
     expect(collection.docs.size).toBe(0);
   });
 
@@ -129,6 +136,7 @@ describe('AssistantConversations', () => {
     expect(collection.docs.get(ID)).toMatchObject({ messages: [], title: '', deletedAt: later(1), updatedAt: later(1) });
     expect(collection.docs.get(ID)).not.toHaveProperty('scoreId');
     expect(collection.docs.get(ID)).not.toHaveProperty('createdAt');
+    expect(collection.docs.get(ID)).not.toHaveProperty('live');
     expect(await conversations.append('u1', exchange(ID, [user('encore')]), later(2))).toEqual({ kind: 'deleted' });
     expect(await conversations.append('u1', exchange(ID, [user('tempo 90'), chopy('Fait.')]), later(2))).toEqual({ kind: 'deleted' });
     expect(await conversations.read('u1', ID)).toBeNull();
