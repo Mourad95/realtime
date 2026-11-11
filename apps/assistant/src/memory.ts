@@ -10,7 +10,8 @@
 export const MEMORY_MAX = 6;
 /** Un résumé de modification : assez pour dire quoi et où, jamais les notes. */
 export const SUMMARY_MAX = 200;
-const TEXT_MAX = 24;
+/** Une valeur texte d'un réglage, dans un résumé. */
+export const TEXT_MAX = 24;
 /** Une entrée ancienne (demande, question ou réponse) : l'idée, pas le texte. */
 export const OLD_MAX = 160;
 

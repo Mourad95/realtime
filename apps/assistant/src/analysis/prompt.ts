@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Surface } from '../catalog/catalog';
-import { clip, head, isEdit, MEMORY_MAX, type MemoryEntry, OLD_MAX, summarize } from '../memory';
+import { clip, head, isEdit, MEMORY_MAX, type MemoryEntry, OLD_MAX, summarize, TEXT_MAX } from '../memory';
 import { fingerprint } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX } from '../say';
@@ -159,7 +159,7 @@ export const ANALYSIS_SCHEMA_AFTER_EDIT = closed({ reply: { anyOf: ANSWERS } });
 
 /** Un texte qui dépasse la borne d'un point de code. */
 const over = (max: number) => '~'.repeat(max + 1);
-const BOUNDS_EDIT = { command: 'transpose', target: { part: 1, measures: [2, 3, 7] }, params: { semitones: 2, label: over(24) } };
+const BOUNDS_EDIT = { command: 'transpose', target: { part: 1, measures: [2, 3, 7] }, params: { semitones: 2, label: over(TEXT_MAX) } };
 
 /**
  * Le tour repère des bornes : il dépasse chacune (fil de `MEMORY_MAX`, réponses récentes `ANALYSIS_HISTORY_MAX`, coupe

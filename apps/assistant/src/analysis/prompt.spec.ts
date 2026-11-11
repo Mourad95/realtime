@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analysisContextSchema, rollAnalysisContextSchema } from './analysis-context';
-import { isEdit, MEMORY_MAX, OLD_MAX } from '../memory';
+import { type EditEntry, isEdit, MEMORY_MAX, OLD_MAX, SUMMARY_MAX, summarize, TEXT_MAX } from '../memory';
 import { fingerprint } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX } from '../say';
@@ -58,7 +58,14 @@ describe('analysisInstructions', () => {
     expect(answers.at(-ANALYSIS_HISTORY_MAX)!.say.length).toBeGreaterThan(OLD_MAX);
     expect(answers.at(-1)!.say.length).toBeGreaterThan(SAY_MAX);
     expect(question.length).toBeGreaterThan(REQUEST_MAX);
-    expect(kept.some((entry) => isEdit(entry) && entry.commands.length > 0)).toBe(true);
+    // Le résumé que rend le tour coupe le libellé à TEXT_MAX et la ligne à SUMMARY_MAX, et lit la cible en plages : chacun date la version.
+    const edit = kept.find((entry) => isEdit(entry) && entry.commands.length > 0) as EditEntry;
+    const summary = summarize(edit.commands);
+    expect(summary).toContain('measures=2-3,7');
+    expect(summary).toContain(`label=${'~'.repeat(TEXT_MAX - 1)}…`);
+    expect(Array.from(summary)).toHaveLength(SUMMARY_MAX);
+    expect(summary.endsWith('…')).toBe(true);
+    expect(analysisTurn(VERSION_BOUNDS_TURN)).toContain(`you edited: ${summary}`);
     for (const surface of ['score', 'roll'] as const) expect(analysisVersionSource(surface)).toContain(analysisTurn(VERSION_BOUNDS_TURN));
   });
 
