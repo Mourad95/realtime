@@ -27,6 +27,9 @@ export type MemoryEntry = EditEntry | AnswerEntry;
 
 export const isEdit = (entry: MemoryEntry): entry is EditEntry => 'commands' in entry;
 
+/** Les `max` premiers points de code, sans marque : la borne d'une demande ou d'une question, comme celle du corps. */
+export const head = (text: string, max: number): string => Array.from(text).slice(0, max).join('');
+
 /** En points de code, comme les autres bornes du service : une coupe ne casse pas un emoji. */
 export function clip(text: string, max: number): string {
   const chars = Array.from(text);

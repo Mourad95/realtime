@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isEdit, MEMORY_MAX, recentEdits, summarize, SUMMARY_MAX } from './memory';
+import { head, isEdit, MEMORY_MAX, recentEdits, summarize, SUMMARY_MAX } from './memory';
 
 describe('summarize', () => {
   it('nomme la commande, sa cible et ses réglages simples, jamais les notes', () => {
@@ -37,5 +37,12 @@ describe('recentEdits', () => {
     expect(isEdit(edit)).toBe(true);
     expect(isEdit(answer)).toBe(false);
     expect(MEMORY_MAX).toBe(6);
+  });
+});
+
+describe('head', () => {
+  it('coupe en points de code, sans marque : un emoji reste entier', () => {
+    expect(head('音楽🎹abc', 3)).toBe('音楽🎹');
+    expect(head('court', 300)).toBe('court');
   });
 });

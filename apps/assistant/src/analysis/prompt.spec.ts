@@ -96,6 +96,9 @@ describe('analysisTurn', () => {
     expect(turn).not.toContain('q0');
     expect(turn).toContain('</history>\n<edited>\nLines "=> you edited:" in <history>');
     expect(turn).toContain('speak of them in the first person (I wrote, I added), never as the transcription');
+    // Une modification annulée à la main sort du fil (front) ; le rappel ne jure pas qu'elle est encore en place.
+    expect(turn).toContain('the notes above show the piece as it is now');
+    expect(turn).not.toContain('still applied');
     expect(turn.indexOf('</edited>')).toBeLessThan(turn.indexOf('<question>'));
   });
 

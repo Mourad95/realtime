@@ -20,6 +20,12 @@ describe('memorySchema', () => {
     expect(schema.safeParse([{ request: 'r' }]).success).toBe(false);
   });
 
+  it('une question vide ou blanche se refuse, comme la question du tour (`analyze.ts`)', () => {
+    expect(schema.safeParse([{ question: '   ', say: 's' }]).success).toBe(false);
+    expect(schema.safeParse([{ question: '', say: 's' }]).success).toBe(false);
+    expect(schema.parse([{ question: '  Qui ?  ', say: 's' }])).toEqual([{ question: 'Qui ?', say: 's' }]);
+  });
+
   it('borne le fil en octets : six écritures pleines ne passent pas, le corps reste sous sa limite', () => {
     const notes = 'x'.repeat(Math.floor(MEMORY_BYTES / 6));
     expect(schema.safeParse(Array.from({ length: 6 }, () => edit(notes))).success).toBe(false);

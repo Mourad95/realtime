@@ -47,7 +47,10 @@ export interface JournalEntry {
   conversationId?: string;
   /** Le tour aiguillé (`POST /assistant/route`) : l'aiguillage et ses profils partagent cet identifiant. */
   turnId?: string;
-  /** Les échanges précédents envoyés au modèle avec la demande. */
+  /**
+   * Les entrées de la mémoire commune envoyées avec la demande : modifications et réponses mêlées, six au plus, depuis
+   * le 2026-11-11 (`memory.ts`). Avant, deux au plus et d'une seule sorte (Édition : modifications ; Analyse : réponses).
+   */
   history: number;
   lang?: string;
   /** L'app de l'éditeur (`pianoconvert`, `scoreconvert`…). */

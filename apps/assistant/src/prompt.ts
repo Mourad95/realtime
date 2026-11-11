@@ -1,6 +1,6 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
-import { clip as cut, isEdit, lastAnswer, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
+import { clip as cut, head, isEdit, lastAnswer, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
 import { SAY_MAX } from './say';
 
 /**
@@ -241,8 +241,7 @@ export interface TurnInput {
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
-/** En caractères, comme la borne du corps : une coupe en unités UTF-16 casserait un emoji en deux. */
-const clip = (text: string) => Array.from(text).slice(0, REQUEST_MAX).join('');
+const clip = (text: string) => head(text, REQUEST_MAX);
 
 /**
  * La consigne propre à une relance de `runChopy`, posée dans <retry> seulement quand elle arrive. Mise dans les
@@ -305,22 +304,23 @@ function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): st
  * anciennes résumées ; la dernière réponse de l'analyste en entier, les autres coupées. Deux modifications seules se
  * rendent comme avant la mémoire commune : le banc de l'Édition ne bouge pas.
  */
-function historyLines(history: readonly MemoryEntry[]): string[] {
+function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean } {
   const kept = history.slice(-MEMORY_MAX);
   const recent = recentEdits(kept, HISTORY_MAX);
   const latest = lastAnswer(kept);
-  return kept.map((entry, index) => {
+  const lines = kept.map((entry, index) => {
     if (!isEdit(entry)) return `${clip(entry.question)} => you answered: ${cut(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
     return recent.has(index) ? `${clip(entry.request)} => ${JSON.stringify(entry.commands)}` : `${cut(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
   });
+  return { lines, answered: latest >= 0 };
 }
 
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
-  const lines = historyLines(history);
+  const { lines, answered } = historyLines(history);
   return [
     block(surface, context),
     ...(lines.length ? [block('history', lines.join('\n'))] : []),
-    ...(lastAnswer(history.slice(-MEMORY_MAX)) >= 0 ? [block('answered', ANSWER_HINT)] : []),
+    ...(answered ? [block('answered', ANSWER_HINT)] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
