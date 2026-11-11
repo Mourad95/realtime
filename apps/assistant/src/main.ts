@@ -6,10 +6,10 @@ import { AppModule } from './app.module';
 import { readConfig } from './config';
 
 /**
- * Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, historique ≤ 2 tours. Au plus long, une relance d'écriture
- * porte les notes lues au plafond (`NOTES_MAX`, `NOTES_ENTRIES`) et l'écriture refusée, jusqu'à `MAX_TOKENS` jetons de
- * sortie, comme chacun des deux tours d'historique ; le contexte aux bornes du schéma (64 parties aux noms de 200
- * caractères de trois octets) y ajoute près de 60 Kio : environ 198 Kio en tout (`main.spec.ts`, `largestBody`).
+ * Un corps borné (spec Chopy §5.1) : contexte ≤ 64 parties, mémoire commune ≤ 6 entrées et `MEMORY_BYTES` (72 Kio).
+ * Au plus long, une relance d'écriture porte les notes lues au plafond (`NOTES_MAX`, `NOTES_ENTRIES`) et l'écriture
+ * refusée, jusqu'à `MAX_TOKENS` jetons de sortie ; la mémoire pleine et le contexte aux bornes du schéma (64 parties aux
+ * noms de 200 caractères de trois octets) s'y ajoutent (`main.spec.ts`, `largestBody`).
  */
 export const BODY_LIMIT = 256 * 1024;
 

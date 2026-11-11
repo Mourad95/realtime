@@ -3,6 +3,7 @@ import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
 import type { Capability } from './pipeline';
 import type { Plan } from './store';
+import { ensureTtlIndex } from './ttl-index';
 
 /**
  * Le journal des tours de Chopy, de quoi comprendre ce que les utilisateurs demandent et ce que Chopy leur a rendu,
@@ -47,7 +48,10 @@ export interface JournalEntry {
   conversationId?: string;
   /** Le tour aiguillé (`POST /assistant/route`) : l'aiguillage et ses profils partagent cet identifiant. */
   turnId?: string;
-  /** Les échanges précédents envoyés au modèle avec la demande. */
+  /**
+   * Les entrées de la mémoire commune envoyées avec la demande : modifications et réponses mêlées, six au plus, depuis
+   * le 2026-11-11 (`memory.ts`). Avant, deux au plus et d'une seule sorte (Édition : modifications ; Analyse : réponses).
+   */
   history: number;
   lang?: string;
   /** L'app de l'éditeur (`pianoconvert`, `scoreconvert`…). */
@@ -133,7 +137,7 @@ export class AssistantJournal {
   }
 
   async ensureIndexes(): Promise<void> {
-    await this.entries.createIndex({ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S });
+    await ensureTtlIndex(this.entries, { at: 1 }, JOURNAL_TTL_S);
     await this.entries.createIndex({ userId: 1, at: -1 });
     await this.entries.createIndex({ userId: 1, requestId: 1, at: -1 });
     await this.entries.createIndex({ userId: 1, code: 1, hour: 1 }, { unique: true, partialFilterExpression: { hour: { $exists: true } } });
@@ -161,9 +165,27 @@ export class AssistantJournal {
     }
   }
 
+  /** Purge du compte supprimé : toutes ses lignes, refus avant le modèle compris (index `{ userId, at }`). */
+  async erase(userId: string): Promise<number> {
+    return (await this.entries.deleteMany({ userId })).deletedCount;
+  }
+
   /** Marque le dernier essai de cette demande qui a rendu des commandes : c'est lui que le front a appliqué ou annulé. */
   async mark(userId: string, requestId: string, field: 'appliedAt' | 'undoneAt', now: Date): Promise<void> {
     await this.entries.findOneAndUpdate({ userId, requestId, result: 'commands' }, { $set: { [field]: now } }, { sort: { at: -1 } });
+  }
+
+  /**
+   * Parmi ces demandes, celles dont le front a déjà signalé l'annulation (`undoneAt` sur un essai qui a rendu des
+   * commandes). L'historique s'en sert quand ce signal a devancé l'écriture de l'échange. Lu par l'index
+   * `{ userId, requestId, at }`.
+   */
+  async undoneAmong(userId: string, requestIds: string[]): Promise<string[]> {
+    if (!requestIds.length) return [];
+    const found = await this.entries
+      .find({ userId, requestId: { $in: requestIds }, result: 'commands', undoneAt: { $exists: true } }, { projection: { requestId: 1 } })
+      .toArray();
+    return [...new Set(found.map(({ requestId }) => requestId))];
   }
 
   /**

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../app.module';
 import { AssistantController, ASSISTANT, type ScoreAnalyzeHandler } from '../assistant.controller';
 import { BODY_LIMIT, buildApp } from '../main';
+import { MEMORY_MAX } from '../memory';
+import { MEMORY_BYTES } from '../memory-schema';
 import { SAY_MAX } from '../say';
 import { ANALYSIS_ENTRIES, ANALYSIS_NOTES_MAX } from './analysis-context';
 import { analyzeBodySchema } from './analyze';
@@ -26,11 +28,20 @@ function filled<T>(make: (text: string) => T, token: (index: number) => string):
   return Array.from({ length: ANALYSIS_ENTRIES }, () => make(`${tokens.join(' ')} …`));
 }
 
+/** La mémoire commune pleine : six entrées jusqu'à sa borne en octets, réponses entières et modifications. */
+function fullMemory() {
+  const answers = Array.from({ length: 3 }, () => ({ question: wide(300), say: wide(SAY_MAX) }));
+  const memory = (notes: number) => [...answers, ...Array.from({ length: MEMORY_MAX - answers.length }, () => ({ request: wide(300), commands: [{ command: 'write_notes', params: { bars: [{ measure: 1, notes: ascii(notes) }] } }] }))];
+  let notes = Math.floor(MEMORY_BYTES / MEMORY_MAX);
+  while (Buffer.byteLength(JSON.stringify(memory(notes))) > MEMORY_BYTES) notes -= 1;
+  return memory(notes);
+}
+
 const common = () => ({
   requestId: '00000000-0000-4000-8000-000000000000',
   turnId: '00000000-0000-4000-8000-000000000002',
   question: wide(300),
-  history: Array.from({ length: 2 }, () => ({ question: wide(300), say: wide(SAY_MAX) })),
+  history: fullMemory(),
   conversationId: '00000000-0000-4000-8000-000000000001',
   lang: 'zh-Hant',
   app: ascii(32),

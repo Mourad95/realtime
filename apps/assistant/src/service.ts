@@ -6,9 +6,11 @@ import { renderRollContext, rollContextSchema } from './context/roll-context';
 import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type ScoreEditReply } from './contract';
 import type { Identity } from './identity';
 import { aloneErrors, judge, type Judged } from './judge';
-import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
+import { memorySchema } from './memory-schema';
+import { composeTurn, instructionsFor, REQUEST_MAX } from './prompt';
 import { answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
 import { fail, identify, run, traced, type Admitted, type Answered, type EntryBase, type Failure, type Outcome as Outcome_, type Profile, type ServiceDeps, type Turn } from './pipeline';
+import type { AssistantConversations } from './conversations';
 import type { Quota } from './store';
 
 /**
@@ -57,7 +59,8 @@ const catalogVersion = z.string().regex(/^[0-9a-f]{8}$/);
 
 /** Les champs d'un tour, communs aux deux surfaces ; seules les commandes (leur cible) diffèrent. */
 const turnFields = <T extends z.ZodType>(commands: T) => ({
-  history: z.array(z.object({ request: z.string().max(2 * REQUEST_MAX).refine(fits), commands })).max(HISTORY_MAX),
+  /** La mémoire commune de la conversation (`memory-schema.ts`) : modifications de cette surface et réponses de l'analyste. */
+  history: memorySchema(commands),
   request: z.string().trim().min(1).max(2 * REQUEST_MAX).refine(fits),
   /** Porté par la demande et son nouvel essai : ils comptent une fois. */
   requestId: z.uuid(),
@@ -134,11 +137,17 @@ export async function applied(deps: ServiceDeps, raw: unknown, cookie: string | 
   return { status: 200, body: quota };
 }
 
-/** `POST /api/assistant/undone` : l'utilisateur a annulé la modification de cette demande. Pour le journal seulement : le forfait n'est pas rendu. */
-export async function undone(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<UndoneOutcome> {
+export type UndoneDeps = ServiceDeps & { conversations: Pick<AssistantConversations, 'markUndone'> };
+
+/**
+ * `POST /api/assistant/undone` : l'utilisateur a annulé la modification de cette demande. Le journal le note, la réponse
+ * de Chopy rangée dans l'historique passe en « Annulée » ; le forfait n'est pas rendu.
+ */
+export async function undone(deps: UndoneDeps, raw: unknown, cookie: string | undefined): Promise<UndoneOutcome> {
   const sent = await signal(deps, raw, cookie);
   if ('status' in sent) return sent;
   await mark(deps, sent, 'undoneAt');
+  await traced(deps, 'conversation non marquée', sent.identity.userId, deps.conversations.markUndone(sent.identity.userId, sent.requestId));
   return { status: 200, body: {} };
 }
 

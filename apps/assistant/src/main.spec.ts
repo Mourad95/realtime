@@ -2,16 +2,33 @@ import 'reflect-metadata';
 import { Logger, Module } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
-import { AssistantController, ASSISTANT, type AppliedHandler, type FeedbackHandler, type QuotaHandler, type RouteHandler, type ScoreAnalyzeHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
+import {
+  AssistantController,
+  ASSISTANT,
+  type AppendHandler,
+  type AppliedHandler,
+  type ConversationHandler,
+  type ConversationsHandler,
+  type EraseHandler,
+  type FeedbackHandler,
+  type QuotaHandler,
+  type RemoveHandler,
+  type RouteHandler,
+  type ScoreAnalyzeHandler,
+  type ScoreEditHandler,
+  type UndoneHandler,
+} from './assistant.controller';
 import { MAX_TOKENS } from './anthropic';
 import { NOTES_ENTRIES } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
+import { MEMORY_MAX } from './memory';
+import { MEMORY_BYTES } from './memory-schema';
 import { bodySchema } from './service';
 
 /**
  * Le plus gros corps valide : chaque champ à la borne du schéma, en caractères de trois octets là où le schéma compte des
- * caractères, notes lues au plafond, et une écriture de MAX_TOKENS jetons (4 caractères chacun) dans la relance comme
- * dans chacun des deux tours d'historique.
+ * caractères, notes lues au plafond, une écriture de MAX_TOKENS jetons (4 caractères chacun) dans la relance, et la
+ * mémoire commune à ses six entrées, remplie d'écritures jusqu'à sa borne en octets.
  */
 function largestBody() {
   const wide = (length: number) => '音'.repeat(length);
@@ -30,7 +47,10 @@ function largestBody() {
     selection: { notes: 1_000_000, fromMeasure: 10_000, toMeasure: 10_000, parts: Array(64).fill(64) },
     notes: Array.from({ length: NOTES_ENTRIES }, () => ({ measure: 10_000, part: 64, staff: 4, text: bar })),
   };
-  const history = Array.from({ length: 2 }, () => ({ request: wide(300), commands: write }));
+  const entries = (notes: number) => Array.from({ length: MEMORY_MAX }, () => ({ request: wide(300), commands: [{ ...write[0]!, params: { ...write[0]!.params, bars: [{ measure: 1, notes: ascii(notes) }] } }] }));
+  let notes = Math.floor(MEMORY_BYTES / MEMORY_MAX);
+  while (Buffer.byteLength(JSON.stringify(entries(notes))) > MEMORY_BYTES) notes -= 1;
+  const history = entries(notes);
   const journal = { conversationId: '00000000-0000-4000-8000-000000000001', lang: 'zh-Hant', app: ascii(32) };
   return { catalogVersion: '0123abcd', partKinds: Array(64).fill(ascii(32)), context, history, request: wide(300), requestId: '00000000-0000-4000-8000-000000000000', retry: { commands: write, error: 'write_refused_write_real_notes_that_fit_each_bar' }, ...journal };
 }
@@ -42,6 +62,12 @@ const undone = vi.fn<UndoneHandler>();
 const scoreAnalyze = vi.fn<ScoreAnalyzeHandler>();
 const route = vi.fn<RouteHandler>();
 const feedback = vi.fn<FeedbackHandler>();
+const conversations = vi.fn<ConversationsHandler>();
+const conversation = vi.fn<ConversationHandler>();
+const appendMessages = vi.fn<AppendHandler>();
+const removeConversation = vi.fn<RemoveHandler>();
+const erase = vi.fn<EraseHandler>();
+const historyHandlers = [conversations, conversation, appendMessages, removeConversation, erase];
 
 // Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
 class TestModule {}
@@ -49,7 +75,7 @@ Module({
   controllers: [AssistantController],
   providers: [
     { provide: CONFIG, useValue: { port: 0 } },
-    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route, feedback } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route, feedback, conversations, conversation, appendMessages, removeConversation, erase } },
   ],
 })(TestModule);
 
@@ -63,6 +89,7 @@ afterEach(() => {
   scoreAnalyze.mockReset();
   route.mockReset();
   feedback.mockReset();
+  for (const handler of historyHandlers) handler.mockReset();
 });
 
 describe('application', () => {
@@ -145,6 +172,64 @@ describe('application', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ recorded: true });
     expect(feedback).toHaveBeenCalledWith({ requestId: 'r1', vote: 'up' }, 'token=abc');
+    await app.close();
+  });
+
+  it('GET conversations rend la liste du service, scoreId et cookie relayés', async () => {
+    conversations.mockResolvedValue({ status: 200, body: { conversations: [] } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'GET', url: '/api/assistant/conversations?scoreId=s1', headers: { cookie: 'token=abc' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ conversations: [] });
+    expect(conversations).toHaveBeenCalledWith('s1', 'token=abc');
+    await app.close();
+  });
+
+  it('GET conversations/:id rend le statut du service, id relayé', async () => {
+    conversation.mockResolvedValue({ status: 404, body: { error: 'not_found' } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'GET', url: '/api/assistant/conversations/c1', headers: { cookie: 'token=abc' } });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: 'not_found' });
+    expect(conversation).toHaveBeenCalledWith('c1', 'token=abc');
+    await app.close();
+  });
+
+  it('POST conversations/:id/messages rend 200 et le compte de demandes, corps relayé', async () => {
+    appendMessages.mockResolvedValue({ status: 200, body: { requests: 2, updatedAt: new Date('2026-11-11T10:00:00Z') } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/conversations/c1/messages', headers: { cookie: 'token=abc' }, payload: { scoreId: 's1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ requests: 2, updatedAt: '2026-11-11T10:00:00.000Z' });
+    expect(appendMessages).toHaveBeenCalledWith('c1', { scoreId: 's1' }, 'token=abc');
+    await app.close();
+  });
+
+  it('DELETE conversations/:id rend 204 sans corps ; un refus garde son statut', async () => {
+    removeConversation.mockResolvedValueOnce({ status: 204, body: undefined });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'DELETE', url: '/api/assistant/conversations/c1', headers: { cookie: 'token=abc' } });
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    expect(removeConversation).toHaveBeenCalledWith('c1', 'token=abc');
+    removeConversation.mockResolvedValueOnce({ status: 429, body: { error: 'rate_limited', resetsAt: '2026-11-11T11:00:00.000Z' } });
+    const refused = await app.inject({ method: 'DELETE', url: '/api/assistant/conversations/c1' });
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate_limited', resetsAt: '2026-11-11T11:00:00.000Z' });
+    await app.close();
+  });
+
+  it('POST internal/erase relaie le corps et l’en-tête x-internal-secret, et rend le statut du service', async () => {
+    erase.mockResolvedValueOnce({ status: 200, body: { removed: { conversations: 2, journal: 5, quota: 3 } } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/internal/erase', headers: { 'x-internal-secret': 'clef' }, payload: { userId: 'u1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ removed: { conversations: 2, journal: 5, quota: 3 } });
+    expect(erase).toHaveBeenCalledWith({ userId: 'u1' }, 'clef');
+    erase.mockResolvedValueOnce({ status: 401, body: { error: 'unauthenticated' } });
+    const refused = await app.inject({ method: 'POST', url: '/api/assistant/internal/erase', payload: { userId: 'u1' } });
+    expect(refused.statusCode).toBe(401);
+    expect(erase).toHaveBeenLastCalledWith({ userId: 'u1' }, undefined);
     await app.close();
   });
 
