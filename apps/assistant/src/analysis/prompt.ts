@@ -157,6 +157,37 @@ export const ANALYSIS_SCHEMA = closed({ reply: { anyOf: [...ANSWERS, closed({ re
  */
 export const ANALYSIS_SCHEMA_AFTER_EDIT = closed({ reply: { anyOf: ANSWERS } });
 
-/** La version des consignes, canari exclu : leur texte, la consigne d'après modification et les deux formats de sortie. */
-const version = (surface: Surface) => fingerprint([template(surface), AFTER_EDIT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n'));
+/** Un texte qui dépasse la borne d'un point de code. */
+const over = (max: number) => '~'.repeat(max + 1);
+const BOUNDS_EDIT = { command: 'transpose', target: { part: 1, measures: [2, 3, 7] }, params: { semitones: 2, label: over(24) } };
+
+/**
+ * Le tour repère des bornes : il dépasse chacune (fil de `MEMORY_MAX`, réponses récentes `ANALYSIS_HISTORY_MAX`, coupe
+ * `OLD_MAX` d'une réponse ancienne, `SAY_MAX`, `REQUEST_MAX`) et résume une vraie commande (`summarize`, plages, coupe
+ * des textes et du résumé). Une borne ou un résumé qui change de rendu change ainsi la version.
+ */
+export const VERSION_BOUNDS_TURN: AnalysisTurn = {
+  question: over(REQUEST_MAX),
+  history: [
+    { question: 'dropped', say: 'dropped' },
+    { request: 'dropped', commands: [] },
+    { question: 'old', say: over(OLD_MAX) },
+    { request: over(REQUEST_MAX), commands: [BOUNDS_EDIT, BOUNDS_EDIT, BOUNDS_EDIT, BOUNDS_EDIT] },
+    { question: 'older', say: over(OLD_MAX) },
+    { request: 'short', commands: [] },
+    { question: 'recent', say: over(OLD_MAX) },
+    { question: 'latest', say: over(SAY_MAX) },
+  ],
+};
+
+/**
+ * Ce que date la version, canari exclu : les consignes, deux tours rendus par `analysisTurn` sur des valeurs repères
+ * (l'un avec fil, langue et modification déjà faite, l'autre nu) et les deux formats de sortie. Tout texte fixe du tour
+ * (rappel de langue, libellés du fil, `<edited>`, `AFTER_EDIT`) y entre ainsi sans liste à tenir.
+ */
+export function analysisVersionSource(surface: Surface): string {
+  const full = analysisTurn({ question: '{{question}}', lang: '{{lang}}', afterEdit: true, history: [{ request: '{{request}}', commands: [] }, { question: '{{question}}', say: '{{say}}' }] });
+  return [template(surface), full, analysisTurn({ question: '{{question}}' }), analysisTurn(VERSION_BOUNDS_TURN), JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n');
+}
+const version = (surface: Surface) => fingerprint(analysisVersionSource(surface));
 export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: version('score'), roll: version('roll') };
