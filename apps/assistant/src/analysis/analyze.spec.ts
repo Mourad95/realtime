@@ -159,7 +159,7 @@ describe('scoreAnalyze', () => {
   it.each([
     ['sans turnId', { turnId: undefined }],
     ['une surface inconnue', { surface: 'tab' }],
-    ['un historique trop long', { history: [1, 2, 3].map(() => ({ question: 'q', say: 's' })) }],
+    ['un historique trop long', { history: [1, 2, 3, 4, 5, 6, 7].map(() => ({ question: 'q', say: 's' })) }],
     ['une question vide', { question: '   ' }],
     ['un contexte du roll sur la partition', { context: ROLL }],
   ])('refuse un corps invalide (%s), avant l’identité', async (_, over) => {
@@ -171,9 +171,11 @@ describe('scoreAnalyze', () => {
 
   it('passe l’historique et la langue au tour, hors cache', async () => {
     const { all, complete } = replying({ say: 'Oui.', bars: [] });
-    await scoreAnalyze(all, body({ history: [{ question: 'Et la main gauche ?', say: 'Elle tient la basse.' }], lang: 'fr' }), 'cookie');
+    const edit = { request: 'ajoute trois mesures', commands: [{ command: 'add_measures', target: { scope: 'all' }, params: { count: 3 } }] };
+    const reply = await scoreAnalyze(all, body({ history: [edit, { question: 'Et la main gauche ?', say: 'Elle tient la basse.' }], lang: 'fr' }), 'cookie');
+    expect(reply.status).toBe(200);
     const { turn, catalog } = complete.mock.calls[0]![0];
-    expect(turn).toContain('Et la main gauche ? => Elle tient la basse.');
+    expect(turn).toContain('ajoute trois mesures => you edited: add_measures scope=all count=3\nEt la main gauche ? => Elle tient la basse.');
     expect(turn).toContain('<lang>\nfr\n</lang>');
     expect(catalog).not.toContain('main gauche ?');
   });

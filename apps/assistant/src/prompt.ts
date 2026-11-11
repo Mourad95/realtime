@@ -1,5 +1,7 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
+import { clip as cut, isEdit, lastAnswer, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
+import { SAY_MAX } from './say';
 
 /**
  * La composition du prompt (spec Chopy §5.2), copiée de `hub/front`
@@ -230,7 +232,8 @@ export interface TurnInput {
   /** La partition (`<score>`) ou le piano roll (`<roll>`) ; absent, la partition. */
   surface?: Surface;
   context: string;
-  history: readonly { request: string; commands: readonly AssistantCommand[] }[];
+  /** La mémoire commune (`memory.ts`) : modifications appliquées et réponses de l'analyste, le plus ancien d'abord. */
+  history: readonly MemoryEntry[];
   request: string;
   retry?: { commands: readonly AssistantCommand[]; error: ErrorCode };
   /** L'aiguilleur a lu une modification et une question (`both`) : la question est proposée en puce après l'Édition, l'Analyse n'y répond que si elle est posée. */
@@ -289,11 +292,26 @@ function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): st
   return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
 }
 
+/**
+ * Les deux dernières modifications en entier (les suites « encore », « pareil à la basse » les rejouent), les plus
+ * anciennes résumées ; la dernière réponse de l'analyste en entier, les autres coupées. Deux modifications seules se
+ * rendent comme avant la mémoire commune : le banc de l'Édition ne bouge pas.
+ */
+function historyLines(history: readonly MemoryEntry[]): string[] {
+  const kept = history.slice(-MEMORY_MAX);
+  const recent = recentEdits(kept, HISTORY_MAX);
+  const latest = lastAnswer(kept);
+  return kept.map((entry, index) => {
+    if (!isEdit(entry)) return `${clip(entry.question)} => you answered: ${cut(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
+    return recent.has(index) ? `${clip(entry.request)} => ${JSON.stringify(entry.commands)}` : `${cut(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
+  });
+}
+
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
-  const kept = history.slice(-HISTORY_MAX);
+  const lines = historyLines(history);
   return [
     block(surface, context),
-    ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
+    ...(lines.length ? [block('history', lines.join('\n'))] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),

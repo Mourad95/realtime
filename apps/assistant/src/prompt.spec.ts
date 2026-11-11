@@ -11,7 +11,7 @@ describe('composeTurn', () => {
     expect(composeTurn({ context: 'title: X', history: [], request: 'tempo 90' })).toBe('<score>\ntitle: X\n</score>\n<request>\ntempo 90\n</request>');
   });
 
-  it('garde les deux derniers tours, coupe les demandes à 300, ajoute le nouvel essai', () => {
+  it('garde les deux dernières modifications en entier, résume les plus anciennes, coupe les demandes à 300, ajoute le nouvel essai', () => {
     const history = [
       { request: 'un', commands: [tempo] },
       { request: 'deux', commands: [tempo] },
@@ -21,7 +21,7 @@ describe('composeTurn', () => {
     expect(turn).toBe(
       [
         '<score>\nc\n</score>',
-        `<history>\ndeux => ${JSON.stringify([tempo])}\n${'x'.repeat(300)} => []\n</history>`,
+        `<history>\nun => set_tempo bpm=90\ndeux => ${JSON.stringify([tempo])}\n${'x'.repeat(300)} => []\n</history>`,
         `<retry>\n${JSON.stringify([tempo])} => out_of_range\n</retry>`,
         `<request>\n${'y'.repeat(300)}\n</request>`,
       ].join('\n'),
@@ -74,6 +74,25 @@ describe('composeTurn', () => {
     expect(composeTurn({ context: 'title: X', history: [], request: 'tempo 90' })).toBe('<score>\ntitle: X\n</score>\n<request>\ntempo 90\n</request>');
     expect(INSTRUCTIONS).not.toContain(MIXED_HINT.slice(0, 40));
     expect(ROLL_INSTRUCTIONS).not.toContain(MIXED_HINT.slice(0, 40));
+  });
+
+  it('mémoire commune : les réponses de l’analyste, la dernière en entier, six entrées au plus', () => {
+    const answer = (n: number, say = `r${n}`) => ({ question: `q${n}`, say });
+    const history = [answer(0), { request: 'vieux', commands: [tempo] }, answer(1, 'a'.repeat(400)), { request: 'un', commands: [tempo] }, { request: 'deux', commands: [tempo] }, answer(2, 'b'.repeat(400)), answer(3, `Je propose de doubler la basse à l’octave. ${'c'.repeat(300)}`)];
+    const turn = composeTurn({ context: 'c', history, request: 'fais ce que tu viens de proposer' });
+    expect(turn).toContain(
+      [
+        '<history>',
+        'vieux => set_tempo bpm=90',
+        `q1 => you answered: ${'a'.repeat(159)}…`,
+        `un => ${JSON.stringify([tempo])}`,
+        `deux => ${JSON.stringify([tempo])}`,
+        `q2 => you answered: ${'b'.repeat(159)}…`,
+        `q3 => you answered: Je propose de doubler la basse à l’octave. ${'c'.repeat(300)}`,
+        '</history>',
+      ].join('\n'),
+    );
+    expect(turn).not.toContain('q0');
   });
 
   it('coupe en caractères : un emoji n’est jamais coupé en deux', () => {

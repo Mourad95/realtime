@@ -6,7 +6,8 @@ import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX, sayFault } from '../say';
 import { analysisContextSchema, rollAnalysisContextSchema, type AnalysisContext, type RollAnalysisContext } from './analysis-context';
 import { guardCode, guardFault, maskCanary } from './guard';
-import { ANALYSIS_HISTORY_MAX, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, analysisCatalog, analysisInstructions, analysisTurn, CANARY } from './prompt';
+import { looseCommands, memorySchema } from '../memory-schema';
+import { ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, analysisCatalog, analysisInstructions, analysisTurn, CANARY } from './prompt';
 
 /**
  * Le profil Analyse (spec 2026-11-10-chopy-analyse-musicale §4.1, D2, D5, D9) : une question sur la partition ou le
@@ -24,7 +25,8 @@ const common = {
   /** Le tour aiguillé (`POST /assistant/route`) ; sans aiguillage, le front en tire un. */
   turnId: z.uuid(),
   question: question(),
-  history: z.array(z.object({ question: question(), say: z.string().max(SAY_MAX) })).max(ANALYSIS_HISTORY_MAX).optional(),
+  /** La mémoire commune (`memory-schema.ts`) : les réponses et les modifications de Chopy, que l'Analyse résume. */
+  history: memorySchema(looseCommands).optional(),
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
   app: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),

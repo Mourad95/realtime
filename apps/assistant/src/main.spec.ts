@@ -6,12 +6,14 @@ import { AssistantController, ASSISTANT, type AppliedHandler, type FeedbackHandl
 import { MAX_TOKENS } from './anthropic';
 import { NOTES_ENTRIES } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
+import { MEMORY_MAX } from './memory';
+import { MEMORY_BYTES } from './memory-schema';
 import { bodySchema } from './service';
 
 /**
  * Le plus gros corps valide : chaque champ à la borne du schéma, en caractères de trois octets là où le schéma compte des
- * caractères, notes lues au plafond, et une écriture de MAX_TOKENS jetons (4 caractères chacun) dans la relance comme
- * dans chacun des deux tours d'historique.
+ * caractères, notes lues au plafond, une écriture de MAX_TOKENS jetons (4 caractères chacun) dans la relance, et la
+ * mémoire commune à ses six entrées, remplie d'écritures jusqu'à sa borne en octets.
  */
 function largestBody() {
   const wide = (length: number) => '音'.repeat(length);
@@ -30,7 +32,10 @@ function largestBody() {
     selection: { notes: 1_000_000, fromMeasure: 10_000, toMeasure: 10_000, parts: Array(64).fill(64) },
     notes: Array.from({ length: NOTES_ENTRIES }, () => ({ measure: 10_000, part: 64, staff: 4, text: bar })),
   };
-  const history = Array.from({ length: 2 }, () => ({ request: wide(300), commands: write }));
+  const entries = (notes: number) => Array.from({ length: MEMORY_MAX }, () => ({ request: wide(300), commands: [{ ...write[0]!, params: { ...write[0]!.params, bars: [{ measure: 1, notes: ascii(notes) }] } }] }));
+  let notes = Math.floor(MEMORY_BYTES / MEMORY_MAX);
+  while (Buffer.byteLength(JSON.stringify(entries(notes))) > MEMORY_BYTES) notes -= 1;
+  const history = entries(notes);
   const journal = { conversationId: '00000000-0000-4000-8000-000000000001', lang: 'zh-Hant', app: ascii(32) };
   return { catalogVersion: '0123abcd', partKinds: Array(64).fill(ascii(32)), context, history, request: wide(300), requestId: '00000000-0000-4000-8000-000000000000', retry: { commands: write, error: 'write_refused_write_real_notes_that_fit_each_bar' }, ...journal };
 }
