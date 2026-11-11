@@ -6,7 +6,7 @@ import { type EditEntry, isEdit, MEMORY_MAX, OLD_MAX, SUMMARY_MAX, summarize, TE
 import { fingerprint } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX } from '../say';
-import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, ANALYSIS_HISTORY_MAX, CANARY, LANGUAGE_REMINDER, VERSION_BOUNDS_TURN, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, EDITED_HINT, UNDONE_HINT, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, ANALYSIS_HISTORY_MAX, CANARY, LANGUAGE_REMINDER, VERSION_BOUNDS_TURN, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -36,8 +36,10 @@ describe('analysisInstructions', () => {
   });
 
   it('date tout texte fixe du tour : rappel de langue, libellés du fil, <edited>, consigne d après modification', () => {
-    const values = { question: 'QQ-question-QQ', lang: 'LL-lang-LL', request: 'RR-request-RR', say: 'SS-say-SS' };
-    const turn = analysisTurn({ question: values.question, lang: values.lang, afterEdit: true, history: [{ request: values.request, commands: [] }, { question: values.question, say: values.say }] });
+    const values = { question: 'QQ-question-QQ', lang: 'LL-lang-LL', request: 'RR-request-RR', undone: 'UU-undone-UU', say: 'SS-say-SS' };
+    const history = [{ request: values.request, commands: [] }, { request: values.undone, commands: [], undone: true as const }, { question: values.question, say: values.say }];
+    const turn = analysisTurn({ question: values.question, lang: values.lang, afterEdit: true, history });
+    expect(turn).toContain('you edited, since undone');
     const bare = analysisTurn({ question: values.question });
     const slots = (text: string) => Object.entries(values).reduce((out, [key, value]) => out.replaceAll(value, `{{${key}}}`), text);
     for (const surface of ['score', 'roll'] as const) {
@@ -140,6 +142,22 @@ describe('analysisTurn', () => {
     // Une note réécrite à la main ensuite n'est plus la sienne : la première personne vaut pour ce que les notes montrent encore.
     expect(turn).toContain('where the notes above still show them, are yours');
     expect(turn.indexOf('</edited>')).toBeLessThan(turn.indexOf('<question>'));
+  });
+
+  it('mémoire commune : une modification annulée reste dans le fil, dite annulée ; la réponse qui la proposait demeure', () => {
+    const proposed = { question: 'Quel tempo conseilles-tu ?', say: 'Je te propose 40 à la noire.' };
+    const tempo = { request: 'fais ce que tu viens de proposer', commands: [{ command: 'set_tempo', params: { bpm: 40 } }] };
+    const turn = analysisTurn({ question: 'As-tu modifié quelque chose ?', history: [proposed, { ...tempo, undone: true }] });
+    expect(turn).toContain(`<history>\nQuel tempo conseilles-tu ? => Je te propose 40 à la noire.\nfais ce que tu viens de proposer => you edited, since undone: set_tempo bpm=40\n</history>`);
+    expect(turn).toContain(`<edited>\n${EDITED_HINT} ${UNDONE_HINT}\n</edited>`);
+    expect(UNDONE_HINT).toContain('never take them back');
+    expect(UNDONE_HINT).toContain('never in other software');
+    // Sans annulation dans le fil, <edited> reste celui d'avant à l'octet près.
+    expect(analysisTurn({ question: 'q', history: [proposed, tempo] })).toContain(`<edited>\n${EDITED_HINT}\n</edited>`);
+    // Une modification annulée seule pose aussi <edited> : c'est elle qui fait dire « je l'ai faite, puis annulée ».
+    expect(analysisTurn({ question: 'q', history: [{ ...tempo, undone: true }] })).toContain('<edited>');
+    // La consigne fixe ne change pas : la garde du banc ne bouge pas.
+    for (const surface of ['score', 'roll'] as const) expect(analysisInstructions(surface)).not.toContain(UNDONE_HINT.slice(0, 40));
   });
 
   it('mémoire commune : sans modification dans les six dernières entrées, pas de consigne <edited>', () => {

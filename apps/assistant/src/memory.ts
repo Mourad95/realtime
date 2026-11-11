@@ -1,7 +1,8 @@
 /**
  * La mémoire commune d'une conversation (Édition et Analyse) : un fil ordonné, le plus ancien d'abord, de deux sortes
  * d'entrées. Une modification appliquée par Chopy (la demande et ses commandes, sans les notes écrites, que le front
- * retire) et une réponse de l'analyste (la question et sa réponse). Une modification annulée sort du fil (front).
+ * retire) et une réponse de l'analyste (la question et sa réponse). Une modification annulée reste dans le fil, marquée
+ * `undone` (front) : l'Analyse la dit annulée, l'Édition ne la lit pas (`liveMemory`).
  *
  * Chaque profil la rend à sa façon, dans le tour (jamais dans les consignes, mises en cache) : le détail pour les
  * entrées récentes, l'essentiel pour les plus anciennes, de sorte que six échanges coûtent à peine plus que deux.
@@ -19,6 +20,8 @@ export interface EditEntry {
   request: string;
   /** Les commandes de la surface (Édition) ou leur forme lâche (Analyse) : seules leur nom, cible et réglages se lisent. */
   commands: readonly { command: string; target?: object; params?: object }[];
+  /** Annulée depuis : la partition ne la montre plus. Sans cette trace, l'Analyse reniait la réponse qui l'avait proposée. */
+  undone?: true;
 }
 export interface AnswerEntry {
   question: string;
@@ -27,6 +30,9 @@ export interface AnswerEntry {
 export type MemoryEntry = EditEntry | AnswerEntry;
 
 export const isEdit = (entry: MemoryEntry): entry is EditEntry => 'commands' in entry;
+
+/** Le fil sans les modifications annulées : celui que lit l'Édition, comme avant que le front ne les garde. */
+export const liveMemory = <E extends MemoryEntry>(memory: readonly E[]): E[] => memory.filter((entry) => !isEdit(entry) || !entry.undone);
 
 /** Les `max` premiers points de code, sans marque : la borne d'une demande ou d'une question, comme celle du corps. */
 export const head = (text: string, max: number): string => Array.from(text).slice(0, max).join('');

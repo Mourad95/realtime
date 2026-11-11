@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { head, isEdit, MEMORY_MAX, recentEdits, summarize, SUMMARY_MAX } from './memory';
+import { head, isEdit, liveMemory, MEMORY_MAX, recentEdits, summarize, SUMMARY_MAX } from './memory';
 
 describe('summarize', () => {
   it('nomme la commande, sa cible et ses réglages simples, jamais les notes', () => {
@@ -44,5 +44,13 @@ describe('head', () => {
   it('coupe en points de code, sans marque : un emoji reste entier', () => {
     expect(head('音楽🎹abc', 3)).toBe('音楽🎹');
     expect(head('court', 300)).toBe('court');
+  });
+});
+
+describe('liveMemory', () => {
+  it('retire les modifications annulées, garde l’ordre, les réponses et les modifications en place', () => {
+    const kept = { request: 'a', commands: [] };
+    const answer = { question: 'q', say: 's' };
+    expect(liveMemory([kept, { request: 'b', commands: [], undone: true }, answer])).toEqual([kept, answer]);
   });
 });
