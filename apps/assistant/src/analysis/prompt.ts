@@ -157,6 +157,6 @@ export const ANALYSIS_SCHEMA = closed({ reply: { anyOf: [...ANSWERS, closed({ re
  */
 export const ANALYSIS_SCHEMA_AFTER_EDIT = closed({ reply: { anyOf: ANSWERS } });
 
-/** La version des consignes, canari exclu : leur texte, la consigne d'après modification et les deux formats de sortie. */
-const version = (surface: Surface) => fingerprint([template(surface), AFTER_EDIT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n'));
+/** La version des consignes, canari exclu : leur texte, les consignes posées au tour (après modification, `<edited>`) et les deux formats de sortie. */
+const version = (surface: Surface) => fingerprint([template(surface), AFTER_EDIT, EDITED_HINT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n'));
 export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: version('score'), roll: version('roll') };

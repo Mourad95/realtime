@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analysisContextSchema, rollAnalysisContextSchema } from './analysis-context';
-import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, CANARY, LANGUAGE_REMINDER, analysisCatalog, languageReminder, analysisInstructions, analysisTurn } from './prompt';
+import { fingerprint } from '../pipeline';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, CANARY, EDITED_HINT, LANGUAGE_REMINDER, analysisCatalog, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -29,6 +30,12 @@ describe('analysisInstructions', () => {
     expect(analysisInstructions('score', 'chopy-aaa')).not.toBe(analysisInstructions('score', 'chopy-bbb'));
     expect(ANALYSIS_PROMPT_VERSIONS.score).toMatch(/^[0-9a-f]{8}$/);
     expect(ANALYSIS_PROMPT_VERSIONS.score).not.toBe(ANALYSIS_PROMPT_VERSIONS.roll);
+  });
+
+  it('date aussi les consignes posées au tour : une retouche de <edited> change la version au journal', () => {
+    const parts = (surface: 'score' | 'roll') => [analysisInstructions(surface, '{{canary}}'), AFTER_EDIT, EDITED_HINT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)];
+    expect(ANALYSIS_PROMPT_VERSIONS.score).toBe(fingerprint(parts('score').join('\n')));
+    expect(ANALYSIS_PROMPT_VERSIONS.roll).toBe(fingerprint(parts('roll').join('\n')));
   });
 
   it('dit la hauteur réelle à la partition, les vélocités et l absence d armure au roll', () => {
