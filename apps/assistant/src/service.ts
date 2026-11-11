@@ -9,6 +9,7 @@ import { aloneErrors, judge, type Judged } from './judge';
 import { composeTurn, HISTORY_MAX, instructionsFor, REQUEST_MAX } from './prompt';
 import { answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
 import { fail, identify, run, traced, type Admitted, type Answered, type EntryBase, type Failure, type Outcome as Outcome_, type Profile, type ServiceDeps, type Turn } from './pipeline';
+import type { AssistantConversations } from './conversations';
 import type { Quota } from './store';
 
 /**
@@ -134,11 +135,17 @@ export async function applied(deps: ServiceDeps, raw: unknown, cookie: string | 
   return { status: 200, body: quota };
 }
 
-/** `POST /api/assistant/undone` : l'utilisateur a annulé la modification de cette demande. Pour le journal seulement : le forfait n'est pas rendu. */
-export async function undone(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<UndoneOutcome> {
+export type UndoneDeps = ServiceDeps & { conversations: Pick<AssistantConversations, 'markUndone'> };
+
+/**
+ * `POST /api/assistant/undone` : l'utilisateur a annulé la modification de cette demande. Le journal le note, la réponse
+ * de Chopy rangée dans l'historique passe en « Annulée » ; le forfait n'est pas rendu.
+ */
+export async function undone(deps: UndoneDeps, raw: unknown, cookie: string | undefined): Promise<UndoneOutcome> {
   const sent = await signal(deps, raw, cookie);
   if ('status' in sent) return sent;
   await mark(deps, sent, 'undoneAt');
+  await traced(deps, 'conversation non marquée', sent.identity.userId, deps.conversations.markUndone(sent.identity.userId, sent.requestId));
   return { status: 200, body: {} };
 }
 

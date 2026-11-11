@@ -167,6 +167,19 @@ export class AssistantJournal {
   }
 
   /**
+   * Parmi ces demandes, celles dont le front a déjà signalé l'annulation (`undoneAt` sur un essai qui a rendu des
+   * commandes). L'historique s'en sert quand ce signal a devancé l'écriture de l'échange. Lu par l'index
+   * `{ userId, requestId, at }`.
+   */
+  async undoneAmong(userId: string, requestIds: string[]): Promise<string[]> {
+    if (!requestIds.length) return [];
+    const found = await this.entries
+      .find({ userId, requestId: { $in: requestIds }, result: 'commands', undoneAt: { $exists: true } }, { projection: { requestId: 1 } })
+      .toArray();
+    return [...new Set(found.map(({ requestId }) => requestId))];
+  }
+
+  /**
    * L'avis de l'utilisateur sur sa demande : posé sur son dernier essai qui a appelé le modèle (un refus avant lui n'a
    * pas de réponse à juger), retiré par `null` en gardant l'heure du retrait. Rend `false` quand aucun tour ne correspond.
    */
