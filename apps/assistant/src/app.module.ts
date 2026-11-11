@@ -5,6 +5,8 @@ import { anthropicClient, type ModelClient } from './anthropic';
 import { JournalArchive, scheduleArchive } from './archive';
 import { AssistantController, ASSISTANT, type AssistantHandlers } from './assistant.controller';
 import { readConfig, type AssistantConfig } from './config';
+import { appendMessages, type ConversationDeps, listConversations, readConversation, removeConversation } from './conversation-routes';
+import { AssistantConversations } from './conversations';
 import { withFallbackKey } from './fallback';
 import { type FeedJournal, withFeed } from './feed';
 import { feedback } from './feedback';
@@ -102,12 +104,24 @@ export function createModel(config: AssistantConfig, logger: Logger): ModelClien
   });
 }
 
+/** Les routes de l'historique des conversations (spec 2026-11-11-chopy-historique-conversations §4.2). */
+export function conversationHandlers(deps: ConversationDeps): Pick<AssistantHandlers, 'conversations' | 'conversation' | 'appendMessages' | 'removeConversation'> {
+  return {
+    conversations: (scoreId, cookie) => listConversations(deps, scoreId, cookie),
+    conversation: (id, cookie) => readConversation(deps, id, cookie),
+    appendMessages: (id, raw, cookie) => appendMessages(deps, id, raw, cookie),
+    removeConversation: (id, cookie) => removeConversation(deps, id, cookie),
+  };
+}
+
 export async function createAssistant(config: AssistantConfig, client: MongoClient): Promise<AssistantHandlers> {
   const db = client.db(config.db);
   const store = new AssistantStore(db);
   const journal = new AssistantJournal(db);
+  const conversations = new AssistantConversations(db);
   await store.ensureIndexes();
   await journal.ensureIndexes();
+  await conversations.ensureIndexes();
   const deps = {
     identify: identityClient(config.hubApiUrl),
     store,
@@ -124,10 +138,11 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie),
     quota: (cookie) => readQuota(deps, cookie),
     applied: (raw, cookie) => applied(deps, raw, cookie),
-    undone: (raw, cookie) => undone(deps, raw, cookie),
+    undone: (raw, cookie) => undone({ ...deps, conversations }, raw, cookie),
     scoreAnalyze: (raw, cookie) => scoreAnalyze(deps, raw, cookie),
     route: (raw, cookie) => scoreRoute(deps, raw, cookie),
     feedback: (raw, cookie) => feedback({ identify: deps.identify, journal, logFailure: deps.logFailure, now: deps.now }, raw, cookie),
+    ...conversationHandlers({ identify: deps.identify, conversations, journal, store, logFailure: deps.logFailure, now: deps.now }),
   };
 }
 

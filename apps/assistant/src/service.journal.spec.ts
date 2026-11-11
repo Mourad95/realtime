@@ -1,12 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { body, deps, NOW, QUOTA, REQUEST_ID } from '../test/service-deps';
 import { costUsd, ProviderError } from './anthropic';
-import { applied, scoreEdit, undone } from './service';
+import { applied, scoreEdit, undone, type UndoneDeps } from './service';
 
 const MODEL = 'claude-haiku-5-5';
 const USAGE = { input: 1, cacheRead: 0, cacheWrite: 0, output: 1 };
 
 const CONVERSATION = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
+
+/** Les dépendances de `undone` : celles du service et l'historique des conversations. */
+function undoneDeps(over: Parameters<typeof deps>[0] = {}) {
+  const made = deps(over);
+  const conversations = { markUndone: vi.fn<UndoneDeps['conversations']['markUndone']>(async () => undefined) };
+  return { ...made, conversations, all: { ...made.all, conversations } };
+}
 
 describe('journal des tours', () => {
   it('la conversation, la langue, l’app et l’historique envoyé accompagnent la demande', async () => {
@@ -119,20 +126,29 @@ describe('appliquée, annulée', () => {
     expect(all.logFailure).toHaveBeenCalledWith('tour non marqué, utilisateur u1', expect.any(Error));
   });
 
-  it('annulée : le tour est marqué, rien d’autre ne change', async () => {
-    const { all, store, journal } = deps();
+  it('annulée : le tour est marqué, la réponse de l’historique passe en « Annulée », le forfait ne bouge pas', async () => {
+    const { all, store, journal, conversations } = undoneDeps();
     expect(await undone(all, { requestId: REQUEST_ID }, 'c')).toEqual({ status: 200, body: {} });
     expect(journal.mark).toHaveBeenCalledWith('u1', REQUEST_ID, 'undoneAt', NOW);
+    expect(conversations.markUndone).toHaveBeenCalledWith('u1', REQUEST_ID);
     expect(store.settle).not.toHaveBeenCalled();
   });
 
+  it('annulée : un historique injoignable se journalise sans faire échouer la route', async () => {
+    const { all, conversations } = undoneDeps();
+    conversations.markUndone.mockRejectedValue(new Error('mongo'));
+    expect(await undone(all, { requestId: REQUEST_ID }, 'c')).toEqual({ status: 200, body: {} });
+    expect(all.logFailure).toHaveBeenCalledWith('conversation non marquée, utilisateur u1', expect.any(Error));
+  });
+
   it('annulée, refusée comme appliquée : corps invalide, anonyme, session de support', async () => {
-    const { all, journal } = deps();
+    const { all, journal, conversations } = undoneDeps();
     expect(await undone(all, { requestId: 'r1' }, 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
-    const anonymous = deps({ identify: async () => ({ kind: 'anonymous' }) });
+    const anonymous = undoneDeps({ identify: async () => ({ kind: 'anonymous' }) });
     expect(await undone(anonymous.all, { requestId: REQUEST_ID }, undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
-    const support = deps({ identify: async () => ({ kind: 'user', identity: { userId: 'u1', plan: 'free', support: true, renewsAt: null } }) });
+    const support = undoneDeps({ identify: async () => ({ kind: 'user', identity: { userId: 'u1', plan: 'free', support: true, renewsAt: null } }) });
     expect(await undone(support.all, { requestId: REQUEST_ID }, 'c')).toEqual({ status: 403, body: { error: 'support_session' } });
     for (const one of [journal, anonymous.journal, support.journal]) expect(one.mark).not.toHaveBeenCalled();
+    for (const one of [conversations, anonymous.conversations, support.conversations]) expect(one.markUndone).not.toHaveBeenCalled();
   });
 });
