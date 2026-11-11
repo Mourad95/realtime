@@ -124,7 +124,7 @@ describe('forme du payload Redis : piège du désérialiseur Nest sur `data`/`pa
     expect(health.statusCode).toBe(200);
     expect(health.json()).toEqual({
       status: 'ok',
-      redis: { status: 'connected', healthy: true },
+      redis: { status: 'connected', healthy: true, refusedChannels: [] },
       rejectedEvents: { 'conversion.step': 1 },
       snapshot: { ok: 0, failed: {} },
       sseStreams: { opened: 0, active: 0, resumeAttempts: 0 },

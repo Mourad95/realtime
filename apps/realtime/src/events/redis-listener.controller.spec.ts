@@ -75,6 +75,34 @@ describe('RedisListenerController', () => {
     expect(received).toEqual([{ userId: 'u1', name: 'updateUserCredits', data: { id: 'credits-1', credits: 42 } }]);
   });
 
+  // Export vidéo (spec 2026-11-11, §4.3) : le canal est déclaré dans le listener, dans l'union
+  // `DomainEvent.name` et dans l'ACL Redis du compte `realtime` (hub/api).
+  it('déverse video_export.progress, pour son seul destinataire', () => {
+    const svc = new EventsService();
+    const controller = new RedisListenerController(svc, new RejectionStats());
+    const mine = collect(svc, 'u1');
+    const others = collect(svc, 'u2');
+
+    controller.onVideoExportProgress({ userId: 'u1', exportId: 'e1', status: 'rendering', progress: 40 });
+
+    expect(mine).toEqual([
+      { userId: 'u1', name: 'videoExportProgress', data: { exportId: 'e1', status: 'rendering', progress: 40 } },
+    ]);
+    expect(others).toEqual([]);
+  });
+
+  it('ignore un video_export.progress sans userId et le compte comme rejet', () => {
+    const svc = new EventsService();
+    const rejections = new RejectionStats();
+    const controller = new RedisListenerController(svc, rejections);
+    const received = collect(svc, 'u1');
+
+    controller.onVideoExportProgress({ exportId: 'e1' });
+
+    expect(received).toEqual([]);
+    expect(rejections.snapshot()).toEqual({ 'video_export.progress': 1 });
+  });
+
   // Les phases Modal (séparation, AMT) sont le seul signal RÉEL disponible
   // pendant la transcription — jusqu'ici elles s'arrêtaient à l'observabilité
   // de hub/api, sans jamais atteindre le navigateur, qui extrapolait donc une
