@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -93,6 +93,22 @@ describe('composeTurn', () => {
       ].join('\n'),
     );
     expect(turn).not.toContain('q0');
+  });
+
+  it('une réponse de l’analyste dans le fil : <answered> juste après <history>, sur les deux surfaces ; sans réponse, le tour ne change pas', () => {
+    const answer = { question: 'Comment mieux entendre la basse ?', say: 'Coupe la batterie.' };
+    for (const surface of ['score', 'roll'] as const) {
+      for (const history of [[answer], [answer, { request: 'fais-le', commands: [tempo] }]]) {
+        const turn = composeTurn({ surface, context: 'c', history, request: 'vas-y' });
+        expect(turn).toContain(`</history>\n<answered>\n${ANSWER_HINT}\n</answered>\n<request>`);
+      }
+      expect(composeTurn({ surface, context: 'c', history: [{ request: 'x', commands: [tempo] }], request: 'encore' })).not.toContain('<answered>');
+      expect(composeTurn({ surface, context: 'c', history: [], request: 'y' })).not.toContain('<answered>');
+      const edits = Array.from({ length: 6 }, (_, n) => ({ request: `e${n}`, commands: [tempo] }));
+      expect(composeTurn({ surface, context: 'c', history: [answer, ...edits], request: 'encore' })).not.toContain('<answered>');
+    }
+    expect(INSTRUCTIONS).not.toContain(ANSWER_HINT.slice(0, 40));
+    expect(ROLL_INSTRUCTIONS).not.toContain(ANSWER_HINT.slice(0, 40));
   });
 
   it('coupe en caractères : un emoji n’est jamais coupé en deux', () => {

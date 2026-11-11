@@ -287,6 +287,14 @@ export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
 export const MIXED_HINT =
   'This request also asks a question about the music: another assistant answers it once your edit is applied. Do the edit part only, as if the question were absent; never refuse or clarify because of the question.';
 
+/**
+ * Posée dans <answered> quand le fil porte une réponse de l'analyste, comme <mixed> : la consigne fixe ne parle que des
+ * commandes de <history>, et sans ce rappel « hazlo » ou « ok, vas-y » après une proposition finissaient en clarify
+ * (banc multi-tours et banc du roll du 2026-11-11). Un tour sans réponse dans le fil ne change pas d'un octet.
+ */
+export const ANSWER_HINT =
+  'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
+
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
   const hint = (surface === 'roll' ? ROLL_RETRY_HINTS : RETRY_HINTS)[retry.error];
   return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
@@ -312,6 +320,7 @@ export function composeTurn({ surface = 'score', context, history, request, retr
   return [
     block(surface, context),
     ...(lines.length ? [block('history', lines.join('\n'))] : []),
+    ...(lastAnswer(history.slice(-MEMORY_MAX)) >= 0 ? [block('answered', ANSWER_HINT)] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
