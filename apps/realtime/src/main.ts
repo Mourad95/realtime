@@ -2,10 +2,10 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import { Transport } from '@nestjs/microservices';
 import { AppModule } from './app.module';
 import { RedisHealthService, RedisConnectionStatus } from './redis/redis-health.service';
 import { redisTlsOptions } from './redis/redis-tls';
+import { SafeServerRedis } from './redis/safe-server-redis';
 
 // Sans ces deux réglages, `ServerRedis` (NestJS, voir
 // node_modules/@nestjs/microservices/server/server-redis.js,
@@ -192,9 +192,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
   if (connectRedis) {
     // REDIS_HOST est garanti présent ici (garde remonté plus haut, avant
     // toute allocation de ressource).
+    // SafeServerRedis : un SUBSCRIBE refusé par l'ACL (NOPERM) est journalisé au
+    // lieu de tuer le processus (voir safe-server-redis.ts).
     const microservice = app.connectMicroservice({
-      transport: Transport.REDIS,
-      options: {
+      strategy: new SafeServerRedis({
         host: process.env.REDIS_HOST,
         port: Number(process.env.REDIS_PORT ?? 6379),
         // Utilisateur ACL dédié (hub/api scripts/redis-acl). Vide ou absent :
@@ -204,7 +205,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
         ...redisTls,
         retryAttempts: REDIS_RETRY_ATTEMPTS,
         retryDelay: REDIS_RETRY_DELAY_MS,
-      },
+      }),
     });
 
     // C2 (revue finale de branche) : `microservice.status` (ServerRedis,
