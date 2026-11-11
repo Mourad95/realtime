@@ -43,10 +43,11 @@ describe('analysisInstructions', () => {
     expect(text).toContain('refuse out_of_scope');
   });
 
-  it.each(['score', 'roll'] as const)('mémoire commune : les notes écrites à la demande sont les siennes, à la première personne (%s)', (surface) => {
+  it.each(['score', 'roll'] as const)('mémoire commune : la consigne fixe reste celle d avant, la mémoire se pose au tour (%s)', (surface) => {
     const text = analysisInstructions(surface);
-    expect(text).toContain('Notes written or changed by those edits are yours: speak of them in the first person');
-    expect(text).not.toContain('nothing is edited here');
+    expect(text).toContain('rewrite notes): nothing is edited here.');
+    expect(text).not.toContain('you edited');
+    expect(text).not.toContain('first person');
   });
 });
 
@@ -93,6 +94,16 @@ describe('analysisTurn', () => {
       ].join('\n'),
     );
     expect(turn).not.toContain('q0');
+    expect(turn).toContain('</history>\n<edited>\nLines "=> you edited:" in <history>');
+    expect(turn).toContain('speak of them in the first person (I wrote, I added), never as the transcription');
+    expect(turn.indexOf('</edited>')).toBeLessThan(turn.indexOf('<question>'));
+  });
+
+  it('mémoire commune : sans modification dans les six dernières entrées, pas de consigne <edited>', () => {
+    const old = { request: 'tempo 90', commands: [{ command: 'set_tempo', params: { bpm: 90 } }] };
+    const answers = [1, 2, 3, 4, 5, 6].map((n) => ({ question: `q${n}`, say: `r${n}` }));
+    expect(analysisTurn({ question: 'Et ensuite ?', history: [old, ...answers] })).not.toContain('<edited>');
+    expect(analysisTurn({ question: 'Et ensuite ?', history: [...answers.slice(1), old] })).toContain('<edited>');
   });
 
   it('coupe la question à 300 points de code, sans casser un emoji', () => {
