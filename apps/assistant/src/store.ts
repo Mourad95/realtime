@@ -45,6 +45,14 @@ interface Counter {
   _id: string;
   count: number;
   expiresAt: Date;
+  /**
+   * Sur le compteur d'une période : la dernière demande qu'elle a servie (réservation, livraison retenue ou règlement),
+   * pas un comptage définitif (une place rendue par `releaseSlot` le laisse), ni une demande refusée au forfait plein.
+   * Un règlement ne date que la période courante : celle qu'un renouvellement a close ou qu'un changement de plan a
+   * remplacée garde la date de sa dernière demande.
+   * Absent d'une période écrite avant ce champ.
+   */
+  lastAt?: Date;
   /** Empreinte de la demande, sur le compteur d'un `requestId` : jamais le texte. */
   digest?: string;
   /** Nouveaux essais gratuits pris par cette demande. */
@@ -139,13 +147,14 @@ export class AssistantStore {
    * s'il est épuisé. Une question dont la réponse part la garde (`settleOn: 'reply'`, `pipeline.ts`). Le filtre et l'incrément vont dans la même opération : deux demandes simultanées ne dépassent
    * pas la limite.
    * Au forfait plein, le filtre écarte le document et l'upsert bute sur la clé (E11000).
+   * Pose `lastAt` (`now`) sur la période : c'est la dernière demande qu'elle a servie.
    */
   async reserve(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Quota | null> {
     const { _id, end } = this.period(userId, renewsAt, now);
     try {
       const counter = await this.counters.findOneAndUpdate(
         { _id, count: { $lt: MONTHLY[plan] } },
-        { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(end.getTime() + MONTH_MS) } },
+        { $inc: { count: 1 }, $set: { lastAt: now }, $setOnInsert: { expiresAt: new Date(end.getTime() + MONTH_MS) } },
         { upsert: true, returnDocument: 'after' },
       );
       return counter && { plan, limit: MONTHLY[plan], used: counter.count, renewsAt: end.toISOString() };
@@ -155,7 +164,10 @@ export class AssistantStore {
     }
   }
 
-  /** Rend la place réservée : la demande ne comptera qu'une fois réglée (`settle`). */
+  /**
+   * Rend la place réservée : la demande ne comptera qu'une fois réglée (`settle`). Ne touche pas `lastAt` : rendre une
+   * place n'est pas une activité, et la réservation qu'elle annule l'a déjà posé (la demande a bien été servie).
+   */
   async releaseSlot(userId: string, renewsAt: string | null, now: Date): Promise<void> {
     await this.counters.updateOne({ _id: this.period(userId, renewsAt, now)._id, count: { $gt: 0 } }, { $inc: { count: -1 } });
   }
@@ -167,7 +179,7 @@ export class AssistantStore {
    * compte tout de suite (`true` : l'appelant garde la place réservée), et son règlement ne la recompte pas. Un client
    * qui ne règle jamais reçoit donc au plus deux forfaits par période, au lieu du débit (30/heure, 100/jour). Une
    * demande n'ouvre qu'une livraison : toute autre livraison sous le même `requestId`, réglée ou non, rend aussi `true`,
-   * même loin du forfait.
+   * même loin du forfait. L'ouverture de la période pose `lastAt` (`now`).
    */
   async remember({ userId, plan, renewsAt }: Account, turn: CountedTurn, now: Date): Promise<boolean> {
     const { _id, end } = this.period(userId, renewsAt, now);
@@ -185,7 +197,7 @@ export class AssistantStore {
     );
     // Deux livraisons du même identifiant en même temps : la seconde compte, sans marque, comme une nouvelle livraison.
     if (upsertedCount === 0) return true;
-    const opened = await this.counters.findOneAndUpdate({ _id }, { $inc: { open: 1 }, $setOnInsert: { count: 0, expiresAt: new Date(end.getTime() + MONTH_MS) } }, { upsert: true, returnDocument: 'after' });
+    const opened = await this.counters.findOneAndUpdate({ _id }, { $inc: { open: 1 }, $set: { lastAt: now }, $setOnInsert: { count: 0, expiresAt: new Date(end.getTime() + MONTH_MS) } }, { upsert: true, returnDocument: 'after' });
     const charged = (opened?.open ?? 1) > MONTHLY[plan];
     if (charged) await this.counters.updateOne(request, { $set: { charged: true } });
     return charged;
@@ -211,17 +223,17 @@ export class AssistantStore {
    * La modification d'une demande retenue s'est appliquée : elle compte, une seule fois, et sa livraison n'est plus
    * ouverte. Une demande déjà comptée à la livraison (`remember`) ne recompte pas. Un identifiant inconnu ou déjà
    * réglé ne compte rien. Sans filtre de limite : l'action est faite, deux onglets peuvent dépasser la limite, et
-   * `quota` borne l'affichage.
+   * `quota` borne l'affichage. Les écritures sur la période courante (fermeture de la livraison, comptage) posent `lastAt` (`now`).
    */
   async settle({ userId, plan, renewsAt }: Account, requestId: string, now: Date): Promise<Quota> {
     const request = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${requestId}`, count: { $lt: SETTLED } }, { $set: { count: SETTLED } }, { returnDocument: 'after' });
     if (request) {
-      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer.
-      if (request.period) await this.counters.updateOne({ _id: request.period, open: { $gt: 0 } }, { $inc: { open: -1 } });
-      if (!request.charged) {
-        const { _id, end } = this.period(userId, renewsAt, now);
-        await this.bump(_id, new Date(end.getTime() + MONTH_MS));
-      }
+      const { _id, end } = this.period(userId, renewsAt, now);
+      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer. Seule la période courante prend
+      // `lastAt` : une période close depuis (renouvellement entre la livraison et le règlement) ne se date pas après sa
+      // fin, et celle qu'un changement de plan a remplacée (fin encore future) ne passe pas pour active.
+      if (request.period) await this.counters.updateOne({ _id: request.period, open: { $gt: 0 } }, { $inc: { open: -1 }, ...(request.period === _id && { $set: { lastAt: now } }) });
+      if (!request.charged) await this.bump(_id, new Date(end.getTime() + MONTH_MS), now);
     }
     return this.quota(userId, plan, renewsAt, now);
   }
@@ -303,8 +315,9 @@ export class AssistantStore {
     return forgiven !== null;
   }
 
-  private async bump(_id: string, expiresAt: Date): Promise<Counter> {
-    const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, $setOnInsert: { expiresAt } }, { upsert: true, returnDocument: 'after' });
+  /** Compte une unité ; `lastAt` (compteurs de période seulement : pas les fenêtres du débit) date la demande. */
+  private async bump(_id: string, expiresAt: Date, lastAt?: Date): Promise<Counter> {
+    const counter = await this.counters.findOneAndUpdate({ _id }, { $inc: { count: 1 }, ...(lastAt && { $set: { lastAt } }), $setOnInsert: { expiresAt } }, { upsert: true, returnDocument: 'after' });
     return counter ?? { _id, count: 1, expiresAt };
   }
 

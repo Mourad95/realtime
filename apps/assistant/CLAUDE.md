@@ -123,7 +123,7 @@ Une place qui ne se rend pas, ou une demande qui ne se retient pas, laisse la r�
 ## Données
 
 Base propre (`ASSISTANT_DB`), jamais celle du HUB (`apps/assistant/src/store.ts`) :
-`assistant_quota` (compteur par période, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
+`assistant_quota` (compteur par période, `lastAt` : sa dernière demande comptée, absent des périodes anciennes, TTL fin + 30 jours ; dédup `requestId` 24 h), `assistant_budget` (un document par mois),
 `assistant_journal` (TTL 30 jours ; `capability` : la capacité du tour, absente pour
 l'Édition, qui ne l'écrit pas ; `promptVersion` : l'empreinte des consignes d'un profil sans
 catalogue (`fingerprint`, 8 caractères hexadécimaux), l'Édition se datant par
