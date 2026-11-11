@@ -97,6 +97,32 @@ describe('AssistantStore', () => {
     expect(await store.quota('autre', 'solo', RECHARGE, NOW)).toMatchObject({ used: 0 });
   });
 
+  it('lastAt : la période date sa dernière demande, le reste du document ne bouge pas', async () => {
+    const { store, assistant_quota } = setup();
+    const RECHARGE = '2026-11-18T09:30:00.000Z';
+    const id = `u:p:${RECHARGE}`;
+    await store.reserve('u', 'solo', RECHARGE, NOW);
+    const first = { ...assistant_quota.docs.get(id) };
+    expect(first).toMatchObject({ count: 1, lastAt: NOW });
+    const later = at('2026-11-06T08:00:00Z');
+    await store.reserve('u', 'solo', RECHARGE, later);
+    expect(assistant_quota.docs.get(id)).toEqual({ ...first, count: 2, lastAt: later });
+    // Rendre une place n'est pas une activité.
+    await store.releaseSlot('u', RECHARGE, at('2026-11-07T08:00:00Z'));
+    expect(assistant_quota.docs.get(id)).toMatchObject({ count: 1, lastAt: later });
+    // Livraison retenue puis règlement : chacun date la période.
+    const account = { userId: 'u', plan: 'solo' as const, renewsAt: RECHARGE };
+    const opened = at('2026-11-08T08:00:00Z');
+    await store.remember(account, turn('r1'), opened);
+    expect(assistant_quota.docs.get(id)).toMatchObject({ open: 1, lastAt: opened });
+    const settled = at('2026-11-09T08:00:00Z');
+    await store.settle(account, 'r1', settled);
+    expect(assistant_quota.docs.get(id)).toMatchObject({ lastAt: settled });
+    // Les fenêtres du débit n'ont pas de lastAt.
+    await store.throttle('u', NOW);
+    expect(assistant_quota.docs.get(`u:d:2026-11-05`)).not.toHaveProperty('lastAt');
+  });
+
   it('sans recharge (gratuit, essai, pause) : le 1er du mois (UTC)', async () => {
     expect(periodEnd(null, NOW)).toEqual(at('2026-12-01T00:00:00Z'));
     expect(periodEnd(null, at('2026-12-31T23:59:59Z'))).toEqual(at('2027-01-01T00:00:00Z'));
