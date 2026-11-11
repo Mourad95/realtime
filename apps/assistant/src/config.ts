@@ -18,6 +18,8 @@ const envSchema = z.object({
   SLACK_WEBHOOK_URL_ERROR: z.url(),
   /** Webhook du canal #chopy-messages : chaque tour y est posté (`feed.ts`). Absent, le fil est coupé. */
   SLACK_WEBHOOK_URL_CHOPY_MESSAGES: optional(z.url()),
+  /** Secret partagé avec le HUB pour la purge d'un compte supprimé (`erase.ts`), 32 caractères au moins. Absent, la route est fermée. */
+  ASSISTANT_ERASE_SECRET: optional(z.string().min(32)),
   ENV_TAG: z.enum(['PROD', 'PREPROD']),
   PORT: optional(z.coerce.number().int().positive()),
 });
@@ -32,6 +34,7 @@ export interface AssistantConfig {
   monthlyBudgetUsd: number;
   alertWebhook: string;
   feedWebhook?: string;
+  eraseSecret?: string;
   envTag: 'PROD' | 'PREPROD';
   port: number;
 }
@@ -57,6 +60,7 @@ export function readConfig(env: Record<string, string | undefined>): AssistantCo
     monthlyBudgetUsd: vars.ASSISTANT_MONTHLY_BUDGET_USD,
     alertWebhook: vars.SLACK_WEBHOOK_URL_ERROR,
     feedWebhook: vars.SLACK_WEBHOOK_URL_CHOPY_MESSAGES,
+    eraseSecret: vars.ASSISTANT_ERASE_SECRET,
     envTag: vars.ENV_TAG,
     port: vars.PORT ?? DEFAULT_PORT,
   };

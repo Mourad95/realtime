@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, 
 import type { ScoreAnalyzeReply } from './analysis/analyze';
 import type { Outcome as ReplyOutcome } from './pipeline';
 import type { AppendOutcome, ListOutcome, ReadOutcome, RemoveOutcome } from './conversation-routes';
+import type { EraseOutcome } from './erase';
 import type { RouteOutcome } from './route/route';
 import type { FeedbackOutcome } from './feedback';
 import type { Outcome, QuotaOutcome, UndoneOutcome } from './service';
@@ -19,6 +20,7 @@ export type ConversationsHandler = (scoreId: unknown, cookie: string | undefined
 export type ConversationHandler = (id: unknown, cookie: string | undefined) => Promise<ReadOutcome>;
 export type AppendHandler = (id: unknown, raw: unknown, cookie: string | undefined) => Promise<AppendOutcome>;
 export type RemoveHandler = (id: unknown, cookie: string | undefined) => Promise<RemoveOutcome>;
+export type EraseHandler = (raw: unknown, secret: unknown) => Promise<EraseOutcome>;
 export interface AssistantHandlers {
   scoreEdit: ScoreEditHandler;
   quota: QuotaHandler;
@@ -31,6 +33,7 @@ export interface AssistantHandlers {
   conversation: ConversationHandler;
   appendMessages: AppendHandler;
   removeConversation: RemoveHandler;
+  erase: EraseHandler;
 }
 
 /** Le sous-ensemble de la réponse Fastify dont la route a besoin. */
@@ -132,6 +135,15 @@ export class AssistantController {
   @Delete('api/assistant/conversations/:id')
   async removeConversation(@Param('id') id: string, @Headers('cookie') cookie: string | undefined, @Res({ passthrough: true }) reply: StatusReply): Promise<RemoveOutcome['body']> {
     const outcome = await this.handlers.removeConversation(id, cookie);
+    reply.status(outcome.status);
+    return outcome.body;
+  }
+
+  /** La purge d'un compte supprimé, appelée par le HUB seul : nginx la réserve à son réseau, le secret partagé la garde. */
+  @Post('api/assistant/internal/erase')
+  @HttpCode(200)
+  async erase(@Body() body: unknown, @Headers('x-internal-secret') secret: unknown, @Res({ passthrough: true }) reply: StatusReply): Promise<EraseOutcome['body']> {
+    const outcome = await this.handlers.erase(body, secret);
     reply.status(outcome.status);
     return outcome.body;
   }

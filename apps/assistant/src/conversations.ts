@@ -1,4 +1,5 @@
 import type { Collection, Db } from 'mongodb';
+import { ensureTtlIndex } from './ttl-index';
 
 /**
  * L'historique des conversations de Chopy, par transcription (spec 2026-11-11-chopy-historique-conversations §4.1) :
@@ -7,10 +8,10 @@ import type { Collection, Db } from 'mongodb';
  *
  * Une conversation vivante porte `live: true`. Supprimée, elle reste en pierre tombale (marqueur, messages, titre et
  * transcription retirés, `deletedAt`) : une écriture en vol sur son id ne la recrée pas. Elle expire 30 jours après la suppression ; une conversation vivante,
- * 12 mois après `updatedAt`.
+ * 30 jours après son dernier message (`updatedAt`), décision de Joris du 2026-11-11 pour borner le stockage.
  */
 
-export const CONVERSATION_TTL_S = 365 * 24 * 3600;
+export const CONVERSATION_TTL_S = 30 * 24 * 3600;
 /** Une pierre tombale n'arrête que les écritures en vol (réponse de Chopy, `keepalive` au rechargement) : 30 jours suffisent. */
 export const TOMBSTONE_TTL_S = 30 * 24 * 3600;
 export const MESSAGES_MAX = 200;
@@ -80,9 +81,10 @@ export class AssistantConversations {
 
   async ensureIndexes(): Promise<void> {
     await this.conversations.createIndex({ userId: 1, scoreId: 1, updatedAt: -1 });
-    await this.conversations.createIndex({ updatedAt: 1 }, { expireAfterSeconds: CONVERSATION_TTL_S });
+    // Posé à 365 jours avant le 2026-11-11 (préprod) : `ensureTtlIndex` le remet à la durée du code.
+    await ensureTtlIndex(this.conversations, { updatedAt: 1 }, CONVERSATION_TTL_S);
     // Index TTL : un document sans `deletedAt` (une conversation vivante) n'expire pas par celui-ci.
-    await this.conversations.createIndex({ deletedAt: 1 }, { expireAfterSeconds: TOMBSTONE_TTL_S });
+    await ensureTtlIndex(this.conversations, { deletedAt: 1 }, TOMBSTONE_TTL_S);
     // Le plafond du compte trie ses vivantes par date, toutes transcriptions. Partiel et avec `_id`, il répond sans lire un
     // document (mongod 8.2.6, explain : 0 document lu contre un par conversation du compte, pierres tombales comprises).
     // La purge du compte lit le préfixe `userId` du premier index, qui porte aussi les pierres tombales.
@@ -180,6 +182,11 @@ export class AssistantConversations {
       $set: { messages: [], title: '', deletedAt: now, updatedAt: now },
       $unset: { scoreId: true, createdAt: true, live: true },
     });
+  }
+
+  /** Purge du compte supprimé : toutes ses conversations, pierres tombales comprises (préfixe `userId` du premier index). */
+  async erase(userId: string): Promise<number> {
+    return (await this.conversations.deleteMany({ userId })).deletedCount;
   }
 
   /** La modification de cette demande est annulée : la réponse appliquée de Chopy qui la porte passe en « Annulée ». */

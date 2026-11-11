@@ -119,6 +119,9 @@ export function periodEnd(renewsAt: string | null, now: Date): Date {
   return renewsAt ? new Date(renewsAt) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 }
 
+/** Les clés de compteur du compte, toutes de la forme `${userId}:…` : ancrée au début, identifiant échappé. */
+export const quotaKeysOf = (userId: string): RegExp => new RegExp(`^${userId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`);
+
 export class AssistantStore {
   private readonly counters: Collection<Counter>;
   private readonly budgets: Collection<Budget>;
@@ -130,6 +133,15 @@ export class AssistantStore {
 
   async ensureIndexes(): Promise<void> {
     await this.counters.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  }
+
+  /**
+   * Purge du compte supprimé : ses compteurs de période, de demande et de blocage, tous nommés `${userId}:…`. Une
+   * expression ancrée au début se lit par l'index `_id` (manuel MongoDB, `$regex`, « Index Use »). Le budget du mois,
+   * global, reste.
+   */
+  async erase(userId: string): Promise<number> {
+    return (await this.counters.deleteMany({ _id: { $regex: quotaKeysOf(userId) } })).deletedCount;
   }
 
   /** La période porte le nom de sa fin : le HUB recharge, la date change, le compteur repart de zéro. */

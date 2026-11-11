@@ -3,6 +3,7 @@ import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
 import type { Capability } from './pipeline';
 import type { Plan } from './store';
+import { ensureTtlIndex } from './ttl-index';
 
 /**
  * Le journal des tours de Chopy, de quoi comprendre ce que les utilisateurs demandent et ce que Chopy leur a rendu,
@@ -136,7 +137,7 @@ export class AssistantJournal {
   }
 
   async ensureIndexes(): Promise<void> {
-    await this.entries.createIndex({ at: 1 }, { expireAfterSeconds: JOURNAL_TTL_S });
+    await ensureTtlIndex(this.entries, { at: 1 }, JOURNAL_TTL_S);
     await this.entries.createIndex({ userId: 1, at: -1 });
     await this.entries.createIndex({ userId: 1, requestId: 1, at: -1 });
     await this.entries.createIndex({ userId: 1, code: 1, hour: 1 }, { unique: true, partialFilterExpression: { hour: { $exists: true } } });
@@ -162,6 +163,11 @@ export class AssistantJournal {
       if ((error as { code?: unknown } | null)?.code !== 11000) throw error;
       await this.entries.updateOne(key, { $inc: { repeats: 1 } });
     }
+  }
+
+  /** Purge du compte supprimé : toutes ses lignes, refus avant le modèle compris (index `{ userId, at }`). */
+  async erase(userId: string): Promise<number> {
+    return (await this.entries.deleteMany({ userId })).deletedCount;
   }
 
   /** Marque le dernier essai de cette demande qui a rendu des commandes : c'est lui que le front a appliqué ou annulé. */

@@ -51,6 +51,8 @@ describe('câblage', () => {
       expect(await handlers.conversation('c1', undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.appendMessages('c1', {}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.removeConversation('c1', undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      // Sans ASSISTANT_ERASE_SECRET, la purge est fermée.
+      expect(await handlers.erase({ userId: 'u1' }, 'x'.repeat(64))).toEqual({ status: 503, body: { error: 'erase_unconfigured' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

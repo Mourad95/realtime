@@ -20,7 +20,7 @@ const chopy = (text: string, extra: Partial<StoredMessage> = {}): StoredMessage 
 const exchange = (id: string, messages: StoredMessage[], scoreId = 's1') => ({ id, scoreId, messages });
 
 describe('AssistantConversations', () => {
-  it('index : liste par transcription, 12 mois après le dernier message, pierres tombales 30 jours, plafond et purge du compte', async () => {
+  it('index : liste par transcription, 30 jours après le dernier message, pierres tombales 30 jours, plafond et purge du compte', async () => {
     const { conversations, collection } = setup();
     await conversations.ensureIndexes();
     expect(collection.createIndex.mock.calls).toEqual([
@@ -29,7 +29,7 @@ describe('AssistantConversations', () => {
       [{ deletedAt: 1 }, { expireAfterSeconds: TOMBSTONE_TTL_S }],
       [{ userId: 1, updatedAt: -1, _id: 1 }, { partialFilterExpression: { live: true } }],
     ]);
-    expect(CONVERSATION_TTL_S).toBe(365 * 24 * 3600);
+    expect(CONVERSATION_TTL_S).toBe(30 * 24 * 3600);
     expect(TOMBSTONE_TTL_S).toBe(30 * 24 * 3600);
   });
 

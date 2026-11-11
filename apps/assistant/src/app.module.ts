@@ -7,6 +7,7 @@ import { AssistantController, ASSISTANT, type AssistantHandlers } from './assist
 import { readConfig, type AssistantConfig } from './config';
 import { appendMessages, type ConversationDeps, listConversations, readConversation, removeConversation } from './conversation-routes';
 import { AssistantConversations } from './conversations';
+import { eraseAccount } from './erase';
 import { withFallbackKey } from './fallback';
 import { type FeedJournal, withFeed } from './feed';
 import { feedback } from './feedback';
@@ -143,6 +144,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     route: (raw, cookie) => scoreRoute(deps, raw, cookie),
     feedback: (raw, cookie) => feedback({ identify: deps.identify, journal, logFailure: deps.logFailure, now: deps.now }, raw, cookie),
     ...conversationHandlers({ identify: deps.identify, conversations, journal, store, logFailure: deps.logFailure, now: deps.now }),
+    erase: (raw, secret) => eraseAccount({ secret: config.eraseSecret, conversations, journal, store, logFailure: createFailureLog(new Logger('purge')) }, raw, secret),
   };
 }
 
