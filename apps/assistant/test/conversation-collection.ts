@@ -3,13 +3,20 @@ import { vi } from 'vitest';
 type Doc = Record<string, unknown> & { _id: string };
 type Filter = Record<string, unknown>;
 type Push = { $each: unknown[]; $slice: number };
-type Update = { $push?: Record<string, Push>; $inc?: Record<string, number>; $set?: Record<string, unknown>; $setOnInsert?: Record<string, unknown> };
+type Update = {
+  $push?: Record<string, Push>;
+  $inc?: Record<string, number>;
+  $set?: Record<string, unknown>;
+  $unset?: Record<string, unknown>;
+  $setOnInsert?: Record<string, unknown>;
+};
 type Options = { upsert?: boolean; includeResultMetadata?: boolean; arrayFilters?: Filter[] };
 
-/** Un critère de filtre sur une valeur : égalité, `$exists`, `$in`, `$elemMatch` (le sous-ensemble que lit `conversations.ts`). */
+/** Un critère de filtre sur une valeur : égalité, `$exists`, `$in`, `$elemMatch`, `$not` (le sous-ensemble que lit `conversations.ts`). */
 function test(value: unknown, want: unknown): boolean {
   if (!want || typeof want !== 'object' || want instanceof Date) return value === want;
-  const op = want as { $exists?: boolean; $in?: unknown[]; $elemMatch?: Filter };
+  const op = want as { $exists?: boolean; $in?: unknown[]; $elemMatch?: Filter; $not?: unknown };
+  if ('$not' in op) return !test(value, op.$not);
   if ('$exists' in op) return (value !== undefined) === op.$exists;
   if (op.$in) return op.$in.includes(value);
   return Array.isArray(value) && value.some((item) => matches(item as Doc, op.$elemMatch ?? {}));
@@ -24,7 +31,8 @@ function setFiltered(doc: Doc, path: string, value: unknown, arrayFilters: Filte
   for (const item of (doc[array] as Doc[] | undefined) ?? []) if (matches(item, wanted)) item[field] = value;
 }
 
-function apply(doc: Doc, { $push = {}, $inc = {}, $set = {} }: Update, arrayFilters: Filter[] = []) {
+function apply(doc: Doc, { $push = {}, $inc = {}, $set = {}, $unset = {} }: Update, arrayFilters: Filter[] = []) {
+  for (const key of Object.keys($unset)) delete doc[key];
   for (const [key, { $each, $slice }] of Object.entries($push)) doc[key] = [...((doc[key] as unknown[] | undefined) ?? []), ...$each].slice($slice);
   for (const [key, by] of Object.entries($inc)) doc[key] = ((doc[key] as number | undefined) ?? 0) + by;
   for (const [key, value] of Object.entries($set)) {

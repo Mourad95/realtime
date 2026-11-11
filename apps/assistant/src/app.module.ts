@@ -142,7 +142,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     scoreAnalyze: (raw, cookie) => scoreAnalyze(deps, raw, cookie),
     route: (raw, cookie) => scoreRoute(deps, raw, cookie),
     feedback: (raw, cookie) => feedback({ identify: deps.identify, journal, logFailure: deps.logFailure, now: deps.now }, raw, cookie),
-    ...conversationHandlers({ identify: deps.identify, conversations, store, now: deps.now }),
+    ...conversationHandlers({ identify: deps.identify, conversations, journal, store, now: deps.now }),
   };
 }
 

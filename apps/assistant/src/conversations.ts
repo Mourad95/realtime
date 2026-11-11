@@ -5,14 +5,21 @@ import type { Collection, Db } from 'mongodb';
  * un document par conversation, sous l'id que le front a tiré. Le service n'y range que le texte affiché ; jamais le
  * contexte de partition, les commandes, le cookie ni l'adresse électronique.
  *
- * Une conversation supprimée reste en pierre tombale (messages et titre vidés, `deletedAt`) : une écriture en vol sur
- * son id ne la recrée pas. Tout expire 12 mois après `updatedAt`, pierres tombales comprises.
+ * Une conversation supprimée reste en pierre tombale (messages, titre et transcription retirés, `deletedAt`) : une
+ * écriture en vol sur son id ne la recrée pas. Elle expire 30 jours après la suppression ; une conversation vivante,
+ * 12 mois après `updatedAt`.
  */
 
 export const CONVERSATION_TTL_S = 365 * 24 * 3600;
+/** Une pierre tombale n'arrête que les écritures en vol (réponse de Chopy, `keepalive` au rechargement) : 30 jours suffisent. */
+export const TOMBSTONE_TTL_S = 30 * 24 * 3600;
 export const MESSAGES_MAX = 200;
 export const LIVE_MAX = 30;
+/** Les conversations vivantes d'un compte, toutes transcriptions : `scoreId` est une chaîne libre, le plafond par transcription ne borne rien seul. */
+export const ACCOUNT_LIVE_MAX = 500;
 export const TITLE_MAX = 80;
+/** Un ajout qui bute sur son propre document (deux premiers ajouts croisés) se rejoue ; au-delà, refus. */
+const APPEND_ATTEMPTS = 3;
 
 export interface StoredMessage {
   id: string;
@@ -28,10 +35,11 @@ export interface StoredMessage {
 export interface StoredConversation {
   _id: string;
   userId: string;
-  scoreId: string;
+  /** Retiré de la pierre tombale, qui sort ainsi de la liste et du plafond de la transcription. */
+  scoreId?: string;
   title: string;
   requests: number;
-  createdAt: Date;
+  createdAt?: Date;
   updatedAt: Date;
   deletedAt?: Date;
   messages: StoredMessage[];
@@ -71,7 +79,10 @@ export class AssistantConversations {
   async ensureIndexes(): Promise<void> {
     await this.conversations.createIndex({ userId: 1, scoreId: 1, updatedAt: -1 });
     await this.conversations.createIndex({ updatedAt: 1 }, { expireAfterSeconds: CONVERSATION_TTL_S });
-    await this.conversations.createIndex({ userId: 1 });
+    // Index TTL : un document sans `deletedAt` (une conversation vivante) n'expire pas par celui-ci.
+    await this.conversations.createIndex({ deletedAt: 1 }, { expireAfterSeconds: TOMBSTONE_TTL_S });
+    // Le plafond du compte trie ses conversations par date, toutes transcriptions ; la purge du compte lit le même préfixe.
+    await this.conversations.createIndex({ userId: 1, updatedAt: -1 });
   }
 
   /** Les conversations vivantes de la transcription, la plus récente d'abord, sans leurs messages. */
@@ -91,13 +102,32 @@ export class AssistantConversations {
 
   /**
    * Ajoute les messages d'un échange, et crée la conversation au premier appel. Le filtre porte le compte, la
-   * transcription et l'absence de pierre tombale : un id pris ailleurs, ou supprimé, écarte le document et l'upsert bute
-   * sur la clé (E11000) ; la relecture dit lequel des deux. Les 200 derniers messages restent.
+   * transcription, l'absence de pierre tombale et l'absence des messages déjà rangés : un id pris ailleurs, supprimé, ou
+   * un échange déjà rangé écarte le document, et l'upsert bute sur la clé (E11000). La relecture dit lequel : refus,
+   * échange déjà là (rien à refaire), ou course avec un autre ajout du même compte (on rejoue ce qui manque).
    */
   async append(userId: string, { id, scoreId, messages }: AppendedMessages, now: Date): Promise<Appended> {
+    let pending = messages;
+    for (let attempt = 0; attempt < APPEND_ATTEMPTS; attempt++) {
+      const appended = await this.upsert(userId, { id, scoreId, messages: pending }, now);
+      if (appended) return appended;
+      const seen = await this.conversations.findOne({ _id: id }, { projection: { userId: 1, scoreId: 1, deletedAt: 1, requests: 1, updatedAt: 1, 'messages.id': 1 } });
+      if (!seen) continue;
+      if (seen.userId !== userId) return { kind: 'taken' };
+      if (seen.deletedAt) return { kind: 'deleted' };
+      if (seen.scoreId !== scoreId) return { kind: 'taken' };
+      const stored = new Set(seen.messages.map((message) => message.id));
+      pending = pending.filter((message) => !stored.has(message.id));
+      if (!pending.length) return { kind: 'appended', requests: seen.requests, updatedAt: seen.updatedAt };
+    }
+    return { kind: 'taken' };
+  }
+
+  /** Un essai d'ajout ; `null` quand l'upsert bute sur la clé. */
+  private async upsert(userId: string, { id, scoreId, messages }: AppendedMessages, now: Date): Promise<Appended | null> {
     try {
       const { value, lastErrorObject } = await this.conversations.findOneAndUpdate(
-        { _id: id, userId, scoreId, ...LIVE },
+        { _id: id, userId, scoreId, ...LIVE, messages: { $not: { $elemMatch: { id: { $in: messages.map((message) => message.id) } } } } },
         {
           $push: { messages: { $each: messages, $slice: -MESSAGES_MAX } },
           $inc: { requests: messages.filter((message) => message.role === 'user').length },
@@ -111,9 +141,8 @@ export class AssistantConversations {
       if (value.title === '') await this.entitle(userId, id, messages);
       return { kind: 'appended', requests: value.requests, updatedAt: value.updatedAt };
     } catch (error) {
-      if (!isDuplicateKey(error)) throw error;
-      const existing = await this.conversations.findOne({ _id: id }, { projection: { userId: 1, deletedAt: 1 } });
-      return existing?.userId === userId && existing.deletedAt ? { kind: 'deleted' } : { kind: 'taken' };
+      if (isDuplicateKey(error)) return null;
+      throw error;
     }
   }
 
@@ -123,10 +152,18 @@ export class AssistantConversations {
     if (title) await this.conversations.updateOne({ _id: id, userId, title: '' }, { $set: { title } });
   }
 
-  /** À la création de la 31e conversation vivante de la transcription, les moins récentes au-delà de 30 passent en pierre tombale. */
+  /**
+   * À la création d'une conversation, les moins récentes passent en pierre tombale : au-delà de 30 vivantes dans la
+   * transcription, puis au-delà de 500 dans le compte.
+   */
   private async trim(userId: string, scoreId: string, now: Date): Promise<void> {
-    const beyond = await this.conversations.find({ userId, scoreId, ...LIVE }, { projection: { _id: 1 } }).sort({ updatedAt: -1 }).skip(LIVE_MAX).toArray();
-    if (beyond.length) await this.bury({ _id: { $in: beyond.map(({ _id }) => _id) }, userId }, now);
+    await this.buryBeyond({ userId, scoreId }, LIVE_MAX, now);
+    await this.buryBeyond({ userId }, ACCOUNT_LIVE_MAX, now);
+  }
+
+  private async buryBeyond(filter: { userId: string; scoreId?: string }, keep: number, now: Date): Promise<void> {
+    const beyond = await this.conversations.find({ ...filter, ...LIVE }, { projection: { _id: 1 } }).sort({ updatedAt: -1 }).skip(keep).toArray();
+    if (beyond.length) await this.bury({ _id: { $in: beyond.map(({ _id }) => _id) }, userId: filter.userId }, now);
   }
 
   /** Supprime la conversation de ce compte : idempotent, une conversation absente ou déjà supprimée ne change rien. */
@@ -135,7 +172,10 @@ export class AssistantConversations {
   }
 
   private async bury(filter: { _id: string | { $in: string[] }; userId: string }, now: Date): Promise<void> {
-    await this.conversations.updateMany({ ...filter, ...LIVE }, { $set: { messages: [], title: '', deletedAt: now, updatedAt: now } });
+    await this.conversations.updateMany({ ...filter, ...LIVE }, {
+      $set: { messages: [], title: '', deletedAt: now, updatedAt: now },
+      $unset: { scoreId: true, createdAt: true },
+    });
   }
 
   /** La modification de cette demande est annulée : la réponse appliquée de Chopy qui la porte passe en « Annulée ». */

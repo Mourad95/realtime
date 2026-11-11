@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { AssistantConversations, ConversationSummary, StoredConversation } from './conversations';
+import type { AssistantConversations, ConversationSummary, StoredConversation, StoredMessage } from './conversations';
 import type { IdentityResult } from './identity';
+import type { AssistantJournal } from './journal';
 import type { AssistantStore } from './store';
 
 /**
@@ -40,7 +41,8 @@ export type RemoveOutcome = { status: 204; body: undefined } | ConversationFailu
 
 export interface ConversationDeps {
   identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  conversations: Pick<AssistantConversations, 'list' | 'read' | 'append' | 'remove'>;
+  conversations: Pick<AssistantConversations, 'list' | 'read' | 'append' | 'remove' | 'markUndone'>;
+  journal: Pick<AssistantJournal, 'undoneAmong'>;
   store: Pick<AssistantStore, 'writeThrottle'>;
   now: () => Date;
 }
@@ -87,6 +89,15 @@ export async function readConversation(deps: ConversationDeps, id: unknown, cook
   return { status: 200, body: { id: _id, scoreId, title, messages } };
 }
 
+/**
+ * Le signal d'annulation (`POST api/assistant/undone`) peut devancer l'écriture de l'échange : les deux partent du front
+ * sans s'attendre. Une réponse rangée « appliquée » dont le journal sait déjà l'annulation passe alors en « Annulée ».
+ */
+async function settleUndone(deps: ConversationDeps, userId: string, messages: StoredMessage[]): Promise<void> {
+  const applied = messages.flatMap(({ role, requestId, result }) => (role === 'chopy' && requestId && result === 'applied' ? [requestId] : []));
+  for (const requestId of await deps.journal.undoneAmong(userId, applied)) await deps.conversations.markUndone(userId, requestId);
+}
+
 /** `POST api/assistant/conversations/:id/messages` : crée la conversation au premier échange, puis ajoute. */
 export async function appendMessages(deps: ConversationDeps, id: unknown, raw: unknown, cookie: string | undefined): Promise<AppendOutcome> {
   const parsedId = idSchema.safeParse(id);
@@ -97,6 +108,7 @@ export async function appendMessages(deps: ConversationDeps, id: unknown, raw: u
   const appended = await deps.conversations.append(who.userId, { id: parsedId.data, ...parsed.data }, who.now);
   if (appended.kind === 'deleted') return failure(410, 'conversation_deleted');
   if (appended.kind === 'taken') return failure(409, 'conversation_taken');
+  await settleUndone(deps, who.userId, parsed.data.messages);
   return { status: 200, body: { requests: appended.requests, updatedAt: appended.updatedAt } };
 }
 

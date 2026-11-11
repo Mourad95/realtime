@@ -13,10 +13,12 @@ function deps(who: IdentityResult = USER) {
     read: vi.fn<ConversationDeps['conversations']['read']>(async () => ({ _id: ID, scoreId: 's1', title: 'tempo 90', messages: [] })),
     append: vi.fn<ConversationDeps['conversations']['append']>(async () => ({ kind: 'appended', requests: 2, updatedAt: NOW })),
     remove: vi.fn<ConversationDeps['conversations']['remove']>(async () => undefined),
+    markUndone: vi.fn<ConversationDeps['conversations']['markUndone']>(async () => undefined),
   };
+  const journal = { undoneAmong: vi.fn<ConversationDeps['journal']['undoneAmong']>(async () => []) };
   const store = { writeThrottle: vi.fn<ConversationDeps['store']['writeThrottle']>(async () => null) };
-  const all: ConversationDeps = { identify: vi.fn<ConversationDeps['identify']>(async () => who), conversations, store, now: () => NOW };
-  return { all, conversations, store };
+  const all: ConversationDeps = { identify: vi.fn<ConversationDeps['identify']>(async () => who), conversations, journal, store, now: () => NOW };
+  return { all, conversations, journal, store };
 }
 
 const message = (over: Record<string, unknown> = {}) => ({ id: MESSAGE_ID, role: 'user', text: 'tempo 90', at: '2026-11-11T10:00:00.000Z', surface: 'score', ...over });
@@ -88,6 +90,28 @@ describe('POST api/assistant/conversations/:id/messages', () => {
       { id: ID, scoreId: 's1', messages: [{ ...message(), at }, { ...answer, at }] },
       NOW,
     );
+  });
+
+  it('annulation arrivée avant l’échange : la réponse appliquée que le journal sait annulée passe en « Annulée »', async () => {
+    const { all, conversations, journal } = deps();
+    const other = '8d7e6f5a-4b3c-4d2e-9f1a-0b9c8d7e6f5a';
+    const answer = (id: string, requestId: string, result?: string) => message({ id, role: 'chopy', text: 'Fait.', requestId, ...(result ? { result } : {}) });
+    journal.undoneAmong.mockResolvedValue([REQUEST_ID]);
+    const messages = [message(), answer('6b5c4d3e-2f1a-4b0c-9d8e-7f6a5b4c3d2e', REQUEST_ID, 'applied'), answer('7c6d5e4f-3a2b-4c1d-8e9f-0a1b2c3d4e5f', other)];
+    expect(await appendMessages(all, ID, exchange({ messages }), 'c')).toMatchObject({ status: 200 });
+    expect(journal.undoneAmong).toHaveBeenCalledWith('u1', [REQUEST_ID]);
+    expect(conversations.markUndone.mock.calls).toEqual([['u1', REQUEST_ID]]);
+  });
+
+  it('sans réponse appliquée, aucune annulation à reporter ; un refus d’écriture ne lit pas le journal', async () => {
+    const { all, conversations, journal } = deps();
+    await appendMessages(all, ID, exchange(), 'c');
+    expect(journal.undoneAmong).toHaveBeenCalledWith('u1', []);
+    expect(conversations.markUndone).not.toHaveBeenCalled();
+    journal.undoneAmong.mockClear();
+    conversations.append.mockResolvedValueOnce({ kind: 'taken' });
+    await appendMessages(all, ID, exchange(), 'c');
+    expect(journal.undoneAmong).not.toHaveBeenCalled();
   });
 
   it('le texte se coupe à 2000 caractères ; un champ inconnu ne se range pas', async () => {

@@ -35,13 +35,22 @@ type UpdateOne = (
 /** Le journal en mémoire : insertion, index, et la mise à jour du plus récent des documents filtrés. */
 function memoryJournal() {
   const docs: Doc[] = [];
-  const matches = (doc: Doc, filter: Record<string, unknown>) =>
-    Object.entries(filter).every(([key, want]) => {
-      const value = doc[key as keyof Doc];
-      return want !== null && typeof want === 'object' && '$ne' in want ? value !== want.$ne : value === want;
-    });
+  const test = (value: unknown, want: unknown) => {
+    if (want === null || typeof want !== 'object') return value === want;
+    if ('$ne' in want) return value !== want.$ne;
+    if ('$in' in want) return (want.$in as unknown[]).includes(value);
+    return '$exists' in want && (value !== undefined) === want.$exists;
+  };
+  const matches = (doc: Doc, filter: Record<string, unknown>) => Object.entries(filter).every(([key, want]) => test(doc[key as keyof Doc], want));
   const collection = {
     createIndex: vi.fn<(keys: unknown, options?: unknown) => Promise<string>>(async () => 'ok'),
+    find: (filter: Record<string, unknown>, options: { projection: Record<string, 1> }) => ({
+      toArray: async () => {
+        expect(options.projection).toEqual({ requestId: 1 });
+        collection.lastFilter = filter;
+        return docs.filter((doc) => matches(doc, filter)).map(({ _id, requestId }) => ({ _id, requestId }));
+      },
+    }),
     insertOne: async (doc: JournalEntry) => {
       docs.push({ ...doc, _id: docs.length });
       return { acknowledged: true };
@@ -135,6 +144,20 @@ describe('AssistantJournal', () => {
       [undefined, undefined],
       [undefined, undefined],
     ]);
+  });
+
+  it('annulations déjà signalées : seulement les demandes de ce compte dont un essai à commandes porte undoneAt, sans doublon', async () => {
+    const { journal, collection } = memoryJournal();
+    await journal.record(entry({ requestId: 'r1', undoneAt: at('2026-11-05T10:01:00Z') }));
+    await journal.record(entry({ requestId: 'r1', at: at('2026-11-05T10:00:05Z'), undoneAt: at('2026-11-05T10:01:05Z') }));
+    await journal.record(entry({ requestId: 'r2' }));
+    await journal.record(entry({ requestId: 'r3', result: 'invalid', undoneAt: at('2026-11-05T10:01:00Z') }));
+    await journal.record(entry({ requestId: 'r4', userId: 'autre', undoneAt: at('2026-11-05T10:01:00Z') }));
+    expect(await journal.undoneAmong('u', ['r1', 'r2', 'r3', 'r4'])).toEqual(['r1']);
+    expect(collection.lastFilter).toEqual({ userId: 'u', requestId: { $in: ['r1', 'r2', 'r3', 'r4'] }, result: 'commands', undoneAt: { $exists: true } });
+    collection.lastFilter = undefined;
+    expect(await journal.undoneAmong('u', [])).toEqual([]);
+    expect(collection.lastFilter).toBeUndefined();
   });
 });
 

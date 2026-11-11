@@ -142,7 +142,14 @@ heure et par compte (`WRITE_HOUR_MAX`, `store.ts`, clé `<userId>:w:<heure>` d'`
 indépendante de la garde des demandes) → `429 rate_limited` avec `resetsAt`. Un texte au-delà
 de 2 000 caractères se coupe, un champ inconnu ne se range pas. `POST /api/assistant/undone`
 passe aussi la réponse appliquée de Chopy pour cette demande en `result: undone`
-(`markUndone`, erreur seulement tracée, comme le journal).
+(`markUndone`, erreur seulement tracée, comme le journal). Le front peut signaler
+l'annulation avant d'avoir rangé l'échange : à chaque ajout, les réponses `applied` dont le
+journal sait déjà l'annulation (`AssistantJournal.undoneAmong`) passent aussi en `undone`.
+
+Un ajout est idempotent : un message dont l'`id` est déjà rangé ne se range pas deux fois
+(renvoi après une réponse perdue), et seuls les nouveaux comptent dans `requests`. Deux
+premiers ajouts simultanés sur le même `id` : l'upsert perdant bute sur la clé (E11000),
+relit le document et réessaie, 3 essais au plus (`conversations.ts`).
 
 ## Données
 
@@ -165,7 +172,7 @@ Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`, `src/ar
 |---|---|---|
 | `assistant_journal` | Un document par appel au modèle : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front (`undoneAt` : défaite au moins une fois ; un rétablissement ne l'efface pas). Une demande refusée avant le modèle (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`) tient en un document par compte, raison et heure UTC (`hour`, index unique partiel) : la première demande et `repeats`, le nombre d'essais ; deux refus simultanés comptent tous deux (le perdant de l'upsert se rattrape sur le doublon). Un compte refusé en boucle écrit donc 5 documents par heure au plus. Texte brut, pour le support | 30 jours (TTL) |
 | `assistant_archive` | Un jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user` (pseudonyme HMAC-SHA256 stable), e-mails, numéros de téléphone (9 chiffres au moins, dont un groupe de deux : une suite de doigtés reste lisible) et liens du texte libre remplacés par `[email]`, `[tel]`, `[url]`, cherchés sur la forme compatible (NFKC) sans caractère invisible ni contrôle hors sauts de ligne : un lien coupé par un invisible ou écrit en pleine chasse se masque aussi. Sans rien à masquer, le texte reste tel qu'il est saisi, privé des invisibles qui ne composent pas un emoji. Au-delà de 8 Mio de JSON, le jour se découpe en parties (`<jour>/<lot>/<n>`), sous la limite de 16 Mo d'un document. Lecture par `JournalArchive.read(jour)` | 365 jours (TTL) |
-| `assistant_conversations` | Une conversation affichée de Chopy (`_id` UUID du front, `userId`, `scoreId`, `title` : la première demande coupée à 80 caractères, `requests`, `messages` : texte, rôle, date, surface, `requestId`, mesures, `result`). 200 messages au plus (les plus anciens tombent), 30 conversations vivantes par compte et transcription (la 31e envoie la moins récente en pierre tombale). Une suppression laisse une pierre tombale (`deletedAt`, messages et titre vidés) pour qu'une écriture en vol ne la recrée pas. Index `{userId, scoreId, updatedAt}`, `{userId}` (purge à la suppression du compte, route interne du lot R2, à faire) | 365 jours après le dernier message (TTL sur `updatedAt`) |
+| `assistant_conversations` | Une conversation affichée de Chopy (`_id` UUID du front, `userId`, `scoreId`, `title` : la première demande coupée à 80 caractères, `requests`, `messages` : texte, rôle, date, surface, `requestId`, mesures, `result`). 200 messages au plus (les plus anciens tombent), 30 conversations vivantes par compte et transcription, 500 par compte toutes transcriptions confondues (au-delà, la moins récente passe en pierre tombale). Une suppression laisse une pierre tombale (`deletedAt`, messages et titre vidés, `scoreId` et `createdAt` retirés) pour qu'une écriture en vol ne la recrée pas. Index `{userId, scoreId, updatedAt}`, `{userId, updatedAt}` (plafond par compte, purge à la suppression du compte : route interne du lot R2, à faire), TTL `{updatedAt}` et `{deletedAt}` | 365 jours après le dernier message (TTL sur `updatedAt`) ; une pierre tombale, 30 jours (TTL sur `deletedAt`) |
 | `assistant_meta` | Le sel du pseudonyme (`_id: pseudonym`), tiré une fois | sans limite |
 | `assistant_stats` | Les chiffres d'un jour actif (`_id` `AAAA-MM-JJ`) : demandes (`turns`, essais refusés compris), appels au modèle (`modelTurns`), utilisateurs, conversations, nouveaux essais, coût, latence et jetons (appels au modèle seuls), résultats, codes, commandes, langues, apps, forfaits, appliquées, annulées. Un mois se lit par `JournalArchive.month('AAAA-MM')`, somme de ses jours | sans limite |
 

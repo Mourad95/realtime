@@ -1,7 +1,7 @@
 import type { Db } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { conversationCollection } from '../test/conversation-collection';
-import { AssistantConversations, CONVERSATION_TTL_S, LIVE_MAX, MESSAGES_MAX, type StoredMessage, TITLE_MAX } from './conversations';
+import { ACCOUNT_LIVE_MAX, AssistantConversations, CONVERSATION_TTL_S, LIVE_MAX, MESSAGES_MAX, type StoredMessage, TITLE_MAX, TOMBSTONE_TTL_S } from './conversations';
 
 function setup() {
   const collection = conversationCollection();
@@ -20,11 +20,17 @@ const chopy = (text: string, extra: Partial<StoredMessage> = {}): StoredMessage 
 const exchange = (id: string, messages: StoredMessage[], scoreId = 's1') => ({ id, scoreId, messages });
 
 describe('AssistantConversations', () => {
-  it('index : liste par transcription, expiration 12 mois après le dernier message, purge du compte', async () => {
+  it('index : liste par transcription, 12 mois après le dernier message, pierres tombales 30 jours, plafond et purge du compte', async () => {
     const { conversations, collection } = setup();
     await conversations.ensureIndexes();
-    expect(collection.createIndex.mock.calls).toEqual([[{ userId: 1, scoreId: 1, updatedAt: -1 }], [{ updatedAt: 1 }, { expireAfterSeconds: CONVERSATION_TTL_S }], [{ userId: 1 }]]);
+    expect(collection.createIndex.mock.calls).toEqual([
+      [{ userId: 1, scoreId: 1, updatedAt: -1 }],
+      [{ updatedAt: 1 }, { expireAfterSeconds: CONVERSATION_TTL_S }],
+      [{ deletedAt: 1 }, { expireAfterSeconds: TOMBSTONE_TTL_S }],
+      [{ userId: 1, updatedAt: -1 }],
+    ]);
     expect(CONVERSATION_TTL_S).toBe(365 * 24 * 3600);
+    expect(TOMBSTONE_TTL_S).toBe(30 * 24 * 3600);
   });
 
   it('le premier échange crée la conversation : titre de la première demande, une demande, dates posées', async () => {
@@ -40,6 +46,52 @@ describe('AssistantConversations', () => {
     expect(await conversations.append('u1', exchange(ID, [user('transpose'), chopy('Transposé.')]), later(5))).toEqual({ kind: 'appended', requests: 2, updatedAt: later(5) });
     expect(collection.docs.get(ID)).toMatchObject({ title: 'tempo 90', createdAt: NOW, updatedAt: later(5) });
     expect(messagesOf(ID).map(({ text }) => text)).toEqual(['tempo 90', 'transpose', 'Transposé.']);
+  });
+
+  it('un échange renvoyé (réponse perdue, nouvel essai du front) ne se range pas deux fois ni ne recompte ses demandes', async () => {
+    const { conversations, collection, messagesOf } = setup();
+    await conversations.append('u1', exchange(ID, [user('tempo 90'), chopy('Fait.')]), NOW);
+    expect(await conversations.append('u1', exchange(ID, [user('tempo 90'), chopy('Fait.')]), later(1))).toEqual({ kind: 'appended', requests: 1, updatedAt: NOW });
+    expect(messagesOf(ID).map(({ id }) => id)).toEqual(['u-tempo 90', 'c-Fait.']);
+    expect(collection.docs.get(ID)).toMatchObject({ requests: 1, updatedAt: NOW });
+  });
+
+  it('un renvoi qui recoupe en partie l’historique : seuls les messages absents s’ajoutent', async () => {
+    const { conversations, collection, messagesOf } = setup();
+    await conversations.append('u1', exchange(ID, [user('tempo 90')]), NOW);
+    expect(await conversations.append('u1', exchange(ID, [user('tempo 90'), chopy('Fait.'), user('transpose')]), later(1))).toEqual({ kind: 'appended', requests: 2, updatedAt: later(1) });
+    expect(messagesOf(ID).map(({ text }) => text)).toEqual(['tempo 90', 'Fait.', 'transpose']);
+    expect(collection.docs.get(ID)?.requests).toBe(2);
+  });
+
+  it('deux premiers ajouts croisés du même compte : le perdant bute sur la clé, relit et range ses messages', async () => {
+    const { conversations, collection, messagesOf } = setup();
+    const upsert = collection.findOneAndUpdate;
+    let crossed = false;
+    collection.findOneAndUpdate = async (filter, update) => {
+      if (!crossed) {
+        crossed = true;
+        // L'autre onglet crée la conversation entre la lecture du filtre et l'insertion : celle-ci bute sur l'_id.
+        await upsert({ _id: ID, userId: 'u1', scoreId: 's1' }, { $push: { messages: { $each: [user('premier')], $slice: -MESSAGES_MAX } }, $inc: { requests: 1 }, $set: { updatedAt: NOW }, $setOnInsert: { title: 'premier', createdAt: NOW } });
+        throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
+      }
+      return upsert(filter, update);
+    };
+    expect(await conversations.append('u1', exchange(ID, [user('second'), chopy('Fait.')]), later(1))).toEqual({ kind: 'appended', requests: 2, updatedAt: later(1) });
+    expect(messagesOf(ID).map(({ text }) => text)).toEqual(['premier', 'second', 'Fait.']);
+    expect(collection.docs.get(ID)).toMatchObject({ title: 'premier', createdAt: NOW });
+  });
+
+  it('une clé qui bute sans fin (document introuvable à la relecture) : taken après trois essais, rien n’est écrit', async () => {
+    const { conversations, collection } = setup();
+    let attempts = 0;
+    collection.findOneAndUpdate = async () => {
+      attempts++;
+      throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
+    };
+    expect(await conversations.append('u1', exchange(ID, [user('tempo 90')]), NOW)).toEqual({ kind: 'taken' });
+    expect(attempts).toBe(3);
+    expect(collection.docs.size).toBe(0);
   });
 
   it('le titre se coupe à 80 caractères ; une conversation ouverte par Chopy seul le prend à la première demande', async () => {
@@ -75,7 +127,10 @@ describe('AssistantConversations', () => {
     await conversations.append('u1', exchange(ID, [user('tempo 90'), chopy('Fait.')]), NOW);
     await conversations.remove('u1', ID, later(1));
     expect(collection.docs.get(ID)).toMatchObject({ messages: [], title: '', deletedAt: later(1), updatedAt: later(1) });
+    expect(collection.docs.get(ID)).not.toHaveProperty('scoreId');
+    expect(collection.docs.get(ID)).not.toHaveProperty('createdAt');
     expect(await conversations.append('u1', exchange(ID, [user('encore')]), later(2))).toEqual({ kind: 'deleted' });
+    expect(await conversations.append('u1', exchange(ID, [user('tempo 90'), chopy('Fait.')]), later(2))).toEqual({ kind: 'deleted' });
     expect(await conversations.read('u1', ID)).toBeNull();
     expect(await conversations.list('u1', 's1')).toEqual([]);
   });
@@ -123,6 +178,20 @@ describe('AssistantConversations', () => {
     expect(collection.docs.get(id(1))).toMatchObject({ deletedAt: later(60), messages: [] });
     expect(await conversations.list('u1', 's1')).toHaveLength(LIVE_MAX);
     expect(collection.docs.get(id(99))).not.toHaveProperty('deletedAt');
+  });
+
+  it('au-delà de 500 conversations vivantes dans le compte, toutes transcriptions, la moins récente passe en pierre tombale', async () => {
+    const { conversations, collection } = setup();
+    expect(ACCOUNT_LIVE_MAX).toBe(500);
+    const id = (index: number) => `${String(index).padStart(8, '0')}-0000-4000-8000-000000000000`;
+    for (let index = 0; index < ACCOUNT_LIVE_MAX; index++) await conversations.append('u1', exchange(id(index), [user(`n${index}`)], `s${index}`), later(index));
+    await conversations.append('u2', exchange(id(9999), [user('autre compte')]), NOW);
+    expect([...collection.docs.values()].filter((doc) => !('deletedAt' in doc))).toHaveLength(ACCOUNT_LIVE_MAX + 1);
+    await conversations.append('u1', exchange(id(ACCOUNT_LIVE_MAX), [user('nouvelle')], 'neuve'), later(ACCOUNT_LIVE_MAX));
+    expect(collection.docs.get(id(0))).toMatchObject({ deletedAt: later(ACCOUNT_LIVE_MAX), messages: [] });
+    expect(collection.docs.get(id(0))).not.toHaveProperty('scoreId');
+    expect(collection.docs.get(id(1))).not.toHaveProperty('deletedAt');
+    expect(collection.docs.get(id(9999))).not.toHaveProperty('deletedAt');
   });
 
   it('annulée : seule la réponse appliquée de Chopy pour cette demande, chez ce compte, passe en « Annulée »', async () => {
