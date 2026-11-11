@@ -90,7 +90,7 @@ Le service refuse de démarrer sans `JWT_SECRET` ni `REDIS_HOST`
 - **Compte ACL dédié `realtime`**, limité à l'abonnement aux 6 canaux
   `conversion.step`, `conversion.phase`, `credits.updated`, `premium.changed`,
   `subscription.changed`, `video_export.progress` (`hub/api/scripts/redis-acl/rules.conf:16`), ce que le
-  listener souscrit (`redis-listener.controller.ts:15-52`).
+  listener souscrit (`redis-listener.controller.ts:15-63`).
 - **Snapshot** : appel `fetch` vers `SAILS_INTERNAL_URL` (défaut `http://api:1338`)
   en HTTP clair sur le réseau Docker, délai 2 s, jamais d'exception
   (`snapshot.client.ts:122,161-200`). Le secret circule donc non chiffré sur ce
@@ -100,7 +100,7 @@ Le service refuse de démarrer sans `JWT_SECRET` ni `REDIS_HOST`
 
 Aucune base, aucun stockage : le service relaie des événements en mémoire. Les
 événements portent des identifiants d'utilisateur et des états de conversion ou
-de crédits (`redis-listener.controller.ts:15-52`). Le `userId` est écrit dans les
+de crédits (`redis-listener.controller.ts:15-63`). Le `userId` est écrit dans les
 journaux en cas d'échec du snapshot (`snapshot.client.ts:189`).
 
 ## Dépendances

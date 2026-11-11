@@ -5,7 +5,7 @@ describe('RedisHealthService', () => {
   it("démarre 'unknown', considéré sain (mode connectRedis:false / avant le premier statut réel)", () => {
     const health = new RedisHealthService();
 
-    expect(health.snapshot()).toEqual({ status: 'unknown', healthy: true });
+    expect(health.snapshot()).toEqual({ status: 'unknown', healthy: true, refusedChannels: [] });
   });
 
   it("devient sain sur 'connected'", () => {
@@ -13,7 +13,7 @@ describe('RedisHealthService', () => {
 
     health.setStatus('connected');
 
-    expect(health.snapshot()).toEqual({ status: 'connected', healthy: true });
+    expect(health.snapshot()).toEqual({ status: 'connected', healthy: true, refusedChannels: [] });
   });
 
   // Contrefactuel (vérifié, cf. FINAL-fix-report.md) : `isHealthy()` retourné
@@ -25,7 +25,7 @@ describe('RedisHealthService', () => {
 
     health.setStatus(status);
 
-    expect(health.snapshot()).toEqual({ status, healthy: false });
+    expect(health.snapshot()).toEqual({ status, healthy: false, refusedChannels: [] });
   });
 
   it("unavailable$ n'émet PAS à l'état initial 'unknown' (aucun setStatus() encore appelé)", () => {
@@ -53,5 +53,18 @@ describe('RedisHealthService', () => {
     expect(count).toBe(1);
 
     sub.unsubscribe();
+  });
+});
+
+describe('RedisHealthService — canaux refusés', () => {
+  it('expose les canaux refusés sans dégrader healthy (redémarrer ne corrige pas une ACL)', () => {
+    const health = new RedisHealthService();
+    health.setStatus('connected');
+
+    health.setRefusedChannels(['video_export.progress']);
+
+    expect(health.snapshot()).toEqual({ status: 'connected', healthy: true, refusedChannels: ['video_export.progress'] });
+    health.setRefusedChannels([]);
+    expect(health.snapshot().refusedChannels).toEqual([]);
   });
 });

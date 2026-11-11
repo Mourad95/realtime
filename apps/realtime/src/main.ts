@@ -68,7 +68,7 @@ export function registerSseHeaders(app: { getHttpAdapter(): { getInstance(): Fas
 
 export interface BuildAppOptions {
   /**
-   * Active la connexion au microservice Redis (Transport.REDIS) au
+   * Active la connexion au microservice Redis (stratégie `SafeServerRedis`) au
    * démarrage. `true` par défaut : le service DOIT écouter Redis pour
    * remplir son rôle, donc `buildApp()` échoue bruyamment si `REDIS_HOST`
    * n'est pas configuré plutôt que de démarrer silencieusement sans rien
@@ -192,8 +192,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
   if (connectRedis) {
     // REDIS_HOST est garanti présent ici (garde remonté plus haut, avant
     // toute allocation de ressource).
-    // SafeServerRedis : un SUBSCRIBE refusé par l'ACL (NOPERM) est journalisé au
-    // lieu de tuer le processus (voir safe-server-redis.ts).
+    const redisHealth = app.get(RedisHealthService);
+    // SafeServerRedis : un SUBSCRIBE refusé par l'ACL (NOPERM) est journalisé,
+    // retenté et lisible sur /health au lieu de tuer le processus (voir safe-server-redis.ts).
     const microservice = app.connectMicroservice({
       strategy: new SafeServerRedis({
         host: process.env.REDIS_HOST,
@@ -205,7 +206,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
         ...redisTls,
         retryAttempts: REDIS_RETRY_ATTEMPTS,
         retryDelay: REDIS_RETRY_DELAY_MS,
-      }),
+      }, { onRefusedChange: (channels) => redisHealth.setRefusedChannels(channels) }),
     });
 
     // C2 (revue finale de branche) : `microservice.status` (ServerRedis,
@@ -216,7 +217,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
     // Souscrit AVANT `startAllMicroservices()` : `status` est un
     // ReplaySubject(1) côté NestJS, donc aucun événement n'est perdu même si
     // la connexion aboutit avant que cette ligne ne s'exécute.
-    const redisHealth = app.get(RedisHealthService);
     // `INestMicroservice.status` est typé `Observable<string>` côté Nest
     // (interface publique volontairement large, un microservice pouvant
     // utiliser n'importe quel transport) — le cast est sûr ici : ServerRedis
