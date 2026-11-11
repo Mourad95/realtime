@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analysisContextSchema, rollAnalysisContextSchema } from './analysis-context';
+import { isEdit, MEMORY_MAX, OLD_MAX } from '../memory';
 import { fingerprint } from '../pipeline';
-import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, CANARY, LANGUAGE_REMINDER, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
+import { REQUEST_MAX } from '../prompt';
+import { SAY_MAX } from '../say';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, ANALYSIS_HISTORY_MAX, CANARY, LANGUAGE_REMINDER, VERSION_BOUNDS_TURN, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -33,7 +36,7 @@ describe('analysisInstructions', () => {
   });
 
   it('date tout texte fixe du tour : rappel de langue, libellés du fil, <edited>, consigne d après modification', () => {
-    const values = { question: 'Quel accord ?', lang: 'fr', request: 'monte la mesure 3', say: 'Un do majeur.' };
+    const values = { question: 'QQ-question-QQ', lang: 'LL-lang-LL', request: 'RR-request-RR', say: 'SS-say-SS' };
     const turn = analysisTurn({ question: values.question, lang: values.lang, afterEdit: true, history: [{ request: values.request, commands: [] }, { question: values.question, say: values.say }] });
     const bare = analysisTurn({ question: values.question });
     const slots = (text: string) => Object.entries(values).reduce((out, [key, value]) => out.replaceAll(value, `{{${key}}}`), text);
@@ -42,6 +45,21 @@ describe('analysisInstructions', () => {
       for (const line of [...turn.split('\n'), ...bare.split('\n')]) expect(source).toContain(slots(line));
       expect(ANALYSIS_PROMPT_VERSIONS[surface]).toBe(fingerprint(source));
     }
+  });
+
+  it('date les bornes du fil : le tour repère les dépasse toutes et résume une vraie commande', () => {
+    const { question, history = [] } = VERSION_BOUNDS_TURN;
+    const kept = history.slice(-MEMORY_MAX);
+    const answers = kept.filter((entry) => !isEdit(entry)) as { say: string }[];
+    expect(history.length).toBeGreaterThan(MEMORY_MAX);
+    expect(answers.length).toBeGreaterThan(ANALYSIS_HISTORY_MAX);
+    // Toute réponse ancienne dépasse la coupe : la première qui sort des récentes change de rendu si ANALYSIS_HISTORY_MAX bouge.
+    for (const { say } of answers.slice(0, -ANALYSIS_HISTORY_MAX)) expect(say.length).toBeGreaterThan(OLD_MAX);
+    expect(answers.at(-ANALYSIS_HISTORY_MAX)!.say.length).toBeGreaterThan(OLD_MAX);
+    expect(answers.at(-1)!.say.length).toBeGreaterThan(SAY_MAX);
+    expect(question.length).toBeGreaterThan(REQUEST_MAX);
+    expect(kept.some((entry) => isEdit(entry) && entry.commands.length > 0)).toBe(true);
+    for (const surface of ['score', 'roll'] as const) expect(analysisVersionSource(surface)).toContain(analysisTurn(VERSION_BOUNDS_TURN));
   });
 
   it('dit la hauteur réelle à la partition, les vélocités et l absence d armure au roll', () => {
