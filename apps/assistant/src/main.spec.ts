@@ -2,7 +2,21 @@ import 'reflect-metadata';
 import { Logger, Module } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from './app.module';
-import { AssistantController, ASSISTANT, type AppliedHandler, type FeedbackHandler, type QuotaHandler, type RouteHandler, type ScoreAnalyzeHandler, type ScoreEditHandler, type UndoneHandler } from './assistant.controller';
+import {
+  AssistantController,
+  ASSISTANT,
+  type AppendHandler,
+  type AppliedHandler,
+  type ConversationHandler,
+  type ConversationsHandler,
+  type FeedbackHandler,
+  type QuotaHandler,
+  type RemoveHandler,
+  type RouteHandler,
+  type ScoreAnalyzeHandler,
+  type ScoreEditHandler,
+  type UndoneHandler,
+} from './assistant.controller';
 import { MAX_TOKENS } from './anthropic';
 import { NOTES_ENTRIES } from './context/context';
 import { BODY_LIMIT, bootstrap, buildApp } from './main';
@@ -42,6 +56,11 @@ const undone = vi.fn<UndoneHandler>();
 const scoreAnalyze = vi.fn<ScoreAnalyzeHandler>();
 const route = vi.fn<RouteHandler>();
 const feedback = vi.fn<FeedbackHandler>();
+const conversations = vi.fn<ConversationsHandler>();
+const conversation = vi.fn<ConversationHandler>();
+const appendMessages = vi.fn<AppendHandler>();
+const removeConversation = vi.fn<RemoveHandler>();
+const historyHandlers = [conversations, conversation, appendMessages, removeConversation];
 
 // Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
 class TestModule {}
@@ -49,7 +68,7 @@ Module({
   controllers: [AssistantController],
   providers: [
     { provide: CONFIG, useValue: { port: 0 } },
-    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route, feedback } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route, feedback, conversations, conversation, appendMessages, removeConversation } },
   ],
 })(TestModule);
 
@@ -63,6 +82,7 @@ afterEach(() => {
   scoreAnalyze.mockReset();
   route.mockReset();
   feedback.mockReset();
+  for (const handler of historyHandlers) handler.mockReset();
 });
 
 describe('application', () => {
@@ -145,6 +165,50 @@ describe('application', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ recorded: true });
     expect(feedback).toHaveBeenCalledWith({ requestId: 'r1', vote: 'up' }, 'token=abc');
+    await app.close();
+  });
+
+  it('GET conversations rend la liste du service, scoreId et cookie relayés', async () => {
+    conversations.mockResolvedValue({ status: 200, body: { conversations: [] } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'GET', url: '/api/assistant/conversations?scoreId=s1', headers: { cookie: 'token=abc' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ conversations: [] });
+    expect(conversations).toHaveBeenCalledWith('s1', 'token=abc');
+    await app.close();
+  });
+
+  it('GET conversations/:id rend le statut du service, id relayé', async () => {
+    conversation.mockResolvedValue({ status: 404, body: { error: 'not_found' } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'GET', url: '/api/assistant/conversations/c1', headers: { cookie: 'token=abc' } });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: 'not_found' });
+    expect(conversation).toHaveBeenCalledWith('c1', 'token=abc');
+    await app.close();
+  });
+
+  it('POST conversations/:id/messages rend 200 et le compte de demandes, corps relayé', async () => {
+    appendMessages.mockResolvedValue({ status: 200, body: { requests: 2, updatedAt: new Date('2026-11-11T10:00:00Z') } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/conversations/c1/messages', headers: { cookie: 'token=abc' }, payload: { scoreId: 's1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ requests: 2, updatedAt: '2026-11-11T10:00:00.000Z' });
+    expect(appendMessages).toHaveBeenCalledWith('c1', { scoreId: 's1' }, 'token=abc');
+    await app.close();
+  });
+
+  it('DELETE conversations/:id rend 204 sans corps ; un refus garde son statut', async () => {
+    removeConversation.mockResolvedValueOnce({ status: 204, body: undefined });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'DELETE', url: '/api/assistant/conversations/c1', headers: { cookie: 'token=abc' } });
+    expect(res.statusCode).toBe(204);
+    expect(res.body).toBe('');
+    expect(removeConversation).toHaveBeenCalledWith('c1', 'token=abc');
+    removeConversation.mockResolvedValueOnce({ status: 429, body: { error: 'rate_limited', resetsAt: '2026-11-11T11:00:00.000Z' } });
+    const refused = await app.inject({ method: 'DELETE', url: '/api/assistant/conversations/c1' });
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: 'rate_limited', resetsAt: '2026-11-11T11:00:00.000Z' });
     await app.close();
   });
 

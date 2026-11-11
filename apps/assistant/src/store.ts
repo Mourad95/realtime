@@ -18,6 +18,8 @@ export const MONTHLY = { free: 10, solo: 50, galaxy: 500, universe: 2000 } as co
  */
 export const HOUR_MAX = 60;
 export const DAY_MAX = 300;
+/** Les écritures de l'historique des conversations, par heure et par utilisateur (spec 2026-11-11-chopy-historique-conversations §4.2). */
+export const WRITE_HOUR_MAX = 600;
 /** Refus hors sujet dans l'heure qui bloquent le compte (Anthropic, « Mitigate jailbreaks » : répondre aux récidivistes). */
 export const OFFENSE_MAX = 5;
 export const BLOCK_MS = 3600_000;
@@ -286,6 +288,18 @@ export class AssistantStore {
       throw error;
     }
     return until;
+  }
+
+  /**
+   * Prend une place parmi les écritures de l'historique de l'heure (UTC). Au-delà de `WRITE_HOUR_MAX`, la place est
+   * rendue et la fin de l'heure rendue : l'écriture est refusée sans rien consommer.
+   */
+  async writeThrottle(userId: string, now: Date): Promise<Date | null> {
+    const _id = `${userId}:w:${isoHour(now)}`;
+    const counter = await this.bump(_id, new Date(now.getTime() + 2 * 3600_000));
+    if (counter.count <= WRITE_HOUR_MAX) return null;
+    await this.counters.updateOne({ _id }, { $inc: { count: -1 } });
+    return new Date(Math.floor(now.getTime() / 3600_000) * 3600_000 + 3600_000);
   }
 
   /** Garde la décision de l'aiguilleur sous son `turnId`, tiré par le serveur : la clé porte le compte, un autre ne la réutilise pas. */

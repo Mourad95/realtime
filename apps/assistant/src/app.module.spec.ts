@@ -38,7 +38,8 @@ describe('câblage', () => {
       const { client, db, createIndex } = fakeClient();
       const handlers = await createAssistant(CONFIG_VALUE, client);
       expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant']);
-      expect(createIndex).toHaveBeenCalledTimes(5);
+      // 5 index du forfait, du budget et du journal, puis les 3 de l'historique des conversations.
+      expect(createIndex).toHaveBeenCalledTimes(8);
       expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
       expect(await handlers.applied({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
@@ -46,6 +47,10 @@ describe('câblage', () => {
       expect(await handlers.scoreAnalyze({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.route({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.feedback({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.conversations(undefined, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.conversation('c1', undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.appendMessages('c1', {}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
+      expect(await handlers.removeConversation('c1', undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
