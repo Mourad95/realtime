@@ -1,5 +1,7 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
+import { clip, head, isEdit, lastAnswer, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
+import { SAY_MAX } from './say';
 
 /**
  * La composition du prompt (spec Chopy §5.2), copiée de `hub/front`
@@ -230,7 +232,8 @@ export interface TurnInput {
   /** La partition (`<score>`) ou le piano roll (`<roll>`) ; absent, la partition. */
   surface?: Surface;
   context: string;
-  history: readonly { request: string; commands: readonly AssistantCommand[] }[];
+  /** La mémoire commune (`memory.ts`) : modifications appliquées et réponses de l'analyste, le plus ancien d'abord. */
+  history: readonly MemoryEntry[];
   request: string;
   retry?: { commands: readonly AssistantCommand[]; error: ErrorCode };
   /** L'aiguilleur a lu une modification et une question (`both`) : la question est proposée en puce après l'Édition, l'Analyse n'y répond que si elle est posée. */
@@ -238,8 +241,8 @@ export interface TurnInput {
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
-/** En caractères, comme la borne du corps : une coupe en unités UTF-16 casserait un emoji en deux. */
-const clip = (text: string) => Array.from(text).slice(0, REQUEST_MAX).join('');
+/** Une demande ou une question, à la borne du corps, sans marque. */
+const asked = (text: string) => head(text, REQUEST_MAX);
 
 /**
  * La consigne propre à une relance de `runChopy`, posée dans <retry> seulement quand elle arrive. Mise dans les
@@ -284,19 +287,44 @@ export const ROLL_RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
 export const MIXED_HINT =
   'This request also asks a question about the music: another assistant answers it once your edit is applied. Do the edit part only, as if the question were absent; never refuse or clarify because of the question.';
 
+/**
+ * Posée dans <answered> quand le fil porte une réponse de l'analyste, comme <mixed> : la consigne fixe ne parle que des
+ * commandes de <history>, et sans ce rappel « hazlo » ou « ok, vas-y » après une proposition finissaient en clarify
+ * (banc multi-tours et banc du roll du 2026-11-11). Un tour sans réponse dans le fil ne change pas d'un octet.
+ */
+export const ANSWER_HINT =
+  'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
+
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
   const hint = (surface === 'roll' ? ROLL_RETRY_HINTS : RETRY_HINTS)[retry.error];
   return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
 }
 
+/**
+ * Les deux dernières modifications en entier (les suites « encore », « pareil à la basse » les rejouent), les plus
+ * anciennes résumées ; la dernière réponse de l'analyste en entier, les autres coupées. Deux modifications seules se
+ * rendent comme avant la mémoire commune : le banc de l'Édition ne bouge pas.
+ */
+function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean } {
+  const kept = history.slice(-MEMORY_MAX);
+  const recent = recentEdits(kept, HISTORY_MAX);
+  const latest = lastAnswer(kept);
+  const lines = kept.map((entry, index) => {
+    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
+    return recent.has(index) ? `${asked(entry.request)} => ${JSON.stringify(entry.commands)}` : `${clip(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
+  });
+  return { lines, answered: latest >= 0 };
+}
+
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
-  const kept = history.slice(-HISTORY_MAX);
+  const { lines, answered } = historyLines(history);
   return [
     block(surface, context),
-    ...(kept.length ? [block('history', kept.map((turn) => `${clip(turn.request)} => ${JSON.stringify(turn.commands)}`).join('\n'))] : []),
+    ...(lines.length ? [block('history', lines.join('\n'))] : []),
+    ...(answered ? [block('answered', ANSWER_HINT)] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
-    block('request', clip(request)),
+    block('request', asked(request)),
   ].join('\n');
 }

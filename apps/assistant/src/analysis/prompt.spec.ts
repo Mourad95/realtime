@@ -42,6 +42,13 @@ describe('analysisInstructions', () => {
     expect(text).toContain('reroute edit');
     expect(text).toContain('refuse out_of_scope');
   });
+
+  it.each(['score', 'roll'] as const)('mémoire commune : la consigne fixe reste celle d avant, la mémoire se pose au tour (%s)', (surface) => {
+    const text = analysisInstructions(surface);
+    expect(text).toContain('rewrite notes): nothing is edited here.');
+    expect(text).not.toContain('you edited');
+    expect(text).not.toContain('first person');
+  });
 });
 
 describe('analysisCatalog', () => {
@@ -62,11 +69,46 @@ describe('analysisCatalog', () => {
 });
 
 describe('analysisTurn', () => {
-  it('garde les 2 derniers échanges, la langue de repli, puis la question', () => {
+  it('garde les échanges, la langue de repli, puis la question', () => {
     const history = [1, 2, 3].map((n) => ({ question: `q${n}`, say: `r${n}` }));
     const turn = analysisTurn({ question: 'Et la main gauche ?', history, lang: 'fr' });
-    expect(turn).toBe('<history>\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>\n' + languageReminder('fr'));
+    expect(turn).toBe('<history>\nq1 => r1\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>\n' + languageReminder('fr'));
     expect(languageReminder('fr')).toContain('which is fr unless');
+  });
+
+  it('mémoire commune : ses modifications résumées, ses deux dernières réponses entières, six entrées au plus', () => {
+    const answer = (n: number) => ({ question: `q${n}`, say: `${n}`.repeat(400) });
+    const added = { request: 'ajoute trois mesures à la fin', commands: [{ command: 'add_measures', params: { count: 3, at: 'end' } }, { command: 'write_notes', params: { part: 1, staff: 1, bars: [{ measure: 135 }, { measure: 136 }, { measure: 137 }] } }] };
+    const history = [answer(0), answer(1), added, answer(2), answer(3), { request: 'tempo 90', commands: [{ command: 'set_tempo', params: { bpm: 90 } }] }, answer(4)];
+    const turn = analysisTurn({ question: 'Qui a écrit les mesures 135 à 137 ?', history });
+    expect(turn).toContain(
+      [
+        '<history>',
+        `q1 => ${'1'.repeat(159)}…`,
+        'ajoute trois mesures à la fin => you edited: add_measures count=3 at=end; write_notes part=1 staff=1 bars=135-137',
+        `q2 => ${'2'.repeat(159)}…`,
+        `q3 => ${'3'.repeat(400)}`,
+        'tempo 90 => you edited: set_tempo bpm=90',
+        `q4 => ${'4'.repeat(400)}`,
+        '</history>',
+      ].join('\n'),
+    );
+    expect(turn).not.toContain('q0');
+    expect(turn).toContain('</history>\n<edited>\nLines "=> you edited:" in <history>');
+    expect(turn).toContain('speak of them in the first person (I wrote, I added), never as the transcription');
+    // Une modification annulée à la main sort du fil (front) ; le rappel ne jure pas qu'elle est encore en place.
+    expect(turn).toContain('the notes above show the piece as it is now');
+    expect(turn).not.toContain('still applied');
+    // Une note réécrite à la main ensuite n'est plus la sienne : la première personne vaut pour ce que les notes montrent encore.
+    expect(turn).toContain('where the notes above still show them, are yours');
+    expect(turn.indexOf('</edited>')).toBeLessThan(turn.indexOf('<question>'));
+  });
+
+  it('mémoire commune : sans modification dans les six dernières entrées, pas de consigne <edited>', () => {
+    const old = { request: 'tempo 90', commands: [{ command: 'set_tempo', params: { bpm: 90 } }] };
+    const answers = [1, 2, 3, 4, 5, 6].map((n) => ({ question: `q${n}`, say: `r${n}` }));
+    expect(analysisTurn({ question: 'Et ensuite ?', history: [old, ...answers] })).not.toContain('<edited>');
+    expect(analysisTurn({ question: 'Et ensuite ?', history: [...answers.slice(1), old] })).toContain('<edited>');
   });
 
   it('coupe la question à 300 points de code, sans casser un emoji', () => {
