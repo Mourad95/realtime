@@ -26,6 +26,6 @@ export const looseCommands = z
 /** La mémoire commune (`memory.ts`) telle que le front l'envoie à chaque profil, avec les commandes de sa surface. */
 export const memorySchema = <C extends z.ZodType>(commands: C) =>
   z
-    .array(z.union([z.object({ request: text(), commands }), z.object({ question: question(), say: z.string().max(SAY_MAX) })]))
+    .array(z.union([z.object({ request: text(), commands, undone: z.literal(true).optional() }), z.object({ question: question(), say: z.string().max(SAY_MAX) })]))
     .max(MEMORY_MAX)
     .refine((memory) => Buffer.byteLength(JSON.stringify(memory)) <= MEMORY_BYTES);

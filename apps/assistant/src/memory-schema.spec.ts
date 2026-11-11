@@ -32,6 +32,13 @@ describe('memorySchema', () => {
     expect(schema.parse([{ request: ' monte ', commands: [] }])).toEqual([{ request: ' monte ', commands: [] }]);
   });
 
+  it('une modification annulée garde sa marque ; une marque autre que true se refuse', () => {
+    expect(schema.parse([{ ...edit(), undone: true }, answer])).toEqual([{ ...edit(), undone: true }, answer]);
+    expect(schema.safeParse([{ ...edit(), undone: false }]).success).toBe(false);
+    expect(schema.safeParse([{ ...edit(), undone: 'yes' }]).success).toBe(false);
+    expect(schema.parse([edit()])).toEqual([edit()]);
+  });
+
   it('borne le fil en octets : six écritures pleines ne passent pas, le corps reste sous sa limite', () => {
     const notes = 'x'.repeat(Math.floor(MEMORY_BYTES / 6));
     expect(schema.safeParse(Array.from({ length: 6 }, () => edit(notes))).success).toBe(false);

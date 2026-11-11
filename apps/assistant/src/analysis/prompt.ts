@@ -102,15 +102,15 @@ export const languageReminder = (lang?: string): string =>
   lang ? `Write your answer in the language of <question>, which is ${lang} unless the question is plainly written in another language.` : LANGUAGE_REMINDER;
 
 /** Une modification en une ligne, sans ses notes ; deux réponses seules se rendent comme avant la mémoire commune. */
-function historyLines(history: readonly MemoryEntry[]): { lines: string[]; edited: boolean } {
+function historyLines(history: readonly MemoryEntry[]): { lines: string[]; edited: boolean; undone: boolean } {
   const kept = history.slice(-MEMORY_MAX);
   const answers = kept.flatMap((entry, index) => (isEdit(entry) ? [] : [index]));
   const recent = new Set(answers.slice(-ANALYSIS_HISTORY_MAX));
   const lines = kept.map((entry, index) => {
-    if (isEdit(entry)) return `${head(entry.request, REQUEST_MAX)} => you edited: ${summarize(entry.commands)}`;
+    if (isEdit(entry)) return `${head(entry.request, REQUEST_MAX)} => ${entry.undone ? 'you edited, since undone' : 'you edited'}: ${summarize(entry.commands)}`;
     return `${head(entry.question, REQUEST_MAX)} => ${recent.has(index) ? head(entry.say, SAY_MAX) : clip(entry.say, OLD_MAX)}`;
   });
-  return { lines, edited: answers.length < kept.length };
+  return { lines, edited: answers.length < kept.length, undone: kept.some((entry) => isEdit(entry) && entry.undone === true) };
 }
 
 /**
@@ -122,12 +122,21 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; edite
 export const EDITED_HINT =
   'Lines "=> you edited:" in <history> are edits you made to this piece earlier in this conversation, at the user\'s request; the notes above show the piece as it is now. Notes those edits wrote or changed, where the notes above still show them, are yours: speak of them in the first person (I wrote, I added), never as the transcription\'s or the user\'s.';
 
+/**
+ * Ajouté à `<edited>` quand le fil garde une modification annulée. Sans la trace, l'Analyse reniait la réponse qui
+ * l'avait proposée (« et non 40 comme affirmé précédemment ») et, lisant « nothing is edited here » de la consigne
+ * fixe, renvoyait l'utilisateur vers « un logiciel de séquençage » (préprod, 2026-11-11). La consigne fixe ne change
+ * pas : y toucher déplaçait la garde (voir `EDITED_HINT`).
+ */
+export const UNDONE_HINT =
+  'Lines "=> you edited, since undone:" are edits you made that were then undone: the notes above no longer show them. Asked about one, say you made it and it was undone; your earlier answers in <history> still stand, never take them back. Edits are made by you, Chopy, in a separate step of this conversation, never in other software.';
+
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {
-  const { lines, edited } = historyLines(history);
+  const { lines, edited, undone } = historyLines(history);
   return [
     ...(lines.length ? [block('history', lines.join('\n'))] : []),
-    ...(edited ? [block('edited', EDITED_HINT)] : []),
+    ...(edited ? [block('edited', undone ? `${EDITED_HINT} ${UNDONE_HINT}` : EDITED_HINT)] : []),
     ...(lang ? [block('lang', lang)] : []),
     block('question', head(question, REQUEST_MAX)),
     ...(afterEdit ? [AFTER_EDIT] : []),
@@ -183,10 +192,10 @@ export const VERSION_BOUNDS_TURN: AnalysisTurn = {
 /**
  * Ce que date la version, canari exclu : les consignes, deux tours rendus par `analysisTurn` sur des valeurs repères
  * (l'un avec fil, langue et modification déjà faite, l'autre nu) et les deux formats de sortie. Tout texte fixe du tour
- * (rappel de langue, libellés du fil, `<edited>`, `AFTER_EDIT`) y entre ainsi sans liste à tenir.
+ * (rappel de langue, libellés du fil, `<edited>` et `UNDONE_HINT`, `AFTER_EDIT`) y entre ainsi sans liste à tenir.
  */
 export function analysisVersionSource(surface: Surface): string {
-  const full = analysisTurn({ question: '{{question}}', lang: '{{lang}}', afterEdit: true, history: [{ request: '{{request}}', commands: [] }, { question: '{{question}}', say: '{{say}}' }] });
+  const full = analysisTurn({ question: '{{question}}', lang: '{{lang}}', afterEdit: true, history: [{ request: '{{request}}', commands: [] }, { request: '{{undone}}', commands: [], undone: true }, { question: '{{question}}', say: '{{say}}' }] });
   return [template(surface), full, analysisTurn({ question: '{{question}}' }), analysisTurn(VERSION_BOUNDS_TURN), JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n');
 }
 const version = (surface: Surface) => fingerprint(analysisVersionSource(surface));

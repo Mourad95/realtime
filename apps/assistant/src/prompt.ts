@@ -1,6 +1,6 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
-import { clip, head, isEdit, lastAnswer, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
+import { clip, head, isEdit, lastAnswer, liveMemory, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
 import { SAY_MAX } from './say';
 
 /**
@@ -303,10 +303,11 @@ function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): st
 /**
  * Les deux dernières modifications en entier (les suites « encore », « pareil à la basse » les rejouent), les plus
  * anciennes résumées ; la dernière réponse de l'analyste en entier, les autres coupées. Deux modifications seules se
- * rendent comme avant la mémoire commune : le banc de l'Édition ne bouge pas.
+ * rendent comme avant la mémoire commune : le banc de l'Édition ne bouge pas. Une modification annulée n'y est pas : le
+ * modèle ne doit pas la recopier.
  */
 function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean } {
-  const kept = history.slice(-MEMORY_MAX);
+  const kept = liveMemory(history.slice(-MEMORY_MAX));
   const recent = recentEdits(kept, HISTORY_MAX);
   const latest = lastAnswer(kept);
   const lines = kept.map((entry, index) => {

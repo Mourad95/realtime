@@ -95,6 +95,18 @@ describe('composeTurn', () => {
     expect(turn).not.toContain('q0');
   });
 
+  it('une modification annulée ne se lit pas à l’Édition : le tour est celui d’un fil qui ne l’a jamais portée', () => {
+    const answer = { question: 'Quel tempo ?', say: 'Je propose 40.' };
+    const undone = { request: 'fais-le', commands: [{ command: 'set_tempo', params: { bpm: 40 } }], undone: true as const };
+    for (const surface of ['score', 'roll'] as const) {
+      const live = [{ request: 'un', commands: [tempo] }, { request: 'deux', commands: [tempo] }, { request: 'trois', commands: [tempo] }];
+      // Les deux dernières modifications en entier se comptent sans elle : « encore » ne la recopie jamais.
+      expect(composeTurn({ surface, context: 'c', history: [...live.slice(0, 2), undone, live[2]!], request: 'encore' })).toBe(composeTurn({ surface, context: 'c', history: live, request: 'encore' }));
+      expect(composeTurn({ surface, context: 'c', history: [answer, undone], request: 'vas-y' })).toBe(composeTurn({ surface, context: 'c', history: [answer], request: 'vas-y' }));
+      expect(composeTurn({ surface, context: 'c', history: [undone], request: 'y' })).toBe(composeTurn({ surface, context: 'c', history: [], request: 'y' }));
+    }
+  });
+
   it('une réponse de l’analyste dans le fil : <answered> juste après <history>, sur les deux surfaces ; sans réponse, le tour ne change pas', () => {
     const answer = { question: 'Comment mieux entendre la basse ?', say: 'Coupe la batterie.' };
     for (const surface of ['score', 'roll'] as const) {
