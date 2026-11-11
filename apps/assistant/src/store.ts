@@ -48,6 +48,8 @@ interface Counter {
   /**
    * Sur le compteur d'une période : la dernière demande qu'elle a servie (réservation, livraison retenue ou règlement),
    * pas un comptage définitif (une place rendue par `releaseSlot` le laisse), ni une demande refusée au forfait plein.
+   * Un règlement ne date que la période courante : celle qu'un renouvellement a close ou qu'un changement de plan a
+   * remplacée garde la date de sa dernière demande.
    * Absent d'une période écrite avant ce champ.
    */
   lastAt?: Date;
@@ -227,8 +229,9 @@ export class AssistantStore {
     const request = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${requestId}`, count: { $lt: SETTLED } }, { $set: { count: SETTLED } }, { returnDocument: 'after' });
     if (request) {
       const { _id, end } = this.period(userId, renewsAt, now);
-      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer. Une période close depuis
-      // (renouvellement entre la livraison et le règlement) ne se date pas après sa fin : seule la courante prend `lastAt`.
+      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer. Seule la période courante prend
+      // `lastAt` : une période close depuis (renouvellement entre la livraison et le règlement) ne se date pas après sa
+      // fin, et celle qu'un changement de plan a remplacée (fin encore future) ne passe pas pour active.
       if (request.period) await this.counters.updateOne({ _id: request.period, open: { $gt: 0 } }, { $inc: { open: -1 }, ...(request.period === _id && { $set: { lastAt: now } }) });
       if (!request.charged) await this.bump(_id, new Date(end.getTime() + MONTH_MS), now);
     }

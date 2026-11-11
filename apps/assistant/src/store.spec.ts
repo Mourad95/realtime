@@ -135,6 +135,16 @@ describe('AssistantStore', () => {
     expect(assistant_quota.docs.get(`u:p:${NEW}`)).toMatchObject({ count: 1, lastAt: settled });
   });
 
+  it('lastAt : la fermeture d’une demande déjà comptée date sa période, sans recompter', async () => {
+    const { store, assistant_quota } = setup();
+    const id = 'u:p:2026-12-01T00:00:00.000Z';
+    assistant_quota.docs.set(id, { _id: id, count: 0, open: MONTHLY.free, expiresAt: NOW });
+    expect(await store.remember(U, turn('trop'), NOW)).toBe(true);
+    const settled = at('2026-11-06T08:00:00Z');
+    await store.settle(U, 'trop', settled);
+    expect(assistant_quota.docs.get(id)).toMatchObject({ count: 0, open: MONTHLY.free, lastAt: settled });
+  });
+
   it('sans recharge (gratuit, essai, pause) : le 1er du mois (UTC)', async () => {
     expect(periodEnd(null, NOW)).toEqual(at('2026-12-01T00:00:00Z'));
     expect(periodEnd(null, at('2026-12-31T23:59:59Z'))).toEqual(at('2027-01-01T00:00:00Z'));
