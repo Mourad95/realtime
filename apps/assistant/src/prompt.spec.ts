@@ -153,9 +153,9 @@ describe('la règle de transposition, posée dans le tour seulement quand la dem
   });
 
   it('reconnaît les transpositions et intervalles du banc demi-ton, pas les demandes voisines', () => {
-    const transposing = ['Tout un demi-ton plus haut', 'Everything a half step up', 'Todo medio tono más alto', 'Alles einen Halbton höher', 'Hepsini yarım ton yükselt', 'transpose all down a whole step', '全部半音上げて', '전체를 반음 올려', 'Всё на полтона выше', 'Wszystko o półton wyżej', 'Alles einen Ganzton tiefer', 'Tudo meio tom acima', 'Alles een halve toon hoger', 'הכל חצי טון למעלה', 'Всё на тон выше', 'Wszystko o cały ton wyżej', 'Всё на полтона ниже'];
+    const transposing = ['Tout un demi-ton plus haut', 'Everything a half step up', 'Todo medio tono más alto', 'Alles einen Halbton höher', 'Hepsini yarım ton yükselt', 'transpose all down a whole step', '全部半音上げて', '전체를 반음 올려', 'Всё на полтона выше', 'Wszystko o półton wyżej', 'Alles einen Ganzton tiefer', 'Tudo meio tom acima', 'Alles een halve toon hoger', 'הכל חצי טון למעלה', 'Всё на тон выше', 'Wszystko o cały ton wyżej', 'Всё на полтона ниже', 'Um tom acima', 'Raise it a tone', 'Move everything up a tone', 'a tone higher please'];
     expect(transposing.filter((request) => !transposeRuleFor(request))).toEqual([]);
-    const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord', 'Всё на тональность выше'];
+    const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord', 'Всё на тональность выше', 'add a ton of notes in bar 4', 'add a tom fill', 'Add a tom fill in bar 2', 'a tone of sadness in bar 4'];
     expect(others.filter(transposeRuleFor)).toEqual([]);
   });
 });

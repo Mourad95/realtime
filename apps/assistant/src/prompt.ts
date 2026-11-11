@@ -156,7 +156,7 @@ export const TRANSPOSE_RULE_NO_SELECTION = `No note is selected: everything, all
 export const NO_SELECTION = /^selection: none$/m;
 export const transposeRuleOf = (context: string) => (NO_SELECTION.test(context) ? TRANSPOSE_RULE_NO_SELECTION : TRANSPOSE_RULE);
 export const TRANSPOSING =
-  /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|a|an|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
+  /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|one|two|deux|dos|due|zwei|einen|um)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|\b(?:up|down|raise|lower|higher)\b[^.\n]{0,20}?\ban?\s+tone\b|\ban?\s+tone\s+(?:up|down|higher|lower|above|below)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
 export const transposeRuleFor = (request: string) => TRANSPOSING.test(request);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
