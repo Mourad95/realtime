@@ -45,7 +45,11 @@ interface Counter {
   _id: string;
   count: number;
   expiresAt: Date;
-  /** Sur le compteur d'une période : la dernière demande qu'elle a comptée (réservation, livraison retenue ou règlement). Absent d'une période écrite avant ce champ. */
+  /**
+   * Sur le compteur d'une période : la dernière demande qu'elle a servie (réservation, livraison retenue ou règlement),
+   * pas un comptage définitif (une place rendue par `releaseSlot` le laisse), ni une demande refusée au forfait plein.
+   * Absent d'une période écrite avant ce champ.
+   */
   lastAt?: Date;
   /** Empreinte de la demande, sur le compteur d'un `requestId` : jamais le texte. */
   digest?: string;
@@ -217,17 +221,16 @@ export class AssistantStore {
    * La modification d'une demande retenue s'est appliquée : elle compte, une seule fois, et sa livraison n'est plus
    * ouverte. Une demande déjà comptée à la livraison (`remember`) ne recompte pas. Un identifiant inconnu ou déjà
    * réglé ne compte rien. Sans filtre de limite : l'action est faite, deux onglets peuvent dépasser la limite, et
-   * `quota` borne l'affichage. Les écritures sur la période (fermeture de la livraison, comptage) posent `lastAt` (`now`).
+   * `quota` borne l'affichage. Les écritures sur la période courante (fermeture de la livraison, comptage) posent `lastAt` (`now`).
    */
   async settle({ userId, plan, renewsAt }: Account, requestId: string, now: Date): Promise<Quota> {
     const request = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${requestId}`, count: { $lt: SETTLED } }, { $set: { count: SETTLED } }, { returnDocument: 'after' });
     if (request) {
-      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer.
-      if (request.period) await this.counters.updateOne({ _id: request.period, open: { $gt: 0 } }, { $inc: { open: -1 }, $set: { lastAt: now } });
-      if (!request.charged) {
-        const { _id, end } = this.period(userId, renewsAt, now);
-        await this.bump(_id, new Date(end.getTime() + MONTH_MS), now);
-      }
+      const { _id, end } = this.period(userId, renewsAt, now);
+      // Une demande retenue avant ce champ n'a pas ouvert de livraison : rien à fermer. Une période close depuis
+      // (renouvellement entre la livraison et le règlement) ne se date pas après sa fin : seule la courante prend `lastAt`.
+      if (request.period) await this.counters.updateOne({ _id: request.period, open: { $gt: 0 } }, { $inc: { open: -1 }, ...(request.period === _id && { $set: { lastAt: now } }) });
+      if (!request.charged) await this.bump(_id, new Date(end.getTime() + MONTH_MS), now);
     }
     return this.quota(userId, plan, renewsAt, now);
   }

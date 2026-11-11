@@ -123,6 +123,18 @@ describe('AssistantStore', () => {
     expect(assistant_quota.docs.get(`u:d:2026-11-05`)).not.toHaveProperty('lastAt');
   });
 
+  it('lastAt : un règlement après renouvellement ne date pas la période close', async () => {
+    const { store, assistant_quota } = setup();
+    const OLD = '2026-11-18T09:30:00.000Z';
+    const NEW = '2026-12-18T09:30:00.000Z';
+    const delivered = at('2026-11-17T08:00:00Z');
+    await store.remember({ userId: 'u', plan: 'solo', renewsAt: OLD }, turn('r1'), delivered);
+    const settled = at('2026-11-18T10:00:00Z');
+    await store.settle({ userId: 'u', plan: 'solo', renewsAt: NEW }, 'r1', settled);
+    expect(assistant_quota.docs.get(`u:p:${OLD}`)).toMatchObject({ open: 0, lastAt: delivered });
+    expect(assistant_quota.docs.get(`u:p:${NEW}`)).toMatchObject({ count: 1, lastAt: settled });
+  });
+
   it('sans recharge (gratuit, essai, pause) : le 1er du mois (UTC)', async () => {
     expect(periodEnd(null, NOW)).toEqual(at('2026-12-01T00:00:00Z'));
     expect(periodEnd(null, at('2026-12-31T23:59:59Z'))).toEqual(at('2027-01-01T00:00:00Z'));
