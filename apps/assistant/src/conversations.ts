@@ -84,7 +84,7 @@ export class AssistantConversations {
     // Posé à 365 jours avant le 2026-11-11 (préprod) : `ensureTtlIndex` le remet à la durée du code.
     await ensureTtlIndex(this.conversations, { updatedAt: 1 }, CONVERSATION_TTL_S);
     // Index TTL : un document sans `deletedAt` (une conversation vivante) n'expire pas par celui-ci.
-    await this.conversations.createIndex({ deletedAt: 1 }, { expireAfterSeconds: TOMBSTONE_TTL_S });
+    await ensureTtlIndex(this.conversations, { deletedAt: 1 }, TOMBSTONE_TTL_S);
     // Le plafond du compte trie ses vivantes par date, toutes transcriptions. Partiel et avec `_id`, il répond sans lire un
     // document (mongod 8.2.6, explain : 0 document lu contre un par conversation du compte, pierres tombales comprises).
     // La purge du compte lit le préfixe `userId` du premier index, qui porte aussi les pierres tombales.
