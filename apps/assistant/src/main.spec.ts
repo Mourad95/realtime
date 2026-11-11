@@ -9,6 +9,7 @@ import {
   type AppliedHandler,
   type ConversationHandler,
   type ConversationsHandler,
+  type EraseHandler,
   type FeedbackHandler,
   type QuotaHandler,
   type RemoveHandler,
@@ -60,7 +61,8 @@ const conversations = vi.fn<ConversationsHandler>();
 const conversation = vi.fn<ConversationHandler>();
 const appendMessages = vi.fn<AppendHandler>();
 const removeConversation = vi.fn<RemoveHandler>();
-const historyHandlers = [conversations, conversation, appendMessages, removeConversation];
+const erase = vi.fn<EraseHandler>();
+const historyHandlers = [conversations, conversation, appendMessages, removeConversation, erase];
 
 // Les specs sont hors du tsconfig : pas de syntaxe de décorateur ici, le décorateur s'applique en appel.
 class TestModule {}
@@ -68,7 +70,7 @@ Module({
   controllers: [AssistantController],
   providers: [
     { provide: CONFIG, useValue: { port: 0 } },
-    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route, feedback, conversations, conversation, appendMessages, removeConversation } },
+    { provide: ASSISTANT, useValue: { scoreEdit: handle, quota, applied, undone, scoreAnalyze, route, feedback, conversations, conversation, appendMessages, removeConversation, erase } },
   ],
 })(TestModule);
 
@@ -209,6 +211,20 @@ describe('application', () => {
     const refused = await app.inject({ method: 'DELETE', url: '/api/assistant/conversations/c1' });
     expect(refused.statusCode).toBe(429);
     expect(refused.json()).toEqual({ error: 'rate_limited', resetsAt: '2026-11-11T11:00:00.000Z' });
+    await app.close();
+  });
+
+  it('POST internal/erase relaie le corps et l’en-tête x-internal-secret, et rend le statut du service', async () => {
+    erase.mockResolvedValueOnce({ status: 200, body: { removed: { conversations: 2, journal: 5, quota: 3 } } });
+    const app = await buildApp(TestModule);
+    const res = await app.inject({ method: 'POST', url: '/api/assistant/internal/erase', headers: { 'x-internal-secret': 'clef' }, payload: { userId: 'u1' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ removed: { conversations: 2, journal: 5, quota: 3 } });
+    expect(erase).toHaveBeenCalledWith({ userId: 'u1' }, 'clef');
+    erase.mockResolvedValueOnce({ status: 401, body: { error: 'unauthenticated' } });
+    const refused = await app.inject({ method: 'POST', url: '/api/assistant/internal/erase', payload: { userId: 'u1' } });
+    expect(refused.statusCode).toBe(401);
+    expect(erase).toHaveBeenLastCalledWith({ userId: 'u1' }, undefined);
     await app.close();
   });
 

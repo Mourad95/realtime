@@ -161,6 +161,11 @@ export class AssistantJournal {
     }
   }
 
+  /** Purge du compte supprimé : toutes ses lignes, refus avant le modèle compris (index `{ userId, at }`). */
+  async erase(userId: string): Promise<number> {
+    return (await this.entries.deleteMany({ userId })).deletedCount;
+  }
+
   /** Marque le dernier essai de cette demande qui a rendu des commandes : c'est lui que le front a appliqué ou annulé. */
   async mark(userId: string, requestId: string, field: 'appliedAt' | 'undoneAt', now: Date): Promise<void> {
     await this.entries.findOneAndUpdate({ userId, requestId, result: 'commands' }, { $set: { [field]: now } }, { sort: { at: -1 } });

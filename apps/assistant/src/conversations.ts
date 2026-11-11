@@ -182,6 +182,11 @@ export class AssistantConversations {
     });
   }
 
+  /** Purge du compte supprimé : toutes ses conversations, pierres tombales comprises (préfixe `userId` du premier index). */
+  async erase(userId: string): Promise<number> {
+    return (await this.conversations.deleteMany({ userId })).deletedCount;
+  }
+
   /** La modification de cette demande est annulée : la réponse appliquée de Chopy qui la porte passe en « Annulée ». */
   async markUndone(userId: string, requestId: string): Promise<void> {
     await this.conversations.updateMany(

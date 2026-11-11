@@ -39,6 +39,15 @@ describe('readConfig', () => {
     expect(() => readConfig({ ...env, SLACK_WEBHOOK_URL_CHOPY_MESSAGES: 'pas une url' })).toThrow('configuration invalide : SLACK_WEBHOOK_URL_CHOPY_MESSAGES');
   });
 
+  it('le secret de purge est facultatif ; vide, il vaut absent ; trop court, il est nommé sans être cité', () => {
+    expect(readConfig(env).eraseSecret).toBeUndefined();
+    expect(readConfig({ ...env, ASSISTANT_ERASE_SECRET: '' }).eraseSecret).toBeUndefined();
+    expect(readConfig({ ...env, ASSISTANT_ERASE_SECRET: 'f'.repeat(64) }).eraseSecret).toBe('f'.repeat(64));
+    const short = () => readConfig({ ...env, ASSISTANT_ERASE_SECRET: 'secret-court' });
+    expect(short).toThrow('configuration invalide : ASSISTANT_ERASE_SECRET');
+    expect(short).not.toThrow(/secret-court/);
+  });
+
   it('un port posé remplace le défaut ; une valeur vide vaut absente', () => {
     expect(readConfig({ ...env, PORT: '4000' }).port).toBe(4000);
     expect(readConfig({ ...env, PORT: '' }).port).toBe(DEFAULT_PORT);
