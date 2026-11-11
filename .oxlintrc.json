@@ -63,7 +63,8 @@
   "overrides": [
     {
       "files": [
-        "**/*.spec.ts"
+        "**/*.spec.ts",
+        "apps/*/test/**/*.ts"
       ],
       "rules": {
         "max-lines-per-function": "off",
