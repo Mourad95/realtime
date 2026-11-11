@@ -87,9 +87,9 @@ Le service refuse de démarrer sans `JWT_SECRET` ni `REDIS_HOST`
   clair et sans `rejectUnauthorized: false` (`hub/realtime/apps/realtime/src/redis/redis-tls.ts:5-12`,
   tests `redis-tls.spec.ts:16,21,24`). Port 6380 (`hub/api/docker-compose.yml:189-205`) ;
   le 6379 en clair est fermé (`wiki/06-runbooks/redis-tls.md:31-32,195`).
-- **Compte ACL dédié `realtime`**, limité à l'abonnement aux 5 canaux
+- **Compte ACL dédié `realtime`**, limité à l'abonnement aux 6 canaux
   `conversion.step`, `conversion.phase`, `credits.updated`, `premium.changed`,
-  `subscription.changed` (`hub/api/scripts/redis-acl/rules.conf:16`), ce que le
+  `subscription.changed`, `video_export.progress` (`hub/api/scripts/redis-acl/rules.conf:16`), ce que le
   listener souscrit (`redis-listener.controller.ts:15-52`).
 - **Snapshot** : appel `fetch` vers `SAILS_INTERNAL_URL` (défaut `http://api:1338`)
   en HTTP clair sur le réseau Docker, délai 2 s, jamais d'exception

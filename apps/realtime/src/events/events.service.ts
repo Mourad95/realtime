@@ -12,12 +12,14 @@ export interface DomainEvent {
   // `subscriptionChanged` porte le miroir d'abonnement après toute écriture
   // (souscription, plan, pause, reprise, annulation, cadeau, licence, MuseHub).
   // `premiumChanged` porte le seul booléen premium PianoGo.
+  // `videoExportProgress` porte l'avancement d'un export vidéo (canal `video_export.progress`).
   name:
     | 'convertStep'
     | 'updateUserCredits'
     | 'conversionPhase'
     | 'subscriptionChanged'
-    | 'premiumChanged';
+    | 'premiumChanged'
+    | 'videoExportProgress';
   data: Record<string, unknown>;
 }
 
