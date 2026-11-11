@@ -157,6 +157,14 @@ export const ANALYSIS_SCHEMA = closed({ reply: { anyOf: [...ANSWERS, closed({ re
  */
 export const ANALYSIS_SCHEMA_AFTER_EDIT = closed({ reply: { anyOf: ANSWERS } });
 
-/** La version des consignes, canari exclu : leur texte, les consignes posées au tour (après modification, `<edited>`) et les deux formats de sortie. */
-const version = (surface: Surface) => fingerprint([template(surface), AFTER_EDIT, EDITED_HINT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n'));
+/**
+ * Ce que date la version, canari exclu : les consignes, deux tours rendus par `analysisTurn` sur des valeurs repères
+ * (l'un avec fil, langue et modification déjà faite, l'autre nu) et les deux formats de sortie. Tout texte fixe du tour
+ * (rappel de langue, libellés du fil, `<edited>`, `AFTER_EDIT`) y entre ainsi sans liste à tenir.
+ */
+export function analysisVersionSource(surface: Surface): string {
+  const full = analysisTurn({ question: '{{question}}', lang: '{{lang}}', afterEdit: true, history: [{ request: '{{request}}', commands: [] }, { question: '{{question}}', say: '{{say}}' }] });
+  return [template(surface), full, analysisTurn({ question: '{{question}}' }), JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)].join('\n');
+}
+const version = (surface: Surface) => fingerprint(analysisVersionSource(surface));
 export const ANALYSIS_PROMPT_VERSIONS: Readonly<Record<Surface, string>> = { score: version('score'), roll: version('roll') };

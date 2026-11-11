@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analysisContextSchema, rollAnalysisContextSchema } from './analysis-context';
 import { fingerprint } from '../pipeline';
-import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, CANARY, EDITED_HINT, LANGUAGE_REMINDER, analysisCatalog, languageReminder, analysisInstructions, analysisTurn } from './prompt';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, CANARY, LANGUAGE_REMINDER, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -32,10 +32,16 @@ describe('analysisInstructions', () => {
     expect(ANALYSIS_PROMPT_VERSIONS.score).not.toBe(ANALYSIS_PROMPT_VERSIONS.roll);
   });
 
-  it('date aussi les consignes posées au tour : une retouche de <edited> change la version au journal', () => {
-    const parts = (surface: 'score' | 'roll') => [analysisInstructions(surface, '{{canary}}'), AFTER_EDIT, EDITED_HINT, JSON.stringify(ANALYSIS_SCHEMA), JSON.stringify(ANALYSIS_SCHEMA_AFTER_EDIT)];
-    expect(ANALYSIS_PROMPT_VERSIONS.score).toBe(fingerprint(parts('score').join('\n')));
-    expect(ANALYSIS_PROMPT_VERSIONS.roll).toBe(fingerprint(parts('roll').join('\n')));
+  it('date tout texte fixe du tour : rappel de langue, libellés du fil, <edited>, consigne d après modification', () => {
+    const values = { question: 'Quel accord ?', lang: 'fr', request: 'monte la mesure 3', say: 'Un do majeur.' };
+    const turn = analysisTurn({ question: values.question, lang: values.lang, afterEdit: true, history: [{ request: values.request, commands: [] }, { question: values.question, say: values.say }] });
+    const bare = analysisTurn({ question: values.question });
+    const slots = (text: string) => Object.entries(values).reduce((out, [key, value]) => out.replaceAll(value, `{{${key}}}`), text);
+    for (const surface of ['score', 'roll'] as const) {
+      const source = analysisVersionSource(surface);
+      for (const line of [...turn.split('\n'), ...bare.split('\n')]) expect(source).toContain(slots(line));
+      expect(ANALYSIS_PROMPT_VERSIONS[surface]).toBe(fingerprint(source));
+    }
   });
 
   it('dit la hauteur réelle à la partition, les vélocités et l absence d armure au roll', () => {
