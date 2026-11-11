@@ -2,11 +2,10 @@ import { z } from 'zod';
 import { costUsd, ProviderError, type Completion } from '../anthropic';
 import { ANSWER_MAX, rollShapeOf, shapeOf, type JournalEntry } from '../journal';
 import { fail, run, type Admitted, type Answered, type EntryBase, type Failure, type Outcome, type Profile, type ServiceDeps, type Turn } from '../pipeline';
-import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX, sayFault } from '../say';
 import { analysisContextSchema, rollAnalysisContextSchema, type AnalysisContext, type RollAnalysisContext } from './analysis-context';
 import { guardCode, guardFault, maskCanary } from './guard';
-import { looseCommands, memorySchema } from '../memory-schema';
+import { looseCommands, memorySchema, question } from '../memory-schema';
 import { ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, analysisCatalog, analysisInstructions, analysisTurn, CANARY } from './prompt';
 
 /**
@@ -15,10 +14,6 @@ import { ANALYSIS_PROMPT_VERSIONS, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, 
  * structurée (`ANALYSIS_SCHEMA`), relue ici par zod. La place du forfait se garde dès que la réponse part
  * (`settleOn: 'reply'`) ; refus, question en retour et renvoi vers Modifier la rendent.
  */
-
-/** En points de code, comme l'Édition (`service.ts`) : la borne de longueur ne coupe pas un emoji en deux. */
-const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
-const question = () => z.string().trim().min(1).max(2 * REQUEST_MAX).refine(fits);
 
 const common = {
   requestId: z.uuid(),

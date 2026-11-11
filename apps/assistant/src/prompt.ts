@@ -1,6 +1,6 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
-import { clip as cut, head, isEdit, lastAnswer, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
+import { clip, head, isEdit, lastAnswer, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
 import { SAY_MAX } from './say';
 
 /**
@@ -241,7 +241,8 @@ export interface TurnInput {
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
-const clip = (text: string) => head(text, REQUEST_MAX);
+/** Une demande ou une question, à la borne du corps, sans marque. */
+const asked = (text: string) => head(text, REQUEST_MAX);
 
 /**
  * La consigne propre à une relance de `runChopy`, posée dans <retry> seulement quand elle arrive. Mise dans les
@@ -309,8 +310,8 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answe
   const recent = recentEdits(kept, HISTORY_MAX);
   const latest = lastAnswer(kept);
   const lines = kept.map((entry, index) => {
-    if (!isEdit(entry)) return `${clip(entry.question)} => you answered: ${cut(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
-    return recent.has(index) ? `${clip(entry.request)} => ${JSON.stringify(entry.commands)}` : `${cut(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
+    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
+    return recent.has(index) ? `${asked(entry.request)} => ${JSON.stringify(entry.commands)}` : `${clip(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
   });
   return { lines, answered: latest >= 0 };
 }
@@ -324,6 +325,6 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
-    block('request', clip(request)),
+    block('request', asked(request)),
   ].join('\n');
 }

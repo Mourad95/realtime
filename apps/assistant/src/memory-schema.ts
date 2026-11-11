@@ -11,10 +11,12 @@ import { SAY_MAX } from './say';
  */
 export const MEMORY_BYTES = 72 * 1024;
 
-/** En caractères, comme le compteur du navigateur ; `max` en UTF-16 borne d'abord le coût. */
-const text = () => z.string().max(2 * REQUEST_MAX).refine((value) => Array.from(value).length <= REQUEST_MAX);
-/** Une question du fil, comme la question du tour (`analysis/analyze.ts`) : jamais blanche. */
-const question = () => z.string().trim().min(1).max(2 * REQUEST_MAX).refine((value) => Array.from(value).length <= REQUEST_MAX);
+/** En caractères, comme le compteur du navigateur et l'Édition (`service.ts`) : la borne ne coupe pas un emoji en deux. */
+export const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
+/** Une demande du fil : jamais blanche, sans être retouchée (le prompt de l'Édition la rend telle qu'elle a été écrite). */
+const text = () => z.string().max(2 * REQUEST_MAX).refine((value) => value.trim().length > 0 && fits(value));
+/** Une question, du tour (`analysis/analyze.ts`) comme du fil : jamais blanche. `max` en UTF-16 borne d'abord le coût. */
+export const question = () => z.string().trim().min(1).max(2 * REQUEST_MAX).refine(fits);
 
 /** Les commandes d'une modification lue par l'Analyse : elle les résume, jamais ne les exécute. */
 export const looseCommands = z

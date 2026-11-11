@@ -99,6 +99,8 @@ describe('analysisTurn', () => {
     // Une modification annulée à la main sort du fil (front) ; le rappel ne jure pas qu'elle est encore en place.
     expect(turn).toContain('the notes above show the piece as it is now');
     expect(turn).not.toContain('still applied');
+    // Une note réécrite à la main ensuite n'est plus la sienne : la première personne vaut pour ce que les notes montrent encore.
+    expect(turn).toContain('where the notes above still show them, are yours');
     expect(turn.indexOf('</edited>')).toBeLessThan(turn.indexOf('<question>'));
   });
 

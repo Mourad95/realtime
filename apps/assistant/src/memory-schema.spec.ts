@@ -26,6 +26,12 @@ describe('memorySchema', () => {
     expect(schema.parse([{ question: '  Qui ?  ', say: 's' }])).toEqual([{ question: 'Qui ?', say: 's' }]);
   });
 
+  it('une demande blanche se refuse aussi, mais une demande écrite passe telle quelle : le prompt de l\'Édition la rend sans retouche', () => {
+    expect(schema.safeParse([{ request: '  ', commands: [] }]).success).toBe(false);
+    expect(schema.safeParse([{ request: '', commands: [] }]).success).toBe(false);
+    expect(schema.parse([{ request: ' monte ', commands: [] }])).toEqual([{ request: ' monte ', commands: [] }]);
+  });
+
   it('borne le fil en octets : six écritures pleines ne passent pas, le corps reste sous sa limite', () => {
     const notes = 'x'.repeat(Math.floor(MEMORY_BYTES / 6));
     expect(schema.safeParse(Array.from({ length: 6 }, () => edit(notes))).success).toBe(false);
