@@ -13,6 +13,12 @@ export type RedisConnectionStatus = 'connected' | 'disconnected' | 'reconnecting
 export interface RedisHealthSnapshot {
   status: RedisConnectionStatus | 'unknown';
   healthy: boolean;
+  /**
+   * Canaux dont la souscription a été refusée (ACL Redis sans le canal), retentés par
+   * `SafeServerRedis`. Sans effet sur `healthy` : redémarrer ne corrige pas une ACL, et les
+   * autres canaux restent relayés ; un tableau non vide se lit sur `/health`.
+   */
+  refusedChannels: string[];
 }
 
 /**
@@ -33,6 +39,7 @@ export interface RedisHealthSnapshot {
 export class RedisHealthService {
   private status: RedisConnectionStatus | 'unknown' = 'unknown';
   private readonly changes = new Subject<RedisConnectionStatus>();
+  private refusedChannels: string[] = [];
 
   setStatus(status: RedisConnectionStatus): void {
     this.status = status;
@@ -51,8 +58,12 @@ export class RedisHealthService {
     return this.status !== 'disconnected' && this.status !== 'reconnecting';
   }
 
+  setRefusedChannels(channels: string[]): void {
+    this.refusedChannels = channels;
+  }
+
   snapshot(): RedisHealthSnapshot {
-    return { status: this.status, healthy: this.isHealthy() };
+    return { status: this.status, healthy: this.isHealthy(), refusedChannels: [...this.refusedChannels] };
   }
 
   // Émet chaque fois que le statut QUITTE 'connected' — le signal "flux SSE
