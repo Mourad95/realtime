@@ -155,8 +155,14 @@ export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles)
 export const TRANSPOSE_RULE_NO_SELECTION = `No note is selected: everything, all, and all of this, these or that (tout, tout ça, toutes ces notes, todo, todo esto, alles, das alles), with no part or bar named, is the whole piece: transpose_score, never transpose on the selection, never a part target, never clarify. ${TRANSPOSE_UNITS}`;
 export const NO_SELECTION = /^selection: none$/m;
 export const transposeRuleOf = (context: string) => (NO_SELECTION.test(context) ? TRANSPOSE_RULE_NO_SELECTION : TRANSPOSE_RULE);
+/**
+ * Le déclencheur de la règle. Un verbe de hauteur (fléchi) suivi de « a tone » à 30 caractères au plus, virgules et
+ * « and » compris pour les énumérations (« Lower bars 3, 4 and 5 a tone »), sans franchir une fin de proposition
+ * (. ; ! ?) ; « a tone of/like/cluster/row/colour » est un timbre ou un agrégat. Une règle posée en trop coûte moins
+ * qu'une transposition ratée : « give it a tone with more warmth » reste accepté. Miroir à l'identique des deux côtés.
+ */
 export const TRANSPOSING =
-  /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|a|an|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
+  /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|\b(?:up|down|higher|lower(?:s|ed|ing)?|rais(?:e|es|ed|ing)|lift(?:s|ed|ing)?|shift(?:s|ed|ing)?|mov(?:e|es|ed|ing)|drop(?:s|ped|ping)?|bump(?:s|ed|ing)?|bring(?:s|ing)?|brought|push(?:es|ed|ing)?|pitch(?:es|ed|ing)?)\b[^.;!?\n]{0,30}?\ban?\s+tone\b(?!\s+(?:of|like|cluster|row|colou?r)\b)|\ban?\s+tone\s+(?:up|down|higher|lower|above|below)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
 export const transposeRuleFor = (request: string) => TRANSPOSING.test(request);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
