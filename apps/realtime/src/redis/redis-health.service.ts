@@ -59,7 +59,7 @@ export class RedisHealthService {
   }
 
   setRefusedChannels(channels: string[]): void {
-    this.refusedChannels = [...channels];
+    this.refusedChannels = channels;
   }
 
   snapshot(): RedisHealthSnapshot {
