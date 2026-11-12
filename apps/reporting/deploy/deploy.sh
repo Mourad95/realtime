@@ -56,10 +56,18 @@ holds() {
 }
 
 start_and_check() {
-  docker compose up -d --force-recreate || return 1
+  if ! docker compose up -d --force-recreate; then
+    echo "::error::docker compose up en échec pour $CONTAINER"
+    return 1
+  fi
   echo "Attente de ${SMOKE_DELAY} s (démarrage + connexion Mongo)"
   sleep "$SMOKE_DELAY"
   holds
+}
+
+dump_logs() {
+  echo "Journal de $CONTAINER :"
+  docker logs --tail 50 "$CONTAINER" 2>&1 || true
 }
 
 retain_recent_images() {
@@ -72,7 +80,7 @@ retain_recent_images() {
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
-  start_and_check || fail "le retour arrière ne tient pas non plus"
+  start_and_check || { dump_logs; fail "le retour arrière ne tient pas non plus"; }
   fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
 }
 
@@ -90,6 +98,5 @@ if start_and_check; then
   echo "--- $CONTAINER tourne ($IMAGE_TAG) ---"
   exit 0
 fi
-echo "Journal de $CONTAINER :"
-docker logs --tail 50 "$CONTAINER" 2>&1 || true
+dump_logs
 rollback
