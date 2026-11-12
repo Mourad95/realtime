@@ -65,8 +65,13 @@ start_and_check() {
   holds
 }
 
+# $1 : l'image essayée, pour distinguer les deux journaux d'un double échec.
 dump_logs() {
-  echo "Journal de $CONTAINER :"
+  if ! docker inspect "$CONTAINER" >/dev/null 2>&1; then
+    echo "Aucun conteneur $CONTAINER, pas de journal ($1)"
+    return 0
+  fi
+  echo "Journal de $CONTAINER ($1) :"
   docker logs --tail 50 "$CONTAINER" 2>&1 || true
 }
 
@@ -80,7 +85,7 @@ retain_recent_images() {
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
-  start_and_check || { dump_logs; fail "le retour arrière ne tient pas non plus"; }
+  start_and_check || { dump_logs rollback; fail "le retour arrière ne tient pas non plus"; }
   fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
 }
 
@@ -98,5 +103,5 @@ if start_and_check; then
   echo "--- $CONTAINER tourne ($IMAGE_TAG) ---"
   exit 0
 fi
-dump_logs
+dump_logs "$IMAGE_TAG"
 rollback
