@@ -149,7 +149,7 @@ export class AssistantJournal {
   }
 
   async record(entry: JournalEntry): Promise<void> {
-    const { email, ...stored } = entry;
+    const { email: _email, ...stored } = entry;
     await this.entries.insertOne(stored);
   }
 
@@ -160,7 +160,7 @@ export class AssistantJournal {
    * jour le document inséré (index unique, manuel MongoDB, `db.collection.update()`, « Upsert with Duplicate Values »).
    */
   async recordBlocked(entry: JournalEntry): Promise<void> {
-    const { userId, code, email, ...rest } = entry;
+    const { userId, code, email: _email, ...rest } = entry;
     const key = { userId, code, hour: entry.at.toISOString().slice(0, 13) };
     try {
       await this.entries.updateOne(key, { $setOnInsert: rest, $inc: { repeats: 1 } }, { upsert: true });
