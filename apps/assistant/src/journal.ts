@@ -42,6 +42,11 @@ export interface ScoreShape {
 export interface JournalEntry {
   at: Date;
   userId: string;
+  /**
+   * L'adresse du compte, montrée dans le fil Slack (#chopy-messages, demande du 2026-11-12) pour reconnaître
+   * l'utilisateur. Jamais écrite : `record` et `recordBlocked` la retirent, le journal et son archive restent sans adresse.
+   */
+  email?: string;
   /** La demande ; ses nouveaux essais gardent le même identifiant. */
   requestId: string;
   /** La conversation du panneau, remise à neuf par « Effacer ». */
@@ -129,6 +134,9 @@ export function rollShapeOf({ bars, tracks, selection, notes }: RollContextData)
 
 export const answerOf = (commands: unknown[]): string => JSON.stringify(commands).slice(0, ANSWER_MAX);
 
+/** Le document écrit : l'adresse du compte n'appartient qu'au fil Slack (`JournalEntry.email`), seul point qui la retire. */
+const stored = ({ email: _email, ...kept }: JournalEntry): Omit<JournalEntry, 'email'> => kept;
+
 export class AssistantJournal {
   private readonly entries: Collection<JournalEntry>;
 
@@ -144,7 +152,7 @@ export class AssistantJournal {
   }
 
   async record(entry: JournalEntry): Promise<void> {
-    await this.entries.insertOne(entry);
+    await this.entries.insertOne(stored(entry));
   }
 
   /**
@@ -154,7 +162,7 @@ export class AssistantJournal {
    * jour le document inséré (index unique, manuel MongoDB, `db.collection.update()`, « Upsert with Duplicate Values »).
    */
   async recordBlocked(entry: JournalEntry): Promise<void> {
-    const { userId, code, ...rest } = entry;
+    const { userId, code, ...rest } = stored(entry);
     const key = { userId, code, hour: entry.at.toISOString().slice(0, 13) };
     try {
       await this.entries.updateOne(key, { $setOnInsert: rest, $inc: { repeats: 1 } }, { upsert: true });
