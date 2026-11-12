@@ -34,7 +34,9 @@ describe('identityClient', () => {
     const withEmail = { ...user, email: 'ada@example.com' };
     expect(await fake(Response.json(withEmail)).identify('c')).toEqual({ kind: 'user', identity: withEmail });
     expect(await fake(Response.json({ ...user, email: null })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
-    expect(await fake(Response.json({ ...user, email: 42 })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
+    for (const email of [42, 'pas une adresse', `${'a'.repeat(250)}@example.com`, 'ada\u202e@example.com']) {
+      expect(await fake(Response.json({ ...user, email })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
+    }
   });
 
   it('speakerOf : l’identifiant, et l’adresse seulement si le HUB en a rendu une', () => {

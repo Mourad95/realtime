@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AssistantContextData } from './context/context';
+import { withFeed } from './feed';
 import { ANSWER_MAX, AssistantJournal, answerOf, JOURNAL_TTL_S, shapeOf, type JournalEntry } from './journal';
 
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: AssistantContextData }[];
@@ -104,6 +105,18 @@ describe('AssistantJournal', () => {
     const { journal, docs } = memoryJournal();
     await journal.record(entry({ email: 'ada@example.com' }));
     await journal.recordBlocked(entry({ email: 'ada@example.com', result: 'blocked', code: 'abuse' }));
+    expect(docs).toHaveLength(2);
+    for (const doc of docs) expect(doc).not.toHaveProperty('email');
+  });
+
+  it('chemin entier, fil puis journal : l’adresse part sur Slack et n’est pas écrite', async () => {
+    const { journal, docs } = memoryJournal();
+    const posted: string[] = [];
+    const feed = withFeed(journal, async (message) => posted.push(JSON.stringify(message)), 'PROD');
+    await feed.record(entry({ email: 'ada@example.com' }));
+    await feed.recordBlocked(entry({ email: 'ada@example.com', result: 'blocked', code: 'abuse' }));
+    expect(posted).toHaveLength(2);
+    for (const message of posted) expect(message).toContain('`ada@example.com`');
     expect(docs).toHaveLength(2);
     for (const doc of docs) expect(doc).not.toHaveProperty('email');
   });

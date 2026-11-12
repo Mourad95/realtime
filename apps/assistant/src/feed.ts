@@ -265,13 +265,13 @@ function headlineOf(entry: JournalEntry): string {
 }
 
 /**
- * Le contexte du tour, en une ligne courte : adresse du compte, forfait, app, sélection, prix, durée, puis les renvois au
+ * Le contexte du tour, en une ligne courte : adresse du compte (en code : `_` ou `*` n'y deviennent pas mise en forme), forfait, app, sélection, prix, durée, puis les renvois au
  * journal. La forme de la partition, la langue et l'historique restent au journal.
  */
 function contextOf(entry: JournalEntry): string {
   const selection = entry.shape.selection;
   return [
-    entry.email && clip(escape(entry.email.replace(/\s+/g, '')), EMAIL_MAX),
+    entry.email && code(cut(entry.email.replace(/\s+/g, ''), EMAIL_MAX)),
     `forfait ${escape(entry.plan)}`,
     entry.app && escape(entry.app),
     selection && `sélection ${plural(selection.measures, 'mesure', 'mesures')}`,

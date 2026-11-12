@@ -52,9 +52,10 @@ describe('turnMessage', () => {
   });
 
   it('l’adresse du compte ouvre la ligne de contexte ; sans adresse, la ligne commence au forfait', () => {
-    expect(textOf(turnMessage(entry({ email: 'ada@example.com' }), 'PROD'))).toContain('ada@example.com · forfait galaxy · pianoconvert');
-    expect(textOf(blockedMessage(entry({ email: 'ada@example.com', result: 'blocked', code: 'quota_hour' }), 'PROD'))).toContain('ada@example.com · forfait galaxy');
-    expect(textOf(turnMessage(entry({ email: 'a<b>&c@example.com\n*x*' }), 'PROD'))).toContain('a&lt;b&gt;&amp;c@example.com*x* · forfait');
+    expect(textOf(turnMessage(entry({ email: 'ada@example.com' }), 'PROD'))).toContain('`ada@example.com` · forfait galaxy · pianoconvert');
+    expect(textOf(blockedMessage(entry({ email: 'ada@example.com', result: 'blocked', code: 'quota_hour' }), 'PROD'))).toContain('`ada@example.com` · forfait galaxy');
+    // En code : ni `_` ni `*` ne deviennent italique ou gras, un accent grave ne ferme pas le span.
+    expect(textOf(turnMessage(entry({ email: 'marie_dupont_75*x*`&<@example.com' }), 'PROD'))).toContain("`marie_dupont_75*x*'&amp;&lt;@example.com` · forfait");
   });
 
   it('ne montre jamais l’identifiant HUB ; la forme de la partition, la langue et l’historique restent au journal', () => {
