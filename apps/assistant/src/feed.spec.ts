@@ -51,7 +51,20 @@ describe('turnMessage', () => {
     expect(text).not.toContain('[PREPROD]');
   });
 
-  it('ne nomme jamais l’utilisateur ; la forme de la partition, la langue et l’historique restent au journal', () => {
+  it('l’adresse du compte ouvre la ligne de contexte ; sans adresse, la ligne commence au forfait', () => {
+    expect(textOf(turnMessage(entry({ email: 'ada@example.com' }), 'PROD'))).toContain('`ada@example.com` · forfait galaxy · pianoconvert');
+    expect(textOf(blockedMessage(entry({ email: 'ada@example.com', result: 'blocked', code: 'quota_hour' }), 'PROD'))).toContain('`ada@example.com` · forfait galaxy');
+    // En code : ni `_` ni `*` ne deviennent italique ou gras, un accent grave ne ferme pas le span.
+    expect(textOf(turnMessage(entry({ email: 'marie_dupont_75*x*`&<@example.com' }), 'PROD'))).toContain("`marie_dupont_75*x*'&amp;&lt;@example.com` · forfait");
+  });
+
+  it('les caractères invisibles de l’adresse se montrent, et sa longueur reste bornée', () => {
+    const spoof = 'ada\u202e\u200c\u3164\u2800\n@example.com';
+    expect(textOf(turnMessage(entry({ email: spoof }), 'PROD'))).toContain('`ada‹U+202E›‹U+200C›‹U+3164›‹U+2800›‹U+000A›@example.com` · forfait');
+    expect(textOf(turnMessage(entry({ email: `${'a'.repeat(400)}@example.com` }), 'PROD'))).toContain(`\`${'a'.repeat(300)}…\` · forfait`);
+  });
+
+  it('ne montre jamais l’identifiant HUB ; la forme de la partition, la langue et l’historique restent au journal', () => {
     const text = textOf(turnMessage(entry(), 'PROD'));
     expect(text).not.toContain('6650aa11bb22cc33dd44ee55');
     expect(text).not.toContain('32 mesures');

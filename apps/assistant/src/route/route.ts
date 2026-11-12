@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { costUsd, ProviderError, type Completion, type ModelRequest } from '../anthropic';
+import { speakerOf } from '../identity';
 import type { JournalEntry } from '../journal';
 import { blockedCode, fail, identify, limited, offend, opened, spend, traced, type Failure, type ServiceDeps, type Turn } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
@@ -49,7 +50,7 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<RouteBody>, tu
   const { conversationId, lang, app, previous } = body;
   return {
     at: now,
-    userId: identity.userId,
+    ...speakerOf(identity),
     requestId: turnId,
     turnId,
     history: previous ? 1 : 0,

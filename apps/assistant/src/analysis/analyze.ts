@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { costUsd, ProviderError, type Completion } from '../anthropic';
+import { speakerOf } from '../identity';
 import { ANSWER_MAX, rollShapeOf, shapeOf, type JournalEntry } from '../journal';
 import { fail, run, type Admitted, type Answered, type EntryBase, type Failure, type Outcome, type Profile, type ServiceDeps, type Turn } from '../pipeline';
 import { SAY_MAX, sayFault } from '../say';
@@ -68,7 +69,7 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<AnalyzeBody>):
   const { requestId, turnId, conversationId, lang, app, history, afterEdit } = body;
   return {
     at: now,
-    userId: identity.userId,
+    ...speakerOf(identity),
     requestId,
     history: history?.length ?? 0,
     plan: identity.plan,
