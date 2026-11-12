@@ -28,8 +28,6 @@ export type EnvTag = 'PROD' | 'PREPROD';
 
 const REQUEST_MAX = 1500;
 const TEXT_MAX = 150;
-/** Une adresse e-mail : 254 caractères au plus (RFC 5321, § 4.5.3.1.3, chemin entier). */
-const EMAIL_MAX = 254;
 const COMMANDS_MAX = 10;
 const PARAMS_MAX = 120;
 /** La valeur texte d'un paramètre (titre, paroles, nom de partie). */
@@ -265,13 +263,14 @@ function headlineOf(entry: JournalEntry): string {
 }
 
 /**
- * Le contexte du tour, en une ligne courte : adresse du compte (en code : `_` ou `*` n'y deviennent pas mise en forme), forfait, app, sélection, prix, durée, puis les renvois au
+ * Le contexte du tour, en une ligne courte : adresse du compte (en code : `_` ou `*` n'y deviennent pas mise en forme ;
+ * sa forme et sa longueur sont déjà bornées par le schéma d'identité), forfait, app, sélection, prix, durée, puis les renvois au
  * journal. La forme de la partition, la langue et l'historique restent au journal.
  */
 function contextOf(entry: JournalEntry): string {
   const selection = entry.shape.selection;
   return [
-    entry.email && code(cut(entry.email.replace(/\s+/g, ''), EMAIL_MAX)),
+    entry.email && code(entry.email),
     `forfait ${escape(entry.plan)}`,
     entry.app && escape(entry.app),
     selection && `sélection ${plural(selection.measures, 'mesure', 'mesures')}`,

@@ -31,10 +31,15 @@ describe('identityClient', () => {
   });
 
   it('l’adresse du compte, rendue par le HUB depuis le 2026-11-12 ; hors format, elle devient nulle sans bloquer', async () => {
-    const withEmail = { ...user, email: 'ada@example.com' };
-    expect(await fake(Response.json(withEmail)).identify('c')).toEqual({ kind: 'user', identity: withEmail });
+    const atLimit = `${'a'.repeat(242)}@example.com`;
+    const valid = ['ada@example.com', 'ada+tag@example.com', "o'brien@example.co.uk", 'ADA@EXAMPLE.COM', 'jean/dupont@example.com', 'müller@exemple.fr', 'ada@exemple.xn--p1ai', atLimit];
+    expect(atLimit).toHaveLength(254);
+    for (const email of valid) {
+      expect(await fake(Response.json({ ...user, email })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email } });
+    }
     expect(await fake(Response.json({ ...user, email: null })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
-    for (const email of [42, 'pas une adresse', `${'a'.repeat(250)}@example.com`, 'ada\u202e@example.com']) {
+    const invalid = [42, 'pas une adresse', 'ada @example.com', 'a@b@example.com', `a${atLimit}`, 'ada\u202e@example.com', 'ada\u0000@example.com'];
+    for (const email of invalid) {
       expect(await fake(Response.json({ ...user, email })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
     }
   });

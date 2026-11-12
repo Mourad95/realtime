@@ -14,15 +14,19 @@ export const IDENTITY_TIMEOUT_MS = 3_000;
 /**
  * `renewsAt` : la prochaine recharge des crédits de transcription, où le quota de Chopy repart ; nul sans abonnement qui
  * recharge. `email` : l'adresse du compte, pour le fil Slack seul (`feed.ts`) ; facultative, un HUB d'avant le
- * 2026-11-12 ne la rend pas, et une valeur qui n'est pas une adresse (`z.email()`, 254 caractères au plus, RFC 5321)
- * devient nulle : le fil ne bloque jamais une demande.
+ * 2026-11-12 ne la rend pas, et une valeur qui n'en a pas la forme devient nulle : le fil ne bloque jamais une demande.
+ * Le contrôle reste large, le HUB valide l'adresse à l'inscription (`isEmail`, `hub/api` `api/models/User.js`) : `z.email()`
+ * refusait des comptes réels (`jean/dupont@`, `müller@`, domaine `xn--…`). Il écarte ce qui tromperait la lecture du fil :
+ * espaces, `@` en double, caractères de contrôle ou de format (inversion de sens `U+202E`), plus de 254 caractères
+ * (RFC 5321, § 4.5.3.1.3).
  */
+const ADDRESS = /^[^\s@\p{C}]+@[^\s@\p{C}]+$/u;
 const identitySchema = z.object({
   userId: z.string().min(1),
   plan: z.enum(['free', 'solo', 'galaxy', 'universe']),
   support: z.boolean(),
   renewsAt: z.iso.datetime().nullable(),
-  email: z.email().max(254).nullish().catch(null),
+  email: z.string().max(254).regex(ADDRESS).nullish().catch(null),
 });
 export type Identity = z.infer<typeof identitySchema>;
 
