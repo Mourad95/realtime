@@ -51,7 +51,13 @@ describe('turnMessage', () => {
     expect(text).not.toContain('[PREPROD]');
   });
 
-  it('ne nomme jamais l’utilisateur ; la forme de la partition, la langue et l’historique restent au journal', () => {
+  it('l’adresse du compte ouvre la ligne de contexte ; sans adresse, la ligne commence au forfait', () => {
+    expect(textOf(turnMessage(entry({ email: 'ada@example.com' }), 'PROD'))).toContain('ada@example.com · forfait galaxy · pianoconvert');
+    expect(textOf(blockedMessage(entry({ email: 'ada@example.com', result: 'blocked', code: 'quota_hour' }), 'PROD'))).toContain('ada@example.com · forfait galaxy');
+    expect(textOf(turnMessage(entry({ email: 'a<b>&c@example.com\n*x*' }), 'PROD'))).toContain('a&lt;b&gt;&amp;c@example.com*x* · forfait');
+  });
+
+  it('ne montre jamais l’identifiant HUB ; la forme de la partition, la langue et l’historique restent au journal', () => {
     const text = textOf(turnMessage(entry(), 'PROD'));
     expect(text).not.toContain('6650aa11bb22cc33dd44ee55');
     expect(text).not.toContain('32 mesures');

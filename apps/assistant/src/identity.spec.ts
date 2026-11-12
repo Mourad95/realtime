@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from './anthropic';
-import { identityClient } from './identity';
+import { identityClient, speakerOf, type Identity } from './identity';
 
 const user = { userId: 'u1', plan: 'galaxy', support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
 
@@ -28,6 +28,19 @@ describe('identityClient', () => {
       const identity = { ...user, plan, renewsAt: null };
       expect(await fake(Response.json(identity)).identify('c')).toEqual({ kind: 'user', identity });
     }
+  });
+
+  it('l’adresse du compte, rendue par le HUB depuis le 2026-11-12 ; hors format, elle devient nulle sans bloquer', async () => {
+    const withEmail = { ...user, email: 'ada@example.com' };
+    expect(await fake(Response.json(withEmail)).identify('c')).toEqual({ kind: 'user', identity: withEmail });
+    expect(await fake(Response.json({ ...user, email: null })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
+    expect(await fake(Response.json({ ...user, email: 42 })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
+  });
+
+  it('speakerOf : l’identifiant, et l’adresse seulement si le HUB en a rendu une', () => {
+    const identity = user as Identity;
+    expect(speakerOf({ ...identity, email: 'ada@example.com' })).toEqual({ userId: 'u1', email: 'ada@example.com' });
+    for (const email of [undefined, null, '']) expect(speakerOf({ ...identity, email })).toEqual({ userId: 'u1' });
   });
 
   it('sans cookie, ou cookie refusé (401) : anonyme, sans appel inutile', async () => {

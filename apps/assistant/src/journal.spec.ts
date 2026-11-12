@@ -100,6 +100,14 @@ describe('AssistantJournal', () => {
     expect(docs).toEqual([{ ...entry(), _id: 0 }]);
   });
 
+  it('l’adresse du compte ne s’écrit jamais : elle ne sert qu’au fil Slack', async () => {
+    const { journal, docs } = memoryJournal();
+    await journal.record(entry({ email: 'ada@example.com' }));
+    await journal.recordBlocked(entry({ email: 'ada@example.com', result: 'blocked', code: 'abuse' }));
+    expect(docs).toHaveLength(2);
+    for (const doc of docs) expect(doc).not.toHaveProperty('email');
+  });
+
   it('refusée avant le modèle : un document par compte, raison et heure UTC, la première demande gardée, les suivantes comptées', async () => {
     const { journal, docs } = memoryJournal();
     const blocked = (iso: string, request: string, code = 'quota_hour') => entry({ at: at(iso), result: 'blocked', code, request });

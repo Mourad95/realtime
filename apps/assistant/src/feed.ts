@@ -10,11 +10,12 @@ import type { SlackMessage } from './slack/slack-webhook';
  * tour journalisé y part aussi, lisible d'un coup d'œil. La demande, ce que Chopy a fait ou demandé, en français, puis
  * le contexte du tour en une ligne courte. Le texte libre passe par `redact` (e-mails, numéros, liens), comme dans
  * l'archive : la demande, la question posée, et la phrase `say` d'une réponse (spec 2026-11-10-chopy-analyse-musicale
- * §4.4). Une phrase `say` rejetée se montre en code, sur une ligne, sans ses caractères invisibles (`redact`). Aucun
- * identifiant de l'utilisateur n'y est joint, pas même son identifiant HUB : Slack gratuit efface au-delà d'un an (aide
- * Slack « Message and file retention », relevé du 2026-11-09), le journal à 30 jours (`JOURNAL_TTL_S`) ; seule la
- * demande, en texte libre, peut encore citer un nom. La conversation et la référence du tour renvoient au
- * journal (`db_chopy_turns`).
+ * §4.4). Une phrase `say` rejetée se montre en code, sur une ligne, sans ses caractères invisibles (`redact`).
+ * L'adresse du compte ouvre la ligne de contexte, pour reconnaître l'utilisateur (demande du 2026-11-12, qui lève le
+ * choix du 2026-11-09 de n'en joindre aucun identifiant) ; elle reste hors du journal (`JournalEntry.email`). Slack
+ * gratuit efface au-delà d'un an (aide Slack « Message and file retention », relevé du 2026-11-09) : la purge d'un
+ * compte supprimé (`erase.ts`) n'atteint pas le canal. La conversation et la référence du tour renvoient au journal
+ * (`db_chopy_turns`).
  *
  * Le fil décore le journal : le parcours d'une demande ne change pas. L'envoi ne s'attend jamais et n'échoue jamais
  * vers la demande ; un refus avant le modèle ne se poste qu'une fois par compte, raison et heure, comme son document au
@@ -27,6 +28,8 @@ export type EnvTag = 'PROD' | 'PREPROD';
 
 const REQUEST_MAX = 1500;
 const TEXT_MAX = 150;
+/** Une adresse e-mail : 254 caractères au plus (RFC 5321, § 4.5.3.1.3, chemin entier). */
+const EMAIL_MAX = 254;
 const COMMANDS_MAX = 10;
 const PARAMS_MAX = 120;
 /** La valeur texte d'un paramètre (titre, paroles, nom de partie). */
@@ -262,12 +265,13 @@ function headlineOf(entry: JournalEntry): string {
 }
 
 /**
- * Le contexte du tour, en une ligne courte : forfait, app, sélection, prix, durée, puis les renvois au journal. La forme
- * de la partition, la langue et l'historique restent au journal.
+ * Le contexte du tour, en une ligne courte : adresse du compte, forfait, app, sélection, prix, durée, puis les renvois au
+ * journal. La forme de la partition, la langue et l'historique restent au journal.
  */
 function contextOf(entry: JournalEntry): string {
   const selection = entry.shape.selection;
   return [
+    entry.email && clip(escape(entry.email.replace(/\s+/g, '')), EMAIL_MAX),
     `forfait ${escape(entry.plan)}`,
     entry.app && escape(entry.app),
     selection && `sélection ${plural(selection.measures, 'mesure', 'mesures')}`,
