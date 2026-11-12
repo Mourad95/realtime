@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { MongoClient, type Db } from 'mongodb';
@@ -47,6 +50,20 @@ describe('câblage', () => {
     expect(await createFeedService(CONFIG_VALUE, client)).toBeInstanceOf(FeedService);
     expect(db.mock.calls.map(([name]) => name)).toEqual(['db_user', 'db_reporting']);
     expect(createIndex).toHaveBeenCalledTimes(2);
+  });
+
+  it('createFeedService relie le fil au fichier de battement de HEARTBEAT_FILE', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'app-heartbeat-'));
+    const file = join(dir, 'beat');
+    vi.stubEnv('HEARTBEAT_FILE', file);
+    try {
+      const service = await createFeedService(CONFIG_VALUE, fakeClient().client);
+      await (service as unknown as { beat: () => Promise<void> }).beat();
+      expect((await stat(file)).isFile()).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('createReportService : désactivé sans ses variables, sinon lit les deux bases', () => {

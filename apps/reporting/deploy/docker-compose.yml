@@ -16,6 +16,18 @@ services:
     # (`POST_TIMEOUT_MS`), ne doit pas être coupé par le SIGKILL qui suit les
     # 10 s par défaut de `docker stop` : coupé, il passerait `uncertain`.
     stop_grace_period: 30s
+    # Pic mesuré le 2026-11-10 (memory.peak cgroup v2) : 101M.
+    mem_limit: 512m
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Le seul chemin écrit est le fichier de battement du HEALTHCHECK
+    # (HEARTBEAT_FILE, /tmp par défaut) ; Mongo et Slack ne touchent pas au disque.
+    read_only: true
+    tmpfs:
+      - /tmp
     logging:
       driver: json-file
       options:

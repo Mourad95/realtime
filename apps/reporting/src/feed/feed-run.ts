@@ -48,6 +48,8 @@ export interface FeedDeps {
   storeEvents: boolean;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
+  /** Appelé après chaque fait traité (posté ou écarté, pas déjà réglé) : un passage long reste vivant pour le HEALTHCHECK. */
+  progress?: () => Promise<void>;
 }
 
 export type TickResult = { kind: 'done' } | { kind: 'halted'; retryInMs: number };
@@ -149,6 +151,8 @@ async function runPage(page: readonly RawFact[], deps: FeedDeps, signal: AbortSi
     if (!settled.has(raw._id)) {
       const result = await handleFact(raw, deps);
       if (result.kind === 'halted') return { last, halt: result.retryInMs, stopped: false };
+      // Seuls les faits traités touchent Mongo ou Slack : les déjà réglés se relisent sans attente.
+      await deps.progress?.();
     }
     last = raw.recordedAt;
   }
