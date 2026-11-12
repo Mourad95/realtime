@@ -33,19 +33,24 @@ check_tarball() {
 
 # Vrai si le conteneur tourne sans avoir redémarré une seule fois, et que le
 # HEALTHCHECK passe au vert (sondé toutes les 5 s, `unhealthy` met fin à l'attente).
-# `absent` : image sans HEALTHCHECK (retour arrière vers une image d'avant ce
-# contrôle) ; le test « tourne, sans redémarrage » suffit alors.
+# Running et RestartCount se relisent à chaque sonde : un crash pendant l'attente
+# remet Health à `starting`, puis `healthy`, sur un conteneur qui a redémarré.
+# `absent` (.State.Health nul) : image sans HEALTHCHECK, retour arrière vers une
+# image d'avant ce contrôle ; un inspect en échec n'est pas `absent`.
 holds() {
-  local status
-  [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$CONTAINER" 2>/dev/null)" = "true 0" ] || return 1
+  local state=""
   for _ in $(seq 1 "$HEALTH_TRIES"); do
-    status=$(docker inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null || echo absent)
-    [ "$status" = healthy ] && return 0
-    [ "$status" = absent ] && return 0
-    [ "$status" = unhealthy ] && break
-    sleep 5
+    if ! state=$(docker inspect -f '{{.State.Running}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{else}}absent{{end}}' "$CONTAINER"); then
+      state="inspect en échec"
+      break
+    fi
+    case "$state" in
+      "true 0 healthy" | "true 0 absent") return 0 ;;
+      "true 0 starting") sleep 5 ;;
+      *) break ;;
+    esac
   done
-  echo "::error::$CONTAINER pas healthy (statut : ${status:-inconnu})"
+  echo "::error::$CONTAINER ne tient pas (running, restarts, health : ${state:-inconnu})"
   return 1
 }
 
