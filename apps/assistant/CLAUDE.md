@@ -272,10 +272,12 @@ refusé (une phrase `say` rejetée : son motif, puis le texte en code, sans ses 
 motif d'un 2e essai, coût, latence, référence de la demande et de la conversation).
 Libellés dans `src/feed-labels.ts` : une commande ajoutée au catalogue sans libellé fait
 échouer `feed.spec.ts`, un code du contrat (`ErrorCode`, `ClarifyCode`) sans libellé ne
-compile pas. Les valeurs rendues par le modèle s'affichent en code, sur une ligne. Aucun
-identifiant de l'utilisateur n'y est joint, identifiant HUB compris : Slack gratuit efface
-au-delà d'un an (aide Slack « Message and file retention »), le journal à 30 jours
-(`JOURNAL_TTL_S`) ; seule la demande en texte libre peut citer un nom. Texte libre masqué
+compile pas. Les valeurs rendues par le modèle s'affichent en code, sur une ligne. Depuis
+le 2026-11-12, l'adresse du compte (`email` rendu par `hub/api`, `speakerOf`) ouvre la ligne
+de contexte, en code et sans ses invisibles ; l'identifiant HUB n'y est pas, et l'adresse
+reste hors du journal (`stored` dans `journal.ts`). Slack gratuit efface au-delà d'un an
+(aide Slack « Message and file retention »), le journal à 30 jours (`JOURNAL_TTL_S`) : la
+purge d'un compte supprimé (`erase.ts`) n'atteint pas le canal. Texte libre masqué
 par `redact`, préfixe `[PREPROD]` hors production. Un refus avant le modèle part une fois par compte, raison et heure ; une
 annulation part, une application non. L'envoi ne s'attend pas et un échec Slack ne se lit
 que dans les logs (`fil`). Absente, le fil est coupé.
