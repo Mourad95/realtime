@@ -12,15 +12,20 @@ import type { FetchLike } from './anthropic';
 export const IDENTITY_TIMEOUT_MS = 3_000;
 
 /**
+ * La forme d'une adresse, sans plus : partie locale et domaine non vides, domaine à point, ni espace, ni `@` en double, ni
+ * caractère de contrôle. Le HUB valide l'adresse à l'inscription (`isEmail` de validator 13.15, `require_tld`, partie
+ * locale UTF-8 ; `hub/api` `api/models/User.js`) ; `z.email()` refusait des comptes qu'il accepte (`jean/dupont@`,
+ * `müller@`, domaine `xn--…`). Les caractères invisibles ou trompeurs qu'il accepte aussi (U+200C, U+202E, U+3164…) restent
+ * dans l'adresse : `feed.ts` les rend visibles.
+ */
+const ADDRESS = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
+
+/**
  * `renewsAt` : la prochaine recharge des crédits de transcription, où le quota de Chopy repart ; nul sans abonnement qui
  * recharge. `email` : l'adresse du compte, pour le fil Slack seul (`feed.ts`) ; facultative, un HUB d'avant le
- * 2026-11-12 ne la rend pas, et une valeur qui n'en a pas la forme devient nulle : le fil ne bloque jamais une demande.
- * Le contrôle reste large, le HUB valide l'adresse à l'inscription (`isEmail`, `hub/api` `api/models/User.js`) : `z.email()`
- * refusait des comptes réels (`jean/dupont@`, `müller@`, domaine `xn--…`). Il écarte ce qui tromperait la lecture du fil :
- * espaces, `@` en double, caractères de contrôle ou de format (inversion de sens `U+202E`), plus de 254 caractères
- * (RFC 5321, § 4.5.3.1.3).
+ * 2026-11-12 ne la rend pas, et une valeur qui n'en a pas la forme (`ADDRESS`) devient nulle : le fil ne bloque jamais une
+ * demande. 254 unités UTF-16 au plus : un garde-fou de longueur, pas la borne de la RFC 5321, qui compte des octets.
  */
-const ADDRESS = /^[^\s@\p{C}]+@[^\s@\p{C}]+$/u;
 const identitySchema = z.object({
   userId: z.string().min(1),
   plan: z.enum(['free', 'solo', 'galaxy', 'universe']),

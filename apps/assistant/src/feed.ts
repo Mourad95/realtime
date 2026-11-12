@@ -28,6 +28,8 @@ export type EnvTag = 'PROD' | 'PREPROD';
 
 const REQUEST_MAX = 1500;
 const TEXT_MAX = 150;
+/** L'adresse dans le fil, caractères invisibles rendus visibles compris. */
+const EMAIL_MAX = 300;
 const COMMANDS_MAX = 10;
 const PARAMS_MAX = 120;
 /** La valeur texte d'un paramètre (titre, paroles, nom de partie). */
@@ -72,6 +74,13 @@ const HALF = /[\uD800-\uDBFF]$/;
 const clip = (escaped: string, max: number): string => (escaped.length > max ? `${escaped.slice(0, max).replace(HALF, '').replace(/&[a-z]*$/, '')}…` : escaped);
 const clean = (text: string, max: number): string => clip(escape(redact(text)), max);
 const code = (text: string): string => `\`${escape(text).replace(/`/g, "'")}\``;
+/**
+ * Ce qui ne s'affiche pas ou trompe la lecture : contrôle, format (inversion de sens U+202E, ZWNJ U+200C), ignorable
+ * (remplissage Hangul U+3164), blanc braille U+2800. Le HUB accepte ces caractères dans une adresse.
+ */
+const INVISIBLE = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+/** Chaque caractère invisible devient son code, `‹U+202E›` : deux adresses qui se ressemblent restent distinctes à l'œil. */
+const visible = (text: string): string => text.replace(INVISIBLE, (char) => `‹U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}›`);
 /** Coupe un texte brut, avant tout échappement. */
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).replace(HALF, '')}…` : text);
 /** Une valeur venue du modèle, sur une ligne et en code : ni saut de ligne ni mise en forme Slack n'en sortent. */
@@ -264,13 +273,14 @@ function headlineOf(entry: JournalEntry): string {
 
 /**
  * Le contexte du tour, en une ligne courte : adresse du compte (en code : `_` ou `*` n'y deviennent pas mise en forme ;
- * sa forme et sa longueur sont déjà bornées par le schéma d'identité), forfait, app, sélection, prix, durée, puis les renvois au
+ * caractères invisibles rendus visibles, longueur bornée ici aussi, le type `JournalEntry` ne porte pas le contrôle du
+ * schéma d'identité), forfait, app, sélection, prix, durée, puis les renvois au
  * journal. La forme de la partition, la langue et l'historique restent au journal.
  */
 function contextOf(entry: JournalEntry): string {
   const selection = entry.shape.selection;
   return [
-    entry.email && code(entry.email),
+    entry.email && code(cut(visible(entry.email), EMAIL_MAX)),
     `forfait ${escape(entry.plan)}`,
     entry.app && escape(entry.app),
     selection && `sélection ${plural(selection.measures, 'mesure', 'mesures')}`,

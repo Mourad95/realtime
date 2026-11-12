@@ -32,13 +32,14 @@ describe('identityClient', () => {
 
   it('l’adresse du compte, rendue par le HUB depuis le 2026-11-12 ; hors format, elle devient nulle sans bloquer', async () => {
     const atLimit = `${'a'.repeat(242)}@example.com`;
-    const valid = ['ada@example.com', 'ada+tag@example.com', "o'brien@example.co.uk", 'ADA@EXAMPLE.COM', 'jean/dupont@example.com', 'müller@exemple.fr', 'ada@exemple.xn--p1ai', atLimit];
+    // Toutes acceptées par le `isEmail` du HUB (validator 13.15.35, relevé du 2026-11-12), invisibles compris : le fil les montre.
+    const valid = ['ada@example.com', 'ada+tag@example.com', "o'brien@example.co.uk", 'ADA@EXAMPLE.COM', 'jean/dupont@example.com', 'müller@exemple.fr', 'ada@exemple.xn--p1ai', 'ada\u200c@example.com', 'ada\u202e@example.com', '\u3164@example.com', atLimit];
     expect(atLimit).toHaveLength(254);
     for (const email of valid) {
       expect(await fake(Response.json({ ...user, email })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email } });
     }
     expect(await fake(Response.json({ ...user, email: null })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
-    const invalid = [42, 'pas une adresse', 'ada @example.com', 'a@b@example.com', `a${atLimit}`, 'ada\u202e@example.com', 'ada\u0000@example.com'];
+    const invalid = [42, 'pas une adresse', 'ada @example.com', 'a@b@example.com', `a${atLimit}`, 'ada\u0000@example.com', 'foo@bar', 'x@.', '@example.com', 'ada@'];
     for (const email of invalid) {
       expect(await fake(Response.json({ ...user, email })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
     }
