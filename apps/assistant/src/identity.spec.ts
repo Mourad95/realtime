@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from './anthropic';
-import { identityClient } from './identity';
+import { identityClient, speakerOf, type Identity } from './identity';
 
 const user = { userId: 'u1', plan: 'galaxy', support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
 
@@ -28,6 +28,27 @@ describe('identityClient', () => {
       const identity = { ...user, plan, renewsAt: null };
       expect(await fake(Response.json(identity)).identify('c')).toEqual({ kind: 'user', identity });
     }
+  });
+
+  it('l’adresse du compte, rendue par le HUB depuis le 2026-11-12 ; hors format, elle devient nulle sans bloquer', async () => {
+    const atLimit = `${'a'.repeat(242)}@example.com`;
+    // Toutes acceptées par le `isEmail` du HUB (validator 13.15.35, relevé du 2026-11-12), invisibles compris : le fil les montre.
+    const valid = ['ada@example.com', 'ada+tag@example.com', "o'brien@example.co.uk", 'ADA@EXAMPLE.COM', 'jean/dupont@example.com', 'müller@exemple.fr', 'ada@exemple.xn--p1ai', 'ada\u200c@example.com', 'ada\u202e@example.com', '\u3164@example.com', atLimit];
+    expect(atLimit).toHaveLength(254);
+    for (const email of valid) {
+      expect(await fake(Response.json({ ...user, email })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email } });
+    }
+    expect(await fake(Response.json({ ...user, email: null })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
+    const invalid = [42, 'pas une adresse', 'ada @example.com', 'a@b@example.com', `a${atLimit}`, 'ada\u0000@example.com', 'foo@bar', 'x@.', '@example.com', 'ada@'];
+    for (const email of invalid) {
+      expect(await fake(Response.json({ ...user, email })).identify('c')).toEqual({ kind: 'user', identity: { ...user, email: null } });
+    }
+  });
+
+  it('speakerOf : l’identifiant, et l’adresse seulement si le HUB en a rendu une', () => {
+    const identity = user as Identity;
+    expect(speakerOf({ ...identity, email: 'ada@example.com' })).toEqual({ userId: 'u1', email: 'ada@example.com' });
+    for (const email of [undefined, null, '']) expect(speakerOf({ ...identity, email })).toEqual({ userId: 'u1' });
   });
 
   it('sans cookie, ou cookie refusé (401) : anonyme, sans appel inutile', async () => {

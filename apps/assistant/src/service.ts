@@ -4,7 +4,7 @@ import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, ty
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
 import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type ScoreEditReply } from './contract';
-import type { Identity } from './identity';
+import { speakerOf, type Identity } from './identity';
 import { aloneErrors, judge, type Judged } from './judge';
 import { memorySchema } from './memory-schema';
 import { composeTurn, instructionsFor, REQUEST_MAX } from './prompt';
@@ -160,7 +160,7 @@ function entryOf(deps: ServiceDeps, { identity, body, now }: Turn<Sent>): EntryB
   const { conversationId, lang, app, retry, turnId, mixed } = body;
   return {
     at: now,
-    userId: identity.userId,
+    ...speakerOf(identity),
     requestId: body.requestId,
     history: body.history.length,
     plan: identity.plan,
