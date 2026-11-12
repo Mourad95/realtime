@@ -38,15 +38,16 @@ check_tarball() {
 # `absent` (.State.Health nul) : image sans HEALTHCHECK, retour arrière vers une
 # image d'avant ce contrôle ; un inspect en échec n'est pas `absent`.
 holds() {
-  local state=""
-  for _ in $(seq 1 "$HEALTH_TRIES"); do
-    if ! state=$(docker inspect -f '{{.State.Running}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{else}}absent{{end}}' "$CONTAINER"); then
+  local fmt='{{.State.Running}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{else}}absent{{end}}'
+  local state="" try
+  for try in $(seq 1 "$HEALTH_TRIES"); do
+    if ! state=$(docker inspect -f "$fmt" "$CONTAINER"); then
       state="inspect en échec"
       break
     fi
     case "$state" in
       "true 0 healthy" | "true 0 absent") return 0 ;;
-      "true 0 starting") sleep 5 ;;
+      "true 0 starting") if [ "$try" -lt "$HEALTH_TRIES" ]; then sleep 5; fi ;;
       *) break ;;
     esac
   done
@@ -89,6 +90,6 @@ if start_and_check; then
   echo "--- $CONTAINER tourne ($IMAGE_TAG) ---"
   exit 0
 fi
-echo "::error::$CONTAINER ne tient pas ; journal :"
+echo "Journal de $CONTAINER :"
 docker logs --tail 50 "$CONTAINER" 2>&1 || true
 rollback
