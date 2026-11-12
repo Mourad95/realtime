@@ -47,7 +47,18 @@ COPY --from=deploy /deploy/node_modules ./node_modules
 COPY --from=deploy --chown=node:node /deploy/dist ./dist
 COPY --from=deploy --chown=node:node /deploy/package.json ./
 USER node
-# Ni port ni HEALTHCHECK : le service n'a pas de serveur HTTP. Il s'arrête
-# (code 1) si sa configuration ou Mongo manque au démarrage ; le déploiement
-# vérifie qu'il tourne toujours, sans redémarrage, après le délai de démarrage.
+# Pas de port : le service n'a pas de serveur HTTP. Il s'arrête (code 1) si sa
+# configuration ou Mongo manque au démarrage. En marche, le fil touche un fichier
+# de battement à chaque passage (`src/heartbeat.ts`) ; le HEALTHCHECK vérifie son
+# âge (`dist/healthcheck.js`, sortie 1 s'il dépasse 5 min ou s'il manque). Le
+# fichier est sous /tmp, que le compose monte en tmpfs (`read_only`).
+# Le fil bat au démarrage, après chaque fait traité et toutes les minutes pendant une attente
+# (Retry-After de Slack compris) ; start_period couvre le démarrage Nest.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["node", "dist/healthcheck.js"]
 CMD ["node", "dist/main.js"]
+
+# Traçabilité du commit : en dernier, pour que le SHA (qui change à chaque commit)
+# n'invalide aucune couche en amont. Passé par `--build-arg` du build CI.
+ARG GIT_SHA=unknown
+LABEL org.opencontainers.image.revision=$GIT_SHA

@@ -11,8 +11,9 @@ export default defineConfig({
       // (même réglage que apps/realtime/vitest.config.mts).
       include: ['src/**/*.ts'],
       // `main.ts` ne fait que démarrer le contexte Nest : son câblage est testé
-      // par `app.module.spec.ts`.
-      exclude: ['src/**/*.spec.ts', 'src/main.ts'],
+      // par `app.module.spec.ts`. `healthcheck.ts` n'appelle que `checkHeartbeat`
+      // (`heartbeat.spec.ts`) et termine le processus.
+      exclude: ['src/**/*.spec.ts', 'src/main.ts', 'src/healthcheck.ts'],
       reporter: ['text', 'json-summary', 'cobertura'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },

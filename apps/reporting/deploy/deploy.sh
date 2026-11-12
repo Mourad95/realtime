@@ -10,7 +10,9 @@
 # Contrôle de démarrage : le service n'a pas de serveur HTTP, donc pas de
 # /health. Il s'arrête (code 1) si une variable manque ou si Mongo est
 # injoignable (sélection de serveur : 30 s par défaut du driver). Après
-# SMOKE_DELAY, il doit tourner, sans aucun redémarrage.
+# SMOKE_DELAY, il doit tourner, sans aucun redémarrage, puis être `healthy` :
+# le HEALTHCHECK de l'image vérifie le fichier de battement que le fil touche à
+# chaque passage (`src/heartbeat.ts`).
 # =============================================================================
 set -euo pipefail
 
@@ -19,6 +21,7 @@ REPO=ltm-reporting
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-reporting-image.tar.gz}"
 SMOKE_DELAY="${SMOKE_DELAY:-45}"
+HEALTH_TRIES="${HEALTH_TRIES:-18}"
 RETAIN_IMAGES="${RETAIN_IMAGES:-5}"
 
 fail() { echo "::error::$1"; exit 1; }
@@ -28,9 +31,22 @@ check_tarball() {
   gzip -t "$TARBALL" 2>/dev/null || fail "archive corrompue : $TARBALL"
 }
 
-# Vrai si le conteneur tourne sans avoir redémarré une seule fois.
+# Vrai si le conteneur tourne sans avoir redémarré une seule fois, et que le
+# HEALTHCHECK passe au vert (sondé toutes les 5 s, `unhealthy` met fin à l'attente).
+# `absent` : image sans HEALTHCHECK (retour arrière vers une image d'avant ce
+# contrôle) ; le test « tourne, sans redémarrage » suffit alors.
 holds() {
-  [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$CONTAINER" 2>/dev/null)" = "true 0" ]
+  local status
+  [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$CONTAINER" 2>/dev/null)" = "true 0" ] || return 1
+  for _ in $(seq 1 "$HEALTH_TRIES"); do
+    status=$(docker inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null || echo absent)
+    [ "$status" = healthy ] && return 0
+    [ "$status" = absent ] && return 0
+    [ "$status" = unhealthy ] && break
+    sleep 5
+  done
+  echo "::error::$CONTAINER pas healthy (statut : ${status:-inconnu})"
+  return 1
 }
 
 start_and_check() {
