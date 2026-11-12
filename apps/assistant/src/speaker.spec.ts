@@ -6,7 +6,7 @@ import type { Completion } from './anthropic';
 import { scoreAnalyze } from './analysis/analyze';
 import type { IdentityResult } from './identity';
 import { scoreRoute } from './route/route';
-import { scoreEdit } from './service';
+import { scoreEdit, type ServiceDeps } from './service';
 
 const SCORE = (JSON.parse(readFileSync(join(__dirname, '../test/fixtures/context/golden.json'), 'utf8')) as { data: unknown }[])[0]!.data;
 const ADA: IdentityResult = { kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null, email: 'ada@example.com' } };
@@ -33,13 +33,13 @@ const ENTRIES = [
 
 describe('adresse du compte au journal du tour', () => {
   it.each(ENTRIES)('$name : jointe quand le HUB la rend', async ({ run }) => {
-    const made = deps({ identify: vi.fn(async () => ADA) });
+    const made = deps({ identify: vi.fn<ServiceDeps['identify']>(async () => ADA) });
     await run(made);
     expect(made.journal.record).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', email: 'ada@example.com' }));
   });
 
   it.each(ENTRIES)('$name : absente sans adresse du HUB', async ({ run }) => {
-    const made = deps({ identify: vi.fn(async () => USER) });
+    const made = deps({ identify: vi.fn<ServiceDeps['identify']>(async () => USER) });
     await run(made);
     expect(made.journal.record).toHaveBeenCalledTimes(1);
     expect(made.journal.record.mock.calls[0]![0]).not.toHaveProperty('email');
