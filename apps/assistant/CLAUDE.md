@@ -32,7 +32,8 @@ dans cet ordre (`apps/assistant/src/service.ts`, `apps/assistant/src/pipeline.ts
    (`GET /api/v1/assistant/identity`, `apps/assistant/src/identity.ts`) :
    `401` anonyme, `403 support_session`, `503 assistant_unavailable` si le HUB
    ne répond pas ou répond autre chose que 200 ou 401 (un 403 du HUB est celui
-   d'un intermédiaire, jamais de `hub/api` : il compte comme indisponible). Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET` ;
+   d'un intermédiaire, jamais de `hub/api` : il compte comme indisponible). Ce service ne vérifie aucun jeton et ne reçoit pas `JWT_SECRET`. L'identité porte depuis le 2026-11-12 l'adresse du compte (`email`, facultative) :
+   lue pour le fil Slack seul, elle est retirée avant toute écriture du journal (`stored` dans `journal.ts`) ;
 4. compte bloqué pour récidive → `429 rate_limited`, `reason: abuse`, `resetsAt` à la fin
    du blocage ; le front l'affiche comme tout 429 ;
 5. plafond mensuel atteint → `503 assistant_paused` ;
@@ -274,7 +275,8 @@ Libellés dans `src/feed-labels.ts` : une commande ajoutée au catalogue sans li
 échouer `feed.spec.ts`, un code du contrat (`ErrorCode`, `ClarifyCode`) sans libellé ne
 compile pas. Les valeurs rendues par le modèle s'affichent en code, sur une ligne. Depuis
 le 2026-11-12, l'adresse du compte (`email` rendu par `hub/api`, `speakerOf`) ouvre la ligne
-de contexte, en code et sans ses invisibles ; l'identifiant HUB n'y est pas, et l'adresse
+de contexte, en code, chaque caractère invisible rendu par son code (`‹U+202E›`, `visible`
+dans `feed.ts`) ; l'identifiant HUB n'y est pas, et l'adresse
 reste hors du journal (`stored` dans `journal.ts`). Slack gratuit efface au-delà d'un an
 (aide Slack « Message and file retention »), le journal à 30 jours (`JOURNAL_TTL_S`) : la
 purge d'un compte supprimé (`erase.ts`) n'atteint pas le canal. Texte libre masqué
