@@ -5,6 +5,7 @@ import Stripe from 'stripe';
 import { envPrefix, readConfig, type ReportConfig, type ReportingConfig } from './config';
 import { MongoFeedStore } from './feed/feed-store';
 import { FeedService } from './feed/feed.service';
+import { heartbeatPath, touchHeartbeat } from './heartbeat';
 import { MongoReportStore } from './report/report-store';
 import type { ReportDeps } from './report/report-run';
 import { ReportDisabled, ReportService } from './report/report.service';
@@ -49,6 +50,7 @@ export async function createFeedService(config: ReportingConfig, client: MongoCl
       sleep: (ms) => sleep(ms),
     },
     logger,
+    () => touchHeartbeat(heartbeatPath(process.env), logger),
   );
 }
 
