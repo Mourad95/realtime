@@ -79,7 +79,7 @@ const code = (text: string): string => `\`${escape(text).replace(/`/g, "'")}\``;
  * (remplissage Hangul U+3164), blanc braille U+2800. Le HUB accepte ces caractères dans une adresse.
  */
 const INVISIBLE = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu;
-/** Chaque caractère invisible devient son code, `‹U+202E›` : deux adresses qui se ressemblent restent distinctes à l'œil. */
+/** Chaque caractère invisible devient son code, `‹U+202E›` : deux adresses qui ne diffèrent que par un caractère invisible restent distinctes à l'œil. */
 const visible = (text: string): string => text.replace(INVISIBLE, (char) => `‹U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}›`);
 /** Coupe un texte brut, avant tout échappement. */
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).replace(HALF, '')}…` : text);

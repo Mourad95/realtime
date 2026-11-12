@@ -7,6 +7,8 @@ import type { ServiceDeps } from '../src/service';
 
 /** Les doublures de `scoreEdit` : chaque dépendance en `vi.fn`, un tour qui rend `set_tempo` par défaut. */
 const golden = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/context/golden.json'), 'utf8')) as { data: unknown }[];
+/** Le contexte de partition de référence (`golden.json`), commun aux tours d'édition et d'analyse. */
+export const SCORE_CONTEXT = golden[0]!.data;
 
 export const NOW = new Date('2026-11-05T10:00:00Z');
 export const usage = { input: 600, cacheRead: 2300, cacheWrite: 0, output: 150 };
@@ -17,7 +19,7 @@ export const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '202
 export const body = (over: Record<string, unknown> = {}) => ({
   catalogVersion: '8b3343ec',
   partKinds: ['piano'],
-  context: golden[0]!.data,
+  context: SCORE_CONTEXT,
   history: [],
   request: 'tempo 90',
   requestId: REQUEST_ID,
