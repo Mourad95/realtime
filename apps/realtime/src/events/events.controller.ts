@@ -1,12 +1,13 @@
-import { Controller, Sse, Req, MessageEvent, UnauthorizedException } from '@nestjs/common';
+import { Controller, Sse, Req, MessageEvent, UseGuards, UseInterceptors } from '@nestjs/common';
 import { Observable, defer, from, merge, interval, EMPTY } from 'rxjs';
 import { map, catchError, takeUntil, finalize } from 'rxjs/operators';
-import { verify as verifyJwt } from 'jsonwebtoken';
-import { parseCookie } from 'cookie';
 import { EventsService } from './events.service';
 import { SnapshotClient } from '../snapshot/snapshot.client';
 import { RedisHealthService } from '../redis/redis-health.service';
 import { SseStreamStats } from './sse-stream-stats.service';
+import { verifySessionCookie } from '../session/session-cookie';
+import { WebSessionGuard } from '../session/web-session.guard';
+import { SessionRecheckInterceptor } from '../session/session-recheck.interceptor';
 
 // Exporté pour test (fake timers) : voir events.controller.spec.ts, le seul
 // mécanisme qui empêche un intermédiaire (proxy, load balancer) de fermer un
@@ -55,22 +56,6 @@ export const SSE_RETRY_MS = 15_000;
 // sans `id` relancerait l'auto-génération.
 export const SSE_EVENT_ID = '';
 
-// Nom du cookie JWT — doit rester aligné avec hub/api, `config/env.js`
-// § `config.cookie.name` (valeur actuelle "token").
-//
-// Cité par SYMBOLE et non par plage de lignes : une plage qui traverse une
-// frontière de dépôt est invérifiable par construction — la CI de ce service
-// n'a jamais `hub/api` sous la main, et le check `wiki-citations` ne scanne
-// que `wiki/`. Celle qui figurait ici (`:181-183`) pointait de fait la
-// validation des endpoints Modal, et nommait un symbole (`envConfig`) qui
-// n'existe nulle part dans hub/api.
-//
-// Configurable par env pour ne pas nécessiter un redéploiement si hub/api
-// changeait ce nom, mais le défaut reflète la valeur réelle actuellement
-// déployée — jamais une chaîne vide qui condamnerait resolveUserId à
-// toujours échouer.
-const COOKIE_NAME = process.env.COOKIE_NAME ?? 'token';
-
 // Signature volontairement minimale (pas d'import du type `FastifyRequest`,
 // qui exigerait d'ajouter `fastify` en dépendance directe rien que pour le
 // typage — `fastify` n'est aujourd'hui qu'une dépendance transitive de
@@ -90,12 +75,14 @@ export class EventsController {
     private readonly streams: SseStreamStats,
   ) {}
 
+  // Session web (wiki ADR-0047) : WebSessionGuard refuse avant le handler un
+  // cookie invalide, une session expirée ou révoquée (401) ou des marqueurs
+  // illisibles (503) ; SessionRecheckInterceptor complète le flux d'une
+  // session révoquée en cours de route.
   @Sse('events')
+  @UseGuards(WebSessionGuard)
+  @UseInterceptors(SessionRecheckInterceptor)
   stream(@Req() req: RequestWithCookieHeader): Observable<MessageEvent> {
-    // resolveUserId lève UnauthorizedException si le cookie est absent ou
-    // invalide — statut ≠ 200, ce qui referme le flux EventSource
-    // définitivement côté navigateur (spec HTML). C'est le comportement
-    // voulu : inutile de boucler sur un cookie mort.
     // Observé mais JAMAIS honoré : il n'y a pas de reprise (voir
     // SSE_EVENT_ID). Compter ces tentatives est le seul moyen de vérifier,
     // après déploiement, que les navigateurs ont bien cessé d'envoyer
@@ -111,7 +98,7 @@ export class EventsController {
   buildStream(userId: string): Observable<MessageEvent> {
     // `defer` : le compteur s'incrémente à la SOUSCRIPTION, pas à l'appel. Un
     // `buildStream()` construit sans être souscrit (tests unitaires) ne compte
-    // donc pas, et un 401 non plus — `resolveUserId` lève avant d'arriver ici,
+    // donc pas, et un 401 non plus — le guard ou `resolveUserId` lève avant,
     // ce qui est correct : un refus d'authentification n'est pas un flux
     // ouvert.
     //
@@ -204,38 +191,9 @@ export class EventsController {
     );
   }
 
+  // Le guard a déjà jugé la session ; la vérification refaite ici garde
+  // stream() sûr appelé seul (tests unitaires) : pas de userId sans signature.
   private resolveUserId(req: RequestWithCookieHeader): string {
-    const cookies = parseCookie(req.headers.cookie ?? '');
-    const token = cookies[COOKIE_NAME];
-    if (!token) {
-      throw new UnauthorizedException();
-    }
-
-    try {
-      // hub/api signe avec jwt.sign(payload, JWT_SECRET) sans option
-      // `algorithm` explicite (api/services/AuthService.js) → HS256 par
-      // défaut. Restreindre `algorithms` ici à ['HS256'] à la vérification
-      // ferme la porte à une attaque par confusion d'algorithme, sans rien
-      // changer pour un token légitime émis par hub/api.
-      //
-      // ⚠️ Les trois backends Sails ont des JWT_SECRET différents : celui-ci
-      // doit être la valeur de hub/api, jamais celle d'api-legacy ou de
-      // webapp-v2.
-      const decoded = verifyJwt(token, process.env.JWT_SECRET as string, { algorithms: ['HS256'] }) as {
-        userId?: string;
-      };
-      if (!decoded.userId) {
-        throw new UnauthorizedException();
-      }
-      return decoded.userId;
-    } catch (err) {
-      if (err instanceof UnauthorizedException) {
-        throw err;
-      }
-      // Statut ≠ 200 ⇒ le navigateur ferme le flux définitivement (spec
-      // HTML). C'est le comportement voulu : inutile de boucler sur un
-      // cookie mort (signature invalide, token expiré, secret absent...).
-      throw new UnauthorizedException();
-    }
+    return String(verifySessionCookie(req.headers.cookie).userId);
   }
 }
