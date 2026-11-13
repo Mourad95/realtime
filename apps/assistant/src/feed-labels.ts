@@ -42,6 +42,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_tempo: 'Changer le tempo',
   set_time_signature: 'Changer la mesure',
   limit_chords: 'Alléger les accords',
+  simplify_notes: 'Simplifier les notes',
   add_measures: 'Ajouter des mesures',
   remove_measures: 'Retirer des mesures',
   set_clef: 'Changer la clé',
