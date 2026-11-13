@@ -313,13 +313,29 @@ export function anthropicClient(options: ClientOptions): ModelClient {
   };
 }
 
-/** Prix Haiku 5.5 en dollars par million de jetons (skill claude-api, relevé pour le banc, `cost.ts`). */
-export const PRICES: Readonly<Record<string, Usage>> = {
-  'claude-haiku-5-5': { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 },
+/**
+ * Prix Haiku 5.5 en dollars par million de jetons, écriture de cache à 5 minutes ; `long` vaut pour une requête dont
+ * le prompt passe `LONG_PROMPT_TOKENS`. Page « Pricing » de la doc Claude, relevée le 2026-11-13 : « A request's
+ * prompt length counts all of its input tokens, including cache reads and cache writes. Each request is priced on its
+ * own ».
+ */
+export const PRICES: Readonly<Record<string, { base: Usage; long?: Usage }>> = {
+  'claude-haiku-5-5': {
+    base: { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 },
+    long: { input: 0.5, cacheRead: 0.05, cacheWrite: 0.625, output: 2.5 },
+  },
 };
 
-export function costUsd(model: string, usage: Usage): number {
+export const LONG_PROMPT_TOKENS = 100_000;
+
+const promptOf = (usage: Usage) => usage.input + usage.cacheRead + usage.cacheWrite;
+
+const priced = (usage: Usage, price: Usage) =>
+  (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1_000_000;
+
+/** Le coût de requêtes au fournisseur, chacune au palier de son propre prompt : jamais celui de leur somme. */
+export function costUsd(model: string, ...requests: readonly Usage[]): number {
   const price = PRICES[model];
   if (!price) throw new Error(`prix inconnu pour ${model}`);
-  return (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1_000_000;
+  return requests.reduce((sum, usage) => sum + priced(usage, price.long && promptOf(usage) > LONG_PROMPT_TOKENS ? price.long : price.base), 0);
 }
