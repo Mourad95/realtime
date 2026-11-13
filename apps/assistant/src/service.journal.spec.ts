@@ -65,6 +65,16 @@ describe('journal des tours', () => {
     expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ usage: { input: 2_000, cacheRead: 118_000, cacheWrite: 0, output: 200 }, costUsd: 2 * costUsd(MODEL, large) });
   });
 
+  it('un tour de plus de 100 000 jetons de prompt servi par la clé de secours : lui seul passe au prix long, et c’est sa part qui revient au secours', async () => {
+    const long = { input: 90_000, cacheRead: 20_000, cacheWrite: 0, output: 150 };
+    const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage: long, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }], fallbackKey: true as const };
+    const alone = { calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r2' }], usage: USAGE };
+    const { all, journal, complete } = deps();
+    complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce(alone);
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ costUsd: expect.closeTo(0.0463756, 12), fallbackCostUsd: expect.closeTo(0.046375, 12) });
+  });
+
   it('le second tour en échec : le premier, servi par la clé de secours, reste la réponse et toute sa part lui revient', async () => {
     const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage: USAGE, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }], fallbackKey: true as const };
     const { all, journal, complete } = deps();

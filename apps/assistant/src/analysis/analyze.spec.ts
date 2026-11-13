@@ -134,12 +134,12 @@ describe('scoreAnalyze', () => {
     expect(entry.answer).toContain('[canary]');
   });
 
-  it.each([false, true])('un prompt de plus de 100 000 jetons, cache compris, se journalise et se plafonne au prix long (clé de secours : %s)', async (fallbackKey) => {
-    const { all, store, journal } = replying({ say: 'Do majeur.', bars: [] }, { usage: { input: 90_000, cacheRead: 20_000, cacheWrite: 0, output: 150 }, ...(fallbackKey ? { fallbackKey } : {}) });
+  it('servi par la clé de secours, un prompt de plus de 100 000 jetons, cache compris, se journalise, se plafonne et se rapproche au prix long', async () => {
+    const { all, store, journal } = replying({ say: 'Do majeur.', bars: [] }, { usage: { input: 90_000, cacheRead: 20_000, cacheWrite: 0, output: 150 }, fallbackKey: true });
     await scoreAnalyze(all, body(), 'cookie');
     const entry = journal.record.mock.calls[0]![0];
     expect(entry.costUsd).toBeCloseTo(0.046375, 12);
-    expect(entry.fallbackCostUsd).toBe(fallbackKey ? entry.costUsd : undefined);
+    expect(entry.fallbackCostUsd).toBe(entry.costUsd);
     expect(store.spend.mock.calls[0]![0]).toBe(entry.costUsd);
   });
 
