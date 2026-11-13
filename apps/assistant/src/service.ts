@@ -308,35 +308,39 @@ interface Completed {
   notAloneError?: ProviderError;
   /** Présent sur une demande mixte : son premier tour refusait-il hors sujet ? Lui seul décide du compteur d'abus. */
   firstOutOfScope?: boolean;
+  /** L'usage de chaque tour envoyé au fournisseur : chacun est tarifé à son palier (`costUsd`), pas leur somme. */
+  requests: Usage[];
   /** L'usage des seuls tours servis par la clé de secours (`fallback.ts`) : une demande à deux tours peut changer de clé entre les deux. */
-  fallbackUsage?: Usage;
+  fallbackRequests?: Usage[];
 }
 
 const outOfScope = (reply: ReturnType<typeof judge>['reply']) => 'refuse' in reply && reply.refuse === 'out_of_scope';
 
 const added = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
 
-/** La somme de l'usage des tours servis par la clé de secours, absente si aucun ne l'a été. */
-const fallbackUsageOf = (...turns: Completion[]): Usage | undefined =>
-  turns.reduce<Usage | undefined>((sum, { fallbackKey, usage }) => (fallbackKey ? (sum ? added(sum, usage) : usage) : sum), undefined);
+/** L'usage des tours, et celui des seuls tours servis par la clé de secours, absent si aucun ne l'a été. */
+const requestsOf = (...turns: Completion[]): Pick<Completed, 'requests' | 'fallbackRequests'> => {
+  const fallback = turns.filter(({ fallbackKey }) => fallbackKey).map(({ usage }) => usage);
+  return { requests: turns.map(({ usage }) => usage), ...(fallback.length ? { fallbackRequests: fallback } : {}) };
+};
 
 /**
  * Un refus ou une question joint à des éditions repart une fois au modèle (`aloneErrors`), dans le temps qui reste
  * avant `DEADLINE_MS` et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
  * tour reste la réponse : le juge le tient pour invalide, comme sans rejeu, et le journal garde l'échec.
  */
-async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'result' | 'notAlone' | 'notAloneError' | 'firstOutOfScope' | 'fallbackUsage'>> {
+async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'result' | 'notAlone' | 'notAloneError' | 'firstOutOfScope' | 'requests' | 'fallbackRequests'>> {
   const results = aloneErrors(first);
-  const fallbackUsage = fallbackUsageOf(first);
-  if (!results) return { result: first, fallbackUsage };
+  const once = requestsOf(first);
+  if (!results) return { result: first, ...once };
   const firstOutOfScope = outOfScope(judge({ ...first, calls: first.calls.filter(({ name }) => name === 'refuse') }, request.tools).reply);
   const budgetMs = DEADLINE_MS - (deps.clock() - start);
-  if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, fallbackUsage };
+  if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, ...once };
   try {
     const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
-    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope, fallbackUsage: fallbackUsageOf(first, second) };
+    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope, ...requestsOf(first, second) };
   } catch (error) {
-    if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error, firstOutOfScope, fallbackUsage };
+    if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error, firstOutOfScope, ...once };
     throw error;
   }
 }
@@ -355,7 +359,7 @@ async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number
   try {
     return { ...done, ...(await alone(deps, request, await deps.model.complete(request), start)) };
   } catch (error) {
-    if (error instanceof ProviderError) return { ...done, result: error };
+    if (error instanceof ProviderError) return { ...done, result: error, requests: [] };
     throw error;
   }
 }
@@ -383,7 +387,7 @@ const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
 
 /** Le modèle et le juge ; le document du journal, le coût, et si la réponse refuse hors sujet. */
 async function answerEdit(deps: ServiceDeps, admitted: EditAdmitted, start: number): Promise<Answered<ScoreEditReply>> {
-  const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope, fallbackUsage } = await complete(deps, admitted, start);
+  const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope, requests, fallbackRequests } = await complete(deps, admitted, start);
   const now = deps.now();
   const base = { ...entryOf(deps, admitted), at: now, latencyMs: Math.round(deps.clock() - start), prefix };
   if (result instanceof ProviderError) {
@@ -391,13 +395,13 @@ async function answerEdit(deps: ServiceDeps, admitted: EditAdmitted, start: numb
     return { outcome: fail(503, 'assistant_unavailable'), entry, costUsd: null, offense: false };
   }
   const judged = settled(judge(result, tools), admitted.body);
-  const cost = costUsd(deps.modelName, result.usage);
+  const cost = costUsd(deps.modelName, ...requests);
   const entry: JournalEntry = {
     ...base,
     usage: result.usage,
     costUsd: cost,
     ...verdictOf(judged, result.calls),
-    ...(fallbackUsage ? { fallbackCostUsd: costUsd(deps.modelName, fallbackUsage) } : {}),
+    ...(fallbackRequests ? { fallbackCostUsd: costUsd(deps.modelName, ...fallbackRequests) } : {}),
     ...(notAlone ? { notAlone: JSON.stringify(notAlone).slice(0, CALLS_MAX) } : {}),
     ...(notAloneError ? { notAloneError: notAloneError.detail, ...(notAloneError.requestId ? { providerRequestId: notAloneError.requestId } : {}) } : {}),
   };
