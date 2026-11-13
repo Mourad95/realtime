@@ -93,6 +93,14 @@ describe('aiguilleur : le doute va à l’Analyse', () => {
     const entry = journal.record.mock.calls[0]![0];
     expect(entry.fallbackCostUsd).toBe(entry.costUsd);
   });
+
+  it('un prompt de plus de 100 000 jetons, cache compris, se journalise et se plafonne au prix long', async () => {
+    const { all, store, journal } = routing({ ...answering('edit'), usage: { input: 90_000, cacheRead: 20_000, cacheWrite: 0, output: 150 } });
+    await scoreRoute(all, ask(), 'c');
+    const entry = journal.record.mock.calls[0]![0];
+    expect(entry.costUsd).toBeCloseTo(0.046375, 12);
+    expect(store.spend.mock.calls[0]![0]).toBe(entry.costUsd);
+  });
 });
 
 describe('aiguilleur : refus et pannes', () => {
