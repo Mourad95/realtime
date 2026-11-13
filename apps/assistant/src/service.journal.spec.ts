@@ -55,6 +55,16 @@ describe('journal des tours', () => {
     }
   });
 
+  it('une demande à deux tours de 60 000 jetons de prompt chacun : chaque tour reste au prix court, l’usage journalisé est leur somme', async () => {
+    const large = { input: 1_000, cacheRead: 59_000, cacheWrite: 0, output: 100 };
+    const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage: large, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }] };
+    const alone = { calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r2' }], usage: large };
+    const { all, journal, complete } = deps();
+    complete.mockResolvedValueOnce(mixed).mockResolvedValueOnce(alone);
+    await scoreEdit(all, body(), 'c');
+    expect(journal.record.mock.calls[0]?.[0]).toMatchObject({ usage: { input: 2_000, cacheRead: 118_000, cacheWrite: 0, output: 200 }, costUsd: 2 * costUsd(MODEL, large) });
+  });
+
   it('le second tour en échec : le premier, servi par la clé de secours, reste la réponse et toute sa part lui revient', async () => {
     const mixed = { calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't' }, { name: 'refuse', input: { params: { reason: 'unsupported' } }, id: 'r' }], usage: USAGE, content: [{ type: 'tool_use', id: 't' }, { type: 'tool_use', id: 'r' }], fallbackKey: true as const };
     const { all, journal, complete } = deps();

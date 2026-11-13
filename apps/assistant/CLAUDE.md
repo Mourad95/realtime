@@ -288,7 +288,10 @@ que dans les logs (`fil`). Absente, le fil est coupé.
 Le plafond `ASSISTANT_MONTHLY_BUDGET_USD` reste unique : avec deux organisations, le
 porter à la somme des crédits. Le modèle est
 une constante (`MODEL`), retenu au banc : en changer repasse par le banc et
-`PRICES`.
+`PRICES`. Haiku 5.5 se tarifie par requête au fournisseur : au-delà de 100 000 jetons de
+prompt (lectures et écritures de cache comprises), toute la requête paie le prix long,
+cinq fois le prix court. `costUsd` prend donc l'usage de chaque tour, jamais leur somme ;
+le journal garde la somme dans `usage`.
 
 ## Déploiement
 
