@@ -123,8 +123,9 @@ Le service refuse de démarrer sans `JWT_SECRET` ni `REDIS_HOST`
   `conversion.step`, `conversion.phase`, `credits.updated`, `premium.changed`,
   `subscription.changed`, `video_export.progress` (`hub/api/scripts/redis-acl/rules.conf:16`), ce que le
   listener souscrit (`redis-listener.controller.ts:15-63`). La lecture des
-  marqueurs de session exige en plus `%R~web-session:* +get` : lecture seule,
-  limitée à ce préfixe. Sans cette règle, Redis refuse le `GET` (`NOPERM`) et
+  marqueurs de session exige en plus `%R~web-session:revoked:*`,
+  `%R~web-session:valid-after:*` et `+get` (PR hub/api 2647) : lecture seule,
+  limitée à ces deux familles de clés. Sans cette règle, Redis refuse le `GET` (`NOPERM`) et
   chaque ouverture de flux répond 503 : la règle se pose en préprod puis en prod
   avant le déploiement de ce service.
 - **Snapshot** : appel `fetch` vers `SAILS_INTERNAL_URL` (défaut `http://api:1338`)

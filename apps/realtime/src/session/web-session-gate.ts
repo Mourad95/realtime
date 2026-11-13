@@ -12,8 +12,9 @@ import {
 
 /**
  * Ce que le contrôle lit de Redis : deux `GET`. L'ACL `realtime` doit les ouvrir
- * (`%R~web-session:* +get`, hub/api `scripts/redis-acl/rules.conf`), sinon
- * Redis répond `NOPERM` et chaque ouverture de flux reçoit 503.
+ * (`%R~web-session:revoked:* %R~web-session:valid-after:* +get`, hub/api
+ * `scripts/redis-acl/rules.conf`), sinon Redis répond `NOPERM` et chaque
+ * ouverture de flux reçoit 503.
  */
 export interface MarkerReader {
   get(key: string): Promise<string | null>;
