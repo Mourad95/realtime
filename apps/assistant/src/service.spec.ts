@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { body, deps, NOW, QUOTA, REQUEST_ID, usage } from '../test/service-deps';
 import { prefixOf, ProviderError, type Completion } from './anthropic';
 import type { IdentityResult } from './identity';
-import { INSTRUCTIONS, instructionsFor } from './prompt';
+import { instructionsFor } from './prompt';
 import { ALERT_RATIO, applied, readQuota, scoreEdit } from './service';
 
 describe('scoreEdit', () => {
@@ -56,7 +56,7 @@ describe('scoreEdit', () => {
     expect(store.releaseSlot).toHaveBeenCalledWith('u1', null, NOW);
     expect(store.settle).not.toHaveBeenCalled();
     const request = complete.mock.calls[0]![0];
-    expect(request.instructions).toBe(INSTRUCTIONS);
+    expect(request.instructions).toBe(instructionsFor('8b3343ec'));
     expect(request.turn).toContain('<score>\ntitle: At My Worst');
     expect(request.turn.endsWith('<request>\ntempo 90\n</request>')).toBe(true);
     expect(request.tools.map((tool) => tool.name)).not.toContain('set_hihat');
