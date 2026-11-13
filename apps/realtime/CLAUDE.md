@@ -91,12 +91,12 @@ prototype. Plan de la migration du canal : `hub/api`,
   `/users/me` répond). Avant le handler, `WebSessionGuard`
   (`src/session/web-session.guard.ts`) juge la session web comme `hub/api`
   (wiki ADR-0047) : 401 si expirée ou révoquée, 503 si les marqueurs Redis
-  sont illisibles ; un jeton d'audience `pianogo-mobile` est refusé dès
-`verifySessionCookie`. `SessionRecheckInterceptor`
-(`src/session/session-recheck.interceptor.ts`) rejuge toutes les 60 s la
-session retenue par le guard (`src/session/request-session.ts`) et termine
-le flux qu'elle ne couvre plus. Ses règles vivent dans `src/session/web-session.ts`, pures ;
-  le lecteur Redis (`marker-reader.ts`) charge `ioredis` par `require` pour
+  sont illisibles. Ses règles vivent dans `src/session/web-session.ts`, pures ;
+  un jeton d'audience `pianogo-mobile` est refusé dès `verifySessionCookie`.
+  `SessionRecheckInterceptor` (`src/session/session-recheck.interceptor.ts`)
+  rejuge toutes les 60 s la session retenue par le guard
+  (`src/session/request-session.ts`) et termine le flux qu'elle ne couvre
+  plus. Le lecteur Redis (`marker-reader.ts`) charge `ioredis` par `require` pour
   rester sous le double de test. `stream(@Req())` ne fait que résoudre le
   `userId` puis déléguer à `buildStream(userId)`, gardée testable sans
   requête HTTP réelle. `buildApp()` (`apps/realtime/src/main.ts`) refuse de démarrer sans

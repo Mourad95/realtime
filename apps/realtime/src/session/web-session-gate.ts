@@ -21,9 +21,10 @@ export interface MarkerReader {
 }
 
 /**
- * Juge la session web à l'ouverture d'un flux, puis pendant (SessionRecheckInterceptor). Sans lecteur (`buildApp({
- * connectRedis: false })`, réservé aux tests HTTP), seul le plafond s'applique :
- * aucun marqueur n'est lisible sans Redis.
+ * Juge la session web à l'ouverture d'un flux, puis pendant celui-ci
+ * (SessionRecheckInterceptor). Sans lecteur (`buildApp({ connectRedis: false })`,
+ * réservé aux tests HTTP), seul le plafond s'applique : aucun marqueur n'est
+ * lisible sans Redis.
  */
 @Injectable()
 export class WebSessionGate implements OnApplicationShutdown {

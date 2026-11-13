@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { sign as signJwt } from 'jsonwebtoken';
 import { buildApp } from '../main';
+import { SESSION_RECHECK_MS } from './session-recheck.interceptor';
 import { WEB_SESSION_MAX_AGE_MS } from './web-session';
 
 // Même double que les specs du transport (test/fixtures/patch-ioredis-require.cjs).
@@ -102,5 +103,34 @@ describe('GET /api/events — session web (wiki ADR-0047)', () => {
     const { status } = await openEvents(signJwt({ userId: 'u1' }, 'un-autre-secret'));
 
     expect(status).toBe(401);
+  }, 10_000);
+
+  it('ferme un flux ouvert dont la session est révoquée ensuite', async () => {
+    // Seul setInterval est simulé : le recontrôle (rxjs interval) avance à la
+    // demande, le serveur HTTP et fetch gardent leurs vrais délais.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const app = await buildApp({ connectRedis: true });
+    try {
+      const reader = FakeIoRedis.instances.find((client) => client.options.enableOfflineQueue === false);
+      if (reader === undefined) throw new Error('lecteur des marqueurs non créé');
+      await app.listen(0, '127.0.0.1');
+      const address = app.getHttpServer().address();
+      const port = typeof address === 'object' && address ? address.port : address;
+      const res = await fetch(`http://127.0.0.1:${port}/api/events`, { headers: { cookie: `token=${sessionToken()}` } });
+      expect(res.status).toBe(200);
+      const body = res.body?.getReader();
+      if (body === undefined) throw new Error('réponse sans corps');
+      await body.read();
+
+      reader.values.set('web-session:revoked:s1', '1');
+      await vi.advanceTimersByTimeAsync(SESSION_RECHECK_MS);
+
+      let chunk = await body.read();
+      while (!chunk.done) chunk = await body.read();
+      expect(chunk.done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      await app.close();
+    }
   }, 10_000);
 });
