@@ -52,6 +52,16 @@ export class RedisListenerController {
     this.handle('premium.changed', 'premiumChanged', payload);
   }
 
+  // Progression d'un export vidéo « falling notes » (rendu Modal, lot C de la spec
+  // `2026-11-11-export-video-falling-notes.md` §4.3). `hub/api` le publie à chaque rappel de
+  // Modal ; le front retombe sur `GET /api/video-exports/:id` toutes les 3 s si le relais
+  // est muet. Le compte `realtime` du Redis HUB doit avoir ce canal dans son ACL
+  // (`hub/api/scripts/redis-acl/rules.conf`).
+  @EventPattern('video_export.progress')
+  onVideoExportProgress(@Payload() payload: unknown) {
+    this.handle('video_export.progress', 'videoExportProgress', payload);
+  }
+
   // Payload venu du réseau : jamais fait confiance sans vérification. Un
   // message malformé (pas un objet, userId absent/vide) est journalisé et
   // ignoré — jamais propagé jusqu'au Subject partagé (voir l'invariant dans
@@ -68,7 +78,8 @@ export class RedisListenerController {
       | 'updateUserCredits'
       | 'conversionPhase'
       | 'subscriptionChanged'
-      | 'premiumChanged',
+      | 'premiumChanged'
+      | 'videoExportProgress',
     payload: unknown,
   ): void {
     try {
