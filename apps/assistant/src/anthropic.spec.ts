@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -281,8 +281,23 @@ describe('costUsd', () => {
     expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(33_000);
   });
 
-  it('somme les quatre postes au prix Haiku', () => {
-    expect(costUsd('claude-haiku-5-5', { input: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000, output: 1_000_000 })).toBeCloseTo(0.735, 10);
+  const atThreshold = { input: 40_000, cacheRead: 30_000, cacheWrite: 30_000, output: 1_000 };
+
+  it('somme les quatre postes au prix Haiku, prompt de 100 000 jetons compris', () => {
+    expect(atThreshold.input + atThreshold.cacheRead + atThreshold.cacheWrite).toBe(LONG_PROMPT_TOKENS);
+    expect(costUsd('claude-haiku-5-5', atThreshold)).toBeCloseTo(0.00855, 12);
+  });
+
+  it('au-delà de 100 000 jetons de prompt, cache compris, toute la requête passe au prix long', () => {
+    expect(costUsd('claude-haiku-5-5', { ...atThreshold, input: 40_001 })).toBeCloseTo(0.0427505, 12);
+    expect(costUsd('claude-haiku-5-5', { ...atThreshold, cacheRead: 30_001 })).toBeGreaterThan(0.04);
+  });
+
+  it('chaque requête prend le palier de son propre prompt, jamais celui de leur somme', () => {
+    const half = { input: 30_000, cacheRead: 30_000, cacheWrite: 0, output: 500 };
+    expect(costUsd('claude-haiku-5-5', half, half)).toBeCloseTo(2 * costUsd('claude-haiku-5-5', half), 12);
+    expect(costUsd('claude-haiku-5-5', half, half)).toBeCloseTo(0.0071, 12);
+    expect(costUsd('claude-haiku-5-5')).toBe(0);
   });
 
   it('refuse un modèle sans prix', () => {
