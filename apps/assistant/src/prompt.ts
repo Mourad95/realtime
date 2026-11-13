@@ -144,7 +144,8 @@ const BEFORE_SIMPLIFY = guarded(WITH_FINGERING, GUARD);
 
 /** `simplify_notes` (spec 2026-11-13-simplification-par-piste §5.5), après la règle de `limit_chords`. Miroir de front `bench/prompt.ts`. */
 const SIMPLIFY: readonly (readonly [string, string])[] = [
-  ['no side named is middle, no clarify.', 'no side named is middle, no clarify.\nMaking a passage, hand or staff easier or lighter is simplify_notes, no clarify; level: a little light, unsaid medium, beginner strong; octave doublings alone is only. Rhythm or note values is simplify_rhythm, a chord size limit_chords.'],
+  ['no side named is middle, no clarify.', 'no side named is middle, no clarify.\nSimplifying, or making easier to play, a passage, a hand or a staff is simplify_notes, no clarify; level: a little light, unsaid medium, beginner strong; octave doublings alone is only. Erasing notes stays delete, words stay set_lyrics or replace_lyric. Rhythm or note values is simplify_rhythm, a chord size limit_chords.'],
+  ['one word or several in a row.', 'one word or several in a row. A bar with the word to change and its replacement is enough to act: never clarify lyric_change there.'],
 ];
 
 export const INSTRUCTIONS = guarded(BEFORE_SIMPLIFY, SIMPLIFY);
