@@ -82,12 +82,18 @@ prototype. Plan de la migration du canal : `hub/api`,
   atteint exactement la borne 20 req/min/userId du rate-limit de
   `/api/internal/events-snapshot` et fait perdre le snapshot au client
   précisément en se reconnectant. `userId` se résout depuis le cookie JWT
-  (`resolveUserId`, nom de cookie `COOKIE_NAME`="token" par défaut, aligné
+  (`verifySessionCookie`, `src/session/session-cookie.ts` ; nom de cookie
+  `COOKIE_NAME`="token" par défaut, aligné
   sur `hub/api`, `config/env.js` § `config.cookie.name` ; secret
   `JWT_SECRET`, **celui de hub/api**, jamais api-legacy ni webapp-v2) ; un
   cookie absent ou invalide lève `UnauthorizedException` (statut ≠ 200 ⇒
-  `EventSource` ferme le flux définitivement, par design, plutôt que de
-  boucler sur un cookie mort). `stream(@Req())` ne fait que résoudre le
+  `EventSource` ferme le flux ; `hub/front` ne le rouvre que si sa sonde
+  `/users/me` répond). Avant le handler, `WebSessionGuard`
+  (`src/session/web-session.guard.ts`) juge la session web comme `hub/api`
+  (wiki ADR-0047) : 401 si expirée ou révoquée, 503 si les marqueurs Redis
+  sont illisibles. Ses règles vivent dans `src/session/web-session.ts`, pures ;
+  le lecteur Redis (`marker-reader.ts`) charge `ioredis` par `require` pour
+  rester sous le double de test. `stream(@Req())` ne fait que résoudre le
   `userId` puis déléguer à `buildStream(userId)`, gardée testable sans
   requête HTTP réelle. `buildApp()` (`apps/realtime/src/main.ts`) refuse de démarrer sans
   `JWT_SECRET` (même raisonnement que `REDIS_HOST` : un service qui répond

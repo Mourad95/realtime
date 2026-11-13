@@ -13,8 +13,10 @@ NestJS 11 + Fastify, écoute sur `0.0.0.0:1340` dans le conteneur
 sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
 
 - **`GET /api/events`** (SSE) : seule route utile au navigateur
-  (`hub/realtime/apps/realtime/src/events/events.controller.ts:93-107`). Cookie absent ou jeton
-  invalide : 401. Réponse en `Cache-Control: no-cache, no-store`
+  (`hub/realtime/apps/realtime/src/events/events.controller.ts`, `stream`). Cookie absent, jeton
+  invalide, session expirée ou révoquée : 401 ; marqueurs de session illisibles
+  dans Redis : 503 (`src/session/web-session.guard.ts`, `WebSessionGuard`).
+  Réponse en `Cache-Control: no-cache, no-store`
   (`hub/realtime/apps/realtime/src/main.ts:59-67`).
 - **`GET /health`** : 503 si Redis n'est pas sain, sinon expose des compteurs
   (`rejectedEvents`, `snapshot`, `sseStreams`)
@@ -38,11 +40,30 @@ sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
 ## Jetons et sessions
 
 - **Authentification** : cookie `token` (nom surchargeable par `COOKIE_NAME`,
-  `hub/realtime/apps/realtime/src/events/events.controller.ts:72`), jeton signé par `hub/api`.
+  `hub/realtime/apps/realtime/src/session/session-cookie.ts`), jeton signé par `hub/api`.
   Vérification par `jsonwebtoken` avec `algorithms: ['HS256']` et le `JWT_SECRET`
-  de `hub/api` (`hub/realtime/apps/realtime/src/events/events.controller.ts:207-240`, l. 224).
+  de `hub/api` (même fichier, `verifySessionCookie`).
   Le payload doit porter `userId` ; toute erreur donne `UnauthorizedException`.
-  Le contrôleur ne vérifie aucun autre claim (audience, émetteur).
+  Ni audience ni émetteur ne sont exigés.
+- **Session web** (wiki ADR-0047, lot 3 de
+  `wiki/09-plans/2026-11-13-session-web-en-base-design.md`) : avant d'ouvrir le
+  flux, `WebSessionGuard` applique les règles de `hub/api`
+  (`src/session/web-session.ts`, `verdictWithoutMarkers` et `verdictFromMarkers`) :
+  - jeton web (sans `aud`) : refusé à 30 jours de `authAt` (sinon `iat`), quel que
+    soit son `exp` ; `sid` vide ou non textuel refusé ; jeton sans `sid` (émis
+    avant les sessions en base) accepté sous le plafond ;
+  - tout jeton : refusé si `web-session:revoked:<sid>` existe, ou si
+    `web-session:valid-after:<userId>` (« déconnecter tous les appareils ») est
+    postérieur ou égal à son authentification.
+
+  Les marqueurs sont écrits par `hub/api`
+  (`hub/api/services/identity/adapters/webSessionPorts.ts`,
+  `markWebSessionRevoked` et `markSessionsCutoff`). Ils sont lus par un client
+  Redis distinct du microservice (`src/session/marker-reader.ts`), sans file
+  hors ligne, délai 1 s : Redis coupé, l'ouverture répond 503 sans attendre, et
+  `hub/front` réessaie avec son backoff sans déconnecter l'utilisateur. Le
+  contrôle n'a lieu qu'à l'ouverture : un flux déjà ouvert n'est pas coupé par
+  une révocation, il l'est à sa prochaine reconnexion.
 - **Cookie** : posé par `hub/api`, `sameSite` configurable (`CookieService.js:17-40`), `httpOnly: true`, `secure` de `hub/api/config/env.js:186-189` (`COOKIE_SECURE`, sinon
   `NODE_ENV === "prod"`), posé par `hub/api/api/services/CookieService.js:120-134`.
   Relevé prod du 2026-10-14 15:19 UTC (lecture, conteneur `ltm-hub-api`) :
@@ -54,9 +75,9 @@ sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
   sans `userId` est rejeté et journalisé, jamais diffusé
   (`hub/realtime/apps/realtime/src/events/redis-listener.controller.ts:95-106`).
 - **Reconnexion** : `Last-Event-ID` n'est jamais honoré ; le flux est complété à
-  la connexion par un snapshot (`events.controller.ts:93-107,135-205`).
+  la connexion par un snapshot (`events.controller.ts`, `stream` et `buildMergedStream`).
 - **Redis indisponible** : les flux sont fermés (`takeUntil(redisHealth.unavailable$)`,
-  `events.controller.ts:135-205`).
+  `events.controller.ts`, `buildMergedStream`).
 - **`JWT_SECRET` préprod** distinct de la prod depuis le 2026-10-13 : SSE préprod
   200 avec un jeton du nouveau secret, 401 avec un autre
   (`wiki/09-plans/2026-10-08-remediation-securite-plan.md:798-815`).
@@ -90,7 +111,11 @@ Le service refuse de démarrer sans `JWT_SECRET` ni `REDIS_HOST`
 - **Compte ACL dédié `realtime`**, limité à l'abonnement aux 6 canaux
   `conversion.step`, `conversion.phase`, `credits.updated`, `premium.changed`,
   `subscription.changed`, `video_export.progress` (`hub/api/scripts/redis-acl/rules.conf:16`), ce que le
-  listener souscrit (`redis-listener.controller.ts:15-63`).
+  listener souscrit (`redis-listener.controller.ts:15-63`). La lecture des
+  marqueurs de session exige en plus `%R~web-session:* +get` : lecture seule,
+  limitée à ce préfixe. Sans cette règle, Redis refuse le `GET` (`NOPERM`) et
+  chaque ouverture de flux répond 503 : la règle se pose en préprod puis en prod
+  avant le déploiement de ce service.
 - **Snapshot** : appel `fetch` vers `SAILS_INTERNAL_URL` (défaut `http://api:1338`)
   en HTTP clair sur le réseau Docker, délai 2 s, jamais d'exception
   (`snapshot.client.ts:122,161-200`). Le secret circule donc non chiffré sur ce

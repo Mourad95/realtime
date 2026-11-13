@@ -59,8 +59,9 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
     const app = await buildApp({ connectRedis: true });
 
     // Preuve que connectMicroservice + startAllMicroservices ont vraiment
-    // instancié des clients Redis (pub + sub), pas juste "n'a pas jeté" :
-    expect(FakeIoRedis.instances).toHaveLength(2);
+    // instancié des clients Redis (pub + sub), pas juste "n'a pas jeté" ; le
+    // 3ᵉ est le lecteur des marqueurs de session (src/session/marker-reader.ts) :
+    expect(FakeIoRedis.instances).toHaveLength(3);
     expect(FakeIoRedis.instances[0]?.options).toMatchObject({ host: '127.0.0.1', port: 6379 });
 
     // Le HTTP continue de fonctionner en parallèle du microservice.
@@ -79,7 +80,7 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
 
     const app = await buildApp({ connectRedis: true });
 
-    expect(FakeIoRedis.instances).toHaveLength(2);
+    expect(FakeIoRedis.instances).toHaveLength(3);
     for (const instance of FakeIoRedis.instances) {
       expect(instance.options).toMatchObject({ username: 'realtime', password: 'test-password' });
     }
@@ -94,7 +95,7 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
 
     const app = await buildApp({ connectRedis: true });
 
-    expect(FakeIoRedis.instances).toHaveLength(2);
+    expect(FakeIoRedis.instances).toHaveLength(3);
     for (const instance of FakeIoRedis.instances) {
       expect(instance.options.username).toBeUndefined();
     }
@@ -109,7 +110,7 @@ describe('microservice Redis (connectMicroservice + startAllMicroservices)', () 
 
     const app = await buildApp({ connectRedis: true });
 
-    expect(FakeIoRedis.instances).toHaveLength(2);
+    expect(FakeIoRedis.instances).toHaveLength(3);
     for (const instance of FakeIoRedis.instances) {
       const tls = instance.options.tls as { ca: Buffer };
       expect(tls.ca.toString()).toBe('fixture-ca');
