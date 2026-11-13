@@ -56,7 +56,7 @@ describe('catalogue', () => {
 
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
-    expect(roll.map(({ version }) => version)).toEqual(['27867157', '2c3a4613']);
+    expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);
     const latest = roll[1]!;
     const { tools, prompt } = catalogFor(latest, canonicalKinds(latest));
     expect(tools).toHaveLength(latest.commands.length);

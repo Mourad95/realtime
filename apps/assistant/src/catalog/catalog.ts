@@ -8,7 +8,7 @@ import v0199ed58 from './catalogs/0199ed58.json';
 import v8b3343ec from './catalogs/8b3343ec.json';
 import v27867157 from './catalogs/27867157.json';
 import v31ef51d7 from './catalogs/31ef51d7.json';
-import v2c3a4613 from './catalogs/2c3a4613.json';
+import vee46c82a from './catalogs/ee46c82a.json';
 import type { JsonSchema } from './schema';
 
 /**
@@ -98,7 +98,7 @@ function modelSchema(schema: Record<string, unknown>): JsonSchema {
 }
 
 export const CATALOGS: ReadonlyMap<string, CatalogExport> = new Map(
-  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec, v27867157, v31ef51d7, v2c3a4613].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
+  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec, v27867157, v31ef51d7, vee46c82a].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
 );
 
 /** Le haché du front (`catalog.ts`, `CATALOG_VERSION`) : FNV-1a 32 bits du catalogue canonique. */

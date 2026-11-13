@@ -50,7 +50,7 @@ describe('composeTurn', () => {
       expect(ROLL_INSTRUCTIONS).not.toContain(ROLL_RETRY_HINTS[error]!.slice(0, 40));
     }
     expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', retry: { commands: [], error: 'out_of_range' } })).toContain('<retry>\n[] => out_of_range\n</retry>');
-    expect(instructionsFor('2c3a4613', 'roll')).toBe(ROLL_INSTRUCTIONS);
+    expect(instructionsFor('ee46c82a', 'roll')).toBe(ROLL_INSTRUCTIONS);
     expect(instructionsFor('27867157', 'roll')).not.toContain('simplify_notes');
     expect(instructionsFor('8b3343ec', 'roll')).toBe(ROLL_INSTRUCTIONS);
     expect(instructionsFor('31ef51d7')).toBe(INSTRUCTIONS);

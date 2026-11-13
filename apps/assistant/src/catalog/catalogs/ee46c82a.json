@@ -1,6 +1,6 @@
 {
   "surface": "roll",
-  "version": "2c3a4613",
+  "version": "ee46c82a",
   "header": [
     "commands: name(params); ? = optional; int a..b = bounds included; a|b = one of",
     "target: S=selection (when absent), B=bars {fromBar, toBar?}, T=track {track}, A=all; track?, fromBar?, toBar?, fromPitch?, toPitch? (MIDI) and piece? (drums) narrow any scope",
@@ -258,7 +258,7 @@
     },
     {
       "name": "simplify_notes",
-      "line": "simplify_notes(target:S|B|T|A; level?:light|medium|strong; only?:octave_doublings|chord_fifths|inner_notes|hand_span|bass_only[] >=1; hand?:right|left; split?:int 48..72) — retire des notes pour faciliter le jeu, sans toucher à la mélodie ni à la basse ; level light|medium|strong, ou only = méthodes ; hand = main du piano, split = do de coupure (défaut 60)",
+      "line": "simplify_notes(target:S|B|T|A; level?:light|medium|strong; only?:octave_doublings|chord_fifths|inner_notes|hand_span|bass_only[] >=1; hand?:right|left; split?:int 48..72) — retire des notes pour faciliter le jeu ; split = do de coupure (défaut 60)",
       "appliesTo": null,
       "input_schema": {
         "type": "object",
