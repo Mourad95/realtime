@@ -94,12 +94,13 @@ describe('aiguilleur : le doute va à l’Analyse', () => {
     expect(entry.fallbackCostUsd).toBe(entry.costUsd);
   });
 
-  it('servi par la clé de secours, un prompt de plus de 100 000 jetons, cache compris, se journalise, se plafonne et se rapproche au prix long', async () => {
-    const { all, store, journal } = routing({ ...answering('edit'), usage: { input: 90_000, cacheRead: 20_000, cacheWrite: 0, output: 150 }, fallbackKey: true });
+  it.each([{ cle: 'principale', over: {} }, { cle: 'de secours', over: { fallbackKey: true as const } }])('servi par la clé $cle, un prompt de plus de 100 000 jetons, cache compris, se journalise et se plafonne au prix long ; le coût de secours ne va qu’à la clé de secours', async ({ over }) => {
+    const { all, store, journal } = routing({ ...answering('edit'), usage: { input: 90_000, cacheRead: 20_000, cacheWrite: 0, output: 150 }, ...over });
     await scoreRoute(all, ask(), 'c');
     const entry = journal.record.mock.calls[0]![0];
     expect(entry.costUsd).toBeCloseTo(0.046375, 12);
-    expect(entry.fallbackCostUsd).toBe(entry.costUsd);
+    expect(Object.hasOwn(entry, 'fallbackCostUsd')).toBe('fallbackKey' in over);
+    expect(entry.fallbackCostUsd).toBe('fallbackKey' in over ? entry.costUsd : undefined);
     expect(store.spend.mock.calls[0]![0]).toBe(entry.costUsd);
   });
 });
