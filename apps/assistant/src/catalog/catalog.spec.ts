@@ -56,12 +56,13 @@ describe('catalogue', () => {
 
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
-    expect(roll.map(({ version }) => version)).toEqual(['27867157']);
-    const { tools, prompt } = catalogFor(roll[0]!, canonicalKinds(roll[0]!));
-    expect(tools).toHaveLength(roll[0]!.commands.length);
-    expect(tools.map(({ name }) => name)).toContain('set_drum_piece');
-    expect(prompt).toContain(roll[0]!.drumLine);
-    expect([...CATALOGS.values()].filter((catalog) => catalog.surface === undefined)).toHaveLength(CATALOGS.size - 1);
+    expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);
+    const latest = roll[1]!;
+    const { tools, prompt } = catalogFor(latest, canonicalKinds(latest));
+    expect(tools).toHaveLength(latest.commands.length);
+    expect(tools.map(({ name }) => name)).toEqual(expect.arrayContaining(['set_drum_piece', 'simplify_notes']));
+    expect(prompt).toContain(latest.drumLine);
+    expect([...CATALOGS.values()].filter((catalog) => catalog.surface === undefined)).toHaveLength(CATALOGS.size - 2);
   });
 
   it('une version non mesurée avec la variante D garde le catalogue canonique de son banc', () => {

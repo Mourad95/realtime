@@ -7,10 +7,10 @@ import { renderRollContext, type RollContextData } from './context/roll-context'
 import { MIXED_HINT, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS } from './prompt';
 import { scoreEdit } from './service';
 
-/** Le piano roll (spec 2026-11-09-chopy-piano-roll §7) : même route, catalogue `27867157`, cible et contexte propres. */
+/** Le piano roll (spec 2026-11-09-chopy-piano-roll §7) : même route, catalogue `ee46c82a`, cible et contexte propres. */
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/roll-golden.json'), 'utf8')) as { data: RollContextData }[];
 const context = golden.find(({ data }) => data.tracks.length > 1)!.data;
-const roll = (over: Record<string, unknown> = {}) => body({ catalogVersion: '27867157', partKinds: [], context, request: 'baisse la piste 2', ...over });
+const roll = (over: Record<string, unknown> = {}) => body({ catalogVersion: 'ee46c82a', partKinds: [], context, request: 'baisse la piste 2', ...over });
 
 describe('scoreEdit sur le piano roll', () => {
   it('un tour : consignes et bloc <roll> du roll, catalogue entier, cible du roll rendue telle quelle', async () => {
@@ -21,9 +21,9 @@ describe('scoreEdit sur le piano roll', () => {
     expect(request.instructions).toBe(ROLL_INSTRUCTIONS);
     expect(request.turn.startsWith(`<roll>\n${renderRollContext(context)}\n</roll>\n`)).toBe(true);
     expect(request.turn).not.toContain('<score>');
-    expect(request.tools.map(({ name }) => name)).toEqual(CATALOGS.get('27867157')!.commands.map(({ name }) => name));
+    expect(request.tools.map(({ name }) => name)).toEqual(CATALOGS.get('ee46c82a')!.commands.map(({ name }) => name));
     expect(journal.record.mock.calls[0]![0]).toMatchObject({
-      catalogVersion: '27867157',
+      catalogVersion: 'ee46c82a',
       shape: { measures: context.bars, parts: context.tracks.map(({ instrument }) => instrument), notesSent: context.notes?.length ?? 0 },
     });
   });
