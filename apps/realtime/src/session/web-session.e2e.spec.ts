@@ -5,8 +5,8 @@ import { buildApp } from '../main';
 import { WEB_SESSION_MAX_AGE_MS } from './web-session';
 
 // Même double que les specs du transport (test/fixtures/patch-ioredis-require.cjs).
-// instances[2] : le lecteur des marqueurs, créé après les deux clients du
-// microservice (main.ts).
+// Le lecteur des marqueurs se reconnaît à ses options (marker-reader.ts), pas à
+// son rang parmi les clients créés.
 interface FakeClient {
   options: Record<string, unknown>;
   values: Map<string, string>;
@@ -39,7 +39,9 @@ afterEach(() => {
 
 async function openEvents(token: string, seed: (reader: FakeClient) => void = () => undefined) {
   const app = await buildApp({ connectRedis: true });
-  seed(FakeIoRedis.instances[2]);
+  const reader = FakeIoRedis.instances.find((client) => client.options.enableOfflineQueue === false);
+  if (reader === undefined) throw new Error('lecteur des marqueurs non créé');
+  seed(reader);
   await app.listen(0, '127.0.0.1');
   const address = app.getHttpServer().address();
   const port = typeof address === 'object' && address ? address.port : address;
@@ -88,6 +90,12 @@ describe('GET /api/events — session web (wiki ADR-0047)', () => {
     });
 
     expect(status).toBe(503);
+  }, 10_000);
+
+  it('refuse un jeton d’audience mobile, comme hub/api : 401', async () => {
+    const { status } = await openEvents(signJwt({ userId: 'u1', aud: 'pianogo-mobile' }, 'test-secret'));
+
+    expect(status).toBe(401);
   }, 10_000);
 
   it('garde le 401 d’un cookie absent ou forgé', async () => {

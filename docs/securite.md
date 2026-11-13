@@ -44,7 +44,10 @@ sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
   Vérification par `jsonwebtoken` avec `algorithms: ['HS256']` et le `JWT_SECRET`
   de `hub/api` (même fichier, `verifySessionCookie`).
   Le payload doit porter `userId` ; toute erreur donne `UnauthorizedException`.
-  Ni audience ni émetteur ne sont exigés.
+  Un jeton d'audience `pianogo-mobile` (application mobile, session mobile du HUB)
+  est refusé, comme `isMobileToken` le fait dans `hub/api`
+  (`hub/api/api/services/UserAuthService.js`, `verifyAuthentication`). Aucun
+  émetteur n'est exigé.
 - **Session web** (wiki ADR-0047, lot 3 de
   `wiki/09-plans/2026-11-13-session-web-en-base-design.md`) : avant d'ouvrir le
   flux, `WebSessionGuard` applique les règles de `hub/api`
@@ -61,9 +64,17 @@ sur `127.0.0.1:1340` (`hub/api/docker-compose.yml:187`) : seul nginx l'atteint.
   `markWebSessionRevoked` et `markSessionsCutoff`). Ils sont lus par un client
   Redis distinct du microservice (`src/session/marker-reader.ts`), sans file
   hors ligne, délai 1 s : Redis coupé, l'ouverture répond 503 sans attendre, et
-  `hub/front` réessaie avec son backoff sans déconnecter l'utilisateur. Le
-  contrôle n'a lieu qu'à l'ouverture : un flux déjà ouvert n'est pas coupé par
-  une révocation, il l'est à sa prochaine reconnexion.
+  `hub/front` réessaie avec son backoff sans déconnecter l'utilisateur. Un flux
+  ouvert est rejugé toutes les 60 s (`src/session/session-recheck.interceptor.ts`,
+  `SESSION_RECHECK_MS`) : session révoquée ou expirée, le flux se termine, le
+  navigateur se reconnecte et reçoit le 401 du guard. Une lecture en échec pendant
+  le flux ne le ferme pas : une coupure Redis ferme déjà les flux.
+
+  Limite connue : un marqueur absent vaut session valide. Si `hub/api` échoue à
+  l'écrire (échec journalisé `[web-session] … non posé`, la base restant sa
+  source de vérité), hub/realtime garde le flux jusqu'au plafond de 30 jours ou
+  à la reconnexion suivante, que `hub/api` refusera. La fenêtre suppose un Redis
+  injoignable pour `hub/api` mais lisible pour hub/realtime.
 - **Cookie** : posé par `hub/api`, `sameSite` configurable (`CookieService.js:17-40`), `httpOnly: true`, `secure` de `hub/api/config/env.js:186-189` (`COOKIE_SECURE`, sinon
   `NODE_ENV === "prod"`), posé par `hub/api/api/services/CookieService.js:120-134`.
   Relevé prod du 2026-10-14 15:19 UTC (lecture, conteneur `ltm-hub-api`) :

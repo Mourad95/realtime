@@ -19,6 +19,11 @@ import { SessionClaims } from './web-session';
 // toujours échouer.
 const COOKIE_NAME = process.env.COOKIE_NAME ?? 'token';
 
+// Jeton d'api-legacy pour Unity et jeton d'accès de la session mobile du HUB :
+// hub/api les refuse sur toute route de session web (`isMobileToken`,
+// `services/identity/mobileToken.ts`, appelé par `UserAuthService.js`).
+const MOBILE_TOKEN_AUDIENCE = 'pianogo-mobile';
+
 /** Les claims du cookie de session, signature vérifiée ; sinon `UnauthorizedException`. */
 export function verifySessionCookie(cookieHeader: string | undefined): SessionClaims {
   const token = parseCookie(cookieHeader ?? '')[COOKIE_NAME];
@@ -37,7 +42,7 @@ export function verifySessionCookie(cookieHeader: string | undefined): SessionCl
     // doit être la valeur de hub/api, jamais celle d'api-legacy ou de
     // webapp-v2.
     const decoded = verifyJwt(token, process.env.JWT_SECRET as string, { algorithms: ['HS256'] });
-    if (typeof decoded !== 'object' || !decoded.userId) {
+    if (typeof decoded !== 'object' || !decoded.userId || decoded.aud === MOBILE_TOKEN_AUDIENCE) {
       throw new UnauthorizedException();
     }
     return decoded as SessionClaims;

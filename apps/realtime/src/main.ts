@@ -111,11 +111,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
 
   // Contrairement à REDIS_HOST (requis seulement si connectRedis), ce garde
   // est INCONDITIONNEL : GET /api/events est câblé dans AppModule quel que
-  // soit connectRedis, et resolveUserId() lit process.env.JWT_SECRET sans
+  // soit connectRedis, et verifySessionCookie() (src/session/session-cookie.ts)
+  // lit process.env.JWT_SECRET sans
   // aucune autre protection. Sans ce garde, un déploiement où JWT_SECRET est
   // absent démarrerait silencieusement avec /health à 200 tout en renvoyant
   // 401 sur CHAQUE connexion à /api/events (jwt.verify(token, undefined, ...)
-  // lève, rattrapé par le catch générique de resolveUserId) — indétectable
+  // lève, rattrapé par le catch générique de verifySessionCookie) — indétectable
   // sans lire les logs applicatifs, alors qu'aucun ne les distingue d'un
   // cookie légitimement absent. Même raisonnement que REDIS_HOST ci-dessus :
   // un service qui répond 200 sur /health tout en étant cassé sur son unique

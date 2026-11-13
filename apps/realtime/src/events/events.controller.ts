@@ -1,4 +1,4 @@
-import { Controller, Sse, Req, MessageEvent, UseGuards } from '@nestjs/common';
+import { Controller, Sse, Req, MessageEvent, UseGuards, UseInterceptors } from '@nestjs/common';
 import { Observable, defer, from, merge, interval, EMPTY } from 'rxjs';
 import { map, catchError, takeUntil, finalize } from 'rxjs/operators';
 import { EventsService } from './events.service';
@@ -7,6 +7,7 @@ import { RedisHealthService } from '../redis/redis-health.service';
 import { SseStreamStats } from './sse-stream-stats.service';
 import { verifySessionCookie } from '../session/session-cookie';
 import { WebSessionGuard } from '../session/web-session.guard';
+import { SessionRecheckInterceptor } from '../session/session-recheck.interceptor';
 
 // Exporté pour test (fake timers) : voir events.controller.spec.ts, le seul
 // mécanisme qui empêche un intermédiaire (proxy, load balancer) de fermer un
@@ -74,15 +75,14 @@ export class EventsController {
     private readonly streams: SseStreamStats,
   ) {}
 
-  // Session expirée ou révoquée refusée avant le handler (wiki ADR-0047) :
-  // voir WebSessionGuard.
+  // Session web (wiki ADR-0047) : WebSessionGuard refuse avant le handler un
+  // cookie invalide, une session expirée ou révoquée (401) ou des marqueurs
+  // illisibles (503) ; SessionRecheckInterceptor complète le flux d'une
+  // session révoquée en cours de route.
   @Sse('events')
   @UseGuards(WebSessionGuard)
+  @UseInterceptors(SessionRecheckInterceptor)
   stream(@Req() req: RequestWithCookieHeader): Observable<MessageEvent> {
-    // resolveUserId lève UnauthorizedException si le cookie est absent ou
-    // invalide — statut ≠ 200, ce qui referme le flux EventSource côté
-    // navigateur (spec HTML) ; hub/front ne le rouvre que si sa sonde de
-    // session répond.
     // Observé mais JAMAIS honoré : il n'y a pas de reprise (voir
     // SSE_EVENT_ID). Compter ces tentatives est le seul moyen de vérifier,
     // après déploiement, que les navigateurs ont bien cessé d'envoyer
@@ -98,7 +98,7 @@ export class EventsController {
   buildStream(userId: string): Observable<MessageEvent> {
     // `defer` : le compteur s'incrémente à la SOUSCRIPTION, pas à l'appel. Un
     // `buildStream()` construit sans être souscrit (tests unitaires) ne compte
-    // donc pas, et un 401 non plus — `resolveUserId` lève avant d'arriver ici,
+    // donc pas, et un 401 non plus — le guard ou `resolveUserId` lève avant,
     // ce qui est correct : un refus d'authentification n'est pas un flux
     // ouvert.
     //

@@ -10,14 +10,18 @@ import {
   verdictWithoutMarkers,
 } from './web-session';
 
-/** Ce que le contrôle lit de Redis : deux `GET`, seule commande que l'ACL `realtime` lui ouvre. */
+/**
+ * Ce que le contrôle lit de Redis : deux `GET`. L'ACL `realtime` doit les ouvrir
+ * (`%R~web-session:* +get`, hub/api `scripts/redis-acl/rules.conf`), sinon
+ * Redis répond `NOPERM` et chaque ouverture de flux reçoit 503.
+ */
 export interface MarkerReader {
   get(key: string): Promise<string | null>;
   disconnect(): void;
 }
 
 /**
- * Juge la session web à l'ouverture d'un flux. Sans lecteur (`buildApp({
+ * Juge la session web à l'ouverture d'un flux, puis pendant (SessionRecheckInterceptor). Sans lecteur (`buildApp({
  * connectRedis: false })`, réservé aux tests HTTP), seul le plafond s'applique :
  * aucun marqueur n'est lisible sans Redis.
  */
