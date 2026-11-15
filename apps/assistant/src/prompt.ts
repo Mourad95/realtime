@@ -314,6 +314,8 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'write_notes cannot write drums. For drum bars, call repeat_measure with the drum part, measure the drum bar to repeat (the one before the bars to fill) and count the number of bars after it to fill; or insert_drum for each hit (part, measure, beat, piece, figure).',
   drum_part_can_be_added_or_answer_again:
     'The editor can add a drum part, and its drum commands are now offered. When the request asks for drums, a drum beat, a groove or percussion: call add_part, then change_part_type with the new part (the last one) and type drums, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else give the same answer again.',
+  drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked:
+    'These commands are applied: the drum part they add has hits in one bar only. When the request asks for more bars than this one (a range, the whole piece, a beat that goes on), call repeat_measure with this part, measure that bar and count the number of bars after it to fill. When it asks for that bar only, give the same commands again.',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
   new_bars_need_notes_on_every_staff_except_drums:
