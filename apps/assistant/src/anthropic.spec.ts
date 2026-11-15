@@ -48,6 +48,23 @@ describe('anthropicClient', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({ tool_choice: { type: 'tool', name: 'write_notes' }, tools: request.tools });
   });
 
+  it('sous réflexion : outil libre et réflexion adaptative, un outil imposé ignoré (variante R du banc)', async () => {
+    const http = fake(reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, forcedTool: 'write_notes' });
+    const sent = JSON.parse(http.sent[0]!.init.body as string);
+    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } });
+  });
+
+  it('sous réflexion, le tour de suite reste forcé en any et renvoie les blocs de réflexion tels quels', async () => {
+    const thought = { content: [{ type: 'thinking', thinking: 'la demande…', signature: 'sig' }, ...ok.content] };
+    const http = fake(reply(200, ok));
+    const results = [{ type: 'tool_result' as const, tool_use_id: 't1', is_error: true as const, content: 'Not applied' }];
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, followUp: { content: thought.content, results } });
+    const sent = JSON.parse(http.sent[0]!.init.body as string);
+    expect(sent).toMatchObject({ tool_choice: { type: 'any' }, thinking: { type: 'adaptive' } });
+    expect(sent.messages[1]).toEqual({ role: 'assistant', content: thought.content });
+  });
+
   it('envoie le corps mesuré au banc et rend appels et usage', async () => {
     const http = fake(reply(200, ok));
     const completion = await anthropicClient({ key: 'k', model: 'claude-haiku-5-5', fetch: http.fetchImpl, sleep: http.sleep }).complete(request);

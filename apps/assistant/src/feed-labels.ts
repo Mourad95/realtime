@@ -43,6 +43,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_time_signature: 'Changer la mesure',
   limit_chords: 'Alléger les accords',
   simplify_notes: 'Simplifier les notes',
+  respell: 'Réécrire les altérations',
   add_measures: 'Ajouter des mesures',
   remove_measures: 'Retirer des mesures',
   set_clef: 'Changer la clé',
@@ -166,6 +167,7 @@ export const SAY_FAULTS: Record<SayFault, string> = {
   html: 'balise HTML',
   email: 'adresse mail',
   domain: 'domaine nu',
+  code: 'nom de commande ou de code',
 };
 
 /** Le motif d'une réponse de l'Analyse arrêtée par sa garde de sortie (`analysis/guard.ts`, D9), journalisé en `guard_<motif>`. */
