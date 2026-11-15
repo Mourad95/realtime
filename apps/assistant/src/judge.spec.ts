@@ -191,4 +191,10 @@ describe('aloneErrors', () => {
     expect(errors([clarify, refuse])).toBeNull();
     expect(errors([refuse, clarify, { ...tempo, id: 't' }])).toBeNull();
   });
+
+  it('tell ne compte pas : un refus et sa phrase passent sans rejeu ; joint à une édition, tell reçoit lui aussi son erreur', () => {
+    const tell = { name: 'tell', input: { message: 'Fait.' }, id: 'w' };
+    expect(errors([refuse, tell])).toBeNull();
+    expect(errors([{ ...tempo, id: 't' }, refuse, tell])!.map(({ tool_use_id }) => tool_use_id)).toEqual(['t', 'r', 'w']);
+  });
 });

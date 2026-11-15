@@ -42,7 +42,14 @@ export interface AssistantCommand {
 export type ClarifyCode = 'lyric_change' | 'note_position' | 'which_part' | 'which_notes' | 'which_value' | 'other' | 'ambiguous';
 
 /**
- * Jamais de texte du modèle dans la réponse (spec §5.1) : des commandes, ou un
- * code. `not_understood` : sortie du modèle inexploitable.
+ * Des commandes, ou un code ; `not_understood` : sortie du modèle inexploitable. Amendement de la spec §5.1 (spec
+ * 2026-11-15-chopy-edition-reflechie §2.2) : un refus ou une question du modèle peut porter `say`, sa phrase dans la
+ * langue de l'utilisateur, passée par `editSayFault` (`say.ts`) ; des commandes aussi (§2.2 bis), la phrase de `tell`.
+ * Les commandes et les codes restent seuls à agir.
  */
-export type ScoreEditReply = { commands: AssistantCommand[] } | { refuse: RefuseReason | 'not_understood' } | { clarify: ClarifyCode };
+export type ScoreEditReply =
+  | { commands: AssistantCommand[]; say?: string }
+  | { refuse: RefuseReason | 'not_understood' }
+  | { clarify: ClarifyCode }
+  | { refuse: RefuseReason; say: string }
+  | { clarify: ClarifyCode; say: string };

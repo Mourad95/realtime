@@ -6,7 +6,8 @@ import { MAX_TOOL_CUTS, type Tool } from './catalog/catalog';
  * de l'adaptateur mesuré au banc (`hub/front`
  * `src/containers/score-editor/model/commands/bench/adapters.ts`) : consignes
  * et catalogue en préfixe mis en cache, un outil par commande, appel forcé,
- * raisonnement coupé (Haiku 5.5 accepte les deux). Pas de mode strict : 20
+ * raisonnement coupé (Haiku 5.5 accepte les deux) ; sous `reasoning`, réflexion
+ * et outil libre (variante R du banc). Pas de mode strict : 20
  * outils stricts au plus (HTTP 400, relevé le 2026-11-05) pour 32 commandes ;
  * le juge valide chaque entrée. Les coupures de cache des outils (`toolsOf`)
  * sont propres au serveur : l'adaptateur du banc n'en pose pas, le banc ne
@@ -100,6 +101,13 @@ export interface ModelRequest {
   /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut. */
   budgetMs?: number;
   /**
+   * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.3) : réflexion adaptative, outil non forcé, car
+   * Haiku 5.5 saute la réflexion sous un outil forcé (skill claude-api, `model-migration.md`) ; `forcedTool` est
+   * alors ignoré, comme au banc (variante R). Un tour de suite (`followUp`) reste forcé en `any`, réflexion comprise :
+   * ses blocs `thinking` reviennent tels quels.
+   */
+  reasoning?: true;
+  /**
    * Le mode texte : ni outils ni `tool_choice` ; `catalog` porte alors les données mises en cache (partition et faits),
    * en premier bloc du message de l'utilisateur comme au banc (`bancs/banc.mjs`), et `turn` le suit.
    */
@@ -176,6 +184,12 @@ function textBody(model: string, request: ModelRequest, mode: TextMode) {
   };
 }
 
+/** L'outil imposé : sous réflexion, libre au premier tour et `any` au tour de suite ; sinon l'outil forcé, ou `any`. */
+function choiceOf({ reasoning, followUp, forcedTool }: ModelRequest) {
+  if (reasoning) return { type: followUp ? 'any' : 'auto' };
+  return forcedTool ? { type: 'tool', name: forcedTool } : { type: 'any' };
+}
+
 /** Le corps de `count_tokens` : celui de l'appel sans `max_tokens`, pour compter exactement ce qui part. */
 export function countBody(model: string, request: ModelRequest) {
   if (request.text) {
@@ -186,8 +200,8 @@ export function countBody(model: string, request: ModelRequest) {
     model,
     system: system(request),
     tools: toolsOf(request),
-    tool_choice: request.forcedTool ? { type: 'tool', name: request.forcedTool } : { type: 'any' },
-    thinking: { type: 'disabled' },
+    tool_choice: choiceOf(request),
+    thinking: { type: request.reasoning ? 'adaptive' : 'disabled' },
     messages: [
       { role: 'user', content: request.turn },
       ...(request.followUp

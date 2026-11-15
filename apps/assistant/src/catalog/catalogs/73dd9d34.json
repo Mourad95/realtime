@@ -1,0 +1,3207 @@
+{
+  "version": "73dd9d34",
+  "header": [
+    "commands: name(params); ? = optional; int a..b = bounds included; a|b = one of",
+    "target: S=selection (when absent), M=measures {fromMeasure, toMeasure?, fromNote?, toNote?}, P=part {part}, A=all; staff? narrows to one staff",
+    "parts, measures, staves and beats count from 1, hidden parts included"
+  ],
+  "commands": [
+    {
+      "name": "transpose",
+      "line": "transpose(target:S|M|P; semitones:int -24..24) — semitones ≠ 0",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures",
+                  "part"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "semitones": {
+                "type": "integer",
+                "minimum": -24,
+                "maximum": 24
+              }
+            },
+            "required": [
+              "semitones"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "step_diatonic",
+      "line": "step_diatonic(target:S|M|P; steps:int -14..14) — steps ≠ 0 ; la note prend l'altération de l'armure",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures",
+                  "part"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "steps": {
+                "type": "integer",
+                "minimum": -14,
+                "maximum": 14
+              }
+            },
+            "required": [
+              "steps"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_accidental",
+      "line": "set_accidental(target:S|M; accidental:sharp|flat) — une note naturelle monte (sharp) ou descend (flat) d'un demi-ton ; une note altérée de l'autre signe change d'orthographe sans changer de son ; orthographe seule sur un passage : respell",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "accidental": {
+                "enum": [
+                  "sharp",
+                  "flat"
+                ]
+              }
+            },
+            "required": [
+              "accidental"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "respell",
+      "line": "respell(target:S|M|P|A; prefer:sharp|flat) — même son, autre orthographe : les notes altérées de l'autre signe passent au signe voulu (prefer flat : La♯ → Si♭) ; notes naturelles et armure inchangées",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures",
+                  "part",
+                  "all"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "prefer": {
+                "enum": [
+                  "sharp",
+                  "flat"
+                ]
+              }
+            },
+            "required": [
+              "prefer"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_duration",
+      "line": "set_duration(target:S|M; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — la voix reste remplie : la note suivante raccourcit ou un silence comble",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "figure": {
+                "enum": [
+                  "32nd",
+                  "16th",
+                  "8th",
+                  "quarter",
+                  "half",
+                  "whole"
+                ]
+              },
+              "dotted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "figure"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_tie",
+      "line": "set_tie(target:S|M; on:bool; across?:bool) — liaison de prolongation vers la note suivante de la voix ; sans même hauteur à la suite, refus si aucune liaison n'est possible ; retirer vise la note de départ ou d'arrivée ; across : seulement celles qui traversent une barre de mesure de la cible, celle de deux mesures entre elles, sinon celle qui sort de la mesure ou y arrive ; pas sur la batterie",
+      "appliesTo": [
+        "piano",
+        "voice",
+        "choir",
+        "violin",
+        "other",
+        "flute",
+        "sax",
+        "gtrA",
+        "guitar",
+        "gtrE",
+        "bass",
+        "cbass",
+        "trumpet",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "across": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "merge_tied",
+      "line": "merge_tied(target:S|M) — réunit en une seule note, de leur durée totale, les notes liées visées dans une même mesure ; la plage n'a qu'à toucher une note de la chaîne ; une mesure entière réunit toutes ses chaînes ; refus si aucune",
+      "appliesTo": [
+        "piano",
+        "voice",
+        "choir",
+        "violin",
+        "other",
+        "flute",
+        "sax",
+        "gtrA",
+        "guitar",
+        "gtrE",
+        "bass",
+        "cbass",
+        "trumpet",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_alter",
+      "line": "set_alter(target:S|M; alter:int -2..2) — altération posée sur le degré écrit (-2 double bémol, -1 bémol, 0 bécarre, 1 dièse, 2 double dièse), la hauteur suit ; pas sur la batterie",
+      "appliesTo": [
+        "piano",
+        "voice",
+        "choir",
+        "violin",
+        "other",
+        "flute",
+        "sax",
+        "gtrA",
+        "guitar",
+        "gtrE",
+        "bass",
+        "cbass",
+        "trumpet",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "alter": {
+                "type": "integer",
+                "minimum": -2,
+                "maximum": 2
+              }
+            },
+            "required": [
+              "alter"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "to_rest",
+      "line": "to_rest(target:S|M)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "to_note",
+      "line": "to_note(target:S|M) — le silence prend la hauteur de la note qui le précède ; pas sur la batterie",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "delete",
+      "line": "delete(target:S|M) — une note vidée devient un silence ; un silence se cache",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "merge_rests",
+      "line": "merge_rests(target:S|M) — les silences bout à bout de chaque voix s'écrivent avec le moins de figures possible ; les notes ne bougent pas",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_mark",
+      "line": "set_mark(target:S|M|P; mark:harm|harmA|open|spicc|down|up|stacc|ten|acc|marc|breath|ferm|trill|fall|scoop|mord|toe|heel; on:bool) — les signes de la famille de la partie (cordes frottées, vents, orgue), sinon stacc, ten, acc, marc, ferm ; pas sur la batterie ; down/up et harm/harmA s'excluent",
+      "appliesTo": [
+        "piano",
+        "voice",
+        "choir",
+        "violin",
+        "other",
+        "flute",
+        "sax",
+        "gtrA",
+        "guitar",
+        "gtrE",
+        "bass",
+        "cbass",
+        "trumpet",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures",
+                  "part"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "mark": {
+                "enum": [
+                  "harm",
+                  "harmA",
+                  "open",
+                  "spicc",
+                  "down",
+                  "up",
+                  "stacc",
+                  "ten",
+                  "acc",
+                  "marc",
+                  "breath",
+                  "ferm",
+                  "trill",
+                  "fall",
+                  "scoop",
+                  "mord",
+                  "toe",
+                  "heel"
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mark",
+              "on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_fingering",
+      "line": "set_fingering(target:S|M; finger:int 0..5|null) — retouche note par note, après auto_fingering ou à la main : piano et orgue 1 (pouce) à 5, pédalier exclu ; cordes frottées 0 (corde à vide) à 4 ; null retire le doigté",
+      "appliesTo": [
+        "piano",
+        "violin",
+        "cbass",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "finger": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "required": [
+              "finger"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_fingerings",
+      "line": "set_fingerings(target:S|M; fingers:int 0..5|null[] >=1) — un doigt par note visée, dans l'ordre du temps (accord : du grave à l'aigu) ; piano et orgue 1 à 5, cordes frottées 0 à 4 ; null laisse la note telle quelle",
+      "appliesTo": [
+        "piano",
+        "violin",
+        "cbass",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "fingers": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 5
+                }
+              }
+            },
+            "required": [
+              "fingers"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "auto_fingering",
+      "line": "auto_fingering(target:S|M|P; on:bool) — piano et orgue : on=true calcule les doigts 1 à 5 des notes visées (portée 1 main droite, portée 2 main gauche, pédalier exclu) ; cordes frottées : 0 (corde à vide) à 4 ; false les retire",
+      "appliesTo": [
+        "piano",
+        "violin",
+        "cbass",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures",
+                  "part"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_technique",
+      "line": "set_technique(target:S|M; text:text 1..40; on:bool) — le texte de jeu se pose sur la PREMIÈRE note visée seulement ; en mesures, `part` est requis",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "text",
+              "on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "move_notes",
+      "line": "move_notes(target:S|M; toPart:int >=1; toStaff:int >=1) — instant, durée et hauteur gardés ; tout ou rien : si une note ne se pose pas entière, refus",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "toPart": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toStaff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "toPart",
+              "toStaff"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "insert_note",
+      "line": "insert_note(part:int >=1; measure:int >=1; beat:num >=1; staff:int >=1; step:C|D|E|F|G|A|B; octave:int 0..8; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool) — beat en unités du dénominateur, base 1, fraction permise (2.5 = la croche après le 2e temps) ; la note prend l'altération de l'armure et remplace ce qui la couvre ; pas sur la batterie (insert_drum)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "measure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "beat": {
+                "type": "number",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "step": {
+                "enum": [
+                  "C",
+                  "D",
+                  "E",
+                  "F",
+                  "G",
+                  "A",
+                  "B"
+                ]
+              },
+              "octave": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "figure": {
+                "enum": [
+                  "32nd",
+                  "16th",
+                  "8th",
+                  "quarter",
+                  "half",
+                  "whole"
+                ]
+              },
+              "dotted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "part",
+              "measure",
+              "beat",
+              "staff",
+              "step",
+              "octave",
+              "figure"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "write_notes",
+      "line": "write_notes(part:int >=1; staff:int >=1; bars:object[] >=1) — remplace toute la mesure de cette portée, autres voix comprises ; notes dans la notation de <score> : temps facultatif, hauteur écrite, ~ liaison vers la note suivante, f doigté, /durée (w h q e s t, . pointée) ; r/durée silence ; rest mesure vide",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bars": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 128,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "measure": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "notes": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400
+                    }
+                  },
+                  "required": [
+                    "measure",
+                    "notes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "part",
+              "staff",
+              "bars"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_string",
+      "line": "set_string(target:S|M; string:int >=1) — une seule note ; corde 1 = la plus aiguë ; la case se recalcule, une corde qui ne joue pas la note est refusée",
+      "appliesTo": [
+        "gtrA",
+        "gtrE",
+        "bass"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "string": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "string"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_drum_piece",
+      "line": "set_drum_piece(target:S|M; piece:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash) — un élément déjà joué dans l'accord n'est pas doublé",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "piece"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "step_drum_piece",
+      "line": "step_drum_piece(target:S|M; direction:-1|1) — l'élément voisin dans l'ordre du kit, du grave à l'aigu : direction 1 vers l'aigu, -1 vers le grave",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "direction": {
+                "enum": [
+                  -1,
+                  1
+                ]
+              }
+            },
+            "required": [
+              "direction"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_hihat",
+      "line": "set_hihat(target:S|M; open:bool) — seuls les charlestons visés basculent",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "open"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_drum_mark",
+      "line": "set_drum_mark(target:S|M; mark:accent|ghost|flam|roll; on:bool)",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "mark": {
+                "enum": [
+                  "accent",
+                  "ghost",
+                  "flam",
+                  "roll"
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mark",
+              "on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "insert_drum",
+      "line": "insert_drum(part:int >=1; measure:int >=1; beat:num >=1; piece:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash; figure:32nd|16th|8th|quarter|half|whole) — beat comme insert_note ; un coup s'ajoute à l'accord du même instant, sans remplacer ; le même élément déjà frappé à cet instant est refusé",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "measure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "beat": {
+                "type": "number",
+                "minimum": 1
+              },
+              "piece": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              },
+              "figure": {
+                "enum": [
+                  "32nd",
+                  "16th",
+                  "8th",
+                  "quarter",
+                  "half",
+                  "whole"
+                ]
+              }
+            },
+            "required": [
+              "part",
+              "measure",
+              "beat",
+              "piece",
+              "figure"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "replace_drum_piece",
+      "line": "replace_drum_piece(part:int >=1; from:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash; to:hhp|kick|tom3|snare|rim|tom2|tom|ride|hh|hho|crash) — toute la partie ; dans un accord qui a déjà `to`, le coup s'y fond",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "from": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              },
+              "to": {
+                "enum": [
+                  "hhp",
+                  "kick",
+                  "tom3",
+                  "snare",
+                  "rim",
+                  "tom2",
+                  "tom",
+                  "ride",
+                  "hh",
+                  "hho",
+                  "crash"
+                ]
+              }
+            },
+            "required": [
+              "part",
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "repeat_measure",
+      "line": "repeat_measure(part:int >=1; measure:int >=1; count:int 1..7) — recopie la mesure sur les `count` suivantes de même longueur, dont la batterie est remplacée",
+      "appliesTo": [
+        "drums"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "measure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7
+              }
+            },
+            "required": [
+              "part",
+              "measure",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_title",
+      "line": "set_title(text:text 1..120)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_composer",
+      "line": "set_composer(text:text 0..120) — texte vide : retire le compositeur",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 120
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_tempo",
+      "line": "set_tempo(bpm:int 30..240) — battements par minute dans l'unité de temps de la partition",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "bpm": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 240
+              }
+            },
+            "required": [
+              "bpm"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_time_signature",
+      "line": "set_time_signature(beats:int 1..32; beatType:2|4|8|16) — rebarre toute la partition ; demande toujours la confirmation de l'utilisateur",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "beats": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              },
+              "beatType": {
+                "enum": [
+                  2,
+                  4,
+                  8,
+                  16
+                ]
+              }
+            },
+            "required": [
+              "beats",
+              "beatType"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "limit_chords",
+      "line": "limit_chords(target:S|M|P|A; max:int >=1; drop:lowest|highest|middle) — ramène à max notes chaque accord plus fourni : retire les plus graves (lowest), les plus aiguës (highest) ou celles du milieu (middle)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures",
+                  "part",
+                  "all"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "max": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "drop": {
+                "enum": [
+                  "lowest",
+                  "highest",
+                  "middle"
+                ]
+              }
+            },
+            "required": [
+              "max",
+              "drop"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "simplify_notes",
+      "line": "simplify_notes(target:S|M|P|A; level?:light|medium|strong; only?:octave_doublings|chord_fifths|inner_notes|hand_span|bass_only[] >=1) — retire des notes pour faciliter le jeu, sans toucher au chant ni à la basse ; level light|medium|strong, ou only = méthodes",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures",
+                  "part",
+                  "all"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "enum": [
+                  "light",
+                  "medium",
+                  "strong"
+                ]
+              },
+              "only": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "octave_doublings",
+                    "chord_fifths",
+                    "inner_notes",
+                    "hand_span",
+                    "bass_only"
+                  ]
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_measures",
+      "line": "add_measures(after:int >=0; count:int 1..32) — dans toutes les parties ; after : la mesure après laquelle ajouter, 0 = au début, le nombre de mesures = à la fin ; les mesures nouvelles sont vides",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "after": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              }
+            },
+            "required": [
+              "after",
+              "count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove_measures",
+      "line": "remove_measures(fromMeasure:int >=1; toMeasure:int >=1) — retire ces mesures de la partition, dans toutes les parties : les suivantes remontent. Pour vider une mesure sans la retirer : delete",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "fromMeasure",
+              "toMeasure"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_clef",
+      "line": "set_clef(part:int >=1; staff:int >=1; clef:treble|treble8|bass) — ni batterie, ni partie masquée, ni tablature affichée seule",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "clef": {
+                "enum": [
+                  "treble",
+                  "treble8",
+                  "bass"
+                ]
+              }
+            },
+            "required": [
+              "part",
+              "staff",
+              "clef"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "transpose_score",
+      "line": "transpose_score(semitones:int -12..12) — semitones ≠ 0 ; toutes les parties hors batterie et l'armure",
+      "appliesTo": [
+        "piano",
+        "voice",
+        "choir",
+        "violin",
+        "other",
+        "flute",
+        "sax",
+        "gtrA",
+        "guitar",
+        "gtrE",
+        "bass",
+        "cbass",
+        "trumpet",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "semitones": {
+                "type": "integer",
+                "minimum": -12,
+                "maximum": 12
+              }
+            },
+            "required": [
+              "semitones"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "transpose_to_key",
+      "line": "transpose_to_key(tonic:C|B#|C#|Db|D|D#|Eb|E|Fb|E#|F|F#|Gb|G|G#|Ab|A|A#|Bb|B|Cb; mode?:major|minor; direction?:nearest|up|down) — toutes les parties hors batterie et l'armure ; le mode du morceau est inconnu : sans mode précisé par l'utilisateur, major ; minor : armure du relatif majeur ; défaut nearest (triton : up) ; déjà en place avec up/down : une octave ; Gb majeur s'écrit F# ; « clé de fa » = set_clef",
+      "appliesTo": [
+        "piano",
+        "voice",
+        "choir",
+        "violin",
+        "other",
+        "flute",
+        "sax",
+        "gtrA",
+        "guitar",
+        "gtrE",
+        "bass",
+        "cbass",
+        "trumpet",
+        "organ"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "tonic": {
+                "enum": [
+                  "C",
+                  "B#",
+                  "C#",
+                  "Db",
+                  "D",
+                  "D#",
+                  "Eb",
+                  "E",
+                  "Fb",
+                  "E#",
+                  "F",
+                  "F#",
+                  "Gb",
+                  "G",
+                  "G#",
+                  "Ab",
+                  "A",
+                  "A#",
+                  "Bb",
+                  "B",
+                  "Cb"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "major",
+                  "minor"
+                ]
+              },
+              "direction": {
+                "enum": [
+                  "nearest",
+                  "up",
+                  "down"
+                ]
+              }
+            },
+            "required": [
+              "tonic"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "add_part",
+      "line": "add_part(name:text 1..60) — ajoute un violon en dernière position, un silence par mesure ; change_part_type juste après si un instrument ou une voix est nommé",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remove_part",
+      "line": "remove_part(part:int >=1) — la dernière partie ne se supprime pas",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "part"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "rename_part",
+      "line": "rename_part(part:int >=1; name:text 1..60)",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              }
+            },
+            "required": [
+              "part",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "reorder_part",
+      "line": "reorder_part(part:int >=1; direction:-1|1) — -1 monte d'un rang, 1 descend ; sans effet en tête ou en queue",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "direction": {
+                "enum": [
+                  -1,
+                  1
+                ]
+              }
+            },
+            "required": [
+              "part",
+              "direction"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_part_visible",
+      "line": "set_part_visible(part:int >=1; visible:bool) — masquer garde les notes ; la dernière partie affichée reste affichée",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "visible": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "part",
+              "visible"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "change_part_type",
+      "line": "change_part_type(part:int >=1; type:piano|voice|choir|violin|flute|sax|gtrA|gtrE|bass|cbass|trumpet|organ|drums) — réécrit la partie : clés, portées, tablature et hauteurs de batterie suivent le nouveau type",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "type": {
+                "enum": [
+                  "piano",
+                  "voice",
+                  "choir",
+                  "violin",
+                  "flute",
+                  "sax",
+                  "gtrA",
+                  "gtrE",
+                  "bass",
+                  "cbass",
+                  "trumpet",
+                  "organ",
+                  "drums"
+                ]
+              }
+            },
+            "required": [
+              "part",
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_tab_mode",
+      "line": "set_tab_mode(part:int >=1; mode:both|staff|tab) — both : portée et tablature ; staff : portée seule ; tab : tablature seule",
+      "appliesTo": [
+        "gtrA",
+        "gtrE",
+        "bass"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "mode": {
+                "enum": [
+                  "both",
+                  "staff",
+                  "tab"
+                ]
+              }
+            },
+            "required": [
+              "part",
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_tuning",
+      "line": "set_tuning(part:int >=1; preset?:gstd|gdrop|ghalf|gd|gdropc|gopeng|gopend|gopene|gdadgad|gopena|gdgcgcd|gcgdggd|bstd|bdrop|bhalf|bd|bdropc; tuning?:int 0..127[] >=1; capo?:int 0..7) — preset ou tuning (MIDI, corde la plus aiguë d'abord, autant de cordes qu'aujourd'hui), et/ou capo ; le son ne change pas, les cases se recalculent",
+      "appliesTo": [
+        "gtrA",
+        "gtrE",
+        "bass"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "preset": {
+                "enum": [
+                  "gstd",
+                  "gdrop",
+                  "ghalf",
+                  "gd",
+                  "gdropc",
+                  "gopeng",
+                  "gopend",
+                  "gopene",
+                  "gdadgad",
+                  "gopena",
+                  "gdgcgcd",
+                  "gcgdggd",
+                  "bstd",
+                  "bdrop",
+                  "bhalf",
+                  "bd",
+                  "bdropc"
+                ]
+              },
+              "tuning": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "minItems": 1
+              },
+              "capo": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 7
+              }
+            },
+            "required": [
+              "part"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_sax_transposition",
+      "line": "set_sax_transposition(part:int >=1; key:C|S|A|T|B) — C : en ut ; S, A, T, B : soprano, alto, ténor, baryton ; l'écriture change, la hauteur réelle reste",
+      "appliesTo": [
+        "sax"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "key": {
+                "enum": [
+                  "C",
+                  "S",
+                  "A",
+                  "T",
+                  "B"
+                ]
+              }
+            },
+            "required": [
+              "part",
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "split_hands",
+      "line": "split_hands(part:int >=1; split:int 48..72) — piano à deux portées ; split = numéro MIDI de la première note de la main droite (60 = do 4)",
+      "appliesTo": [
+        "piano"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "split": {
+                "type": "integer",
+                "minimum": 48,
+                "maximum": 72
+              }
+            },
+            "required": [
+              "part",
+              "split"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "simplify_rhythm",
+      "line": "simplify_rhythm(grid:16th|8th|quarter) — toutes les parties visibles hors batterie, recalées sur la grille",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "grid": {
+                "enum": [
+                  "16th",
+                  "8th",
+                  "quarter"
+                ]
+              }
+            },
+            "required": [
+              "grid"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "clean_short_notes",
+      "line": "clean_short_notes() — les notes plus courtes qu'une double croche, hors triolets, deviennent des silences",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "distribute_lyrics",
+      "line": "distribute_lyrics(part:int >=1; text:text 1..4000) — remplace toutes les paroles de la partie : une syllabe par note de sa première voix, « - » sépare les syllabes d'un mot ; pas sur la batterie",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "part",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "replace_lyric",
+      "line": "replace_lyric(measure:int >=1; from:text 1..100; to:text 0..100; part?:int >=1; occurrence?:int >=1) — remplace un mot chanté de cette mesure, ou plusieurs qui se suivent, retrouvés par leur texte : from = les mots tels que l'utilisateur les donne, to = les nouveaux (« - » entre syllabes, vide les retire) ; part facultatif, occurrence seulement si l'utilisateur dit lequel",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "measure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "to": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 100
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "occurrence": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "measure",
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "set_lyrics",
+      "line": "set_lyrics(target:S|M; text:text 0..4000; beat?:int >=1) — écrit le texte donné sur les notes visées, une syllabe par note (espace entre mots, « - » entre syllabes), comme la saisie sous les notes ; vide retire leurs paroles ; beat = à partir de ce temps de la première mesure ; jamais un texte que l'utilisateur n'a pas donné",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "selection",
+                  "measures"
+                ]
+              },
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fromNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toNote": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "part": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "staff": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          "params": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 4000
+              },
+              "beat": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_notes",
+      "line": "read_notes(fromMeasure?:int >=1; toMeasure?:int >=1; parts?:int >=1[] >=1) — pour write_notes sur une partie entière ou une longue plage absente de notes, sans clarify ; jamais pour une autre commande ni pour la batterie ; sans mesure, toute la partition ; sans partie, toutes ; rien n'est exécuté",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "fromMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "toMeasure": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "parts": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "clarify",
+      "line": "clarify(missing:lyric_change|note_position|which_part|which_notes|which_value|other) — seule dans la demande : ce qu'il faut préciser, par son code ; rien n'est exécuté",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "missing": {
+                "enum": [
+                  "lyric_change",
+                  "note_position",
+                  "which_part",
+                  "which_notes",
+                  "which_value",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "missing"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "refuse",
+      "line": "refuse(reason:out_of_scope|unsupported|ambiguous) — seule dans la demande : l'éditeur ne sait pas le faire, rien n'est exécuté",
+      "appliesTo": null,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "enum": [
+                  "out_of_scope",
+                  "unsupported",
+                  "ambiguous"
+                ]
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "drumLine": "drum pieces: hhp=Pedal Hi-Hat, kick=Acoustic Bass Drum, tom3=Low Floor Tom, snare=Acoustic Snare, rim=Side Stick, tom2=Low Tom, tom=Low-Mid Tom, ride=Ride Cymbal 1, hh=Closed Hi-Hat, hho=Open Hi-Hat, crash=Crash Cymbal 1",
+  "instrumentTypes": [
+    {
+      "type": "piano",
+      "family": null
+    },
+    {
+      "type": "voice",
+      "family": null
+    },
+    {
+      "type": "choir",
+      "family": null
+    },
+    {
+      "type": "violin",
+      "family": "bowed"
+    },
+    {
+      "type": "flute",
+      "family": "wind"
+    },
+    {
+      "type": "sax",
+      "family": "wind"
+    },
+    {
+      "type": "gtrA",
+      "family": null
+    },
+    {
+      "type": "gtrE",
+      "family": null
+    },
+    {
+      "type": "bass",
+      "family": null
+    },
+    {
+      "type": "cbass",
+      "family": "bowed"
+    },
+    {
+      "type": "trumpet",
+      "family": "wind"
+    },
+    {
+      "type": "organ",
+      "family": "organ"
+    },
+    {
+      "type": "drums",
+      "family": null
+    }
+  ],
+  "familyLines": {
+    "bowed": "marks bowed: down, up, harm, harmA, open, spicc, stacc, ten, acc",
+    "wind": "marks wind: breath, ferm, trill, stacc, ten, acc, marc, fall, scoop",
+    "organ": "marks organ: ferm, trill, mord, stacc, ten, acc, toe, heel"
+  }
+}

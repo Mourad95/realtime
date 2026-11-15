@@ -206,8 +206,11 @@ function paramsOf(command: string, params: unknown): string {
   return fit(pairs, PAIRS_MAX, PAIRS_BUDGET, (left) => `… et ${plural(left, 'autre', 'autres')}`).join(', ');
 }
 
-/** La réponse rendue, une commande par ligne ; tronquée au journal, elle se résume aux noms des commandes. */
-function commandLines({ answer, commands = [] }: JournalEntry): string {
+/**
+ * La réponse rendue, une commande par ligne ; tronquée au journal, elle se résume aux noms des commandes. `room` : la
+ * place laissée à la phrase qui suit (`toldOf`).
+ */
+function commandLines({ answer, commands = [] }: JournalEntry, room = 100): string {
   let parsed: Command[];
   try {
     parsed = JSON.parse(answer ?? '') as Command[];
@@ -221,7 +224,7 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
     const shown = paramsOf(name, params);
     return `• ${name ? labelOf(name) : valueOf(command)}${targetOf(target)}${shown ? ` · ${shown}` : ''}`;
   });
-  return fit(lines, COMMANDS_MAX, SECTION_MAX - 100, (left) => `… et ${plural(left, 'autre commande', 'autres commandes')}`).join('\n');
+  return fit(lines, COMMANDS_MAX, SECTION_MAX - room, (left) => `… et ${plural(left, 'autre commande', 'autres commandes')}`).join('\n');
 }
 
 /** La question lue par l'utilisateur : texte libre de l'ancien catalogue, sinon celle du code, générique par défaut. */
@@ -249,11 +252,37 @@ function rejectedOf(entry: JournalEntry): string {
   return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(entry.answer ?? '', CALLS_MAX)}`;
 }
 
+/**
+ * La phrase de l'Édition (spec 2026-11-15-chopy-edition-reflechie §2.2) : sur un `clarify` ou un `refuse`, dans
+ * `answer`, elle remplace la question du code ; sur des commandes (§2.2 bis), dans `say`. Rejetée (`sayRejected`), le
+ * fil montre son motif et son texte, l'utilisateur ayant lu le texte tout fait du front.
+ */
+function editSaidOf(entry: JournalEntry, said = entry.answer): string | null {
+  if (entry.sayRejected) {
+    const label = labelIn(SAY_FAULTS, entry.sayRejected.slice(SAY_CODE.length));
+    return `Phrase rejetée : ${label ? `${label} (${code(entry.sayRejected)})` : code(entry.sayRejected)} · ${literal(said ?? '', CALLS_MAX)}`;
+  }
+  return said ? `Chopy : « ${clean(said, SECTION_MAX - 100)} »` : null;
+}
+
+/** Les commandes rendues, puis la phrase de `tell` qui les accompagne, bornée à `TOLD_MAX` (la phrase en fait 300 au plus). */
+const TOLD_MAX = 500;
+const toldOf = (entry: JournalEntry): string => {
+  if (entry.say === undefined) return commandLines(entry);
+  return [commandLines(entry, 100 + TOLD_MAX), editSaidOf(entry, clean(entry.say, TOLD_MAX))].filter(Boolean).join('\n');
+};
+
+const clarifyOf = (entry: JournalEntry): string => {
+  const said = editSaidOf(entry);
+  return said && !entry.sayRejected ? said : [`Chopy : « ${questionOf(entry)} »`, said].filter(Boolean).join('\n');
+};
+
 /** Ce que Chopy a rendu, selon l'issue du tour ; une issue absente de la table montre sa raison. */
 const OUTCOMES: Partial<Record<JournalEntry['result'], (entry: JournalEntry) => string>> = {
-  commands: commandLines,
+  commands: toldOf,
   say: (entry) => `Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`,
-  clarify: (entry) => `Chopy : « ${questionOf(entry)} »`,
+  clarify: clarifyOf,
+  refuse: (entry) => [`Raison : ${reasonOf(entry.code)}`, editSaidOf(entry)].filter(Boolean).join('\n'),
   reroute: () => 'La question demande une modification : le front la passe à Modifier.',
   route: (entry) => `Profil : ${clean(entry.code ?? 'inconnu', TEXT_MAX)}`,
   invalid: rejectedOf,

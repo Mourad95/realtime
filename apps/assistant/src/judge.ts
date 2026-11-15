@@ -2,6 +2,7 @@ import type { Completion, ToolError } from './anthropic';
 import type { Tool } from './catalog/catalog';
 import { validate, type JsonSchema } from './catalog/schema';
 import { MAX_COMMANDS, type AssistantCommand, type ClarifyCode, type RefuseReason, type ScoreEditReply } from './contract';
+import { TELL } from './said';
 
 /**
  * Ce que la route rend de la sortie du modèle (spec Chopy §5.3) : des commandes
@@ -131,11 +132,13 @@ function meta(name: string, params: Record<string, unknown>): Judged {
  * mixtes × 3), le premier tour mêlait 8 fois sur 12, le second rendait le refus seul 8 fois sur 8. Un message qui
  * disait seulement « Call refuse alone » laissait l'édition seule 3 fois sur 9 : d'où « Do not call it again » et la
  * raison (aucune édition n'est appliquée). Deux méta-commandes ne se rejouent pas : laquelle garder n'a pas de
- * réponse sûre. `null` : rien à rejouer.
+ * réponse sûre. `null` : rien à rejouer. `tell`, la phrase d'une modification (`said.ts`), ne compte pas : la phrase
+ * d'un `clarify` ou d'un `refuse` l'emporte sur elle, sans rejeu.
  */
 export function aloneErrors(completion: Completion): ToolError[] | null {
   const metas = completion.calls.filter(({ name }) => META.has(name));
-  if (metas.length !== 1 || completion.calls.length < 2 || !completion.content || completion.calls.some(({ id }) => !id)) return null;
+  const acting = completion.calls.filter(({ name }) => name !== TELL);
+  if (metas.length !== 1 || acting.length < 2 || !completion.content || completion.calls.some(({ id }) => !id)) return null;
   const kept = metas[0]!.name;
   return completion.calls.map(({ name, id }) => ({
     type: 'tool_result',

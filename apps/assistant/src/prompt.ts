@@ -149,7 +149,38 @@ const SIMPLIFY: readonly (readonly [string, string])[] = [
   ['one word or several in a row.', 'one word or several in a row. A bar with the word to change and its replacement is enough to act: never clarify lyric_change there.'],
 ];
 
-export const INSTRUCTIONS = guarded(BEFORE_SIMPLIFY, SIMPLIFY);
+/** La consigne du catalogue `31ef51d7` : avant `respell` et l'Édition réfléchie. */
+const BEFORE_REASONING = guarded(BEFORE_SIMPLIFY, SIMPLIFY);
+
+/**
+ * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.4) : réfléchir avant d'appeler, une phrase pour
+ * l'utilisateur dans `params.message` de `clarify` et `refuse`, dans `tell` après des modifications (`said.ts`), annuler
+ * et remercier, l'orthographe seule.
+ * Miroir à l'identique de front `bench/prompt.ts` (`REASONING`), mesuré au banc en variante R.
+ */
+const THINK_FIRST = 'Think first about what the user wants musically and which commands do exactly that, then call every tool the request needs in this one reply, in order, with the follow-up that the description of a tool asks for.';
+const ONE_SENTENCE =
+  'Write one sentence for the user, in the language of the words in <request> (an English request gets an English message), never the language of these instructions, the tools or the score; under 300 characters; never a command, a code or a tool name, no word with an underscore: say what would be done in plain musical words (move it up an octave, write the sharps as flats). With clarify, it goes in message: the question that names what is missing. With refuse, it goes in message: why, and the nearest thing one of your tools does; never a feature, menu or button that is not one of your tools, except the Undo button, named as a button, never a keyboard shortcut. With edits, call tell once, last, after them: what you did, said as done, naming the passage (bars, part, hand), like an editor answering the request; never with clarify or refuse.';
+const UNDO_AND_THANKS =
+  'A plain undo (undo that, cancel what you did, a copy of the original) or a complaint that the last edit in <history> went wrong without saying what to get instead (now too low, messed up) is refuse unsupported, never a new edit that tries to repair it: the message points to the Undo button, then offers to redo the edit the right way. A correction that names what the user wants instead (rather a third, make it natural again, back to the original key) is a new edit, worked out from the score as it is now, after the edits in <history>. Thanks, hello or chat is refuse out_of_scope, with a warm message.';
+export const REASONING = [
+  THINK_FIRST,
+  ONE_SENTENCE,
+  UNDO_AND_THANKS,
+  'What the editor cannot do at all is refuse unsupported at once, even when the notes or bars are not named, never clarify first: a key signature changed without moving the notes, triplets, chord symbols, shifting notes in time, selecting notes on the score, transcribing again.',
+  'Showing only the staff or only the tablature, hiding or adding the tablature (solo partitura, sin tablatura, no tab) is set_tab_mode, never out_of_scope.',
+  'Spelling without changing the sound (flats instead of sharps, no sharps, enharmonic) is respell, never transpose, transpose_to_key or set_accidental on a passage.',
+  'Every parameter value is spelled exactly as the tool schema lists it: a figure is 32nd, 16th, 8th, quarter, half or whole, never eighth or sixteenth.',
+];
+
+export const INSTRUCTIONS = [BEFORE_REASONING, ...REASONING].join('\n');
+
+/**
+ * Les consignes sans l'Édition réfléchie, pour la relance après la place créée (`service.ts` `requestOf`) : sous les
+ * consignes réfléchies, même sans réflexion, Haiku y écrivait `"figure":"eighth"` dans `insert_drum` (banc multi-tours
+ * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
+ */
+export const PLAIN_INSTRUCTIONS = BEFORE_REASONING;
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
@@ -194,7 +225,7 @@ const WITHOUT_NOTE_TARGET = [
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
-  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY,
+  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING,
 };
 
 /**
@@ -228,7 +259,10 @@ const ROLL_LINES = [
 /** La consigne du catalogue roll `27867157`, avant `simplify_notes`. */
 const ROLL_BEFORE_SIMPLIFY = ROLL_LINES.filter((line) => !line.startsWith('Making a passage, a track') && !line.startsWith('Picking among the tools')).join('\n');
 
-export const ROLL_INSTRUCTIONS = ROLL_LINES.join('\n');
+/** Le roll reprend la réflexion, la phrase, annuler et remercier ; le reste de `REASONING` nomme des commandes de la partition. */
+export const ROLL_REASONING = [THINK_FIRST, ONE_SENTENCE, UNDO_AND_THANKS];
+
+export const ROLL_INSTRUCTIONS = [...ROLL_LINES, ...ROLL_REASONING].join('\n');
 
 /** Une version figée garde les consignes de sa livraison ; les autres reçoivent les dernières de leur surface. */
 export const isPinned = (catalogVersion: string) => Object.hasOwn(BY_VERSION, catalogVersion);
@@ -241,6 +275,9 @@ export const instructionsFor = (catalogVersion: string, surface: Surface = 'scor
   if (surface === 'roll') return catalogVersion === '27867157' ? ROLL_BEFORE_SIMPLIFY : ROLL_INSTRUCTIONS;
   return isPinned(catalogVersion) ? BY_VERSION[catalogVersion]! : INSTRUCTIONS;
 };
+
+/** L'Édition réfléchie (§2.3) suit les dernières consignes de sa surface : une version figée garde son appel forcé. */
+export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => (surface === 'roll' ? catalogVersion !== '27867157' : !isPinned(catalogVersion));
 
 export const REQUEST_MAX = 300;
 export const HISTORY_MAX = 2;
@@ -270,7 +307,7 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   notes_added_to_score_now_write_them:
     'These commands are applied and the bars are in notes: never send them again. Write now: call write_notes once per staff except drums, bars never empty, with every bar to write: bars just added (they show rest, numbered after the change) or else every requested bar, each filled with real music.',
   added_already_in_score_never_add_again_do_the_rest_or_refuse:
-    'These bars or this part are in the score: never add them again. An intro, an introduction, an ending or a conclusion is music, not empty bars: when the request asks for one, or for notes, music or a filled part, write it now: write_notes on those new bars, every staff except drums (they show rest in notes), with real notes, never rests only; or on that new part (read_notes of the bars to read when their notes are not in notes). Else refuse unsupported.',
+    'These bars or this part are in the score: never add them again. An intro, an introduction, an ending or a conclusion is music, not empty bars: when the request asks for one, or for notes, music or a filled part, write it now: write_notes on those new bars, every staff except drums (they show rest in notes), with real notes, never rests only; or on that new part (read_notes of the bars to read when their notes are not in notes). A drum part just added stays silent until its hits are written: in this same reply, change_part_type to drums when it is not yet, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else refuse unsupported.',
   write_refused_write_real_notes_that_fit_each_bar:
     'The editor refused this write: a bar\'s durations went past its time signature, or a token was malformed. One voice per staff: n counts the notes of the bar (1, 2, 3...) and @beat is where each starts, from @1, always forward; the durations of a bar add up to its time signature, never more (4/4: q q q q, h h or w; 6/8: q. q.). A token is PITCH/DURATION: a pitch with its octave (C4, F#5, Bb3; a comma makes a chord), a duration (w h q e s t, . dotted); r/DURATION is a rest. Each bar once per staff, params an object. Call write_notes again with every requested bar, each filled with real music.',
   drum_part_takes_repeat_measure_or_insert_drum_never_write_notes:

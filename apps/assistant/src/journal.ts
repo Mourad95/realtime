@@ -94,6 +94,17 @@ export interface JournalEntry {
   commands?: string[];
   /** Les commandes rendues, ou la phrase `say` (rendue ou rejetée), bornées à `ANSWER_MAX`. */
   answer?: string;
+  /**
+   * Édition seulement : la phrase rejetée par `editSayFault` (`say_code`…), son texte dans `answer` pour un `clarify` ou
+   * un `refuse`, dans `say` pour des commandes. Le tour garde son `result` et part sans phrase : le texte tout fait du
+   * front la remplace.
+   */
+  sayRejected?: string;
+  /**
+   * Édition seulement : la phrase d'une modification (`tell`, spec 2026-11-15-chopy-edition-reflechie §2.2 bis), rendue
+   * ou, avec `sayRejected`, rejetée ; `answer` garde les commandes.
+   */
+  say?: string;
   request: string;
   /** Analyse seulement : la question suit une modification déjà faite (puce « Et ma question », `AFTER_EDIT`). */
   afterEdit?: true;
