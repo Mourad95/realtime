@@ -94,6 +94,20 @@ function scoped(input: Record<string, unknown>, schema: JsonSchema | undefined):
   return scope ? { ...input, target: { scope, ...(target as Record<string, unknown>) } } : input;
 }
 
+/**
+ * Le nom anglais d'une figure pour sa graphie du schéma : banc multi-tours R du 2026-11-15 (Haiku 5.5, catalogue
+ * 73dd9d34), `insert_drum {figure: "eighth"}` 56 fois sur 13 conversations × 3, sur les relances, malgré la
+ * consigne. Un même mot, une même valeur : seule la graphie change, et seulement vers une valeur que le schéma de
+ * l'outil liste ; tout autre texte reste tel quel et le schéma le refuse.
+ */
+const FIGURE_NAMES: Readonly<Record<string, string>> = { eighth: '8th', sixteenth: '16th', 'thirty-second': '32nd', thirtysecond: '32nd' };
+
+function spelled(params: Record<string, unknown>, schema: JsonSchema | undefined): Record<string, unknown> {
+  const figure = typeof params.figure === 'string' ? FIGURE_NAMES[params.figure.toLowerCase()] : undefined;
+  const listed = propertiesOf(schema, 'params')?.figure?.enum;
+  return figure && Array.isArray(listed) && listed.includes(figure) ? { ...params, figure } : params;
+}
+
 /** Un objet seulement : un texte qui se lit en nombre ou en booléen reste texte, et le schéma le refuse. */
 function textual(raw: Record<string, unknown>, key: string): Record<string, unknown> {
   const value = typeof raw[key] === 'string' ? parsedJson(raw[key]) : undefined;
@@ -112,7 +126,7 @@ function reshaped(raw: unknown, schema: JsonSchema | undefined): unknown {
   if (!isRecord(input.params)) return input;
   const { target, ...params } = input.params;
   const lifted = scoped(narrowed(isRecord(target) && input.target === undefined ? { ...input, target, params } : input, schema), schema);
-  if (Object.keys(lifted.params as object).length > 0) return lifted;
+  if (Object.keys(lifted.params as object).length > 0) return { ...lifted, params: spelled(lifted.params as Record<string, unknown>, schema) };
   const { params: _empty, ...rest } = lifted;
   return rest;
 }
