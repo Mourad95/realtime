@@ -191,4 +191,29 @@ describe('aloneErrors', () => {
     expect(errors([clarify, refuse])).toBeNull();
     expect(errors([refuse, clarify, { ...tempo, id: 't' }])).toBeNull();
   });
+
+  it('tell ne compte pas : un refus et sa phrase passent sans rejeu ; joint à une édition, tell reçoit lui aussi son erreur', () => {
+    const tell = { name: 'tell', input: { message: 'Fait.' }, id: 'w' };
+    expect(errors([refuse, tell])).toBeNull();
+    expect(errors([{ ...tempo, id: 't' }, refuse, tell])!.map(({ tool_use_id }) => tool_use_id)).toEqual(['t', 'r', 'w']);
+  });
+});
+
+describe('judge, graphie des figures (banc multi-tours R du 2026-11-15)', () => {
+  const drums = catalogFor(CATALOGS.get('73dd9d34')!, new Set(['drums', 'piano'])).tools;
+  const strike = (figure: unknown) => judge({ calls: [{ name: 'insert_drum', input: { params: { part: 2, measure: 1, beat: 1, piece: 'hh', figure } } }], usage }, drums);
+  const figureOf = (judged: ReturnType<typeof judge>) => (judged.reply as { commands?: { params: { figure?: unknown } }[] }).commands?.[0]?.params.figure;
+
+  it('eighth, sixteenth et thirty-second prennent la graphie du schéma : 8th, 16th, 32nd', () => {
+    expect(figureOf(strike('eighth'))).toBe('8th');
+    expect(figureOf(strike('Sixteenth'))).toBe('16th');
+    expect(figureOf(strike('thirty-second'))).toBe('32nd');
+    expect(figureOf(strike('quarter'))).toBe('quarter');
+  });
+
+  it('un autre texte reste tel quel et le schéma le refuse ; un outil sans figure n’en reçoit pas', () => {
+    expect(strike('croche')).toEqual({ reply: { refuse: 'not_understood' }, result: 'invalid' });
+    expect(strike(8)).toEqual({ reply: { refuse: 'not_understood' }, result: 'invalid' });
+    expect(run(tempo)).toEqual({ reply: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }] }, result: 'commands' });
+  });
 });
