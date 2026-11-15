@@ -108,6 +108,7 @@ describe('scoreEdit réfléchi', () => {
     const again = complete.mock.calls[1]![0];
     expect(again.reasoning).toBeUndefined();
     expect(again.forcedTool).toBeUndefined();
+    expect(again.tools.map(({ name }: { name: string }) => name)).not.toContain('tell');
     expect(again.budgetMs).toBeGreaterThan(0);
     const entry = journal.record.mock.calls[0]![0];
     expect(entry.usage).toEqual({ input: 2 * usage.input, cacheRead: 2 * usage.cacheRead, cacheWrite: 0, output: 2 * usage.output });

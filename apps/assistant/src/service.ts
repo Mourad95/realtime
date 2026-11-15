@@ -363,7 +363,7 @@ const surfaced = (body: Sent) =>
 /**
  * Le premier tour, et sa relance sans réflexion s'il n'a appelé aucun outil, `tell` seul compris (spec 2026-11-15-chopy-edition-reflechie
  * §2.3) : sous `tool_choice: auto`, Haiku peut répondre en texte seul. La relance part en `any`, dans le temps qui
- * reste, et compte au coût ; un refus du modèle, lui, reste la réponse. Sans temps restant, ou si la relance échoue
+ * reste, sans `tell` (sinon Haiku pouvait le redonner seul), et compte au coût ; un refus du modèle, lui, reste la réponse. Sans temps restant, ou si la relance échoue
  * côté fournisseur, le tour vide part au juge (`not_understood`) : l'appel payé reste au journal.
  */
 async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number): Promise<{ first: Completion; extra: Completion[] }> {
@@ -372,7 +372,8 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
   const budgetMs = DEADLINE_MS - (deps.clock() - start);
   if (budgetMs < MIN_ATTEMPT_MS) return { first, extra: [] };
   try {
-    return { first: await deps.model.complete({ ...request, reasoning: undefined, forcedTool: undefined, budgetMs }), extra: [first] };
+    const tools = request.tools.filter(({ name }) => name !== TELL);
+    return { first: await deps.model.complete({ ...request, tools, reasoning: undefined, forcedTool: undefined, budgetMs }), extra: [first] };
   } catch (error) {
     if (error instanceof ProviderError) return { first, extra: [] };
     throw error;
