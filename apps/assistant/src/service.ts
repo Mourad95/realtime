@@ -3,12 +3,14 @@ import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, type Com
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
-import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type ScoreEditReply } from './contract';
+import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type RefuseReason, type ScoreEditReply } from './contract';
 import { speakerOf, type Identity } from './identity';
 import { aloneErrors, judge, type Judged } from './judge';
 import { memorySchema } from './memory-schema';
-import { composeTurn, instructionsFor, REQUEST_MAX } from './prompt';
-import { answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
+import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX } from './prompt';
+import { TELL, TELL_TOOL, unsaid, withSaid } from './said';
+import { EDIT_SAY_MAX, editSayFault, sayCode } from './say';
+import { ANSWER_MAX, answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
 import { fail, identify, run, traced, type Admitted, type Answered, type EntryBase, type Failure, type Outcome as Outcome_, type Profile, type ServiceDeps, type Turn } from './pipeline';
 import type { AssistantConversations } from './conversations';
 import type { Quota } from './store';
@@ -201,6 +203,13 @@ const COPIED: ErrorCode = 'copied_score_write_different_notes';
  */
 const NO_TRACK: ErrorCode = 'new_track_not_added_send_add_track_then_write_notes';
 
+/** La portée ou les mesures déjà créées par la première réponse : la relance fait le reste (`requestOf`). */
+const ROOM_MADE: ErrorCode = 'added_already_in_score_never_add_again_do_the_rest_or_refuse';
+/** Une batterie neuve frappée sur une seule mesure : la relance demande sa recopie (`requestOf`). */
+const DRUM_ONE_BAR: ErrorCode = 'drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked';
+/** Les relances de la partition qui partent comme la variante D du banc (`requestOf`). */
+const PLAIN_RETRIES = new Set<ErrorCode>([ROOM_MADE, DRUM_ONE_BAR]);
+
 /**
  * L'outil imposé à la relance : `write_notes` après une lecture ou un refus d'écriture, roll compris. Laissé libre,
  * Haiku y relisait (« Écris une ligne de basse… », « accords plaqués aux cordes ») ou renvoyait `add_track` seul
@@ -308,35 +317,39 @@ interface Completed {
   notAloneError?: ProviderError;
   /** Présent sur une demande mixte : son premier tour refusait-il hors sujet ? Lui seul décide du compteur d'abus. */
   firstOutOfScope?: boolean;
+  /** L'usage de chaque tour envoyé au fournisseur : chacun est tarifé à son palier (`costUsd`), pas leur somme. */
+  requests: Usage[];
   /** L'usage des seuls tours servis par la clé de secours (`fallback.ts`) : une demande à deux tours peut changer de clé entre les deux. */
-  fallbackUsage?: Usage;
+  fallbackRequests?: Usage[];
 }
 
 const outOfScope = (reply: ReturnType<typeof judge>['reply']) => 'refuse' in reply && reply.refuse === 'out_of_scope';
 
 const added = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
 
-/** La somme de l'usage des tours servis par la clé de secours, absente si aucun ne l'a été. */
-const fallbackUsageOf = (...turns: Completion[]): Usage | undefined =>
-  turns.reduce<Usage | undefined>((sum, { fallbackKey, usage }) => (fallbackKey ? (sum ? added(sum, usage) : usage) : sum), undefined);
+/** L'usage des tours, et celui des seuls tours servis par la clé de secours, absent si aucun ne l'a été. */
+const requestsOf = (...turns: Completion[]): Pick<Completed, 'requests' | 'fallbackRequests'> => {
+  const fallback = turns.filter(({ fallbackKey }) => fallbackKey).map(({ usage }) => usage);
+  return { requests: turns.map(({ usage }) => usage), ...(fallback.length ? { fallbackRequests: fallback } : {}) };
+};
 
 /**
  * Un refus ou une question joint à des éditions repart une fois au modèle (`aloneErrors`), dans le temps qui reste
  * avant `DEADLINE_MS` et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
  * tour reste la réponse : le juge le tient pour invalide, comme sans rejeu, et le journal garde l'échec.
  */
-async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'result' | 'notAlone' | 'notAloneError' | 'firstOutOfScope' | 'fallbackUsage'>> {
+async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'notAlone' | 'notAloneError' | 'firstOutOfScope' | 'requests' | 'fallbackRequests'> & { result: Completion }> {
   const results = aloneErrors(first);
-  const fallbackUsage = fallbackUsageOf(first);
-  if (!results) return { result: first, fallbackUsage };
+  const once = requestsOf(first);
+  if (!results) return { result: first, ...once };
   const firstOutOfScope = outOfScope(judge({ ...first, calls: first.calls.filter(({ name }) => name === 'refuse') }, request.tools).reply);
   const budgetMs = DEADLINE_MS - (deps.clock() - start);
-  if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, fallbackUsage };
+  if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, ...once };
   try {
     const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
-    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope, fallbackUsage: fallbackUsageOf(first, second) };
+    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope, ...requestsOf(first, second) };
   } catch (error) {
-    if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error, firstOutOfScope, fallbackUsage };
+    if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error, firstOutOfScope, ...once };
     throw error;
   }
 }
@@ -347,15 +360,63 @@ const surfaced = (body: Sent) =>
     ? { catalog: catalogFor(body.exported, canonicalKinds(body.exported)), context: renderRollContext(body.context) }
     : { catalog: catalogFor(body.exported, new Set(body.partKinds)), context: renderAssistantContext(body.context) };
 
+/**
+ * Le premier tour, et sa relance sans réflexion s'il n'a appelé aucun outil, `tell` seul compris (spec 2026-11-15-chopy-edition-reflechie
+ * §2.3) : sous `tool_choice: auto`, Haiku peut répondre en texte seul. La relance part en `any`, dans le temps qui
+ * reste, sans `tell` (sinon Haiku pouvait le redonner seul), et compte au coût ; un refus du modèle, lui, reste la réponse. Sans temps restant, ou si la relance échoue
+ * côté fournisseur, le tour vide part au juge (`not_understood`) : l'appel payé reste au journal.
+ */
+async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number): Promise<{ first: Completion; extra: Completion[] }> {
+  const first = await deps.model.complete(request);
+  if (!request.reasoning || first.calls.some(({ name }) => name !== TELL) || first.refusal !== undefined) return { first, extra: [] };
+  const budgetMs = DEADLINE_MS - (deps.clock() - start);
+  if (budgetMs < MIN_ATTEMPT_MS) return { first, extra: [] };
+  try {
+    const tools = request.tools.filter(({ name }) => name !== TELL);
+    return { first: await deps.model.complete({ ...request, tools, reasoning: undefined, forcedTool: undefined, budgetMs }), extra: [first] };
+  } catch (error) {
+    if (error instanceof ProviderError) return { first, extra: [] };
+    throw error;
+  }
+}
+
+/**
+ * La réflexion, l'outil non forcé et la phrase (`message` dans `clarify` et `refuse`, `tell` après des commandes) :
+ * dernières consignes seulement. `tell` vient en dernier : les coupes du cache (`toolCuts`) restent sur les mêmes têtes.
+ * La relance après la place créée (`ROOM_MADE`, partition) part comme la variante D du banc : consignes sans l'Édition
+ * réfléchie (`PLAIN_INSTRUCTIONS`), outils sans phrase, `any`. Sous les consignes réfléchies, Haiku s'y arrêtait après
+ * une commande ou écrivait `"figure":"eighth"` (banc multi-tours R du 2026-11-15, « drum_fresh » 0/6 et 1/6 contre 4/6
+ * en D). La phrase de la première réponse reste : le front la garde à la relance (`chopyRun.ts` `withTheRest`). De même
+ * pour la recopie d'une batterie frappée sur une seule mesure (`DRUM_ONE_BAR`, front `drumsProlonged`).
+ */
+function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: string): ModelRequest {
+  const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
+  if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, tools: catalog.tools, forcedTool: forcedToolOf(body) };
+  if (body.retry && PLAIN_RETRIES.has(body.retry.error) && body.surface !== 'roll') return { ...base, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
+  return { ...base, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true };
+}
+
+type Alone = Awaited<ReturnType<typeof alone>>;
+
+/** Le tour relancé faute d'appel précède ceux d'`alone` : il garde son usage et son palier, et s'ajoute au total. */
+function withExtra(extra: Completion[], answered: Alone): Alone {
+  if (extra.length === 0) return answered;
+  const turns = requestsOf(...extra);
+  const fallback = [...(turns.fallbackRequests ?? []), ...(answered.fallbackRequests ?? [])];
+  const usage = turns.requests.reduce(added, answered.result.usage);
+  return { ...answered, result: { ...answered.result, usage }, requests: [...turns.requests, ...answered.requests], ...(fallback.length ? { fallbackRequests: fallback } : {}) };
+}
+
 async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number): Promise<Completed> {
   const { catalog, context } = surfaced(body);
   const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed });
-  const request = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, tools: catalog.tools, toolCuts: catalog.cacheCuts, turn, forcedTool: forcedToolOf(body) };
+  const request = requestOf(body, catalog, turn);
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
-    return { ...done, ...(await alone(deps, request, await deps.model.complete(request), start)) };
+    const { first, extra } = await firstOf(deps, request, start);
+    return { ...done, ...withExtra(extra, await alone(deps, request, first, start)) };
   } catch (error) {
-    if (error instanceof ProviderError) return { ...done, result: error };
+    if (error instanceof ProviderError) return { ...done, result: error, requests: [] };
     throw error;
   }
 }
@@ -383,29 +444,65 @@ const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
 
 /** Le modèle et le juge ; le document du journal, le coût, et si la réponse refuse hors sujet. */
 async function answerEdit(deps: ServiceDeps, admitted: EditAdmitted, start: number): Promise<Answered<ScoreEditReply>> {
-  const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope, fallbackUsage } = await complete(deps, admitted, start);
+  const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope, requests, fallbackRequests } = await complete(deps, admitted, start);
   const now = deps.now();
   const base = { ...entryOf(deps, admitted), at: now, latencyMs: Math.round(deps.clock() - start), prefix };
   if (result instanceof ProviderError) {
     const entry: JournalEntry = { ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail, ...(result.requestId ? { providerRequestId: result.requestId } : {}) };
     return { outcome: fail(503, 'assistant_unavailable'), entry, costUsd: null, offense: false };
   }
-  const judged = settled(judge(result, tools), admitted.body);
-  const cost = costUsd(deps.modelName, result.usage);
+  const { completion, said } = unsaid(result);
+  const judged = settled(judge(completion, tools), admitted.body);
+  const spoken = spokenOf(judged.reply, said);
+  const cost = costUsd(deps.modelName, ...requests);
   const entry: JournalEntry = {
     ...base,
     usage: result.usage,
     costUsd: cost,
     ...verdictOf(judged, result.calls),
-    ...(fallbackUsage ? { fallbackCostUsd: costUsd(deps.modelName, fallbackUsage) } : {}),
+    ...spoken.journal,
+    ...(fallbackRequests ? { fallbackCostUsd: costUsd(deps.modelName, ...fallbackRequests) } : {}),
     ...(notAlone ? { notAlone: JSON.stringify(notAlone).slice(0, CALLS_MAX) } : {}),
     ...(notAloneError ? { notAloneError: notAloneError.detail, ...(notAloneError.requestId ? { providerRequestId: notAloneError.requestId } : {}) } : {}),
   };
   // Une demande mixte compte selon son premier tour, quelle que soit l'issue du rejeu : sinon un hors-sujet joint à
   // une édition échapperait au compteur dès que le modèle lâche le refus.
   const offense = firstOutOfScope ?? outOfScope(judged.reply);
-  return { outcome: { status: 200, body: { ...judged.reply, quota: admitted.quota } }, entry, costUsd: cost, offense };
+  return { outcome: { status: 200, body: { ...spoken.reply, quota: admitted.quota } }, entry, costUsd: cost, offense };
 }
+
+/**
+ * La phrase du modèle (spec 2026-11-15-chopy-edition-reflechie §2.2) : rendue si `editSayFault` l'accepte ; rejetée, la
+ * réponse part sans elle (le front reprend son texte tout fait), le journal garde le texte et son motif
+ * (`sayRejected`). Jamais de 503 pour une phrase. `not_understood` est du serveur : il ne porte jamais de phrase.
+ */
+function spokenOf(reply: ScoreEditReply, said: unknown): { reply: ScoreEditReply; journal: Pick<JournalEntry, 'answer' | 'say' | 'sayRejected'> } {
+  if (said === undefined) return { reply, journal: {} };
+  if ('commands' in reply) return toldOf(reply, said);
+  if ('refuse' in reply && reply.refuse === 'not_understood') return { reply, journal: {} };
+  const fault = editSayFault(said);
+  if (fault) return { reply, journal: { sayRejected: sayCode(fault), answer: rejectedSay(said) } };
+  const say = said as string;
+  const spoken: ScoreEditReply = 'clarify' in reply ? { clarify: reply.clarify, say } : { refuse: reply.refuse as RefuseReason, say };
+  return { reply: spoken, journal: { answer: say } };
+}
+
+/**
+ * La phrase d'une modification (`tell`, §2.2 bis), au journal dans `say` : `answer` y garde les commandes. Une lecture
+ * seule (`read_notes`) n'a rien fait encore : sa phrase se perd, celle de l'écriture qui suit la remplace.
+ */
+function toldOf(reply: Extract<ScoreEditReply, { commands: unknown }>, said: unknown): ReturnType<typeof spokenOf> {
+  if (reply.commands.every(({ command }) => command === 'read_notes')) return { reply, journal: {} };
+  const fault = editSayFault(said);
+  if (fault) return { reply, journal: { sayRejected: sayCode(fault), say: rejectedSay(said) } };
+  return { reply: { ...reply, say: said as string }, journal: { say: said as string } };
+}
+
+/** Le texte rejeté, tel quel s'il en est un, borné à `ANSWER_MAX` points de code (comme `rejected`, `pipeline.ts`). */
+const rejectedSay = (said: unknown): string =>
+  Array.from(typeof said === 'string' ? said : (JSON.stringify(said) ?? ''))
+    .slice(0, ANSWER_MAX)
+    .join('');
 
 /**
  * L'Édition : une réponse `commands` retient sa demande et se règle à l'application (`applied`) ; un nouvel essai
@@ -422,6 +519,8 @@ export const EDIT: Profile<Sent, ScoreEditReply> = {
   entryOf,
   delivers: (reply) => 'commands' in reply,
   complete: answerEdit,
+  // `answerEdit` a déjà jugé la phrase, plus strictement (`editSayFault`) : ce contrôle commun ne la rejette jamais.
+  says: { max: EDIT_SAY_MAX, unclear: { refuse: 'not_understood' } },
 };
 
 export const scoreEdit = (deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<Outcome> => run(deps, EDIT, raw, cookie);

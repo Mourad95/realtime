@@ -6,7 +6,8 @@ import { MAX_TOOL_CUTS, type Tool } from './catalog/catalog';
  * de l'adaptateur mesuré au banc (`hub/front`
  * `src/containers/score-editor/model/commands/bench/adapters.ts`) : consignes
  * et catalogue en préfixe mis en cache, un outil par commande, appel forcé,
- * raisonnement coupé (Haiku 5.5 accepte les deux). Pas de mode strict : 20
+ * raisonnement coupé (Haiku 5.5 accepte les deux) ; sous `reasoning`, réflexion
+ * et outil libre (variante R du banc). Pas de mode strict : 20
  * outils stricts au plus (HTTP 400, relevé le 2026-11-05) pour 32 commandes ;
  * le juge valide chaque entrée. Les coupures de cache des outils (`toolsOf`)
  * sont propres au serveur : l'adaptateur du banc n'en pose pas, le banc ne
@@ -100,6 +101,13 @@ export interface ModelRequest {
   /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut. */
   budgetMs?: number;
   /**
+   * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.3) : réflexion adaptative, outil non forcé, car
+   * Haiku 5.5 saute la réflexion sous un outil forcé (skill claude-api, `model-migration.md`) ; `forcedTool` est
+   * alors ignoré, comme au banc (variante R). Un tour de suite (`followUp`) reste forcé en `any`, réflexion comprise :
+   * ses blocs `thinking` reviennent tels quels.
+   */
+  reasoning?: true;
+  /**
    * Le mode texte : ni outils ni `tool_choice` ; `catalog` porte alors les données mises en cache (partition et faits),
    * en premier bloc du message de l'utilisateur comme au banc (`bancs/banc.mjs`), et `turn` le suit.
    */
@@ -176,6 +184,12 @@ function textBody(model: string, request: ModelRequest, mode: TextMode) {
   };
 }
 
+/** L'outil imposé : sous réflexion, libre au premier tour et `any` au tour de suite ; sinon l'outil forcé, ou `any`. */
+function choiceOf({ reasoning, followUp, forcedTool }: ModelRequest) {
+  if (reasoning) return { type: followUp ? 'any' : 'auto' };
+  return forcedTool ? { type: 'tool', name: forcedTool } : { type: 'any' };
+}
+
 /** Le corps de `count_tokens` : celui de l'appel sans `max_tokens`, pour compter exactement ce qui part. */
 export function countBody(model: string, request: ModelRequest) {
   if (request.text) {
@@ -186,8 +200,8 @@ export function countBody(model: string, request: ModelRequest) {
     model,
     system: system(request),
     tools: toolsOf(request),
-    tool_choice: request.forcedTool ? { type: 'tool', name: request.forcedTool } : { type: 'any' },
-    thinking: { type: 'disabled' },
+    tool_choice: choiceOf(request),
+    thinking: { type: request.reasoning ? 'adaptive' : 'disabled' },
     messages: [
       { role: 'user', content: request.turn },
       ...(request.followUp
@@ -313,13 +327,29 @@ export function anthropicClient(options: ClientOptions): ModelClient {
   };
 }
 
-/** Prix Haiku 5.5 en dollars par million de jetons (skill claude-api, relevé pour le banc, `cost.ts`). */
-export const PRICES: Readonly<Record<string, Usage>> = {
-  'claude-haiku-5-5': { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 },
+/**
+ * Prix Haiku 5.5 en dollars par million de jetons, écriture de cache à 5 minutes ; `long` vaut pour une requête dont
+ * le prompt passe `LONG_PROMPT_TOKENS`. Page « Pricing » de la doc Claude, relevée le 2026-11-13 : « A request's
+ * prompt length counts all of its input tokens, including cache reads and cache writes. Each request is priced on its
+ * own ».
+ */
+export const PRICES: Readonly<Record<string, { base: Usage; long?: Usage }>> = {
+  'claude-haiku-5-5': {
+    base: { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 },
+    long: { input: 0.5, cacheRead: 0.05, cacheWrite: 0.625, output: 2.5 },
+  },
 };
 
-export function costUsd(model: string, usage: Usage): number {
+export const LONG_PROMPT_TOKENS = 100_000;
+
+const promptOf = (usage: Usage) => usage.input + usage.cacheRead + usage.cacheWrite;
+
+const priced = (usage: Usage, price: Usage) =>
+  (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1_000_000;
+
+/** Le coût de requêtes au fournisseur, chacune au palier de son propre prompt : jamais celui de leur somme. */
+export function costUsd(model: string, ...requests: readonly Usage[]): number {
   const price = PRICES[model];
   if (!price) throw new Error(`prix inconnu pour ${model}`);
-  return (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1_000_000;
+  return requests.reduce((sum, usage) => sum + priced(usage, price.long && promptOf(usage) > LONG_PROMPT_TOKENS ? price.long : price.base), 0);
 }

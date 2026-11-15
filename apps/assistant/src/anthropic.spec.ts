@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -46,6 +46,23 @@ describe('anthropicClient', () => {
     await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, forcedTool: 'write_notes' });
     const { init } = http.sent[0]!;
     expect(JSON.parse(init.body as string)).toMatchObject({ tool_choice: { type: 'tool', name: 'write_notes' }, tools: request.tools });
+  });
+
+  it('sous réflexion : outil libre et réflexion adaptative, un outil imposé ignoré (variante R du banc)', async () => {
+    const http = fake(reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, forcedTool: 'write_notes' });
+    const sent = JSON.parse(http.sent[0]!.init.body as string);
+    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } });
+  });
+
+  it('sous réflexion, le tour de suite reste forcé en any et renvoie les blocs de réflexion tels quels', async () => {
+    const thought = { content: [{ type: 'thinking', thinking: 'la demande…', signature: 'sig' }, ...ok.content] };
+    const http = fake(reply(200, ok));
+    const results = [{ type: 'tool_result' as const, tool_use_id: 't1', is_error: true as const, content: 'Not applied' }];
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, followUp: { content: thought.content, results } });
+    const sent = JSON.parse(http.sent[0]!.init.body as string);
+    expect(sent).toMatchObject({ tool_choice: { type: 'any' }, thinking: { type: 'adaptive' } });
+    expect(sent.messages[1]).toEqual({ role: 'assistant', content: thought.content });
   });
 
   it('envoie le corps mesuré au banc et rend appels et usage', async () => {
@@ -281,8 +298,23 @@ describe('costUsd', () => {
     expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(33_000);
   });
 
-  it('somme les quatre postes au prix Haiku', () => {
-    expect(costUsd('claude-haiku-5-5', { input: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000, output: 1_000_000 })).toBeCloseTo(0.735, 10);
+  const atThreshold = { input: 40_000, cacheRead: 30_000, cacheWrite: 30_000, output: 1_000 };
+
+  it('somme les quatre postes au prix Haiku, prompt de 100 000 jetons compris', () => {
+    expect(atThreshold.input + atThreshold.cacheRead + atThreshold.cacheWrite).toBe(LONG_PROMPT_TOKENS);
+    expect(costUsd('claude-haiku-5-5', atThreshold)).toBeCloseTo(0.00855, 12);
+  });
+
+  it('au-delà de 100 000 jetons de prompt, cache compris, toute la requête passe au prix long', () => {
+    expect(costUsd('claude-haiku-5-5', { ...atThreshold, input: 40_001 })).toBeCloseTo(0.0427505, 12);
+    expect(costUsd('claude-haiku-5-5', { ...atThreshold, cacheRead: 30_001 })).toBeGreaterThan(0.04);
+  });
+
+  it('chaque requête prend le palier de son propre prompt, jamais celui de leur somme', () => {
+    const half = { input: 30_000, cacheRead: 30_000, cacheWrite: 0, output: 500 };
+    expect(costUsd('claude-haiku-5-5', half, half)).toBeCloseTo(2 * costUsd('claude-haiku-5-5', half), 12);
+    expect(costUsd('claude-haiku-5-5', half, half)).toBeCloseTo(0.0071, 12);
+    expect(costUsd('claude-haiku-5-5')).toBe(0);
   });
 
   it('refuse un modèle sans prix', () => {
