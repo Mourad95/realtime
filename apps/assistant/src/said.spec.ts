@@ -48,6 +48,8 @@ describe('unsaid', () => {
     const both: Completion = { calls: [{ name: TELL, input: { [SAID]: 'Fait.' } }, { name: 'refuse', input: { params: { reason: 'unsupported', [SAID]: 'Impossible.' } } }], usage };
     expect(unsaid(both).said).toBe('Impossible.');
     expect(unsaid({ calls: [{ name: TELL, input: {} }], usage })).toEqual({ completion: { calls: [], usage } });
+    const bare: Completion = { calls: [{ name: 'refuse', input: { params: { reason: 'unsupported' } } }, { name: TELL, input: { [SAID]: 'J’ai transposé.' } }], usage };
+    expect(unsaid(bare)).toEqual({ completion: { calls: [bare.calls[0]], usage } });
   });
 });
 

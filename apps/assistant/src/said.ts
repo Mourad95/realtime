@@ -59,10 +59,12 @@ function toldOf(call: Call | undefined): unknown {
 
 /**
  * Les appels sans phrase ni `tell`, et la phrase : celle du premier `clarify` ou `refuse` qui en porte une, sinon celle
- * du premier `tell` ; absente sinon.
+ * du premier `tell` ; absente sinon. Un `clarify` ou un `refuse` sans phrase ne prend jamais celle de `tell`, qui dit
+ * une modification faite : le texte tout fait du front la remplace (revue de la PR 2762).
  */
 export function unsaid(completion: Completion): { completion: Completion; said?: unknown } {
   const parts = completion.calls.filter(({ name }) => name !== TELL).map(unsaidCall);
-  const said = parts.find((part) => part.said !== undefined)?.said ?? toldOf(completion.calls.find(({ name }) => name === TELL));
+  const asked = parts.some(({ call }) => SAID_ON.has(call.name));
+  const said = parts.find((part) => part.said !== undefined)?.said ?? (asked ? undefined : toldOf(completion.calls.find(({ name }) => name === TELL)));
   return { completion: { ...completion, calls: parts.map(({ call }) => call) }, ...(said !== undefined ? { said } : {}) };
 }
