@@ -220,10 +220,12 @@ export const TRANSPOSING =
  * tonalité suit un mot de but (to, in, en, a, nach, para…) : « borra la mayor parte », « Mi mayor problema » ne sont pas
  * des tonalités (revue du 2026-11-16). La lettre de la tonique est en majuscule, d'où une expression à part, sensible à
  * la casse ; un intervalle, un accord, une gamme, une section ou un chiffre qui suit (« A minor 7th », « C major chord »,
- * « A major section ») n'en sont pas. Miroir à l'identique des deux côtés.
+ * « A major section ») n'en sont pas, ni un nom espagnol en -dad, -ción, -eza ou -ez (« a la mayor velocidad »). Après
+ * « key of », la tonique suit : en minuscule, seulement devant une altération, un mode ou la fin de la phrase (« key of
+ * g », « key of e minor », pas « key of a song »). Miroir à l'identique des deux côtés.
  */
 export const KEY_TARGET =
-  /(?<=\b(?:to|into|in|en|a|à|al|nach|em|para|zu|ad|auf|naar|na|do)\s(?:the\s|la\s|el\s|le\s|il\s|o\s)?)\b(?:[A-G](?:#|♯|b|♭)?[ -]?(?:[Mm]ajor|[Mm]inor|[Mm]ajeur|[Mm]ineur|[Mm]ayor|[Mm]enor|[Mm]aggiore|[Mm]inore|[Mm]aior|[Dd]ur|[Mm]oll)|(?:[Dd]o|[Rr][ée]|[Mm]i|[Ff]a|[Ss]ol|[Ll]a|[Ss]i)(?:[ -]?(?:#|♯|b|♭|dièse|bémol|sostenido|bemol|diesis|bemolle|sustenido))?[ -](?:majeur|mineur|mayor|menor|maggiore|minore|maior))(?!\p{L})(?!\s*\d)(?!\s+(?:second|third|sixth|seventh|ninth|chord|triad|scale|arpeggio|interval|section|part|passage|tierce|sixte|septième|accord|gamme|arpège|partie|tercera|acorde|escala|parte|sección|seccion|pasaje|terza|accordo|scala|sezione)s?(?!\p{L}))(?!\s+\p{Ll}+(?:dad|ción|cion|eza|ez)(?!\p{L}))|\b[Kk]ey of\s+[A-G](?:\b|(?=[#♯b♭]|[Mm]aj|[Mm]in))|\b[Tt]onalit(?:é|à|a\b)|\b[Tt]onalidad(?:e)?\b|\b[Tt]onart\b/u;
+  /(?<=\b(?:to|into|in|en|a|à|al|nach|em|para|zu|ad|auf|naar|na|do)\s(?:the\s|la\s|el\s|le\s|il\s|o\s)?)\b(?:[A-G](?:#|♯|b|♭)?[ -]?(?:[Mm]ajor|[Mm]inor|[Mm]ajeur|[Mm]ineur|[Mm]ayor|[Mm]enor|[Mm]aggiore|[Mm]inore|[Mm]aior|[Dd]ur|[Mm]oll)|(?:[Dd]o|[Rr][ée]|[Mm]i|[Ff]a|[Ss]ol|[Ll]a|[Ss]i)(?:[ -]?(?:#|♯|b|♭|dièse|bémol|sostenido|bemol|diesis|bemolle|sustenido))?[ -](?:majeur|mineur|mayor|menor|maggiore|minore|maior))(?!\p{L})(?!\s*\d)(?!\s+(?:second|third|sixth|seventh|ninth|chord|triad|scale|arpeggio|interval|section|part|passage|tierce|sixte|septième|accord|gamme|arpège|partie|tercera|acorde|escala|parte|sección|seccion|pasaje|terza|accordo|scala|sezione)s?(?!\p{L}))(?!\s+\p{Ll}+(?:dad|ción|cion|eza|ez)(?!\p{L}))|\b[Kk]ey of\s+(?:[A-G](?:\b|(?=[#♯b♭]|[Mm]aj|[Mm]in))|[a-g](?=[#♯♭]|b\b|\s*(?:sharp|flat|major|minor)\b|\s*(?:$|[.,;:!?])))|\b[Tt]onalit(?:é|à|a\b)|\b[Tt]onalidad(?:e)?\b|\b[Tt]onart\b/u;
 export const transposeRuleFor = (request: string) => TRANSPOSING.test(request) || KEY_TARGET.test(request);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */

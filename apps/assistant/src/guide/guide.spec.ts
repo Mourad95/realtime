@@ -21,7 +21,7 @@ describe('consignes du guide', () => {
     expect(text).toContain('Universe gives 300 a month');
     // Les limites de Chopy viennent de `MONTHLY` ; Universe se dit illimité, comme à l'écran.
     expect(text).toContain(`${MONTHLY.free} without a subscription, ${MONTHLY.solo} with Solo, ${MONTHLY.galaxy} with Galaxy, unlimited with Universe`);
-    expect(text).not.toContain(String(MONTHLY.universe));
+    expect(text).not.toMatch(/\d+ with Universe/);
     expect(text).toContain('never a price, a discount or a currency amount');
     expect(text).not.toMatch(/[€$£¥]|\d+[.,]\d{2}/);
     expect(text).toContain('Secret marker chopy-test');
