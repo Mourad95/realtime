@@ -186,6 +186,14 @@ describe('turnMessage', () => {
     expect(text).not.toContain('12 34 56');
   });
 
+  it('une réponse du guide a son titre et nomme l’offre proposée et l’app conseillée', () => {
+    const text = textOf(turnMessage(entry({ capability: 'score.guide', result: 'say', code: 'galaxy', commands: undefined, answer: 'Le PDF est gratuit.' }), 'PROD'));
+    expect(text).toContain('🧭 Chopy guide sur le service');
+    expect(text).toContain('Chopy : « Le PDF est gratuit. »\\nOffre proposée : galaxy');
+    expect(textOf(turnMessage(entry({ result: 'say', code: 'galaxy', commands: undefined, answer: 'Sol majeur.' }), 'PROD'))).not.toContain('Offre proposée');
+    expect(textOf(turnMessage(entry({ capability: 'score.guide', result: 'say', code: 'none+bandconvert', commands: undefined, answer: 'Prenez BandConvert.' }), 'PROD'))).toContain('Offre proposée : none\\nApp conseillée : bandconvert');
+  });
+
   it('une réponse say de 1 200 caractères tient dans son bloc', () => {
     const message = turnMessage(entry({ result: 'say', commands: undefined, answer: '&'.repeat(1200) }), 'PROD');
     for (const block of message.blocks as { text?: { text: string } }[]) expect(block.text?.text.length ?? 0).toBeLessThanOrEqual(3000);
