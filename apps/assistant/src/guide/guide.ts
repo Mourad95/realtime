@@ -23,7 +23,8 @@ export const GUIDE_SAY_MAX = 700;
 /** 700 caractères tiennent en moins de 400 jetons dans les langues à idéogrammes ; le JSON autour en ajoute peu. */
 export const GUIDE_MAX_TOKENS = 800;
 
-const outputSchema = z.object({ say: z.string(), offer: z.enum(OFFERS), app: z.enum(GUIDE_APPS) }).strict();
+/** `language` n'a qu'un rôle : faire nommer au modèle la langue de la question avant sa phrase (`GUIDE_SCHEMA`) ; rien ne la lit. */
+const outputSchema = z.object({ language: z.string(), say: z.string(), offer: z.enum(OFFERS), app: z.enum(GUIDE_APPS) }).strict();
 
 /** Le rang des offres : une offre au rang du forfait courant, ou en dessous, ne se propose pas. */
 const RANK: Record<Plan | Offer, number> = { none: 0, free: 0, solo: 1, galaxy: 2, universe: 3 };
