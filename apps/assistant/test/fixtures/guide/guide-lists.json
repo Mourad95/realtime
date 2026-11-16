@@ -1,0 +1,24 @@
+{
+  "offers": [
+    "none",
+    "solo",
+    "galaxy",
+    "universe"
+  ],
+  "apps": [
+    "none",
+    "pianoconvert",
+    "guitarconvert",
+    "organconvert",
+    "bassconvert",
+    "violinconvert",
+    "saxconvert",
+    "fluteconvert",
+    "trumpetconvert",
+    "singconvert",
+    "bandconvert",
+    "drumconvert",
+    "scoreconvert",
+    "pianogo"
+  ]
+}

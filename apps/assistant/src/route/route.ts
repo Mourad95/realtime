@@ -5,6 +5,7 @@ import { speakerOf } from '../identity';
 import type { JournalEntry } from '../journal';
 import { blockedCode, fail, identify, limited, offend, opened, spend, traced, type Failure, type ServiceDeps, type Turn } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
+import { guide, type GuideReply } from '../guide/guide';
 import type { Quota, RouteProfile } from '../store';
 import { ROUTE_INSTRUCTIONS, ROUTE_PROMPT_VERSION, ROUTE_SCHEMA, ROUTES, routeTurnText, SELECTION_MAX, type Route } from './route-prompt';
 
@@ -12,7 +13,10 @@ import { ROUTE_INSTRUCTIONS, ROUTE_PROMPT_VERSION, ROUTE_SCHEMA, ROUTES, routeTu
  * L'aiguilleur (spec 2026-11-10-chopy-analyse-musicale §4.6, D7) : un message, un profil, avant l'Édition ou
  * l'Analyse. Il ne compte pas au forfait (le profil qu'il désigne compte), mais il prend le débit du message (30/heure,
  * 100/jour) : le profil appelé ensuite sous son `turnId` ne le reprend pas (`passTurn`). Un refus hors sujet compte une
- * infraction, ici et une seule fois : le premier refus de l'Édition sur ce tour se pardonne (`forgive`).
+ * infraction, ici et une seule fois : le premier refus de l'Édition sur ce tour se pardonne (`forgive`). Une question
+ * sur le service (`product`) va au guide quand le front le demande (`guide`), sans infraction ni place du forfait ;
+ * sans cette demande (front d'avant le guide) ou si la réponse du guide ne part pas, elle reçoit le refus d'avant,
+ * sans infraction non plus.
  */
 
 const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
@@ -26,10 +30,12 @@ export const routeBodySchema = z.object({
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
   app: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
+  /** Le front sait afficher la réponse du guide et son offre. */
+  guide: z.literal(true).optional(),
 });
 export type RouteBody = z.infer<typeof routeBodySchema>;
 
-export type RouteReply = { turnId: string; profile: RouteProfile } | { refuse: 'out_of_scope' };
+export type RouteReply = { turnId: string; profile: RouteProfile } | { turnId: string; guide: GuideReply } | { refuse: 'out_of_scope' };
 export type RouteOutcome = { status: 200; body: RouteReply & { quota: Quota } } | Failure;
 
 /** Un mot de sortie, quelques jetons de JSON autour : la borne coupe une sortie qui déraperait. */
@@ -116,9 +122,21 @@ async function called(deps: ServiceDeps, body: RouteBody): Promise<Completion | 
   }
 }
 
-/** Le tour décidé : l'infraction d'un refus, ou la décision gardée sous un `turnId` neuf. Aucune des deux écritures ne retient la réponse. */
+const NOT_SERVED = { refuse: 'out_of_scope' } as const;
+
+/** La question sur le service : la réponse du guide si le front la sait afficher, le refus d'avant sinon, jamais d'infraction. */
+async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, turnId: string): Promise<RouteOutcome> {
+  if (!turn.body.guide) return { status: 200, body: { ...NOT_SERVED, quota } };
+  const { request, app, lang } = turn.body;
+  const reply = await guide(deps, { plan: turn.identity.plan, request, app, lang }, entryOf(deps, turn, turnId));
+  if (reply === 'unavailable') return fail(503, 'assistant_unavailable');
+  return { status: 200, body: reply ? { turnId, guide: reply, quota } : { ...NOT_SERVED, quota } };
+}
+
+/** Le tour décidé : l'infraction d'un refus, le guide, ou la décision gardée sous un `turnId` neuf. Aucune écriture ne retient la réponse. */
 async function decided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, { route, turnId }: { route: Route; turnId: string }): Promise<RouteOutcome> {
   const { userId } = turn.identity;
+  if (route === 'product') return guided(deps, turn, quota, turnId);
   if (route === 'out_of_scope') {
     await traced(deps, 'refus non compté', userId, offend(deps, turn));
     return { status: 200, body: { refuse: 'out_of_scope', quota } };

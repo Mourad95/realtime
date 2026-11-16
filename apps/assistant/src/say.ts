@@ -48,11 +48,13 @@ export const EDIT_SAY_MAX = 400;
 const CODE_NAME = /[\p{L}\p{N}]_[\p{L}\p{N}]/u;
 
 /**
- * Le contrôle commun, puis ce que l'Édition seule exige : aucun nom de commande ni de code, que l'utilisateur ne
- * comprendrait pas (corpus prod du 2026-11-15, 3 phrases sur 35 citaient `transpose_to_key` ou `set_tempo`).
+ * Le contrôle commun, puis aucun nom de commande ni de code, que l'utilisateur ne comprendrait pas (corpus prod du
+ * 2026-11-15, 3 phrases sur 35 de l'Édition citaient `transpose_to_key` ou `set_tempo`). L'Édition et le guide l'exigent.
  */
-export function editSayFault(say: unknown): SayFault | null {
-  const fault = sayFault(say, EDIT_SAY_MAX);
+export function codedSayFault(say: unknown, max: number): SayFault | null {
+  const fault = sayFault(say, max);
   if (fault) return fault;
   return CODE_NAME.test((say as string).normalize('NFKC')) ? 'code' : null;
 }
+
+export const editSayFault = (say: unknown): SayFault | null => codedSayFault(say, EDIT_SAY_MAX);
