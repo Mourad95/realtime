@@ -25,8 +25,8 @@ const ROLE =
  * Une annulation va à l'Édition, seule à renvoyer au bouton Annuler (`UNDO_AND_THANKS`, `prompt.ts`) : prod du
  * 2026-11-14, « is there a copy of the original? » refusée hors sujet par l'aiguilleur (tour 43fc1192). La règle est
  * dans les consignes des catalogues à l'Édition réfléchie (`reasonsFor`), pas dans les versions figées (`BY_VERSION`,
- * roll `27867157`), ni dans la relance de partition après `ROOM_MADE` ou `DRUM_ONE_BAR` (`PLAIN_INSTRUCTIONS`, quel que
- * soit le catalogue) : `prompt.spec.ts` le tient.
+ * roll `27867157`), ni dans la relance de partition d'un catalogue réfléchi après `ROOM_MADE` ou `DRUM_ONE_BAR`
+ * (`PLAIN_INSTRUCTIONS`, `service.ts` `requestOf`) : `prompt.spec.ts` le tient.
  */
 const EDIT = `edit: the message asks to change the piece. The editing gestures are, on a score: ${gesturesOf('score').join(' ')}; on a piano roll: ${gesturesOf('roll').join(' ')}. An order phrased as a question ("can you transpose it up a tone?") is edit. Turning a part of the score into another instrument ("turn the guitar part into piano") and showing only the staff or only the tablature ("just the score please") are edit. A vague order to improve the piece ("make it sound better") is edit: the editor asks what to change. Undoing an edit ("undo that", "cancel what you just did", "is there a copy of the original?") or complaining that the last edit went wrong ("now every note is too low") is edit: the editor points to the Undo button.`;
 
