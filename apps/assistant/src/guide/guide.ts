@@ -12,8 +12,8 @@ import { GUIDE_APPS, GUIDE_PROMPT_VERSION, GUIDE_SCHEMA, guideInstructions, guid
  * Le guide (route `product` de l'aiguilleur) : une phrase sur le service, l'app à ouvrir et l'offre à proposer. Il ne compte ni au
  * forfait ni comme infraction ; son coût va au plafond du mois. Une phrase rejetée ou un refus du modèle rendent `null` :
  * l'aiguilleur répond alors le refus d'avant, sans infraction. Journal : capacité `score.guide`, sous le `turnId` et le
- * `requestId` de l'aiguillage. Le front n'affiche pas de pouces sous une réponse du guide : elle n'a pas de `sent` (`chopyAsk.ts`,
- * `stopped`), donc pas de demande à noter (`votedTurn`).
+ * `requestId` de l'aiguillage, horodaté après l'entrée de l'aiguillage. Les pouces sous une réponse du guide (hub/front `chopyAsk.ts`,
+ * `guidedOf`) envoient ce `requestId` : `AssistantJournal.vote` note l'entrée la plus récente, celle du guide.
  */
 
 export type GuideReply = { say: string; offer: Offer; app: GuideApp };
