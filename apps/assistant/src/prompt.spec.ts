@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -208,6 +208,21 @@ describe('la règle de transposition, posée dans le tour seulement quand la dem
     const others = ['ajoute deux mesures entre la mesure 8 et la mesure 9 puis ajoute des notes', 'Write the whole melody again', 'half note on bar 3', 'change ton accord', 'Всё на тональность выше', 'add a ton of notes in bar 4', 'add a tom fill', 'Add a tom fill in bar 2', 'a tone of sadness in bar 4', 'Make the melody higher, with a tone like a violin', 'Raise the cello, give it a tone of warmth', 'Move bar 3. Add a tone cluster', 'Move bar 3; add a tone cluster', 'Lower the volume and add a tone cluster', 'Raise bar 2! Add a tone row', 'Lift the cello? It needs a tone colour'];
     expect(others.filter(transposeRuleFor)).toEqual([]);
   });
+
+  it('pose la règle sur une tonalité nommée comme but, pas sur un intervalle, un accord, une gamme ni « la mayor parte » (prod du 2026-11-15, revue du 2026-11-16)', () => {
+    const keys = ['transpose every thing 7 up with key of Amajor', 'Mets-le en la majeur', 'to G minor please', 'Pásalo a Sol mayor', 'in F# minor', 'nach C-Dur', 'en si bémol majeur', 'Cambia la tonalidad a Re', 'Passe en tonalité de ré', 'Passa in Do maggiore', 'Muda para Ré maior', 'Move it to the A major key', 'Change it to the key of G', 'Put it in the key of Bb', 'change it to the key of g', 'put it in the key of e minor', 'in the key of f#', 'the key of bb.'];
+    expect(keys.filter((request) => !transposeRuleFor(request))).toEqual([]);
+    const others = ['add a minor third above bar 2', 'A minor third above', 'Make it a major improvement', 'Do major changes', 'C major chord in bar 3', 'ajoute une tierce mineure', 'la gamme de do majeur', 'the scale of C major', "Ajoute l'accord de la mineur", 'borra la mayor parte de las notas', 'quita la mayor parte del bajo', 'borra la mayoría de las notas', 'sube el volumen a la mayor parte de las notas', 'Mi mayor problema es el bajo', 'Make the A major section louder', 'in the A major section', 'A minor 7th', 'add an A minor 7th in bar 2', 'Hazlo a la mayor velocidad posible', 'Ponlo a la mayor brevedad', 'change the key of the dynamics', 'what is the key of this song', 'what is the key of a song', 'the key of a good mix'];
+    expect(others.filter(transposeRuleFor)).toEqual([]);
+  });
+
+  it('la règle fait gagner la tonalité nommée et interdit une armure que rien n’a posée', () => {
+    for (const rule of [TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION]) {
+      expect(rule).toContain('A key named as the goal (to A major, en la majeur, in the key of G minor, Amajor) is transpose_to_key with that tonic and mode, never transpose_score or transpose');
+      expect(rule).toContain('tell never names a key or a key signature that no edit set');
+    }
+    expect(composeTurn({ context: 'c', history: [], request: 'Mets-le en la majeur' })).toContain(`<rule>\n${TRANSPOSE_RULE}\n</rule>`);
+  });
 });
 
 describe('consignes', () => {
@@ -230,9 +245,9 @@ describe('consignes', () => {
     expect(`${instructionsFor(version, surfaceOf(CATALOGS.get(version)!))}\n`).toBe(fixture);
   });
 
-  it('la règle de transposition et son déclencheur sont ceux du banc du front (export `transpose-rule-8b3343ec.json`)', () => {
-    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/transpose-rule-8b3343ec.json'), 'utf8');
-    expect(`${JSON.stringify({ rule: TRANSPOSE_RULE, ruleNoSelection: TRANSPOSE_RULE_NO_SELECTION, noSelection: NO_SELECTION.source, pattern: TRANSPOSING.source, flags: TRANSPOSING.flags }, null, 2)}\n`).toBe(fixture);
+  it('la règle de transposition et ses déclencheurs sont ceux du banc du front (export `transpose-rule-73dd9d34.json`)', () => {
+    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/transpose-rule-73dd9d34.json'), 'utf8');
+    expect(`${JSON.stringify({ rule: TRANSPOSE_RULE, ruleNoSelection: TRANSPOSE_RULE_NO_SELECTION, noSelection: NO_SELECTION.source, pattern: TRANSPOSING.source, flags: TRANSPOSING.flags, keyPattern: KEY_TARGET.source, keyFlags: KEY_TARGET.flags }, null, 2)}\n`).toBe(fixture);
   });
 
   it('les consignes de relance sont celles du banc du front (export `retry-hints-73dd9d34.json`)', () => {
