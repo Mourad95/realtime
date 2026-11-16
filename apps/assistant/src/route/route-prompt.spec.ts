@@ -23,10 +23,16 @@ describe('consignes de l’aiguilleur', () => {
     expect(ROUTE_PROMPT_VERSION).toMatch(/^[0-9a-f]{8}$/);
   });
 
+  it('envoient au guide une question sur le service, même quand elle nomme la partition (prod du 2026-11-15)', () => {
+    expect(ROUTE_INSTRUCTIONS).toMatch(/^product: the message asks how the service works/m);
+    expect(ROUTE_INSTRUCTIONS).toContain('("how do I download this score?") is product');
+    expect(ROUTE_INSTRUCTIONS).toContain('edit, analyze, both, product or out_of_scope');
+  });
+
   it('une sortie à valeurs fermées', () => {
     expect(ROUTE_SCHEMA).toEqual({
       type: 'object',
-      properties: { route: { type: 'string', enum: ['edit', 'analyze', 'both', 'out_of_scope'] } },
+      properties: { route: { type: 'string', enum: ['edit', 'analyze', 'both', 'product', 'out_of_scope'] } },
       required: ['route'],
       additionalProperties: false,
     });

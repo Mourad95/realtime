@@ -63,6 +63,8 @@ const HEADLINES: Record<JournalResult, string> = {
 };
 /** Un tour qui n'a rendu que `read_notes` : il lit la partition, n'y touche pas. */
 const READ_HEADLINE = '👀 Chopy relit des notes avant d’écrire';
+/** Une réponse du guide (route `product` de l'aiguilleur) : une question sur le service, pas sur la partition. */
+const GUIDE_HEADLINE = '🧭 Chopy guide sur le service';
 /** Une réponse `say` rejetée par le validateur commun (`say.ts`), et non par le juge des commandes. */
 const SAY_REJECTED_HEADLINE = '⚠️ Réponse de Chopy rejetée par le contrôle du texte';
 
@@ -277,10 +279,16 @@ const clarifyOf = (entry: JournalEntry): string => {
   return said && !entry.sayRejected ? said : [`Chopy : « ${questionOf(entry)} »`, said].filter(Boolean).join('\n');
 };
 
+/** L'offre et l'app conseillée du guide, lues dans son code (`galaxy+bandconvert`, `guide.ts` `guideCode`). */
+function guidedOf(code = 'none'): string[] {
+  const [offer = 'none', app] = code.split('+');
+  return [`Offre proposée : ${clean(offer, TEXT_MAX)}`, ...(app ? [`App conseillée : ${clean(app, TEXT_MAX)}`] : [])];
+}
+
 /** Ce que Chopy a rendu, selon l'issue du tour ; une issue absente de la table montre sa raison. */
 const OUTCOMES: Partial<Record<JournalEntry['result'], (entry: JournalEntry) => string>> = {
   commands: toldOf,
-  say: (entry) => `Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`,
+  say: (entry) => [`Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`, ...(entry.capability === 'score.guide' ? guidedOf(entry.code) : [])].join('\n'),
   clarify: clarifyOf,
   refuse: (entry) => [`Raison : ${reasonOf(entry.code)}`, editSaidOf(entry)].filter(Boolean).join('\n'),
   reroute: () => 'La question demande une modification : le front la passe à Modifier.',
@@ -297,6 +305,7 @@ const retryOf = (retry: string): string => `2e essai : ${labelIn(RETRY_REASONS, 
 function headlineOf(entry: JournalEntry): string {
   const { result, commands } = entry;
   if (result === 'commands' && commands?.length && commands.every((name) => name === 'read_notes')) return READ_HEADLINE;
+  if (result === 'say' && entry.capability === 'score.guide') return GUIDE_HEADLINE;
   return sayRejected(entry) ? SAY_REJECTED_HEADLINE : HEADLINES[result];
 }
 

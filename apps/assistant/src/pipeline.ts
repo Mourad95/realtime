@@ -18,7 +18,7 @@ import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './
  */
 
 /** ADR-0045 point 7 : la capacité de chaque tour, au journal. `score.route` est l'aiguillage (spec §5). */
-export type Capability = 'score.edit' | 'score.analyze' | 'score.route';
+export type Capability = 'score.edit' | 'score.analyze' | 'score.route' | 'score.guide';
 
 export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'assistant_paused' | 'assistant_unavailable';
 export type Failure =

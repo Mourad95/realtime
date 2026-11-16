@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProviderError, type Completion } from '../anthropic';
 import { deps, NOW, QUOTA, usage } from '../../test/service-deps';
+import { GUIDE_PROMPT_VERSION } from '../guide/guide-prompt';
 import { ROUTE_PROMPT_VERSION, ROUTE_SCHEMA } from './route-prompt';
 import { judgeRoute, ROUTE_MAX_TOKENS, routeRequest, scoreRoute } from './route';
 
@@ -62,6 +63,60 @@ describe('aiguilleur : un profil', () => {
     kept.store.routeTurn.mockRejectedValue(mongo);
     expect((await scoreRoute(kept.all, ask(), 'c')).status).toBe(200);
     expect(kept.all.logFailure).toHaveBeenCalledWith('aiguillage non gardé, utilisateur u1', mongo);
+  });
+});
+
+const GUIDED = { say: 'Le PDF est toujours gratuit : ouvrez le menu Télécharger de la partition.', offer: 'galaxy', app: 'guitarconvert' };
+
+describe('aiguilleur : une question sur le service va au guide', () => {
+  function guiding(guide: Completion | Error) {
+    const made = deps();
+    made.complete.mockResolvedValueOnce(answering('product'));
+    if (guide instanceof Error) made.complete.mockRejectedValueOnce(guide);
+    else made.complete.mockResolvedValueOnce(guide);
+    return made;
+  }
+
+  it('avec guide : la réponse et l’offre, sans infraction, sans tour gardé ni place du forfait ; deux lignes au journal', async () => {
+    const { all, store, journal, complete } = guiding({ calls: [], usage, text: JSON.stringify(GUIDED) });
+    const outcome = await scoreRoute(all, ask({ request: 'como descargo la partitura', guide: true, app: 'pianoconvert', lang: 'es' }), 'c');
+    expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: GUIDED, quota: QUOTA } });
+    const { turnId } = outcome.body as { turnId: string };
+    expect(store.offend).not.toHaveBeenCalled();
+    expect(store.routeTurn).not.toHaveBeenCalled();
+    expect(store.reserve).not.toHaveBeenCalled();
+    expect(store.spend).toHaveBeenCalledTimes(2);
+    expect(complete.mock.calls[1]![0].turn).toBe('<plan>\nfree\n</plan>\n<app>\npianoconvert\n</app>\n<lang>\nes\n</lang>\n<request>\ncomo descargo la partitura\n</request>');
+    expect(journal.record).toHaveBeenNthCalledWith(1, expect.objectContaining({ capability: 'score.route', result: 'route', code: 'product', turnId }));
+    expect(journal.record).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ capability: 'score.guide', promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', result: 'say', code: 'galaxy+guitarconvert', answer: GUIDED.say, turnId, requestId: turnId, request: 'como descargo la partitura', usage }),
+    );
+  });
+
+  it('sans guide (front d’avant) : le refus d’avant, sans infraction ni second appel', async () => {
+    const { all, store, complete } = routing(answering('product'));
+    expect(await scoreRoute(all, ask({ request: 'combien coûte Galaxy ?' }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
+    expect(store.offend).not.toHaveBeenCalled();
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+
+  it('une réponse du guide rejetée : le refus d’avant, sans infraction, le motif au journal', async () => {
+    const { all, store, journal } = guiding({ calls: [], usage, text: JSON.stringify({ say: 'Voir www.exemple.fr', offer: 'solo', app: 'none' }) });
+    expect(await scoreRoute(all, ask({ guide: true }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
+    expect(store.offend).not.toHaveBeenCalled();
+    expect(journal.record).toHaveBeenNthCalledWith(2, expect.objectContaining({ capability: 'score.guide', result: 'invalid', code: 'say_link' }));
+  });
+
+  it('une panne du guide : 503, l’erreur au journal', async () => {
+    const { all, journal } = guiding(new ProviderError('overloaded', 'req_2'));
+    expect(await scoreRoute(all, ask({ guide: true }), 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
+    expect(journal.record).toHaveBeenNthCalledWith(2, expect.objectContaining({ capability: 'score.guide', result: 'provider_error', code: 'overloaded', providerRequestId: 'req_2', costUsd: 0 }));
+  });
+
+  it('guide vaut true ou rien', async () => {
+    const { all } = deps();
+    expect(await scoreRoute(all, ask({ guide: false }), 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
   });
 });
 

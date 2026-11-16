@@ -139,6 +139,15 @@ export function guarded(text: string, guard: readonly (readonly [string, string]
 /** Les unités d'une transposition, communes à l'Édition et au roll. */
 const TRANSPOSE_UNITS = 'A half step or semitone (demi-ton, medio tono, semitono, Halbton) is 1 semitone, a whole step or tone (ton, tono, Ganzton) is 2; up or higher is positive, down or lower negative.';
 
+/**
+ * Une tonalité nommée comme but et la phrase qui suit (prod du 2026-11-15 : « transpose every thing 7 up with key of
+ * Amajor » rendu en `transpose_score` +7, puis « l'armure reste à trois dièses », fausse). La tonalité nommée l'emporte
+ * sur un nombre de demi-tons ; `tell` ne nomme jamais une tonalité ni une armure qu'aucune commande n'a posée.
+ * Miroir à l'identique de front `bench/prompt.ts`.
+ */
+const KEY_GOAL =
+  'A key named as the goal (to A major, en la majeur, in the key of G minor, Amajor) is transpose_to_key with that tonic and mode, never transpose_score or transpose, even when a number of semitones or everything is also named; up or down in the request is its direction. tell never names a key or a key signature that no edit set: after transpose or transpose_score, say the interval, never the resulting key.';
+
 /** La consigne du catalogue `8b3343ec` : tout sauf `simplify_notes`. */
 const BEFORE_SIMPLIFY = guarded(WITH_FINGERING, GUARD);
 
@@ -189,13 +198,13 @@ export const PLAIN_INSTRUCTIONS = BEFORE_REASONING;
  * nomme une transposition ou un intervalle, comme les consignes de relance. Miroir de front `bench/prompt.ts`, export
  * `transpose-rule-<version>.json` du banc.
  */
-export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles), with no part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify; all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target. ${TRANSPOSE_UNITS}`;
+export const TRANSPOSE_RULE = `Transposing everything or all (tout, todo, alles), with no part or bar named, even with notes selected, is the whole piece: transpose_score, never a part target, never clarify; all of this, these or that (tout ça, toutes ces notes, todo esto, das alles) are the selected notes: transpose without target. ${TRANSPOSE_UNITS} ${KEY_GOAL}`;
 /**
  * Sans note sélectionnée, « tout ça » vaut la pièce (fil 14571). Dite dans la règle de la sélection, la clause faisait
  * transposer la pièce à « Das alles » sélectionné ; dite seule, elle laissait `transpose` sur une sélection vide (banc
  * demi-ton du 2026-11-10, deux ratés 3 sur 3). La ligne `selection: none` du contexte choisit la règle.
  */
-export const TRANSPOSE_RULE_NO_SELECTION = `No note is selected: everything, all, and all of this, these or that (tout, tout ça, toutes ces notes, todo, todo esto, alles, das alles), with no part or bar named, is the whole piece: transpose_score, never transpose on the selection, never a part target, never clarify. ${TRANSPOSE_UNITS}`;
+export const TRANSPOSE_RULE_NO_SELECTION = `No note is selected: everything, all, and all of this, these or that (tout, tout ça, toutes ces notes, todo, todo esto, alles, das alles), with no part or bar named, is the whole piece: transpose_score, never transpose on the selection, never a part target, never clarify. ${TRANSPOSE_UNITS} ${KEY_GOAL}`;
 export const NO_SELECTION = /^selection: none$/m;
 export const transposeRuleOf = (context: string) => (NO_SELECTION.test(context) ? TRANSPOSE_RULE_NO_SELECTION : TRANSPOSE_RULE);
 /**
@@ -206,7 +215,14 @@ export const transposeRuleOf = (context: string) => (NO_SELECTION.test(context) 
  */
 export const TRANSPOSING =
   /transpo|traspo|demi[- ]?tons?|semi-?ton[eio]s?|half[- ]?steps?|whole[- ]?(?:steps?|tones?)|halbt[oö]n|ganzt[oö]n|medio tono|meio tom|halve toon|hele toon|półton|yarım ton|tam ton|\b(?:un|d'un|une|one|two|deux|dos|due|zwei|einen|um|o)\s+(?:tons?|tones?|tono|toni|tom|toon)\b|\b(?:up|down|higher|lower(?:s|ed|ing)?|rais(?:e|es|ed|ing)|lift(?:s|ed|ing)?|shift(?:s|ed|ing)?|mov(?:e|es|ed|ing)|drop(?:s|ped|ping)?|bump(?:s|ed|ing)?|bring(?:s|ing)?|brought|push(?:es|ed|ing)?|pitch(?:es|ed|ing)?)\b[^.;!?\n]{0,30}?\ban?\s+tone\b(?!\s+(?:of|like|cluster|row|colou?r)\b)|\ban?\s+tone\s+(?:up|down|higher|lower|above|below)\b|半音|全音|반음|온음|cały ton|полтон|полуто|на\s+(?:целый\s+)?тон(?![а-яё])|חצי טון|טון שלם/iu;
-export const transposeRuleFor = (request: string) => TRANSPOSING.test(request);
+/**
+ * Une tonalité nommée comme but, sans verbe de transposition (« en la majeur », « to G minor », « key of A »). La lettre
+ * de la tonique est en majuscule : « add a minor third » n'est pas une tonalité, d'où une expression à part, sensible à
+ * la casse ; « A minor third », « C major chord » restent des intervalles ou des accords. Miroir à l'identique.
+ */
+export const KEY_TARGET =
+  /(?<!(?:gamme|escala|scala|scale|accord|acorde|accordo|chord|arpège|arpeggio)\s(?:de\s|di\s|of\s)?)\b[A-G](?:#|♯|b|♭)?[ -]?(?:[Mm]ajor|[Mm]inor|[Mm]ajeur|[Mm]ineur|[Mm]ayor|[Mm]enor|[Mm]aggiore|[Mm]inore|[Mm]aior|[Dd]ur|[Mm]oll)\b(?!\s+(?:second|third|sixth|seventh|ninth|chord|triad|scale|arpeggio|interval)s?\b)|(?<!(?:gamme|escala|scala|scale|accord|acorde|accordo|chord|arpège|arpeggio)\s(?:de\s|di\s|of\s)?)\b(?:[Dd]o|[Rr][ée]|[Mm]i|[Ff]a|[Ss]ol|[Ll]a|[Ss]i)(?:[ -]?(?:#|♯|b|♭|dièse|bémol|sostenido|bemol|diesis|bemolle|sustenido))?[ -](?:majeur|mineur|mayor|menor|maggiore|minore|maior)\b(?!\s+(?:tierce|sixte|septième|accord|gamme|arpège|tercera|acorde|escala|terza|accordo|scala)s?\b)|\b[Kk]ey of\b|\b[Tt]onalit(?:é|à|a\b)|\b[Tt]onalidad(?:e)?\b|\b[Tt]onart\b/u;
+export const transposeRuleFor = (request: string) => TRANSPOSING.test(request) || KEY_TARGET.test(request);
 
 /** La consigne des catalogues sans cible par note ni `merge_rests` : un onglet resté dessus garde ses commandes. */
 const WITHOUT_NOTE_TARGET = [
