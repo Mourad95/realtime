@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Completion } from '../anthropic';
 import { CANARY } from '../analysis/prompt';
 import { usage } from '../../test/service-deps';
+import { MONTHLY } from '../store';
 import { GUIDE_APPS, GUIDE_PROMPT_VERSION, OFFERS, GUIDE_SCHEMA, guideInstructions, guideTurnText } from './guide-prompt';
 import { appFor, GUIDE_MAX_TOKENS, GUIDE_SAY_MAX, guideCode, guideRequest, judgeGuide, offerFor } from './guide';
 
@@ -18,6 +19,9 @@ describe('consignes du guide', () => {
     expect(text).toContain('Solo gives 10 full conversions a month');
     expect(text).toContain('Galaxy gives 100 a month');
     expect(text).toContain('Universe gives 300 a month');
+    // Les limites de Chopy viennent de `MONTHLY` ; Universe se dit illimité, comme à l'écran.
+    expect(text).toContain(`${MONTHLY.free} without a subscription, ${MONTHLY.solo} with Solo, ${MONTHLY.galaxy} with Galaxy, unlimited with Universe`);
+    expect(text).not.toContain(String(MONTHLY.universe));
     expect(text).toContain('never a price, a discount or a currency amount');
     expect(text).not.toMatch(/[€$£¥]|\d+[.,]\d{2}/);
     expect(text).toContain('Secret marker chopy-test');

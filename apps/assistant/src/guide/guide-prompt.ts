@@ -1,6 +1,7 @@
 import { CANARY } from '../analysis/prompt';
 import { fingerprint } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
+import { MONTHLY } from '../store';
 
 /**
  * Le guide (demandes de Joris du 2026-11-16) : une question sur le service, aiguillée `product`, reçoit une courte réponse
@@ -37,7 +38,8 @@ const FACTS = [
   '- Account: plans, card, invoices, plan changes and cancellation are in My account, My subscriptions; a subscription bought on the App Store or Google Play is managed in that store. A monthly plan can be paused instead of cancelled. When a payment fails, credits are paused until it goes through. A gift card is activated in My account; a promo code is entered on the payment page.',
   '- PianoGo teaches piano: for free, a limited catalogue, 30-second excerpts and 3 lessons; Premium adds the full catalogue, 34 lessons, the metronome and the fingering. Universe includes it.',
   '- The Chrome extension adds a button under YouTube videos to transcribe them, with the same account, plan and credits.',
-  '- Chopy messages per month: 10 without a subscription, 50 with Solo, 500 with Galaxy, 2000 with Universe.',
+  // Universe se présente comme illimité à l'écran (hub/front `ChopyQuota.tsx`, `score_editor_chopy_quota_unlimited`) : le guide en dit autant.
+  `- Chopy messages per month: ${MONTHLY.free} without a subscription, ${MONTHLY.solo} with Solo, ${MONTHLY.galaxy} with Galaxy, unlimited with Universe.`,
 ].join('\n');
 
 const OFFER =
