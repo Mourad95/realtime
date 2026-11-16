@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -226,6 +226,8 @@ describe('la règle de transposition, posée dans le tour seulement quand la dem
 });
 
 describe('consignes', () => {
+  const UNDO_RULE = 'A plain undo (undo that, cancel what you did, a copy of the original)';
+
   it('la garde refuse une ancre absente ou répétée, au lieu de partir sans elle', () => {
     expect(guarded('a b. c', [['b.', 'b. d.']])).toBe('a b. d. c');
     expect(() => guarded('a c', [['b.', 'x']])).toThrow('ancre absente ou répétée dans le texte de base « b. »');
@@ -243,6 +245,16 @@ describe('consignes', () => {
   it.each([...CATALOGS.keys()])('les consignes servies à la version %s restent celles de sa fixture', (version) => {
     const fixture = readFileSync(path.join(__dirname, `../test/fixtures/prompt/instructions-${version}.txt`), 'utf8');
     expect(`${instructionsFor(version, surfaceOf(CATALOGS.get(version)!))}\n`).toBe(fixture);
+  });
+
+  /** Le renvoi au bouton Annuler (`route/route-prompt.ts`, au-dessus de `EDIT`) : là où l'Édition réfléchie s'applique, et là seulement. */
+  it.each([...CATALOGS.keys()])('la version %s porte la règle d\'annulation si et seulement si elle suit l\'Édition réfléchie', (version) => {
+    const surface = surfaceOf(CATALOGS.get(version)!);
+    expect(instructionsFor(version, surface).includes(UNDO_RULE)).toBe(reasonsFor(version, surface));
+  });
+
+  it("la relance de partition sans réflexion ne porte pas la règle d'annulation", () => {
+    expect(PLAIN_INSTRUCTIONS.includes(UNDO_RULE)).toBe(false);
   });
 
   it('la règle de transposition et ses déclencheurs sont ceux du banc du front (export `transpose-rule-73dd9d34.json`)', () => {

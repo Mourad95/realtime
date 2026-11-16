@@ -21,6 +21,13 @@ export function gesturesOf(surface: Surface): string[] {
 const ROLE =
   'You route one message for Chopy, the music assistant of La Touche Musicale. The user has a score or a piano roll open (<surface>) and wrote the message in <request>. You do not answer it: you only say which assistant handles it.';
 
+/**
+ * Une annulation va à l'Édition, seule à renvoyer au bouton Annuler (`UNDO_AND_THANKS`, `prompt.ts`) : prod du
+ * 2026-11-14, « is there a copy of the original? » refusée hors sujet par l'aiguilleur (tour 43fc1192). La règle est
+ * dans les consignes des catalogues à l'Édition réfléchie (`reasonsFor`), pas dans les versions figées (`BY_VERSION`,
+ * roll `27867157`), ni dans la relance de partition après `ROOM_MADE` ou `DRUM_ONE_BAR` (`PLAIN_INSTRUCTIONS`, quel que
+ * soit le catalogue) : `prompt.spec.ts` le tient.
+ */
 const EDIT = `edit: the message asks to change the piece. The editing gestures are, on a score: ${gesturesOf('score').join(' ')}; on a piano roll: ${gesturesOf('roll').join(' ')}. An order phrased as a question ("can you transpose it up a tone?") is edit. Turning a part of the score into another instrument ("turn the guitar part into piano") and showing only the staff or only the tablature ("just the score please") are edit. A vague order to improve the piece ("make it sound better") is edit: the editor asks what to change. Undoing an edit ("undo that", "cancel what you just did", "is there a copy of the original?") or complaining that the last edit went wrong ("now every note is too low") is edit: the editor points to the Undo button.`;
 
 const ANALYZE =
@@ -35,11 +42,7 @@ const BOTH = 'both: the message asks for a change and a question about the piece
  * joue de la flûte, quelle app ? » partaient en Édition, en Analyse ou au refus ; l'app de l'écran (`<app>`) dit qu'une
  * partie d'un autre instrument demande une autre conversion. Banc de l'aiguilleur du même jour : « transformar a parte do
  * violão em piano » partait au guide, « Sólo partitura por favor » au refus et « Make it sound better » à l'Analyse (deux
- * passages) ; ce sont des demandes d'Édition, la dernière y reçoit une question. Une annulation va aussi à l'Édition, seule
- * à renvoyer au bouton Annuler (`UNDO_AND_THANKS`, `prompt.ts`) : prod du 2026-11-14, « is there a copy of the original? »
- * refusée hors sujet par l'aiguilleur (tour 43fc1192). La règle est dans les consignes courantes des deux surfaces
- * (`INSTRUCTIONS`, `ROLL_INSTRUCTIONS`), pas dans les versions figées (`BY_VERSION`, roll `27867157`) ni dans la relance
- * après la place créée (`PLAIN_INSTRUCTIONS`) : un onglet sur un ancien catalogue n'y reçoit pas le renvoi au bouton.
+ * passages) ; ce sont des demandes d'Édition, la dernière y reçoit une question.
  */
 const PRODUCT =
   'product: the message asks how the service works rather than about the notes on the page: downloading or exporting the score (PDF, MIDI, MusicXML, Guitar Pro, video), why only 30 seconds or only part of the piece came out, how to get the whole piece or every note, transcribing again, a conversion that failed or found no notes, which app or which mode (transcription, extraction, arrangement) fits the user\'s audio, recording or instrument, which instruments each app handles, lyrics and their languages, scanning a paper score, learning to play, the Chrome extension, YouTube links, the plans, prices, subscription, cancelling, refunds, payment or credits, the account, how many messages Chopy allows. A question about the service that mentions the score ("how do I download this score?") is product. A message about the user\'s own recording or instrument that asks what to use ("I recorded myself on the piano, which mode?", "I play the flute, which app?") is product. Wanting the part that an instrument plays in the original song or recording ("I want the drum part of this song", "only the guitar from my band\'s recording") needs a new conversion: product; writing or adding a part to the score ("add a bass line") is edit. <app>, when present, is the conversion app the score came from.';
