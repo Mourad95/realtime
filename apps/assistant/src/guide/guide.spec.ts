@@ -8,7 +8,7 @@ import { MONTHLY } from '../store';
 import { GUIDE_APPS, GUIDE_PROMPT_VERSION, OFFERS, GUIDE_SCHEMA, guideInstructions, guideTurnText } from './guide-prompt';
 import { appFor, GUIDE_MAX_TOKENS, GUIDE_SAY_MAX, guideCode, guideRequest, judgeGuide, offerFor } from './guide';
 
-const answering = (say: string, offer = 'galaxy', app = 'none'): Completion => ({ calls: [], usage, text: JSON.stringify({ say, offer, app }) });
+const answering = (say: string, offer = 'galaxy', app = 'none'): Completion => ({ calls: [], usage, text: JSON.stringify({ language: 'French', say, offer, app }) });
 const SAY = 'Sans abonnement, chaque conversion est un extrait gratuit des 30 premières secondes. Abonnez-vous puis relancez la transcription en entier pour avoir toutes les notes.';
 
 describe('consignes du guide', () => {
@@ -29,11 +29,12 @@ describe('consignes du guide', () => {
     expect(GUIDE_PROMPT_VERSION).toMatch(/^[0-9a-f]{8}$/);
   });
 
-  it('un tour : le forfait, l’app, la langue, puis la question', () => {
-    expect(guideTurnText({ plan: 'solo', app: 'guitarconvert', lang: 'es', request: 'como descargo la partitura' })).toBe(
-      '<plan>\nsolo\n</plan>\n<app>\nguitarconvert\n</app>\n<lang>\nes\n</lang>\n<request>\ncomo descargo la partitura\n</request>',
+  it('un tour : le forfait, l’app, la langue, la question, puis le rappel de la langue', () => {
+    expect(guideTurnText({ plan: 'solo', app: 'guitarconvert', lang: 'fr', request: 'como descargo la partitura' })).toBe(
+      '<plan>\nsolo\n</plan>\n<app>\nguitarconvert\n</app>\n<lang>\nfr\n</lang>\n<request>\ncomo descargo la partitura\n</request>\n' +
+        'Set language to the language <request> is written in, even when it differs from <lang> (fr only when <request> has no clear language), and write say in it.',
     );
-    expect(guideTurnText({ plan: 'free', request: 'prix ?' })).toBe('<plan>\nfree\n</plan>\n<request>\nprix ?\n</request>');
+    expect(guideTurnText({ plan: 'free', request: 'prix ?' })).toBe('<plan>\nfree\n</plan>\n<request>\nprix ?\n</request>\nSet language to the language <request> is written in, and write say in it.');
   });
 
   it('savent choisir l’app et le mode selon l’audio de départ', () => {
@@ -50,7 +51,8 @@ describe('consignes du guide', () => {
     expect(request.tools).toEqual([]);
     expect(GUIDE_SCHEMA.properties.offer.enum).toEqual(['none', 'solo', 'galaxy', 'universe']);
     expect(GUIDE_SCHEMA.properties.app.enum).toEqual([...GUIDE_APPS]);
-    expect(GUIDE_SCHEMA.required).toEqual(['say', 'offer', 'app']);
+    expect(GUIDE_SCHEMA.required).toEqual(['language', 'say', 'offer', 'app']);
+    expect(Object.keys(GUIDE_SCHEMA.properties)[0]).toBe('language');
   });
 });
 
@@ -118,9 +120,10 @@ describe('réponse du guide jugée', () => {
 
   it('une sortie illisible ou un refus du modèle : rien ne part', () => {
     expect(judgeGuide({ calls: [], usage, text: '{"say":"x"}' }, 'free')).toEqual({ reply: null, fields: { result: 'invalid', answer: '{"say":"x"}' } });
-    expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ say: SAY, offer: 'pro', app: 'none' }) }, 'free').reply).toBeNull();
-    expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ say: SAY, offer: 'none', app: 'ukuleleconvert' }) }, 'free').reply).toBeNull();
-    expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ say: SAY, offer: 'none' }) }, 'free').reply).toBeNull();
+    expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ language: 'French', say: SAY, offer: 'pro', app: 'none' }) }, 'free').reply).toBeNull();
+    expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ language: 'French', say: SAY, offer: 'none', app: 'ukuleleconvert' }) }, 'free').reply).toBeNull();
+    expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ language: 'French', say: SAY, offer: 'none' }) }, 'free').reply).toBeNull();
+    expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ say: SAY, offer: 'none', app: 'none' }) }, 'free').reply).toBeNull();
     expect(judgeGuide({ calls: [], usage, refusal: 'cyber' }, 'free')).toEqual({ reply: null, fields: { result: 'refusal', code: 'cyber' } });
     expect(judgeGuide({ calls: [], usage }, 'free')).toEqual({ reply: null, fields: { result: 'invalid' } });
   });
