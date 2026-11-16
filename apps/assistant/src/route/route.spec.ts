@@ -166,6 +166,14 @@ describe('aiguilleur : refus et pannes', () => {
     await expect(scoreRoute(all, ask(), 'c')).rejects.toThrow('bug');
   });
 
+  it('forfait épuisé : une question sur le service reçoit aussi le 402, sans aiguillage ni guide (revue du 2026-11-16)', async () => {
+    const { all, store, complete } = deps();
+    store.quota.mockResolvedValue({ ...QUOTA, used: 10 });
+    expect(await scoreRoute(all, ask({ request: 'como descargo la partitura', guide: true }), 'c')).toEqual({ status: 402, body: { error: 'quota_exceeded', quota: { ...QUOTA, used: 10 } } });
+    expect(complete).not.toHaveBeenCalled();
+    expect(store.spend).not.toHaveBeenCalled();
+  });
+
   it('forfait épuisé : 402 avant le débit et le modèle, sans réserver, journalisé', async () => {
     const { all, store, journal, complete } = deps();
     store.quota.mockResolvedValue({ ...QUOTA, used: 10 });

@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Completion } from '../anthropic';
 import { CANARY } from '../analysis/prompt';
 import { usage } from '../../test/service-deps';
-import { GUIDE_APPS, GUIDE_PROMPT_VERSION, GUIDE_SCHEMA, guideInstructions, guideTurnText } from './guide-prompt';
+import { GUIDE_APPS, GUIDE_PROMPT_VERSION, OFFERS, GUIDE_SCHEMA, guideInstructions, guideTurnText } from './guide-prompt';
 import { appFor, GUIDE_MAX_TOKENS, GUIDE_SAY_MAX, guideCode, guideRequest, judgeGuide, offerFor } from './guide';
 
 const answering = (say: string, offer = 'galaxy', app = 'none'): Completion => ({ calls: [], usage, text: JSON.stringify({ say, offer, app }) });
@@ -117,5 +119,12 @@ describe('réponse du guide jugée', () => {
     expect(judgeGuide({ calls: [], usage, text: JSON.stringify({ say: SAY, offer: 'none' }) }, 'free').reply).toBeNull();
     expect(judgeGuide({ calls: [], usage, refusal: 'cyber' }, 'free')).toEqual({ reply: null, fields: { result: 'refusal', code: 'cyber' } });
     expect(judgeGuide({ calls: [], usage }, 'free')).toEqual({ reply: null, fields: { result: 'invalid' } });
+  });
+});
+
+describe('listes du guide', () => {
+  it('les offres et les apps sont celles du front (`chopyGuide.ts`, recopiées de son export ; revue du 2026-11-16)', () => {
+    const front = JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/guide/guide-lists.json'), 'utf8'));
+    expect(front).toEqual({ offers: [...OFFERS], apps: [...GUIDE_APPS] });
   });
 });

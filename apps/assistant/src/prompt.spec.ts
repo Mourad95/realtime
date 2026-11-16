@@ -209,10 +209,10 @@ describe('la règle de transposition, posée dans le tour seulement quand la dem
     expect(others.filter(transposeRuleFor)).toEqual([]);
   });
 
-  it('pose la règle sur une tonalité nommée comme but, pas sur un intervalle, un accord ou une gamme (prod du 2026-11-15)', () => {
-    const keys = ['transpose every thing 7 up with key of Amajor', 'Mets-le en la majeur', 'to G minor please', 'Pásalo a Sol mayor', 'in F# minor', 'nach C-Dur', 'en si bémol majeur', 'Cambia la tonalidad a Re', 'Passe en tonalité de ré'];
+  it('pose la règle sur une tonalité nommée comme but, pas sur un intervalle, un accord, une gamme ni « la mayor parte » (prod du 2026-11-15, revue du 2026-11-16)', () => {
+    const keys = ['transpose every thing 7 up with key of Amajor', 'Mets-le en la majeur', 'to G minor please', 'Pásalo a Sol mayor', 'in F# minor', 'nach C-Dur', 'en si bémol majeur', 'Cambia la tonalidad a Re', 'Passe en tonalité de ré', 'Passa in Do maggiore', 'Muda para Ré maior', 'Move it to the A major key'];
     expect(keys.filter((request) => !transposeRuleFor(request))).toEqual([]);
-    const others = ['add a minor third above bar 2', 'A minor third above', 'Make it a major improvement', 'Do major changes', 'C major chord in bar 3', 'ajoute une tierce mineure', 'la gamme de do majeur', 'the scale of C major', "Ajoute l'accord de la mineur"];
+    const others = ['add a minor third above bar 2', 'A minor third above', 'Make it a major improvement', 'Do major changes', 'C major chord in bar 3', 'ajoute une tierce mineure', 'la gamme de do majeur', 'the scale of C major', "Ajoute l'accord de la mineur", 'borra la mayor parte de las notas', 'quita la mayor parte del bajo', 'borra la mayoría de las notas', 'sube el volumen a la mayor parte de las notas', 'Mi mayor problema es el bajo', 'Make the A major section louder', 'in the A major section', 'A minor 7th', 'add an A minor 7th in bar 2'];
     expect(others.filter(transposeRuleFor)).toEqual([]);
   });
 
