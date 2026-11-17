@@ -19,12 +19,17 @@ export const API_VERSION = '2026-10-21';
 /** Une portée pèse 65 jetons par mesure (relevé du 2026-11-07, 2 357 à 2 767 jetons pour 40 mesures) : 8 192 écrivent 126 mesures. Au-delà, la sortie est hors contrat. */
 export const MAX_TOKENS = 8192;
 /**
- * Le défaut de Haiku 5.5, celui du banc, écrit pour qu'un changement de défaut côté API ne change pas le service en
+ * Sans réflexion : le défaut de Haiku 5.5, écrit pour qu'un changement de défaut côté API ne change pas le service en
  * silence (skill claude-api, `shared/model-migration.md`, « Choosing an effort level »). En changer repasse par le
- * banc ; `high` au plus tant que `thinking` est coupé, sinon 400. `low` depuis les bancs du 2026-11-16 et 2026-11-17 : justesse,
- * roll et multi-tours sans recul contre `medium`, latence et coût en baisse (wiki assistant, « Édition réfléchie à `effort: low` »).
+ * banc ; `high` au plus tant que `thinking` est coupé, sinon 400.
  */
-export const EFFORT = 'low';
+export const EFFORT = 'medium';
+/**
+ * Sous réflexion (`reasoning`) seulement : bancs un pas, roll et multi-tours des 2026-11-16 et 2026-11-17, sans recul
+ * contre `medium`, latence et coût en baisse (wiki assistant, « Édition réfléchie à `effort: low` »). Les chemins sans
+ * réflexion (versions figées, relance) n'y ont pas été mesurés et gardent `EFFORT`.
+ */
+export const REASONING_EFFORT = 'low';
 /**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
  * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 36 s du navigateur
@@ -169,7 +174,7 @@ const toolsOf = ({ tools, toolCuts = [] }: ModelRequest) => {
 
 function body(model: string, request: ModelRequest) {
   if (request.text) return textBody(model, request, request.text);
-  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: EFFORT } };
+  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: request.reasoning ? REASONING_EFFORT : EFFORT } };
 }
 
 /** Un bloc de texte vide est refusé par l'API : sans données (l'aiguilleur), le message ne porte que le tour. */
