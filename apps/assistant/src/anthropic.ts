@@ -25,9 +25,10 @@ export const MAX_TOKENS = 8192;
  */
 export const EFFORT = 'medium';
 /**
- * Sous réflexion (`reasoning`) seulement : bancs un pas, roll et multi-tours des 2026-11-16 et 2026-11-17, sans recul
- * contre `medium`, latence et coût en baisse (wiki assistant, « Édition réfléchie à `effort: low` »). Les chemins sans
- * réflexion (versions figées, relance) n'y ont pas été mesurés et gardent `EFFORT`.
+ * L'Édition réfléchie et sa relance sans appel (`ModelRequest.effort`), comme la variante L des bancs un pas, roll et
+ * multi-tours des 2026-11-16 et 2026-11-17 : sans recul contre `medium`, latence et coût en baisse (wiki assistant,
+ * « Édition réfléchie à `effort: low` »). Les catalogues figés et la relance `PLAIN_INSTRUCTIONS`, non mesurés à `low`,
+ * gardent `EFFORT`.
  */
 export const REASONING_EFFORT = 'low';
 /**
@@ -113,6 +114,8 @@ export interface ModelRequest {
    * ses blocs `thinking` reviennent tels quels.
    */
   reasoning?: true;
+  /** L'effort de l'appel, `EFFORT` par défaut ; la relance d'un tour réfléchi le garde (`REASONING_EFFORT`). */
+  effort?: typeof REASONING_EFFORT;
   /**
    * Le mode texte : ni outils ni `tool_choice` ; `catalog` porte alors les données mises en cache (partition et faits),
    * en premier bloc du message de l'utilisateur comme au banc (`bancs/banc.mjs`), et `turn` le suit.
@@ -174,7 +177,7 @@ const toolsOf = ({ tools, toolCuts = [] }: ModelRequest) => {
 
 function body(model: string, request: ModelRequest) {
   if (request.text) return textBody(model, request, request.text);
-  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: request.reasoning ? REASONING_EFFORT : EFFORT } };
+  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: request.effort ?? EFFORT } };
 }
 
 /** Un bloc de texte vide est refusé par l'API : sans données (l'aiguilleur), le message ne porte que le tour. */

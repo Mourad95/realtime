@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, type Completion, type ModelRequest, type Usage } from './anthropic';
+import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, type Completion, type ModelRequest, type Usage } from './anthropic';
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
@@ -393,7 +393,7 @@ function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: str
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
   if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, tools: catalog.tools, forcedTool: forcedToolOf(body) };
   if (body.retry && PLAIN_RETRIES.has(body.retry.error) && body.surface !== 'roll') return { ...base, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
-  return { ...base, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true };
+  return { ...base, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
 type Alone = Awaited<ReturnType<typeof alone>>;
