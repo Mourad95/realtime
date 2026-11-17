@@ -258,7 +258,7 @@ const WITHOUT_NOTE_TARGET = [
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
-  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING,
+  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': INSTRUCTIONS,
 };
 
 /**
@@ -309,8 +309,12 @@ export const instructionsFor = (catalogVersion: string, surface: Surface = 'scor
   return isPinned(catalogVersion) ? BY_VERSION[catalogVersion]! : INSTRUCTIONS;
 };
 
-/** L'Édition réfléchie (§2.3) suit les dernières consignes de sa surface : une version figée garde son appel forcé. */
-export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => (surface === 'roll' ? catalogVersion !== '27867157' : !isPinned(catalogVersion));
+/**
+ * L'Édition réfléchie (§2.3) suit les consignes servies : celles qui demandent de réfléchir (`THINK_FIRST`) la
+ * reçoivent, les autres gardent leur appel forcé. `73dd9d34`, figé à la livraison de `b0d9c181` avec les mêmes
+ * consignes, la garde ; `31ef51d7` et le roll `27867157`, d'avant elle, non.
+ */
+export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => instructionsFor(catalogVersion, surface).includes(THINK_FIRST);
 
 export const REQUEST_MAX = 300;
 export const HISTORY_MAX = 2;
