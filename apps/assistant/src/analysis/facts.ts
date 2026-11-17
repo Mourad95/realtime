@@ -1,8 +1,10 @@
 import { chordsBlock } from './chords';
+import { drumsBlock } from './drum-facts';
 import { diatonic, estimateKey, KEY_GAP, keyName, spell, type KeyEstimate } from './key';
 import { breathLine, compassLine, cutLine, leapLine, listed, loadedLine, momentsOf, speedLine, spanLine, unique, writtenName, type SpanKind } from './part-facts';
 import { pitchClass } from './pitch';
 import { BREATHING_TYPES, scoreRange } from './ranges';
+import { tabLine, type TabInfo } from './tab-facts';
 import { scoreTimeline, type NoteEvent, type ScoreEntry, type ScoreHeader, type Timeline } from './timeline';
 import { artefactsLine, voicesLine } from './score-voices';
 
@@ -14,7 +16,7 @@ import { artefactsLine, voicesLine } from './score-voices';
 export interface ScoreFactsInput extends ScoreHeader {
   keyFifths: number;
   measureCount: number;
-  parts: { name: string; type: string; transpose?: { chromatic: number; diatonic: number } }[];
+  parts: { name: string; type: string; transpose?: { chromatic: number; diatonic: number }; tab?: TabInfo | null }[];
   notes?: ScoreEntry[];
   notesWindow?: { fromMeasure: number; toMeasure: number };
 }
@@ -78,8 +80,8 @@ function partBlock(input: ScoreFactsInput, timeline: Timeline, index: number): s
   const part = input.parts[index];
   const range = scoreRange(part.type, part.transpose);
   const label = `PARTIE ${index + 1} ${part.name} (${range?.name ?? part.type})`;
-  if (part.type === 'drums') return [`${label} : batterie, pas de hauteur ; ses notes ne sont pas dans le contexte, seule sa présence est connue.`];
   const events = timeline.events.filter((event) => event.part === index + 1);
+  if (part.type === 'drums') return events.length ? drumsBlock(label, events, timeline, new Set(events.map((event) => event.line))) : [`${label} : aucune note envoyée.`];
   const compass = compassLine(events, writtenName, range);
   if (!compass) return [`${label} : aucune note envoyée.`];
   const lines = new Set(events.map((event) => event.line));
@@ -92,6 +94,7 @@ function partBlock(input: ScoreFactsInput, timeline: Timeline, index: number): s
     leapLine(moments, timeline),
     spanLine(moments, spanKind(part.type), lines.size),
     BREATHING_TYPES.has(part.type) ? breathLine(events, timeline) : null,
+    tabLine(events, part.tab),
     cutLine(timeline, lines),
   ];
   return facts.filter((fact): fact is string => fact !== null);
@@ -113,7 +116,8 @@ function singleLine(input: ScoreFactsInput, events: readonly NoteEvent[]): boole
 
 export function scoreFacts(input: ScoreFactsInput): string {
   const timeline = scoreTimeline(input, input.notes ?? []);
-  const events = timeline.events;
+  /** La batterie sort de la tonalité, des accords et des artefacts : ses coups n'ont pas de hauteur. */
+  const events = timeline.events.filter((event) => event.piece === undefined);
   const blocks = [
     windowLine(input),
     keyLine(input, events, timeline),

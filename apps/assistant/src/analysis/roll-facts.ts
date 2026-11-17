@@ -1,6 +1,7 @@
 import { chordsBlock, type PitchClassName } from './chords';
+import { drumsBlock } from './drum-facts';
 import { estimateKey, fifthsOf, keyName, spell, type KeyGuess } from './key';
-import { breathLine, compassLine, cutLine, leapLine, listed, loadedLine, median, momentsOf, onsetsByBar, speedLine, spanLine, unique, writtenName, type Namer } from './part-facts';
+import { breathLine, compassLine, cutLine, leapLine, listed, loadedLine, momentsOf, speedLine, spanLine, unique, writtenName, type Namer } from './part-facts';
 import { pitchClass } from './pitch';
 import { breathingProgram, rollRange } from './ranges';
 import { dynamicsLine, rollArtefactsLine } from './roll-dynamics';
@@ -85,17 +86,6 @@ function tempoLabel(header: RollHeader): string {
   const tempos = unique(header.tempos.filter((tempo) => tempo.bpm > 0).map((tempo) => tempo.bpm));
   if (tempos.length === 1) return `au tempo du fichier, ${tempos[0]} à la noire`;
   return `au tempo de chaque mesure, ${tempos.length} tempos dans le fichier`;
-}
-
-function drumsBlock(label: string, events: readonly NoteEvent[], timeline: Timeline, lines: ReadonlySet<string>): string[] {
-  const counts = new Map<string, number>();
-  for (const event of events) counts.set(event.names[0], (counts.get(event.names[0]) ?? 0) + 1);
-  const pieces = [...counts].sort((one, other) => other[1] - one[1]).map(([piece, count]) => `${piece} ${count}`);
-  const perBar = [...onsetsByBar(events)].sort((one, other) => other[1] - one[1] || one[0] - other[0]);
-  const loaded = perBar.slice(0, 4).map(([bar, count]) => `m${bar} (${count})`);
-  const density = `densité : médiane ${median(perBar.map(([, count]) => count))} coups par mesure jouée, mesures les plus chargées : ${loaded.join(', ')}`;
-  const facts = [`${label} — batterie : ${events.length} coup(s) ; pièces jouées : ${listed(pieces, 12)} ; ${density}. Ni tonalité, ni accord, ni tessiture.`, cutLine(timeline, lines)];
-  return facts.filter((fact): fact is string => fact !== null);
 }
 
 interface TrackFacts {

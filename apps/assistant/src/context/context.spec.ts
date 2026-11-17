@@ -74,7 +74,7 @@ describe('contexte', () => {
     expect(renderAssistantContext({ ...base, notes })).toBe(`${renderAssistantContext(base)}\nnotes:\nm7 p2 s1: 1@1:A4~,C5f2/e+C4/w 2@1.5:Bb4/q. r@3/h\nm8 p2 s1: rest`);
   });
 
-  it.each(['rest', '1@1:C4/q', '1@1.25:F#-1~,Abb4f0/0.333+G4/w r@2/h. …', 'r@1/w'])('accepte la notation %j', (text) => {
+  it.each(['rest', '1@1:C4/q', '1@1.25:F#-1~,Abb4f0/0.333+G4/w r@2/h. …', 'r@1/w', '1@1:hh,kick~_accent/q', '1@1:snare_ghost_flam/e+kick/q', '1@1:C4s2/q', '1@1:E4~f1s1/q', '1@1:gm57/q', '1@1:unknown/q'])('accepte la notation %j', (text) => {
     expect(contextSchema.safeParse({ ...base, notes: [{ measure: 1, part: 1, staff: 1, text }] }).success).toBe(true);
   });
 
