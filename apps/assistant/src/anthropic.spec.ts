@@ -50,9 +50,9 @@ describe('anthropicClient', () => {
 
   it('sous réflexion : outil libre et réflexion adaptative, un outil imposé ignoré (variante R du banc)', async () => {
     const http = fake(reply(200, ok));
-    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, forcedTool: 'write_notes' });
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, effort: 'low', forcedTool: 'write_notes' });
     const sent = JSON.parse(http.sent[0]!.init.body as string);
-    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } });
+    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
   });
 
   it('sous réflexion, le tour de suite reste forcé en any et renvoie les blocs de réflexion tels quels', async () => {
