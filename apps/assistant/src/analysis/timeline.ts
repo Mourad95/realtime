@@ -110,6 +110,8 @@ function readEntry(state: ScoreState, entry: ScoreEntry): void {
 
 interface DrumTie {
   piece: string;
+  /** La mesure de la frappe liée et l'instant de fin de la liaison, en noires. */
+  bar: number;
   end: number;
 }
 
@@ -120,9 +122,16 @@ interface DrumTie {
  */
 const TIE_SLACK = 0.02;
 
-/** Retire la liaison que cette frappe prolonge, s'il y en a une. */
-function takeTie(pending: DrumTie[], piece: string, t: number): boolean {
-  const index = pending.findIndex((tie) => tie.piece === piece && Math.abs(tie.end - t) < TIE_SLACK);
+/**
+ * Retire la liaison que cette frappe prolonge, s'il y en a une : la frappe du même élément qui commence à sa fin, ou, au
+ * premier temps de la mesure suivante, une liaison restée ouverte. La fin se calcule sur une mesure de longueur nominale :
+ * une anacrouse, plus courte (`hub/front` `placement.ts`, `regularGrid`), met sa suite au temps 1 de la mesure 2 sans que
+ * les instants coïncident. Une liaison plus ancienne que la mesure précédente n'a plus de suite possible : elle tombe.
+ */
+function takeTie(pending: DrumTie[], hit: BarHit, bar: number, t: number): boolean {
+  for (let index = pending.length - 1; index >= 0; index -= 1) if (pending[index].bar < bar - 1) pending.splice(index, 1);
+  const continues = (tie: DrumTie) => Math.abs(tie.end - t) < TIE_SLACK || (tie.bar === bar - 1 && hit.beat === 1 && tie.end <= t);
+  const index = pending.findIndex((tie) => tie.piece === hit.piece && continues(tie));
   if (index >= 0) pending.splice(index, 1);
   return index >= 0;
 }
@@ -133,8 +142,8 @@ function readHits(state: ScoreState, entry: ScoreEntry, line: string, hits: read
   state.drumTies.set(line, pending);
   for (const hit of hits) {
     const t = (entry.measure - 1) * state.barQ + (hit.beat - 1) * state.beatQ;
-    const held = takeTie(pending, hit.piece, t);
-    if (hit.tied) pending.push({ piece: hit.piece, end: t + hit.duration });
+    const held = takeTie(pending, hit, entry.measure, t);
+    if (hit.tied) pending.push({ piece: hit.piece, bar: entry.measure, end: t + hit.duration });
     if (held) continue;
     const event: NoteEvent = { part: entry.part, line, bar: entry.measure, t, d: hit.duration, pitches: [], onsets: [], names: [hit.piece], piece: hit.piece };
     if (hit.marks.length) event.marks = hit.marks;

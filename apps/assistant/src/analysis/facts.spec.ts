@@ -84,10 +84,24 @@ describe('scoreFacts', () => {
     expect(facts).toContain('batterie : 3 coup(s) ; pièces jouées : hh 2, snare 1');
   });
 
+  it("une liaison de batterie ne prend que sa suite : une frappe d'une autre voix avant sa fin, ou deux mesures plus loin, compte", () => {
+    // hh lié en noire et hh croche d'une autre voix au temps 1.5, avant la fin de la liaison ; un hh lié sans suite en m2
+    // et un hh en m4.
+    const notes = [
+      { measure: 1, part: 1, staff: 1, text: '1@1:hh~/q+hh/e 2@1.5:hh/e 3@2:hh/q' },
+      { measure: 2, part: 1, staff: 1, text: '1@4:hh~/q' },
+      { measure: 4, part: 1, staff: 1, text: '1@1:hh/q' },
+    ];
+    const facts = scoreFacts(input({ parts: [{ name: 'Batterie', type: 'drums' }], notes }));
+    expect(facts).toContain('batterie : 5 coup(s) ; pièces jouées : hh 5');
+  });
+
   it.each([
     // Croche de triolet liée : durée écrite à 2 décimales (0.33), temps de la suite à 3 (1.333), comme le front.
     ['en triolet', [{ measure: 1, part: 1, staff: 1, text: '1@1:crash~/0.33 2@1.333:crash/0.33 3@1.667:snare/0.33' }]],
     ['par-dessus la barre', [{ measure: 1, part: 1, staff: 1, text: '1@4:crash~/q' }, { measure: 2, part: 1, staff: 1, text: '1@1:crash/q 2@2:snare/q' }]],
+    // Anacrouse d'un temps en 4/4 : la liaison finit au temps 2 d'une mesure nominale, sa suite est au temps 1 de la m2.
+    ['depuis une anacrouse', [{ measure: 1, part: 1, staff: 1, text: '1@1:crash~/q' }, { measure: 2, part: 1, staff: 1, text: '1@1:crash/q 2@2:snare/q' }]],
   ])('la suite d’une liaison de batterie %s ne compte pas comme un coup', (_, notes) => {
     const facts = scoreFacts(input({ parts: [{ name: 'Batterie', type: 'drums' }], notes }));
     expect(facts).toContain('batterie : 2 coup(s) ; pièces jouées : crash 1, snare 1');
