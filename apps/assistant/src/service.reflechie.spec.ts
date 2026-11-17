@@ -23,7 +23,7 @@ describe('scoreEdit réfléchi', () => {
     expect(request.tools.at(-1)!.name).toBe(TELL);
   });
 
-  it.each(['added_already_in_score_never_add_again_do_the_rest_or_refuse', 'drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked'])('la relance %s part comme la variante D : sans réflexion ni phrase, en any, consignes sans l’Édition réfléchie', async (error) => {
+  it.each(['added_already_in_score_never_add_again_do_the_rest_or_refuse', 'drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked', 'drum_part_added_silent_insert_drum_on_bars_asked'])('la relance %s part comme la variante D : sans réflexion ni phrase, en any, consignes sans l’Édition réfléchie', async (error) => {
     const { all, complete } = deps();
     await scoreEdit(all, latest({ retry: { commands: [{ command: 'add_part', params: { name: 'Drums' } }], error } }), 'c');
     const request = complete.mock.calls[0]![0];
