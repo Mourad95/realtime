@@ -87,7 +87,7 @@ function marksLine(events: readonly NoteEvent[]): string | null {
   const parts = MARKS.flatMap(([mark, label]) => {
     const marked = events.filter((event) => event.marks?.includes(mark));
     if (!marked.length) return [];
-    const pieces = ranked(countBy(marked, (event) => event.names[0]));
+    const pieces = ranked(countBy(marked, (event) => drumPieceName(event.names[0])));
     return [`${label} ${marked.length} (${listed(pieces, 4)} ; ${listed(unique(marked.map((event) => `m${event.bar}`)), 6)})`];
   });
   return parts.length ? `  Marques : ${parts.join(' ; ')}.` : null;
@@ -98,6 +98,6 @@ export function drumsBlock(label: string, events: readonly NoteEvent[], timeline
   const perBar = [...countBy(events, (event) => String(event.bar))].map(([bar, count]) => [Number(bar), count] as const);
   const loaded = [...perBar].sort((one, other) => other[1] - one[1] || one[0] - other[0]).slice(0, 4).map(([bar, count]) => `m${bar} (${count})`);
   const density = `densité : médiane ${median(perBar.map(([, count]) => count))} coups par mesure jouée, mesures les plus chargées : ${loaded.join(', ')}`;
-  const facts = [`${label} — batterie : ${events.length} coup(s) ; pièces jouées : ${listed(pieces, 12)} ; ${density}. Ni tonalité, ni accord, ni tessiture.`, marksLine(events), cutLine(timeline, lines)];
+  const facts = [`${label} — batterie : ${events.length} coup(s) ; pièces jouées : ${pieces.join(', ')} ; ${density}. Ni tonalité, ni accord, ni tessiture.`, marksLine(events), cutLine(timeline, lines)];
   return facts.filter((fact): fact is string => fact !== null);
 }

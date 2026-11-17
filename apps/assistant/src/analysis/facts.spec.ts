@@ -77,6 +77,13 @@ describe('scoreFacts', () => {
     expect(facts).not.toContain('CONDUITE DES VOIX');
   });
 
+  it("une liaison de batterie ne couvre que la frappe qui commence à sa fin : le coup d'une autre voix compte", () => {
+    // hh lié en noire (fin au temps 2, sans suite) et hh croche d'une autre voix au même instant : deux frappes.
+    const notes = [{ measure: 1, part: 1, staff: 1, text: '1@1:hh~/q+hh/e 2@1.5:snare/e' }];
+    const facts = scoreFacts(input({ parts: [{ name: 'Batterie', type: 'drums' }], notes }));
+    expect(facts).toContain('batterie : 3 coup(s) ; pièces jouées : hh 2, snare 1');
+  });
+
   it("la batterie sort de la tonalité et des accords d'une partition avec d'autres parties", () => {
     const drums = C_MAJOR_BARS.map((bar) => ({ ...bar, part: 2, text: '1@1:kick,crash/q 2@2:snare/q 3@3:kick/q 4@4:snare/q' }));
     const facts = scoreFacts(input({ parts: [{ name: 'Piano', type: 'piano' }, { name: 'Batterie', type: 'drums' }], notes: [...C_MAJOR_BARS, ...drums] }));

@@ -20,7 +20,8 @@ const SHIFT = 5;
 
 /**
  * Les accordages du front (`src/containers/score-editor/model/tunings.ts`, `TUNINGS`), de la corde grave à l'aiguë ;
- * le contexte envoie la clé (`commands/context.ts`, `presetOf`).
+ * le contexte envoie la clé (`commands/context.ts`, `presetOf`). Le test du front `model/tunings.test.ts` verrouille ces
+ * mêmes valeurs : un accordage changé là-bas se recopie ici.
  */
 const PRESETS: Record<string, readonly number[]> = {
   gstd: [40, 45, 50, 55, 59, 64],

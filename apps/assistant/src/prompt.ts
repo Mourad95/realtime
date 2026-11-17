@@ -162,11 +162,17 @@ const SIMPLIFY: readonly (readonly [string, string])[] = [
 const BEFORE_REASONING = guarded(BEFORE_SIMPLIFY, SIMPLIFY);
 
 /**
- * La corde d'une note de tablature dans la notation (spec 2026-11-17-chopy-batterie-tablature, lot 2) : le front l'écrit
- * depuis le catalogue `73dd9d34`, les catalogues épinglés gardent leur texte. Miroir de front `bench/prompt.ts`.
+ * La corde d'une note de tablature et l'élément du kit d'une note de batterie dans la notation (spec
+ * 2026-11-17-chopy-batterie-tablature, lots 1 et 2) : le front les écrit depuis le catalogue `73dd9d34`, les catalogues
+ * épinglés gardent leur texte. Miroir de front `bench/prompt.ts`.
  */
-const TAB_STRING: readonly (readonly [string, string])[] = [['~ ties to the next note, fN is a finger)', '~ ties to the next note, fN is a finger, sN the string of a tab note, 1 the highest)']];
-const CURRENT = guarded(BEFORE_REASONING, TAB_STRING);
+const NOTE_CODES: readonly (readonly [string, string])[] = [
+  [
+    '~ ties to the next note, fN is a finger)',
+    '~ ties to the next note, fN is a finger, sN the string of a tab note, 1 the highest; on a drums part a note is its kit piece, not a pitch: kick, snare, rim, hh, hho, hhp, ride, crash, tom, tom2, tom3, gmN a General MIDI percussion note, unknown a note the file does not name, then _accent, _ghost, _flam or _roll for its marks)',
+  ],
+];
+const CURRENT = guarded(BEFORE_REASONING, NOTE_CODES);
 
 /**
  * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.4) : réfléchir avant d'appeler, une phrase pour

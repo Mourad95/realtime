@@ -77,7 +77,11 @@ interface ScoreState {
   events: NoteEvent[];
   cut: Timeline['cut'];
   ties: Map<string, Set<number>>;
-  /** Les coups de batterie liés en attente, par ligne et par élément. */
+  /**
+   * Les coups de batterie liés en attente, par ligne : `élément@fin` (fin en 960es de noire). La suite d'une liaison est
+   * la frappe du même élément qui commence à cette fin ; l'index de voix de `read-bar.ts` (rang dans le découpage par
+   * `+`) ne désigne pas une voix stable d'une attaque à l'autre.
+   */
   drumTies: Map<string, Set<string>>;
   beatQ: number;
   barQ: number;
@@ -104,15 +108,17 @@ function readEntry(state: ScoreState, entry: ScoreEntry): void {
   readHits(state, entry, line, read.hits);
 }
 
+const tieKey = (piece: string, at: number) => `${piece}@${Math.round(at * 960)}`;
+
 /** Un événement par coup de batterie, comme le roll : sans hauteur, l'élément en nom ; la suite d'une liaison n'est pas un coup. */
 function readHits(state: ScoreState, entry: ScoreEntry, line: string, hits: readonly BarHit[]): void {
   const pending = state.drumTies.get(line) ?? new Set<string>();
   state.drumTies.set(line, pending);
   for (const hit of hits) {
-    const held = pending.delete(hit.piece);
-    if (hit.tied) pending.add(hit.piece);
-    if (held) continue;
     const t = (entry.measure - 1) * state.barQ + (hit.beat - 1) * state.beatQ;
+    const held = pending.delete(tieKey(hit.piece, t));
+    if (hit.tied) pending.add(tieKey(hit.piece, t + hit.duration));
+    if (held) continue;
     const event: NoteEvent = { part: entry.part, line, bar: entry.measure, t, d: hit.duration, pitches: [], onsets: [], names: [hit.piece], piece: hit.piece };
     if (hit.marks.length) event.marks = hit.marks;
     state.events.push(event);
