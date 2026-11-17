@@ -84,6 +84,15 @@ describe('scoreFacts', () => {
     expect(facts).toContain('batterie : 3 coup(s) ; pièces jouées : hh 2, snare 1');
   });
 
+  it.each([
+    // Croche de triolet liée : durée écrite à 2 décimales (0.33), temps de la suite à 3 (1.333), comme le front.
+    ['en triolet', [{ measure: 1, part: 1, staff: 1, text: '1@1:crash~/0.33 2@1.333:crash/0.33 3@1.667:snare/0.33' }]],
+    ['par-dessus la barre', [{ measure: 1, part: 1, staff: 1, text: '1@4:crash~/q' }, { measure: 2, part: 1, staff: 1, text: '1@1:crash/q 2@2:snare/q' }]],
+  ])('la suite d’une liaison de batterie %s ne compte pas comme un coup', (_, notes) => {
+    const facts = scoreFacts(input({ parts: [{ name: 'Batterie', type: 'drums' }], notes }));
+    expect(facts).toContain('batterie : 2 coup(s) ; pièces jouées : crash 1, snare 1');
+  });
+
   it("la batterie sort de la tonalité et des accords d'une partition avec d'autres parties", () => {
     const drums = C_MAJOR_BARS.map((bar) => ({ ...bar, part: 2, text: '1@1:kick,crash/q 2@2:snare/q 3@3:kick/q 4@4:snare/q' }));
     const facts = scoreFacts(input({ parts: [{ name: 'Piano', type: 'piano' }, { name: 'Batterie', type: 'drums' }], notes: [...C_MAJOR_BARS, ...drums] }));

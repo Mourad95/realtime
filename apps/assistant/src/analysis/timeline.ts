@@ -78,11 +78,11 @@ interface ScoreState {
   cut: Timeline['cut'];
   ties: Map<string, Set<number>>;
   /**
-   * Les coups de batterie liés en attente, par ligne : `élément@fin` (fin en 960es de noire). La suite d'une liaison est
-   * la frappe du même élément qui commence à cette fin ; l'index de voix de `read-bar.ts` (rang dans le découpage par
-   * `+`) ne désigne pas une voix stable d'une attaque à l'autre.
+   * Les coups de batterie liés en attente, par ligne : l'élément et l'instant de fin de la liaison, en noires. La suite
+   * d'une liaison est la frappe du même élément qui commence à cette fin ; l'index de voix de `read-bar.ts` (rang dans le
+   * découpage par `+`) ne désigne pas une voix stable d'une attaque à l'autre.
    */
-  drumTies: Map<string, Set<string>>;
+  drumTies: Map<string, DrumTie[]>;
   beatQ: number;
   barQ: number;
 }
@@ -108,16 +108,33 @@ function readEntry(state: ScoreState, entry: ScoreEntry): void {
   readHits(state, entry, line, read.hits);
 }
 
-const tieKey = (piece: string, at: number) => `${piece}@${Math.round(at * 960)}`;
+interface DrumTie {
+  piece: string;
+  end: number;
+}
+
+/**
+ * L'écart admis entre la fin d'une liaison et l'attaque de sa suite, en noires. Le front écrit la durée à 2 décimales et
+ * le temps à 3 (`hub/front` `barNotation.ts`, `durationText` et `beatOf`) : une croche de triolet liée finit à 0,33 et
+ * sa suite commence à 0,333. La plus petite valeur écrite, la triple croche, vaut 0,125 noire.
+ */
+const TIE_SLACK = 0.02;
+
+/** Retire la liaison que cette frappe prolonge, s'il y en a une. */
+function takeTie(pending: DrumTie[], piece: string, t: number): boolean {
+  const index = pending.findIndex((tie) => tie.piece === piece && Math.abs(tie.end - t) < TIE_SLACK);
+  if (index >= 0) pending.splice(index, 1);
+  return index >= 0;
+}
 
 /** Un événement par coup de batterie, comme le roll : sans hauteur, l'élément en nom ; la suite d'une liaison n'est pas un coup. */
 function readHits(state: ScoreState, entry: ScoreEntry, line: string, hits: readonly BarHit[]): void {
-  const pending = state.drumTies.get(line) ?? new Set<string>();
+  const pending = state.drumTies.get(line) ?? [];
   state.drumTies.set(line, pending);
   for (const hit of hits) {
     const t = (entry.measure - 1) * state.barQ + (hit.beat - 1) * state.beatQ;
-    const held = pending.delete(tieKey(hit.piece, t));
-    if (hit.tied) pending.add(tieKey(hit.piece, t + hit.duration));
+    const held = takeTie(pending, hit.piece, t);
+    if (hit.tied) pending.push({ piece: hit.piece, end: t + hit.duration });
     if (held) continue;
     const event: NoteEvent = { part: entry.part, line, bar: entry.measure, t, d: hit.duration, pitches: [], onsets: [], names: [hit.piece], piece: hit.piece };
     if (hit.marks.length) event.marks = hit.marks;
