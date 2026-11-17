@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, type Completion, type ModelRequest, type Usage } from './anthropic';
+import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, type Completion, type ModelRequest, type Usage } from './anthropic';
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
@@ -363,7 +363,8 @@ const surfaced = (body: Sent) =>
 /**
  * Le premier tour, et sa relance sans réflexion s'il n'a appelé aucun outil, `tell` seul compris (spec 2026-11-15-chopy-edition-reflechie
  * §2.3) : sous `tool_choice: auto`, Haiku peut répondre en texte seul. La relance part en `any`, dans le temps qui
- * reste, sans `tell` (sinon Haiku pouvait le redonner seul), et compte au coût ; un refus du modèle, lui, reste la réponse. Sans temps restant, ou si la relance échoue
+ * reste, sans `tell` (sinon Haiku pouvait le redonner seul), à l'effort du premier tour, que le spread de la demande garde
+ * (`REASONING_EFFORT`, comme la variante L du banc), et compte au coût ; un refus du modèle, lui, reste la réponse. Sans temps restant, ou si la relance échoue
  * côté fournisseur, le tour vide part au juge (`not_understood`) : l'appel payé reste au journal.
  */
 async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number): Promise<{ first: Completion; extra: Completion[] }> {
@@ -393,7 +394,7 @@ function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: str
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
   if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, tools: catalog.tools, forcedTool: forcedToolOf(body) };
   if (body.retry && PLAIN_RETRIES.has(body.retry.error) && body.surface !== 'roll') return { ...base, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
-  return { ...base, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true };
+  return { ...base, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
 type Alone = Awaited<ReturnType<typeof alone>>;
