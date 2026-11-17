@@ -3,7 +3,9 @@ import { CUT, midiOf } from './pitch';
 /**
  * Le lecteur de la notation de la partition (`renderBar`, `score-editor/model/commands/barNotation.ts` côté front) :
  * `n@temps:voix+voix`, une voix étant `hauteur,hauteur/durée`, et `r@temps/durée` pour un silence. Le temps compte en
- * unités du chiffrage (1 = première pulsation), la durée en noires (lettre, pointée ou non, sinon un nombre).
+ * unités du chiffrage (1 = première pulsation), la durée en noires (lettre, pointée ou non, sinon un nombre). Sur une
+ * batterie, la hauteur est le code de l'élément du kit (`kick`, `hh`, `gm57` hors du kit) suivi de ses marques
+ * (`snare_accent_flam`) : ces coups sont lus à part, dans `hits` (spec front 2026-11-17-chopy-batterie-tablature).
  */
 export interface BarNote {
   /** Le rang de l'attaque dans la mesure, tel qu'écrit (`n@`). */
@@ -20,6 +22,17 @@ export interface BarNote {
   voice: number;
 }
 
+/** Un coup de batterie : l'élément du kit, ses marques (`accent`, `ghost`, `flam`, `roll`) et sa liaison. */
+export interface BarHit {
+  attack: number;
+  beat: number;
+  duration: number;
+  piece: string;
+  marks: string[];
+  tied: boolean;
+  voice: number;
+}
+
 export interface BarRest {
   beat: number;
   duration: number;
@@ -27,6 +40,7 @@ export interface BarRest {
 
 export interface ReadBar {
   notes: BarNote[];
+  hits: BarHit[];
   rests: BarRest[];
   /** La mesure a été coupée au plafond (` …`) : ses faits sont incomplets. */
   cut: boolean;
@@ -37,6 +51,7 @@ const NUMBER = /^\d+(?:\.\d+)?$/;
 const ATTACK = /^(\d+)@(\d+(?:\.\d+)?):(.+)$/;
 const REST = /^r@(\d+(?:\.\d+)?)\/(.+)$/;
 const NOTE = /^([A-G](?:bb|b|##|#)?-?\d{1,2})(~)?(?:f\d)?$/;
+const HIT = /^([a-z][a-z0-9]{0,7})(~)?((?:_(?:accent|ghost|flam|roll))*)$/;
 
 /** Une durée en noires : `q` 1, `q.` 1,5, `0.33` tel quel. */
 export function durationOf(text: string): number | null {
@@ -45,18 +60,25 @@ export function durationOf(text: string): number | null {
   return NUMBER.test(text) ? Number(text) : null;
 }
 
-function voiceNotes(attack: number, beat: number, text: string, voice: number): BarNote[] | null {
+type Read = { notes: BarNote[]; hits: BarHit[] };
+
+/** Une hauteur ou un coup de batterie, ajouté à `read` ; `false` si le texte n'est ni l'un ni l'autre. */
+function readWritten(written: string, at: Omit<BarNote, 'pitch' | 'name' | 'tied'>, read: Read): boolean {
+  const note = NOTE.exec(written);
+  const pitch = note ? midiOf(note[1]) : null;
+  if (note && pitch !== null) return read.notes.push({ ...at, pitch, name: note[1], tied: note[2] === '~' }) > 0;
+  const hit = HIT.exec(written);
+  if (!hit) return false;
+  return read.hits.push({ ...at, piece: hit[1], marks: hit[3].split('_').filter(Boolean), tied: hit[2] === '~' }) > 0;
+}
+
+function voiceNotes(attack: number, beat: number, text: string, voice: number): Read | null {
   const slash = text.lastIndexOf('/');
   const duration = durationOf(text.slice(slash + 1));
   if (slash < 1 || duration === null) return null;
-  const notes: BarNote[] = [];
-  for (const written of text.slice(0, slash).split(',')) {
-    const match = NOTE.exec(written);
-    const pitch = match ? midiOf(match[1]) : null;
-    if (!match || pitch === null) return null;
-    notes.push({ attack, beat, duration, pitch, name: match[1], tied: match[2] === '~', voice });
-  }
-  return notes;
+  const read: Read = { notes: [], hits: [] };
+  const at = { attack, beat, duration, voice };
+  return text.slice(0, slash).split(',').every((written) => readWritten(written, at, read)) ? read : null;
 }
 
 function readToken(token: string, bar: ReadBar): boolean {
@@ -70,14 +92,17 @@ function readToken(token: string, bar: ReadBar): boolean {
   if (!match) return false;
   const voices = match[3].split('+').map((text, voice) => voiceNotes(Number(match[1]), Number(match[2]), text, voice));
   if (voices.some((notes) => notes === null)) return false;
-  for (const notes of voices) bar.notes.push(...(notes ?? []));
+  for (const read of voices) {
+    bar.notes.push(...(read?.notes ?? []));
+    bar.hits.push(...(read?.hits ?? []));
+  }
   return true;
 }
 
 /** Une mesure lue, ou `null` si le texte ne suit pas la notation (le schéma l'a déjà refusé : défense en profondeur). */
 export function readBar(text: string): ReadBar | null {
   const cut = text.endsWith(CUT);
-  const bar: ReadBar = { notes: [], rests: [], cut };
+  const bar: ReadBar = { notes: [], hits: [], rests: [], cut };
   if (text === 'rest') return bar;
   const body = cut ? text.slice(0, -CUT.length) : text;
   return body.split(' ').every((token) => readToken(token, bar)) ? bar : null;

@@ -140,6 +140,35 @@
     ]
   },
   {
+    "case": "drums.musicxml",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "rest"
+      },
+      {
+        "measure": 2,
+        "part": 1,
+        "staff": 1,
+        "text": "r@1/e r@1.5/s 1@1.75:snare/s 2@2:snare/s 3@2.25:snare/s 4@2.5:snare/s 5@2.75:kick/s 6@3:tom/s 7@3.25:tom/s 8@3.5:tom/s 9@3.75:tom/s 10@4:kick/q 11@4.25:tom/s 12@4.5:tom/s 13@4.75:tom/s"
+      },
+      {
+        "measure": 3,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:tom/s 2@1.25:tom/s 3@1.5:kick/e 4@1.75:tom/s 5@2:tom/s 6@2.25:tom/s 7@2.5:tom/s 8@2.75:tom/s 9@3:kick/q 10@3.25:tom/s 11@3.5:tom/s 12@3.75:tom/s 13@4:tom/s 14@4.25:tom/s 15@4.5:kick/e 16@4.75:tom/s"
+      },
+      {
+        "measure": 4,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:tom/s 2@1.25:tom/s 3@1.5:tom/s 4@1.75:tom/s 5@2:kick/s 6@2.25:kick/e 7@2.5:tom/s 8@2.75:tom/s 9@3:tom/s 10@3.25:tom/s 11@3.5:kick/e 12@3.75:snare,crash/q 13@4.75:crash/s+kick/s"
+      }
+    ]
+  },
+  {
     "case": "deux-voix",
     "entries": [
       {

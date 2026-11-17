@@ -1,4 +1,4 @@
-import { readBar } from './read-bar';
+import { readBar, type BarHit } from './read-bar';
 import { readRollBar } from './read-roll-bar';
 
 /**
@@ -21,8 +21,10 @@ export interface NoteEvent {
   names: string[];
   /** La vélocité MIDI (roll seulement). */
   velocity?: number;
-  /** La pièce de batterie du roll (`kick`). */
+  /** L'élément de batterie (`kick`, `gm57` hors du kit de la partition) : un coup, sans hauteur. */
   piece?: string;
+  /** Les marques d'un coup de batterie de la partition (`accent`, `ghost`, `flam`, `roll`). */
+  marks?: string[];
 }
 
 export interface Timeline {
@@ -73,6 +75,8 @@ interface ScoreState {
   events: NoteEvent[];
   cut: Timeline['cut'];
   ties: Map<string, Set<number>>;
+  /** Les coups de batterie liés en attente, par ligne et par élément. */
+  drumTies: Map<string, Set<string>>;
   beatQ: number;
   barQ: number;
 }
@@ -93,13 +97,29 @@ function readEntry(state: ScoreState, entry: ScoreEntry): void {
     state.events.push({ part: entry.part, line, bar: entry.measure, t, d: notes[0].duration, pitches, onsets: onsetsOf(pitches, pending), names: notes.map((note) => note.name) });
     for (const note of notes) if (note.tied) pending.add(note.pitch);
   }
+  readHits(state, entry, line, read.hits);
+}
+
+/** Un événement par coup de batterie, comme le roll : sans hauteur, l'élément en nom ; la suite d'une liaison n'est pas un coup. */
+function readHits(state: ScoreState, entry: ScoreEntry, line: string, hits: readonly BarHit[]): void {
+  const pending = state.drumTies.get(line) ?? new Set<string>();
+  state.drumTies.set(line, pending);
+  for (const hit of hits) {
+    const held = pending.delete(hit.piece);
+    if (hit.tied) pending.add(hit.piece);
+    if (held) continue;
+    const t = (entry.measure - 1) * state.barQ + (hit.beat - 1) * state.beatQ;
+    const event: NoteEvent = { part: entry.part, line, bar: entry.measure, t, d: hit.duration, pitches: [], onsets: [], names: [hit.piece], piece: hit.piece };
+    if (hit.marks.length) event.marks = hit.marks;
+    state.events.push(event);
+  }
 }
 
 export function scoreTimeline(header: ScoreHeader, entries: readonly ScoreEntry[]): Timeline {
   const meter = { num: Math.max(header.time.beats, 1), den: header.time.beatType > 0 ? header.time.beatType : 4 };
   const beatQ = 4 / meter.den;
   const barQ = meter.num * beatQ;
-  const state: ScoreState = { events: [], cut: [], ties: new Map(), beatQ, barQ };
+  const state: ScoreState = { events: [], cut: [], ties: new Map(), drumTies: new Map(), beatQ, barQ };
   const sorted = [...entries].sort((one, other) => one.measure - other.measure || one.part - other.part || one.staff - other.staff);
   for (const entry of sorted) readEntry(state, entry);
   const seconds = scoreSecondsPerQuarter(header);

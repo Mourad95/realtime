@@ -26,7 +26,8 @@ const STAVES_MAX = 4;
 /** La notation de `renderBar`, seule admise : ces lignes partent au modèle, un client forgé n'y glisse pas de texte libre. */
 const NUMBER = String.raw`\d+(?:\.\d+)?`;
 const DURATION = `(?:[whqest]\\.?|${NUMBER})`;
-const PITCH = String.raw`[A-G](?:bb|b|##|#)?-?\d{1,2}~?(?:f\d)?`;
+/** Une hauteur, ou sur une batterie l'élément du kit et ses marques (`snare_accent`, `gm57`), comme `analysis/read-bar.ts`. */
+const PITCH = String.raw`(?:[A-G](?:bb|b|##|#)?-?\d{1,2}~?(?:f\d)?|[a-z][a-z0-9]{0,7}~?(?:_(?:accent|ghost|flam|roll))*)`;
 const VOICE = `${PITCH}(?:,${PITCH})*/${DURATION}`;
 const TOKEN = `(?:\\d+@${NUMBER}:${VOICE}(?:\\+${VOICE})*|r@${NUMBER}/${DURATION})`;
 const BAR = new RegExp(`^(?:rest|${TOKEN}(?: ${TOKEN})*(?: …)?)$`);

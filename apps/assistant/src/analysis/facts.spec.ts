@@ -58,9 +58,32 @@ describe('scoreFacts', () => {
     expect(voice).not.toContain('étendue');
   });
 
-  it("la batterie n'a ni hauteur, ni tonalité, ni accord", () => {
+  it("la batterie sans note envoyée : aucune note, rien d'inventé", () => {
     const facts = scoreFacts(input({ parts: [{ name: 'Batterie', type: 'drums' }] }));
-    expect(facts).toBe('PARTIE 1 Batterie (drums) : batterie, pas de hauteur ; ses notes ne sont pas dans le contexte, seule sa présence est connue.');
+    expect(facts).toBe('PARTIE 1 Batterie (drums) : aucune note envoyée.');
+  });
+
+  it('la batterie : coups par élément, marques, éléments hors kit nommés ; ni tonalité, ni accord', () => {
+    const notes = [
+      { measure: 1, part: 1, staff: 1, text: '1@1:kick,hh/e 2@1.5:hh/e 3@2:snare_accent/e 4@2.5:hh/e 5@3:kick,hh/e 6@3.5:snare_ghost/e 7@4:snare_accent_flam/q' },
+      { measure: 2, part: 1, staff: 1, text: '1@1:kick,gm57~/q 2@2:gm57/q 3@3:snare_roll/h' },
+    ];
+    const facts = scoreFacts(input({ parts: [{ name: 'Batterie', type: 'drums' }], notes }));
+    expect(facts).toContain('PARTIE 1 Batterie (drums) — batterie : 12 coup(s) ; pièces jouées : hh 4, snare 4, kick 3, gm57 (Crash Cymbal 2) 1');
+    expect(facts).toContain('densité : médiane 9 coups par mesure jouée, mesures les plus chargées : m1 (9), m2 (3)');
+    expect(facts).toContain('Marques : accents 2 (snare 2 ; m1) ; ghost notes 1 (snare 1 ; m1) ; flams 1 (snare 1 ; m1) ; roulements 1 (snare 1 ; m2).');
+    expect(facts).not.toContain('TONALITÉ');
+    expect(facts).not.toContain('ACCORDS');
+    expect(facts).not.toContain('CONDUITE DES VOIX');
+  });
+
+  it("la batterie sort de la tonalité et des accords d'une partition avec d'autres parties", () => {
+    const drums = C_MAJOR_BARS.map((bar) => ({ ...bar, part: 2, text: '1@1:kick,crash/q 2@2:snare/q 3@3:kick/q 4@4:snare/q' }));
+    const facts = scoreFacts(input({ parts: [{ name: 'Piano', type: 'piano' }, { name: 'Batterie', type: 'drums' }], notes: [...C_MAJOR_BARS, ...drums] }));
+    const alone = scoreFacts(input({ parts: [{ name: 'Piano', type: 'piano' }, { name: 'Batterie', type: 'drums' }], notes: C_MAJOR_BARS }));
+    const head = (text: string) => text.split('\n').filter((line) => !line.startsWith('PARTIE 2'));
+    expect(head(facts)).toEqual(head(alone).map((line) => line));
+    expect(facts).toContain('PARTIE 2 Batterie (drums) — batterie : 20 coup(s)');
   });
 
   it("une ligne seule n'écrit aucun accord", () => {

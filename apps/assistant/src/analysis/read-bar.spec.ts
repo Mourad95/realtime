@@ -15,7 +15,7 @@ describe('readBar', () => {
   });
 
   it('une portée muette (`rest`) est une mesure vide, non coupée', () => {
-    expect(readBar('rest')).toEqual({ notes: [], rests: [], cut: false });
+    expect(readBar('rest')).toEqual({ notes: [], hits: [], rests: [], cut: false });
   });
 
   it('lit les voix d’une même attaque, leurs durées et leur rang', () => {
@@ -26,6 +26,22 @@ describe('readBar', () => {
       { attack: 2, beat: 2, duration: 1, pitch: 65, name: 'F4', tied: false, voice: 0 },
       { attack: 3, beat: 3, duration: 2, pitch: 76, name: 'E5', tied: false, voice: 0 },
     ]);
+  });
+
+  it('lit les coups de batterie : élément du kit, marques et liaison, à part des hauteurs', () => {
+    const bar = readBar('1@1:kick,hh~/q+snare_accent_flam/e 2@2:gm57/h');
+    expect(bar?.notes).toEqual([]);
+    expect(bar?.hits).toEqual([
+      { attack: 1, beat: 1, duration: 1, piece: 'kick', marks: [], tied: false, voice: 0 },
+      { attack: 1, beat: 1, duration: 1, piece: 'hh', marks: [], tied: true, voice: 0 },
+      { attack: 1, beat: 1, duration: 0.5, piece: 'snare', marks: ['accent', 'flam'], tied: false, voice: 1 },
+      { attack: 2, beat: 2, duration: 2, piece: 'gm57', marks: [], tied: false, voice: 0 },
+    ]);
+  });
+
+  it('refuse une marque inconnue ou un code trop long', () => {
+    expect(readBar('1@1:snare_loud/q')).toBeNull();
+    expect(readBar('1@1:cymbalcrash/q')).toBeNull();
   });
 
   it('garde l’orthographe de la partition, lit la liaison et ignore le doigté', () => {
