@@ -21,9 +21,10 @@ export const MAX_TOKENS = 8192;
 /**
  * Le défaut de Haiku 5.5, celui du banc, écrit pour qu'un changement de défaut côté API ne change pas le service en
  * silence (skill claude-api, `shared/model-migration.md`, « Choosing an effort level »). En changer repasse par le
- * banc ; `high` au plus tant que `thinking` est coupé, sinon 400.
+ * banc ; `high` au plus tant que `thinking` est coupé, sinon 400. `low` depuis les bancs du 2026-11-16 et 2026-11-17 : justesse,
+ * roll et multi-tours sans recul contre `medium`, latence et coût en baisse (wiki assistant, « Édition réfléchie à `effort: low` »).
  */
-export const EFFORT = 'medium';
+export const EFFORT = 'low';
 /**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
  * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 36 s du navigateur

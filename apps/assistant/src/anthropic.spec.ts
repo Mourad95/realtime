@@ -52,7 +52,7 @@ describe('anthropicClient', () => {
     const http = fake(reply(200, ok));
     await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, forcedTool: 'write_notes' });
     const sent = JSON.parse(http.sent[0]!.init.body as string);
-    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' } });
+    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
   });
 
   it('sous réflexion, le tour de suite reste forcé en any et renvoie les blocs de réflexion tels quels', async () => {
@@ -82,7 +82,7 @@ describe('anthropicClient', () => {
       tools: request.tools,
       tool_choice: { type: 'any' },
       thinking: { type: 'disabled' },
-      output_config: { effort: 'medium' },
+      output_config: { effort: 'low' },
       messages: [{ role: 'user', content: request.turn }],
     });
     expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't1' }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 }, content: ok.content });
