@@ -207,8 +207,10 @@ const NO_TRACK: ErrorCode = 'new_track_not_added_send_add_track_then_write_notes
 const ROOM_MADE: ErrorCode = 'added_already_in_score_never_add_again_do_the_rest_or_refuse';
 /** Une batterie neuve frappée sur une seule mesure : la relance demande sa recopie (`requestOf`). */
 const DRUM_ONE_BAR: ErrorCode = 'drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked';
+/** Une batterie neuve laissée sans aucun coup : la relance demande ses coups (`requestOf`). */
+const DRUM_SILENT: ErrorCode = 'drum_part_added_silent_insert_drum_on_bars_asked';
 /** Les relances de la partition qui partent comme la variante D du banc (`requestOf`). */
-const PLAIN_RETRIES = new Set<ErrorCode>([ROOM_MADE, DRUM_ONE_BAR]);
+const PLAIN_RETRIES = new Set<ErrorCode>([ROOM_MADE, DRUM_ONE_BAR, DRUM_SILENT]);
 
 /**
  * L'outil imposé à la relance : `write_notes` après une lecture ou un refus d'écriture, roll compris. Laissé libre,
@@ -388,7 +390,8 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
  * réfléchie (`PLAIN_INSTRUCTIONS`), outils sans phrase, `any`. Sous les consignes réfléchies, Haiku s'y arrêtait après
  * une commande ou écrivait `"figure":"eighth"` (banc multi-tours R du 2026-11-15, « drum_fresh » 0/6 et 1/6 contre 4/6
  * en D). La phrase de la première réponse reste : le front la garde à la relance (`chopyRun.ts` `withTheRest`). De même
- * pour la recopie d'une batterie frappée sur une seule mesure (`DRUM_ONE_BAR`, front `drumsProlonged`).
+ * pour la recopie d'une batterie frappée sur une seule mesure (`DRUM_ONE_BAR`, front `drumsProlonged`) et pour les coups
+ * d'une batterie ajoutée sans aucun (`DRUM_SILENT`, front `drumsStruck`).
  */
 function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: string): ModelRequest {
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
