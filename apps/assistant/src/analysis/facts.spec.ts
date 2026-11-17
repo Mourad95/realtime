@@ -86,6 +86,32 @@ describe('scoreFacts', () => {
     expect(facts).toContain('PARTIE 2 Batterie (drums) — batterie : 20 coup(s)');
   });
 
+  it('une partie en tablature : frettes déduites de la corde, de l’accordage et du capo', () => {
+    const tab = { mode: 'both', tuning: 'gstd', capo: 0 };
+    const notes = [
+      { measure: 1, part: 1, staff: 1, text: '1@1:E2s6,B3s2,E4s1/h 2@3:G3s3/h' },
+      { measure: 2, part: 1, staff: 1, text: '1@1:A2s5,E3s4,A3s3,C#4s2,E4s1/w' },
+      { measure: 3, part: 1, staff: 1, text: '1@1:G4s1/h 2@3:C5s1/h' },
+      { measure: 4, part: 1, staff: 1, text: '1@1:A4s3/h 2@3:C3s1/h' },
+    ];
+    const facts = scoreFacts(input({ parts: [{ name: 'Guitare', type: 'guitar', tab }], notes }));
+    expect(facts).toContain(
+      '  Tablature (accordage gstd, capo 0, frettes calculées par le service) : frette la plus haute 14 (m4) ; 6 note(s) à vide ; positions (frette frettée la plus basse de chaque attaque) : médiane 8, de 2 à 14 ; 2 changement(s) de 5 frettes ou plus : m3 (3→8), m4 (8→14) ; plus grand écart dans un accord : 0 frette(s) (m2) ; 1 note(s) hors de 0 à 22 sur leur corde (m4).',
+    );
+    expect(scoreFacts(input({ parts: [{ name: 'Guitare', type: 'guitar', tab: { ...tab, capo: 2 } }], notes }))).toContain('frette la plus haute 12 (m4)');
+    expect(scoreFacts(input({ parts: [{ name: 'Guitare', type: 'guitar', tab: { ...tab, mode: 'staff' } }], notes }))).not.toContain('Tablature');
+    expect(scoreFacts(input({ parts: [{ name: 'Guitare', type: 'guitar', tab: { ...tab, tuning: '64,59,55,50,45,40' } }], notes }))).toContain('Tablature (accordage personnalisé, capo 0');
+  });
+
+  it('les cordes du golden du front donnent des frettes jouables en accordage standard', () => {
+    for (const { case: name, entries } of GOLDEN.filter(({ entries }) => entries.some(({ text }) => /\ds\d/.test(text)))) {
+      const parts = Array.from({ length: Math.max(...entries.map(({ part }) => part)) }, () => ({ name, type: 'guitar', tab: { mode: 'both', tuning: 'gstd', capo: 0 } }));
+      const facts = scoreFacts(input({ parts, notes: entries, measureCount: Math.max(...entries.map(({ measure }) => measure)) }));
+      expect(facts).toContain('Tablature (accordage gstd');
+      expect(facts).not.toContain('hors de 0 à 22');
+    }
+  });
+
   it("une ligne seule n'écrit aucun accord", () => {
     const notes = [{ measure: 1, part: 1, staff: 1, text: '1@1:C5/q 2@2:D5/q 3@3:E5/q 4@4:G5/q' }];
     const facts = scoreFacts(input({ parts: [{ name: 'Flûte', type: 'flute' }], notes }));

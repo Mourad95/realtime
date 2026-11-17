@@ -5,7 +5,8 @@ import { CUT, midiOf } from './pitch';
  * `n@temps:voix+voix`, une voix étant `hauteur,hauteur/durée`, et `r@temps/durée` pour un silence. Le temps compte en
  * unités du chiffrage (1 = première pulsation), la durée en noires (lettre, pointée ou non, sinon un nombre). Sur une
  * batterie, la hauteur est le code de l'élément du kit (`kick`, `hh`, `gm57` hors du kit) suivi de ses marques
- * (`snare_accent_flam`) : ces coups sont lus à part, dans `hits` (spec front 2026-11-17-chopy-batterie-tablature).
+ * (`snare_accent_flam`) : ces coups sont lus à part, dans `hits` (spec front 2026-11-17-chopy-batterie-tablature). Sur
+ * une partie en tablature, la hauteur porte sa corde (`B3~f1s2`).
  */
 export interface BarNote {
   /** Le rang de l'attaque dans la mesure, tel qu'écrit (`n@`). */
@@ -20,6 +21,8 @@ export interface BarNote {
   tied: boolean;
   /** La voix de l'attaque, 0 pour la première écrite. */
   voice: number;
+  /** La corde d'une note de tablature (`s2`), 1 pour la plus aiguë. */
+  string?: number;
 }
 
 /** Un coup de batterie : l'élément du kit, ses marques (`accent`, `ghost`, `flam`, `roll`) et sa liaison. */
@@ -50,7 +53,7 @@ const LETTERS: Record<string, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25, t: 
 const NUMBER = /^\d+(?:\.\d+)?$/;
 const ATTACK = /^(\d+)@(\d+(?:\.\d+)?):(.+)$/;
 const REST = /^r@(\d+(?:\.\d+)?)\/(.+)$/;
-const NOTE = /^([A-G](?:bb|b|##|#)?-?\d{1,2})(~)?(?:f\d)?$/;
+const NOTE = /^([A-G](?:bb|b|##|#)?-?\d{1,2})(~)?(?:f\d)?(?:s(\d{1,2}))?$/;
 const HIT = /^([a-z][a-z0-9]{0,7})(~)?((?:_(?:accent|ghost|flam|roll))*)$/;
 
 /** Une durée en noires : `q` 1, `q.` 1,5, `0.33` tel quel. */
@@ -66,7 +69,7 @@ type Read = { notes: BarNote[]; hits: BarHit[] };
 function readWritten(written: string, at: Omit<BarNote, 'pitch' | 'name' | 'tied'>, read: Read): boolean {
   const note = NOTE.exec(written);
   const pitch = note ? midiOf(note[1]) : null;
-  if (note && pitch !== null) return read.notes.push({ ...at, pitch, name: note[1], tied: note[2] === '~' }) > 0;
+  if (note && pitch !== null) return read.notes.push({ ...at, pitch, name: note[1], tied: note[2] === '~', ...(note[3] ? { string: Number(note[3]) } : {}) }) > 0;
   const hit = HIT.exec(written);
   if (!hit) return false;
   return read.hits.push({ ...at, piece: hit[1], marks: hit[3].split('_').filter(Boolean), tied: hit[2] === '~' }) > 0;

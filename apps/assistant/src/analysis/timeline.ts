@@ -25,6 +25,8 @@ export interface NoteEvent {
   piece?: string;
   /** Les marques d'un coup de batterie de la partition (`accent`, `ghost`, `flam`, `roll`). */
   marks?: string[];
+  /** La corde de chaque hauteur d'une partie en tablature (`null` : note sans corde), dans l'ordre de `pitches`. */
+  strings?: (number | null)[];
 }
 
 export interface Timeline {
@@ -94,7 +96,9 @@ function readEntry(state: ScoreState, entry: ScoreEntry): void {
   for (const notes of voices.values()) {
     const pitches = notes.map((note) => note.pitch);
     const t = (entry.measure - 1) * state.barQ + (notes[0].beat - 1) * state.beatQ;
-    state.events.push({ part: entry.part, line, bar: entry.measure, t, d: notes[0].duration, pitches, onsets: onsetsOf(pitches, pending), names: notes.map((note) => note.name) });
+    const event: NoteEvent = { part: entry.part, line, bar: entry.measure, t, d: notes[0].duration, pitches, onsets: onsetsOf(pitches, pending), names: notes.map((note) => note.name) };
+    if (notes.some((note) => note.string !== undefined)) event.strings = notes.map((note) => note.string ?? null);
+    state.events.push(event);
     for (const note of notes) if (note.tied) pending.add(note.pitch);
   }
   readHits(state, entry, line, read.hits);

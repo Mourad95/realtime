@@ -162,6 +162,13 @@ const SIMPLIFY: readonly (readonly [string, string])[] = [
 const BEFORE_REASONING = guarded(BEFORE_SIMPLIFY, SIMPLIFY);
 
 /**
+ * La corde d'une note de tablature dans la notation (spec 2026-11-17-chopy-batterie-tablature, lot 2) : le front l'écrit
+ * depuis le catalogue `73dd9d34`, les catalogues épinglés gardent leur texte. Miroir de front `bench/prompt.ts`.
+ */
+const TAB_STRING: readonly (readonly [string, string])[] = [['~ ties to the next note, fN is a finger)', '~ ties to the next note, fN is a finger, sN the string of a tab note, 1 the highest)']];
+const CURRENT = guarded(BEFORE_REASONING, TAB_STRING);
+
+/**
  * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.4) : réfléchir avant d'appeler, une phrase pour
  * l'utilisateur dans `params.message` de `clarify` et `refuse`, dans `tell` après des modifications (`said.ts`), annuler
  * et remercier, l'orthographe seule.
@@ -182,14 +189,14 @@ export const REASONING = [
   'Every parameter value is spelled exactly as the tool schema lists it: a figure is 32nd, 16th, 8th, quarter, half or whole, never eighth or sixteenth.',
 ];
 
-export const INSTRUCTIONS = [BEFORE_REASONING, ...REASONING].join('\n');
+export const INSTRUCTIONS = [CURRENT, ...REASONING].join('\n');
 
 /**
  * Les consignes sans l'Édition réfléchie, pour la relance après la place créée (`service.ts` `requestOf`) : sous les
  * consignes réfléchies, même sans réflexion, Haiku y écrivait `"figure":"eighth"` dans `insert_drum` (banc multi-tours
  * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
  */
-export const PLAIN_INSTRUCTIONS = BEFORE_REASONING;
+export const PLAIN_INSTRUCTIONS = CURRENT;
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,

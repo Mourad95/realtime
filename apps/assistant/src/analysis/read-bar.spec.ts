@@ -54,6 +54,16 @@ describe('readBar', () => {
     expect(bar?.notes[0].duration).toBe(1.5);
   });
 
+  it('lit la corde d’une note de tablature, après la liaison et le doigté', () => {
+    const bar = readBar('1@1:B3~f1s2,Db3s6/q 2@2:E4/q');
+    expect(bar?.notes.map(({ name, tied, string }) => [name, tied, string])).toEqual([
+      ['B3', true, 2],
+      ['Db3', false, 6],
+      ['E4', false, undefined],
+    ]);
+    expect(readBar('1@1:E4s/q')).toBeNull();
+  });
+
   it('lit les silences écrits', () => {
     expect(readBar('r@1/h 1@3:C4/0.67')?.rests).toEqual([{ beat: 1, duration: 2 }]);
     expect(readBar('r@1/h 1@3:C4/0.67')?.notes[0].duration).toBe(0.67);

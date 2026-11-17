@@ -4,6 +4,7 @@ import { diatonic, estimateKey, KEY_GAP, keyName, spell, type KeyEstimate } from
 import { breathLine, compassLine, cutLine, leapLine, listed, loadedLine, momentsOf, speedLine, spanLine, unique, writtenName, type SpanKind } from './part-facts';
 import { pitchClass } from './pitch';
 import { BREATHING_TYPES, scoreRange } from './ranges';
+import { tabLine, type TabInfo } from './tab-facts';
 import { scoreTimeline, type NoteEvent, type ScoreEntry, type ScoreHeader, type Timeline } from './timeline';
 import { artefactsLine, voicesLine } from './score-voices';
 
@@ -15,7 +16,7 @@ import { artefactsLine, voicesLine } from './score-voices';
 export interface ScoreFactsInput extends ScoreHeader {
   keyFifths: number;
   measureCount: number;
-  parts: { name: string; type: string; transpose?: { chromatic: number; diatonic: number } }[];
+  parts: { name: string; type: string; transpose?: { chromatic: number; diatonic: number }; tab?: TabInfo | null }[];
   notes?: ScoreEntry[];
   notesWindow?: { fromMeasure: number; toMeasure: number };
 }
@@ -93,6 +94,7 @@ function partBlock(input: ScoreFactsInput, timeline: Timeline, index: number): s
     leapLine(moments, timeline),
     spanLine(moments, spanKind(part.type), lines.size),
     BREATHING_TYPES.has(part.type) ? breathLine(events, timeline) : null,
+    tabLine(events, part.tab),
     cutLine(timeline, lines),
   ];
   return facts.filter((fact): fact is string => fact !== null);
