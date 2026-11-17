@@ -115,7 +115,7 @@ export interface ModelRequest {
    */
   reasoning?: true;
   /** L'effort de l'appel, `EFFORT` par défaut ; la relance d'un tour réfléchi le garde (`REASONING_EFFORT`). */
-  effort?: typeof REASONING_EFFORT;
+  effort?: TextMode['effort'];
   /**
    * Le mode texte : ni outils ni `tool_choice` ; `catalog` porte alors les données mises en cache (partition et faits),
    * en premier bloc du message de l'utilisateur comme au banc (`bancs/banc.mjs`), et `turn` le suit.

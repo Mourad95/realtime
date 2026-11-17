@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { body, deps, QUOTA, usage } from '../test/service-deps';
-import { costUsd, ProviderError, REASONING_EFFORT } from './anthropic';
+import { costUsd, ProviderError } from './anthropic';
 import { INSTRUCTIONS, PLAIN_INSTRUCTIONS } from './prompt';
 import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
@@ -16,7 +16,7 @@ describe('scoreEdit réfléchi', () => {
     const { all, complete } = deps();
     await scoreEdit(all, latest({ retry: { commands: [{ command: 'read_notes', params: { fromMeasure: 1, toMeasure: 2 } }], error: 'notes_added_to_score_now_write_them' } }), 'c');
     const request = complete.mock.calls[0]![0];
-    expect(request).toMatchObject({ reasoning: true, effort: REASONING_EFFORT, instructions: INSTRUCTIONS });
+    expect(request).toMatchObject({ reasoning: true, effort: 'low', instructions: INSTRUCTIONS });
     expect(request.forcedTool).toBeUndefined();
     const said = request.tools.filter(({ input_schema }) => input_schema.properties?.params?.properties?.[SAID]).map(({ name }) => name);
     expect(said.sort()).toEqual(['clarify', 'refuse']);
@@ -109,7 +109,7 @@ describe('scoreEdit réfléchi', () => {
     expect(complete).toHaveBeenCalledTimes(2);
     const again = complete.mock.calls[1]![0];
     expect(again.reasoning).toBeUndefined();
-    expect(again.effort).toBe(REASONING_EFFORT);
+    expect(again.effort).toBe('low');
     expect(again.forcedTool).toBeUndefined();
     expect(again.tools.map(({ name }: { name: string }) => name)).not.toContain('tell');
     expect(again.budgetMs).toBeGreaterThan(0);

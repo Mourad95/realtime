@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, EFFORT, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -50,9 +50,9 @@ describe('anthropicClient', () => {
 
   it('sous réflexion : outil libre et réflexion adaptative, un outil imposé ignoré (variante R du banc)', async () => {
     const http = fake(reply(200, ok));
-    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, effort: REASONING_EFFORT, forcedTool: 'write_notes' });
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, effort: 'low', forcedTool: 'write_notes' });
     const sent = JSON.parse(http.sent[0]!.init.body as string);
-    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: REASONING_EFFORT } });
+    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
   });
 
   it('sous réflexion, le tour de suite reste forcé en any et renvoie les blocs de réflexion tels quels', async () => {
@@ -82,7 +82,7 @@ describe('anthropicClient', () => {
       tools: request.tools,
       tool_choice: { type: 'any' },
       thinking: { type: 'disabled' },
-      output_config: { effort: EFFORT },
+      output_config: { effort: 'medium' },
       messages: [{ role: 'user', content: request.turn }],
     });
     expect(completion).toEqual({ calls: [{ name: 'set_tempo', input: { params: { bpm: 90 } }, id: 't1' }], usage: { input: 600, cacheRead: 2300, cacheWrite: 10, output: 150 }, content: ok.content });
