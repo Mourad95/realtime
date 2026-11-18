@@ -14,6 +14,7 @@ const CONFIG_VALUE: AssistantConfig = {
   anthropicKey: 'sk-test',
   model: 'claude-haiku-5-5',
   monthlyBudgetUsd: 50,
+  guideThinking: 'off',
   alertWebhook: 'https://hooks.slack.test/error',
   envTag: 'PREPROD',
   port: 1341,

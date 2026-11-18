@@ -144,6 +144,7 @@ const REFUSE_LABELS: Record<RefuseReason, string> = {
 const BLOCKED_LABELS: Record<string, string> = {
   quota_exceeded: 'forfait du mois épuisé',
   retries_exhausted: 'relances gratuites de la demande épuisées',
+  questions_exceeded: 'questions du mois au guide épuisées',
   quota_hour: 'trop de demandes dans l’heure',
   quota_day: 'trop de demandes dans la journée',
   assistant_paused: 'plafond de dépense mensuel atteint',
