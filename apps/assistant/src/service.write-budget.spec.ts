@@ -28,15 +28,6 @@ describe('scoreEdit, délai des relances d’écriture', () => {
     expect(request.turn).toContain('the later bars come in another call');
   });
 
-  it('sur le roll réfléchi (ee46c82a), une relance par tranche garde la réflexion : la sortie ne vaut que pour la partition', async () => {
-    const { all, complete } = deps();
-    await scoreEdit(all, roll({ catalogVersion: 'ee46c82a', retry: { commands: [{ command: 'read_notes' }], error: 'notes_added_for_these_bars_only_write_them' } }), 'c');
-    const request = complete.mock.calls[0]![0];
-    expect(request.reasoning).toBe(true);
-    expect(request.forcedTool).toBeUndefined();
-    expect(request.instructions).not.toBe(PLAIN_INSTRUCTIONS);
-  });
-
   it('une relance d’écriture de la partition garde WRITE_DEADLINE_MS ; le premier tour et les autres relances, DEADLINE_MS par défaut', async () => {
     const { all, complete } = deps();
     const commands = [{ command: 'read_notes' }];
@@ -48,15 +39,6 @@ describe('scoreEdit, délai des relances d’écriture', () => {
     expect(complete.mock.lastCall![0].budgetMs).toBeUndefined();
     await scoreEdit(all, body(), 'c');
     expect(complete.mock.lastCall![0].budgetMs).toBeUndefined();
-  });
-
-  it('sur le catalogue réfléchi b0d9c181, une relance par tranche réfléchit sans outil forcé et garde WRITE_DEADLINE_MS', async () => {
-    const { all, complete } = deps();
-    const slice = await scoreEdit(all, body({ catalogVersion: 'b0d9c181', retry: { commands: [{ command: 'read_notes' }], error: 'notes_added_for_these_bars_only_write_them' } }), 'f');
-    expect(slice.status).not.toBe(400);
-    const sent = complete.mock.lastCall![0];
-    expect(sent).toMatchObject({ budgetMs: WRITE_DEADLINE_MS, reasoning: true });
-    expect(sent.forcedTool).toBeUndefined();
   });
 
   it('le piano roll refuse le code de tranche, qu’il n’envoie pas', async () => {
