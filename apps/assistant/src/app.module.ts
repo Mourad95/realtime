@@ -8,6 +8,7 @@ import { readConfig, type AssistantConfig } from './config';
 import { appendMessages, type ConversationDeps, listConversations, readConversation, removeConversation } from './conversation-routes';
 import { AssistantConversations } from './conversations';
 import { eraseAccount } from './erase';
+import { messageOf } from './errors';
 import { withFallbackKey } from './fallback';
 import { type FeedJournal, withFeed } from './feed';
 import { feedback } from './feedback';
@@ -121,7 +122,7 @@ export function feedJournal(config: AssistantConfig, journal: AssistantJournal):
 
 /** Une écriture de compteur ou de journal en échec : le log seul, sans alerte, une panne Mongo en produirait une par tour. */
 export function createFailureLog(logger: Logger) {
-  return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
+  return (what: string, error: unknown): void => logger.error(`${what} : ${messageOf(error)}`);
 }
 
 /**

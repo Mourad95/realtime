@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Collection, Db } from 'mongodb';
-import { isDuplicateKey } from './mongo-errors';
+import { isDuplicateKey } from './errors';
 
 /**
  * L'état de l'assistant dans sa propre base (spec Chopy §7) : compteurs de

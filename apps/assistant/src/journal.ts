@@ -2,7 +2,7 @@ import type { Collection, Db, UpdateFilter } from 'mongodb';
 import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
 import type { Capability } from './pipeline';
-import { isDuplicateKey } from './mongo-errors';
+import { isDuplicateKey } from './errors';
 import type { Plan } from './store';
 import { ensureTtlIndex } from './ttl-index';
 

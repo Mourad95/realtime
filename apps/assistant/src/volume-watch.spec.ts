@@ -100,7 +100,9 @@ describe('VolumeWatch', () => {
     const memory = memoryDb();
     memory.turns(5, DAY_MS);
     const post = vi.fn<(text: string) => Promise<PostOutcome>>(async () => Promise.reject(new Error('boom')));
-    await expect(new VolumeWatch(memory.db, post, 5).run(NOW)).rejects.toThrow('boom');
+    await expect(new VolumeWatch(memory.db, post, 5).run(NOW)).rejects.toThrow(
+      "envoi peut-être parti, marqueur gardé, supprimer `volume-alert-5` de `assistant_meta` pour réarmer s'il n'est pas arrivé : boom",
+    );
     expect(memory.meta).toHaveLength(1);
   });
 

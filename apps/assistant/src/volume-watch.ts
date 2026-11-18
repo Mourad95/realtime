@@ -1,5 +1,5 @@
 import type { Collection, Db } from 'mongodb';
-import { isDuplicateKey } from './mongo-errors';
+import { isDuplicateKey, messageOf } from './errors';
 import { scheduleEvery, type PassLogger } from './schedule';
 import type { PostOutcome } from './slack/slack-webhook';
 
@@ -36,9 +36,10 @@ export function volumeMessage(turns: number, threshold: number): string {
  * Un seul message par seuil, toutes instances confondues : le marqueur de `assistant_meta` se pose par `insertOne`
  * avant l'envoi, et l'instance qui perd la course se tait. Un envoi dont rien n'est parti (`not_sent`) retire le
  * marqueur, et le passage suivant réessaie ; un envoi peut-être parti (`unknown`), refusé tel quel (`rejected`) ou
- * qui lève le garde, pour ne jamais doubler le message (`src/slack/slack-webhook.ts`). Au plus une fois, donc : un
- * arrêt entre la pose du marqueur et l'envoi perd l'alerte, et un `not_sent` attend le passage suivant, six heures
- * plus tard, quel que soit son `retryAfterMs` ; le seuil suit une tendance sur sept jours, le délai ne change rien.
+ * qui lève le garde, pour ne jamais doubler le message (`src/slack/slack-webhook.ts`). Le message arrive donc au plus
+ * une fois : un arrêt entre la pose du marqueur et l'envoi le perd. Un `not_sent` se réessaie au passage suivant (six
+ * heures, ou le démarrage d'une instance), quel que soit son `retryAfterMs` ; le seuil suit une tendance sur sept
+ * jours, le délai ne change rien.
  */
 export class VolumeWatch {
   private readonly journal: Collection<{ at: Date }>;
@@ -57,6 +58,10 @@ export class VolumeWatch {
     return `volume-alert-${this.threshold}`;
   }
 
+  private get rearmHint(): string {
+    return `supprimer \`${this.marker}\` de \`assistant_meta\` pour réarmer`;
+  }
+
   /** Les tours des 7 derniers jours s'ils franchissent le seuil et que ce passage a posté, sinon `null`. */
   async run(now: Date): Promise<VolumeAlert | null> {
     if (await this.meta.findOne({ _id: this.marker })) return null;
@@ -71,7 +76,9 @@ export class VolumeWatch {
     }
     // `postToSlack` ne lève jamais (`src/slack/slack-webhook.ts`) : une exception ici ne dit pas que rien n'est parti,
     // le marqueur reste comme pour `unknown`.
-    const outcome = await this.post(volumeMessage(turns, this.threshold));
+    const outcome = await this.post(volumeMessage(turns, this.threshold)).catch((error: unknown) => {
+      throw new Error(`envoi peut-être parti, marqueur gardé, ${this.rearmHint} s'il n'est pas arrivé : ${messageOf(error)}`);
+    });
     if (outcome.kind === 'not_sent') await this.rearm(outcome.detail);
     return { turns, outcome };
   }
@@ -80,8 +87,7 @@ export class VolumeWatch {
     try {
       await this.meta.deleteOne({ _id: this.marker });
     } catch (error) {
-      const cause = error instanceof Error ? error.message : String(error);
-      throw new Error(`envoi non parti (${detail}) et marqueur non retiré, supprimer \`${this.marker}\` de \`assistant_meta\` pour réarmer : ${cause}`);
+      throw new Error(`envoi non parti (${detail}) et marqueur non retiré, ${this.rearmHint} : ${messageOf(error)}`);
     }
   }
 }
@@ -95,7 +101,7 @@ export function scheduleVolumeWatch(watch: Pick<VolumeWatch, 'run'>, logger: Pas
       if (alert.outcome.kind === 'sent') logger.log(`alerte de volume postée : ${alert.turns} tours sur 7 jours`);
       else logger.error(`alerte de volume non postée : ${alert.outcome.kind} ${alert.outcome.detail}`);
     } catch (error) {
-      logger.error(`surveillance du volume : ${error instanceof Error ? error.message : String(error)}`);
+      logger.error(`surveillance du volume : ${messageOf(error)}`);
     }
   }, VOLUME_EVERY_MS);
 }

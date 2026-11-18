@@ -4,7 +4,7 @@ import { gunzipSync, gzip } from 'node:zlib';
 import { Binary, type Collection, type Db } from 'mongodb';
 import { sumDays, tally, type DayStats, type MonthStats } from './archive-stats';
 import type { JournalEntry } from './journal';
-import { isDuplicateKey } from './mongo-errors';
+import { isDuplicateKey, messageOf } from './errors';
 import { redactEntry } from './redact';
 import { scheduleEvery, type PassLogger } from './schedule';
 
@@ -208,7 +208,7 @@ export function scheduleArchive(archive: Pick<JournalArchive, 'run'>, logger: Pa
       const days = await archive.run(new Date());
       if (days.length > 0) logger.log(`journal archivé : ${days.join(', ')}`);
     } catch (error) {
-      logger.error(`archive du journal : ${error instanceof Error ? error.message : String(error)}`);
+      logger.error(`archive du journal : ${messageOf(error)}`);
     }
   }, ARCHIVE_EVERY_MS);
 }

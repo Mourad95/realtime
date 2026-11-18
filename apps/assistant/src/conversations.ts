@@ -1,5 +1,5 @@
 import type { Collection, Db } from 'mongodb';
-import { isDuplicateKey } from './mongo-errors';
+import { isDuplicateKey } from './errors';
 import { ensureTtlIndex } from './ttl-index';
 
 /**
