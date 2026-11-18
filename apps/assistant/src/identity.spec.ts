@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from './anthropic';
-import { identityClient, speakerOf, type Identity } from './identity';
+import { guideOf, identityClient, speakerOf, UNKNOWN_GUIDE, type Identity } from './identity';
 
 const user = { userId: 'u1', plan: 'galaxy', support: false, renewsAt: '2026-11-18T09:30:00.000Z' };
 
@@ -69,5 +69,52 @@ describe('identityClient', () => {
     expect(await fake(Response.json({ ...user, renewsAt: 'demain' })).identify('c')).toEqual({ kind: 'unavailable', detail: 'réponse illisible' });
     expect(await fake(Response.json({ userId: 'u1', plan: 'free', support: false })).identify('c')).toEqual({ kind: 'unavailable', detail: 'réponse illisible' });
     expect(await fake(new Response('pas du json')).identify('c')).toEqual({ kind: 'unavailable', detail: 'réponse illisible' });
+  });
+});
+
+const account = { plan: 'galaxy', status: 'active', interval: 'month', billedBy: 'stripe', soloApp: null, cancelScheduled: false, periodEnd: '2026-12-01T00:00:00.000Z', pauseEligible: true };
+const credits = { wallet: 12, here: 1, refusal: null };
+const lastConversion = { id: 'c1', app: 'pianoconvert', status: 'done', createdAt: '2026-11-17T10:00:00.000Z', requestedMode: 'solo', probe: { verdict: 'band', appliedMode: 'extraction', modeChanged: true, arrangement: false }, stopped: false, notes: 120 };
+
+describe('identityClient : bloc du guide', () => {
+  it('demande for=guide et l’app, et lit le bloc', async () => {
+    const { sent, identify } = fake(Response.json({ ...user, guide: { account, credits, lastConversion } }));
+    const result = await identify('c', { for: 'guide', app: 'pianoconvert' });
+    expect(sent[0]!.url).toBe('http://hub/api/v1/assistant/identity?for=guide&app=pianoconvert');
+    expect(result).toEqual({ kind: 'user', identity: { ...user, guide: { account, credits, lastConversion } } });
+  });
+
+  it('sans option, pas de paramètre ; sans app, for seul', async () => {
+    const plain = fake(Response.json(user));
+    await plain.identify('c');
+    expect(plain.sent[0]!.url).toBe('http://hub/api/v1/assistant/identity');
+    const noApp = fake(Response.json(user));
+    await noApp.identify('c', { for: 'guide' });
+    expect(noApp.sent[0]!.url).toBe('http://hub/api/v1/assistant/identity?for=guide');
+  });
+
+  it('une app mal formée n’entre pas dans l’URL', async () => {
+    const { sent, identify } = fake(Response.json(user));
+    await identify('c', { for: 'guide', app: 'a&b=c' });
+    expect(sent[0]!.url).toBe('http://hub/api/v1/assistant/identity?for=guide');
+  });
+
+  it('un morceau illisible devient unknown sans bloquer le tour', async () => {
+    const { identify } = fake(Response.json({ ...user, guide: { account: { plan: 'platinum' }, credits, lastConversion: 'x' } }));
+    const result = await identify('c', { for: 'guide' });
+    expect(result.kind === 'user' && guideOf(result.identity)).toEqual({ account: 'unknown', credits, lastConversion: 'unknown' });
+  });
+
+  it('bloc absent ou invalide : tout unknown, l’identité reste valide', async () => {
+    for (const guide of [undefined, null, 42, 'x']) {
+      const result = await fake(Response.json({ ...user, guide })).identify('c', { for: 'guide' });
+      expect(result.kind).toBe('user');
+      expect(result.kind === 'user' && guideOf(result.identity)).toEqual(UNKNOWN_GUIDE);
+    }
+  });
+
+  it('une conversion nulle reste nulle (aucune conversion), distincte de unknown', async () => {
+    const result = await fake(Response.json({ ...user, guide: { account, credits, lastConversion: null } })).identify('c', { for: 'guide' });
+    expect(result.kind === 'user' && guideOf(result.identity).lastConversion).toBeNull();
   });
 });
