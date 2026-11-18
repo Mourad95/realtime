@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 /**
  * La purge d'un compte supprimé, appelée par le HUB depuis `purgeAccount` (spec 2026-11-11-chopy-historique-conversations
- * §6) : ses conversations, pierres tombales comprises, ses lignes de journal et ses compteurs de forfait. Le budget du
+ * §6) : ses conversations, pierres tombales comprises, ses lignes de journal, ses compteurs de forfait et son carnet (`notes.ts`). Le budget du
  * mois est global et l'archive ne porte pas le compte en clair (HMAC, `archive.ts`) : ni l'un ni l'autre n'est touché.
  *
  * Route réservée : nginx ne la laisse passer que depuis le réseau docker du HUB, et l'appel porte le secret partagé
@@ -18,11 +18,12 @@ export interface EraseDeps {
   conversations: { erase(userId: string): Promise<number> };
   journal: { erase(userId: string): Promise<number> };
   store: { erase(userId: string): Promise<number> };
+  notes: { erase(userId: string): Promise<number> };
   logFailure: (what: string, error: unknown) => void;
 }
 
 export type EraseOutcome =
-  | { status: 200; body: { removed: { conversations: number; journal: number; quota: number } } }
+  | { status: 200; body: { removed: { conversations: number; journal: number; quota: number; notes: number } } }
   | { status: 400 | 401 | 500 | 503; body: { error: 'invalid_body' | 'unauthenticated' | 'erase_failed' | 'erase_unconfigured' } };
 
 /** Comparaison en temps constant ; les empreintes ont la même longueur, quelle que soit celle de l'en-tête. */
@@ -39,8 +40,13 @@ export async function eraseAccount(deps: EraseDeps, raw: unknown, header: unknow
   if (!parsed.success) return { status: 400, body: { error: 'invalid_body' } };
   const { userId } = parsed.data;
   try {
-    const [conversations, journal, quota] = await Promise.all([deps.conversations.erase(userId), deps.journal.erase(userId), deps.store.erase(userId)]);
-    return { status: 200, body: { removed: { conversations, journal, quota } } };
+    const [conversations, journal, quota, notes] = await Promise.all([
+      deps.conversations.erase(userId),
+      deps.journal.erase(userId),
+      deps.store.erase(userId),
+      deps.notes.erase(userId),
+    ]);
+    return { status: 200, body: { removed: { conversations, journal, quota, notes } } };
   } catch (error) {
     deps.logFailure(`purge du compte ${userId}`, error);
     return { status: 500, body: { error: 'erase_failed' } };

@@ -58,11 +58,14 @@ describe('consignes du guide', () => {
   type Form = { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean };
   const forms = (GUIDE_SCHEMA.properties.reply as { anyOf: Form[] }).anyOf;
 
-  it('une requête sans raisonnement ni outil, à sortie fermée : une union sous `reply`', () => {
+  it('une requête sans raisonnement ni outil, à sortie fermée : une union sous `reply`, le besoin sous `need`', () => {
     const request = guideRequest({ plan: 'free', request: 'prix ?' });
     expect(request.text).toEqual({ thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA });
     expect(request.tools).toEqual([]);
-    expect(GUIDE_SCHEMA.required).toEqual(['reply']);
+    expect(GUIDE_SCHEMA.required).toEqual(['reply', 'need']);
+    const need = GUIDE_SCHEMA.properties.need as Form;
+    expect(need.required).toEqual(['instrument_app', 'content', 'format']);
+    expect(need.additionalProperties).toBe(false);
     const kinds = forms.map((form) => (form.properties.kind as { enum: string[] }).enum[0]);
     expect(kinds).toEqual(['say', 'ask', 'route', 'cancel', 'human', 'out_of_scope']);
     for (const form of forms) {
