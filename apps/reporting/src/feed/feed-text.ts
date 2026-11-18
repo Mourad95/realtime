@@ -1,9 +1,14 @@
 /**
  * Le texte d'un fait dans #ltm-app-news, au format du webapp Apps Script v57
  * (`apps-scripts-webhooks`, `galaxyconvert/brevo-slack-centralizer.json`
- * § `sendSlackNotification`) : jusqu'à la bascule du rapport (T3),
- * `slack-report` lit ces messages par regex (`rules.gs` § `RULES`) et le fil doit rester lisible par
- * lui. L'adresse e-mail en dernière ligne est une décision assumée (19/10).
+ * § `sendSlackNotification`). La contrainte de format documentée (wiki O21,
+ * `08-migration/status.md`) venait de `slack-report`, qui lisait ces messages
+ * par regex ; son déclencheur est supprimé depuis T3, le 2026-10-20 (wiki
+ * `reporting/README.md`, « État au 2026-10-20 »), et O21 tombe avec lui.
+ * `feed-text.spec.ts` rejoue les règles v57 (`test/v57-rules.ts`) sur chaque
+ * cas `GOLDEN`, pas sur un texte qui n'y a pas de cas. Un changement de libellé
+ * adapte le cas concerné, que `from-facts.spec.ts` lit aussi.
+ * L'adresse e-mail en dernière ligne est une décision assumée (19/10).
  *
  * Repris du catalogue du worker hub/mailing
  * (`hub/mailing/src/catalog/account-event-catalog.ts`), dont l'effet Slack
