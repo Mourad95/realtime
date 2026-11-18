@@ -32,7 +32,20 @@ const SETTLED = 3;
  */
 const RETRIES_MAX = 9;
 
+/**
+ * Les questions du guide (spec 2026-11-18-chopy-guide-hub, D2) : un compteur de la même période que le forfait d'édition,
+ * séparé de lui. Un tour de guide décompte une question et jamais une place d'édition.
+ */
+export const QUESTIONS = { free: 20, solo: 200, galaxy: 1000, universe: 3000 } as const;
+
 export type Plan = keyof typeof MONTHLY;
+
+/** Les questions du guide d'une période. */
+export interface Questions {
+  limit: number;
+  used: number;
+  renewsAt: string;
+}
 
 export interface Quota {
   plan: Plan;
@@ -157,6 +170,39 @@ export class AssistantStore {
     const { _id, end } = this.period(userId, renewsAt, now);
     const counter = await this.counters.findOne({ _id });
     return { plan, limit: MONTHLY[plan], used: Math.min(counter?.count ?? 0, MONTHLY[plan]), renewsAt: end.toISOString() };
+  }
+
+  private questionPeriod(userId: string, renewsAt: string | null, now: Date) {
+    const end = periodEnd(renewsAt, now);
+    return { _id: `${userId}:q:${end.toISOString()}`, end };
+  }
+
+  /** Les questions du guide de la période : la limite du plan, le nombre posé, la date de remise à zéro. */
+  async questions(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Questions> {
+    const { _id, end } = this.questionPeriod(userId, renewsAt, now);
+    const counter = await this.counters.findOne({ _id });
+    return { limit: QUESTIONS[plan], used: Math.min(counter?.count ?? 0, QUESTIONS[plan]), renewsAt: end.toISOString() };
+  }
+
+  /** Décompte une question, dans la même opération que le filtre (deux tours simultanés ne dépassent pas la limite) ; `null` si épuisé. */
+  async askQuestion(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Questions | null> {
+    const { _id, end } = this.questionPeriod(userId, renewsAt, now);
+    try {
+      const counter = await this.counters.findOneAndUpdate(
+        { _id, count: { $lt: QUESTIONS[plan] } },
+        { $inc: { count: 1 }, $set: { lastAt: now }, $setOnInsert: { expiresAt: new Date(end.getTime() + MONTH_MS) } },
+        { upsert: true, returnDocument: 'after' },
+      );
+      return counter && { limit: QUESTIONS[plan], used: counter.count, renewsAt: end.toISOString() };
+    } catch (error) {
+      if (isDuplicateKey(error)) return null;
+      throw error;
+    }
+  }
+
+  /** Rend la question décomptée quand le guide n'a pas répondu. */
+  async releaseQuestion(userId: string, renewsAt: string | null, now: Date): Promise<void> {
+    await this.counters.updateOne({ _id: this.questionPeriod(userId, renewsAt, now)._id, count: { $gt: 0 } }, { $inc: { count: -1 } });
   }
 
   /**
