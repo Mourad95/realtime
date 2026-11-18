@@ -26,8 +26,11 @@ export const BLOCK_MS = 3600_000;
 const REQUEST_TTL_MS = 24 * 3600_000;
 /** Le compteur d'un `requestId` : 1 retenue, 2 livrée de nouveau, 3 réglée. */
 const SETTLED = 3;
-/** Le front relance au plus trois fois (`hub/front` `chopyRun.ts`, `attempt`) : la place créée seule, la lecture des notes, la correction de l'écriture. */
-const RETRIES_MAX = 3;
+/**
+ * Le front relance au plus neuf fois (`hub/front` `chopyRun.ts`, `attempt`) : la place créée (1), quatre tranches
+ * d'écriture au plus, et une correction par tranche (4). Les tranches restent une seule unité de quota.
+ */
+const RETRIES_MAX = 9;
 
 export type Plan = keyof typeof MONTHLY;
 

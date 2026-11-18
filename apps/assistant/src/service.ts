@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, type Completion, type ModelRequest, type Usage } from './anthropic';
+import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
@@ -187,8 +187,10 @@ function parse(raw: unknown): Failure | { body: Sent } {
 
 /** Le front a joint les notes demandées par `read_notes` : relire ne servirait à rien, reste à écrire. */
 const NOTES_READ: ErrorCode = 'notes_added_to_score_now_write_them';
+/** Même sens, pour une tranche des mesures à écrire : le front en relance une à la fois (le roll n'envoie pas ce code). */
+const SLICE_READ: ErrorCode = 'notes_added_for_these_bars_only_write_them';
 /** Sa correction, notes toujours là : relire tournerait en rond, seule une écriture peut répondre. */
-const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
+const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, SLICE_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
 
 /**
  * Le roll a reçu un `write_notes` identique aux notes en place (« Compose la suite… » recopiée, préprod 2026-11-10,
@@ -345,7 +347,7 @@ async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion
   const once = requestsOf(first);
   if (!results) return { result: first, ...once };
   const firstOutOfScope = outOfScope(judge({ ...first, calls: first.calls.filter(({ name }) => name === 'refuse') }, request.tools).reply);
-  const budgetMs = DEADLINE_MS - (deps.clock() - start);
+  const budgetMs = (request.budgetMs ?? DEADLINE_MS) - (deps.clock() - start);
   if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, ...once };
   try {
     const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
@@ -372,7 +374,7 @@ const surfaced = (body: Sent) =>
 async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number): Promise<{ first: Completion; extra: Completion[] }> {
   const first = await deps.model.complete(request);
   if (!request.reasoning || first.calls.some(({ name }) => name !== TELL) || first.refusal !== undefined) return { first, extra: [] };
-  const budgetMs = DEADLINE_MS - (deps.clock() - start);
+  const budgetMs = (request.budgetMs ?? DEADLINE_MS) - (deps.clock() - start);
   if (budgetMs < MIN_ATTEMPT_MS) return { first, extra: [] };
   try {
     const tools = request.tools.filter(({ name }) => name !== TELL);
@@ -395,9 +397,10 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
  */
 function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: string): ModelRequest {
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
-  if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, tools: catalog.tools, forcedTool: forcedToolOf(body) };
+  const budget = body.surface !== 'roll' && body.retry && WRITE_ONLY.has(body.retry.error) ? { budgetMs: WRITE_DEADLINE_MS } : {};
+  if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, ...budget, tools: catalog.tools, forcedTool: forcedToolOf(body) };
   if (body.retry && PLAIN_RETRIES.has(body.retry.error) && body.surface !== 'roll') return { ...base, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
-  return { ...base, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
+  return { ...base, ...budget, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
 type Alone = Awaited<ReturnType<typeof alone>>;

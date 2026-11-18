@@ -343,6 +343,8 @@ const asked = (text: string) => head(text, REQUEST_MAX);
 export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   notes_added_to_score_now_write_them:
     'These commands are applied and the bars are in notes: never send them again. Write now: call write_notes once per staff except drums, bars never empty, with every bar to write: bars just added (they show rest, numbered after the change) or else every requested bar, each filled with real music.',
+  notes_added_for_these_bars_only_write_them:
+    'These commands are applied and the bars of this read_notes are in notes: never send them again. Write now: call write_notes once per staff except drums, on exactly the bars of this read_notes, every one of them, each filled with real music that goes on from the bars before; no other bar: the later bars come in another call.',
   added_already_in_score_never_add_again_do_the_rest_or_refuse:
     'These bars or this part are in the score: never add them again. An intro, an introduction, an ending or a conclusion is music, not empty bars: when the request asks for one, or for notes, music or a filled part, write it now: write_notes on those new bars, every staff except drums (they show rest in notes), with real notes, never rests only; or on that new part (read_notes of the bars to read when their notes are not in notes). A drum part just added stays silent until its hits are written: in this same reply, change_part_type to drums when it is not yet, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else refuse unsupported.',
   write_refused_write_real_notes_that_fit_each_bar:
