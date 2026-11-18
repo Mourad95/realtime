@@ -39,8 +39,8 @@ describe('câblage', () => {
       const { client, db, createIndex } = fakeClient();
       const handlers = await createAssistant(CONFIG_VALUE, client);
       expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant']);
-      // 5 index du forfait, du budget et du journal, puis les 4 de l'historique des conversations.
-      expect(createIndex).toHaveBeenCalledTimes(9);
+      // 5 index du forfait, du budget et du journal, les 4 de l'historique des conversations, puis le TTL du carnet.
+      expect(createIndex).toHaveBeenCalledTimes(10);
       expect(await handlers.scoreEdit({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });
       expect(await handlers.quota(undefined)).toEqual({ status: 401, body: { error: 'unauthenticated' } });
       expect(await handlers.applied({}, undefined)).toEqual({ status: 400, body: { error: 'invalid_body' } });

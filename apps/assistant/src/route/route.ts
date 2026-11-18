@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { costUsd, ProviderError, type Completion, type ModelRequest } from '../anthropic';
 import { guideOf, speakerOf, UNKNOWN_GUIDE, type GuideBlock, type IdentityOptions } from '../identity';
 import type { JournalEntry } from '../journal';
+import { digestOf, type NotesDigest } from '../notes';
 import { blockedCode, fail, identify, limited, offend, opened, spend, traced, type Failure, type ServiceDeps, type Turn } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
 import { answerSchema, answersSchema, linkSchema, pageSchema, type Answers } from '../guide/context';
@@ -154,6 +155,16 @@ async function guideBlockOf(deps: ServiceDeps, turn: Turn<RouteBody>, cookie: st
   return who.kind === 'user' ? guideOf(who.identity) : UNKNOWN_GUIDE;
 }
 
+/** Le carnet du compte, digéré pour le prompt ; un carnet illisible laisse le guide sans, le tour continue. */
+async function notesOf(deps: ServiceDeps, turn: Turn<RouteBody>): Promise<NotesDigest | null> {
+  const { userId } = turn.identity;
+  const notes = await deps.notes.read(userId, turn.now).catch((error: unknown) => {
+    deps.logFailure(`carnet non lu, utilisateur ${userId}`, error);
+    return null;
+  });
+  return digestOf(notes, turn.now);
+}
+
 const answersOf = ({ body }: Turn<RouteBody>): Answers | undefined => {
   const { answer, answers } = body;
   return answer ? { ...answers, [answer.question]: answer.choice } : answers;
@@ -187,8 +198,8 @@ async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step): Pro
   const questions = await deps.store.askQuestion(userId, plan, renewsAt, turn.now);
   if (!questions) return questionsClosed(deps, turn, turnId);
   const { request, app, lang, link, history } = turn.body;
-  const block = await guideBlockOf(deps, turn, cookie);
-  const input = { plan, request, app: appOf(turn) ?? app, lang, page: turn.body.page, link, history, answers: answersOf(turn), ...block, questionsLeft: questions.limit - questions.used, forms: formsServed(turn) };
+  const [block, notes] = await Promise.all([guideBlockOf(deps, turn, cookie), notesOf(deps, turn)]);
+  const input = { plan, request, app: appOf(turn) ?? app, lang, page: turn.body.page, link, history, answers: answersOf(turn), ...block, notes, questionsLeft: questions.limit - questions.used, forms: formsServed(turn) };
   const reply = await guide(deps, input, entryOf(deps, turn, turnId));
   if (reply === 'unavailable') {
     await giveBack(deps, turn);

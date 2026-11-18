@@ -12,24 +12,27 @@ function deps() {
   const conversations = { erase: vi.fn<EraseDeps['conversations']['erase']>(async () => 3) };
   const journal = { erase: vi.fn<EraseDeps['journal']['erase']>(async () => 12) };
   const store = { erase: vi.fn<EraseDeps['store']['erase']>(async () => 4) };
+  const notes = { erase: vi.fn<EraseDeps['notes']['erase']>(async () => 1) };
   const logFailure = vi.fn<EraseDeps['logFailure']>();
-  const all: EraseDeps = { secret: SECRET, conversations, journal, store, logFailure };
-  return { all, conversations, journal, store, logFailure };
+  const all: EraseDeps = { secret: SECRET, conversations, journal, store, notes, logFailure };
+  return { all, conversations, journal, store, notes, logFailure };
 }
 
-const untouched = ({ conversations, journal, store }: ReturnType<typeof deps>) => {
+const untouched = ({ conversations, journal, store, notes }: ReturnType<typeof deps>) => {
+  expect(notes.erase).not.toHaveBeenCalled();
   expect(conversations.erase).not.toHaveBeenCalled();
   expect(journal.erase).not.toHaveBeenCalled();
   expect(store.erase).not.toHaveBeenCalled();
 };
 
 describe('POST api/assistant/internal/erase', () => {
-  it('supprime conversations, journal et compteurs du compte, et rend ce qui est parti', async () => {
+  it('supprime conversations, journal, compteurs et carnet du compte, et rend ce qui est parti', async () => {
     const one = deps();
-    expect(await eraseAccount(one.all, { userId: USER_ID }, SECRET)).toEqual({ status: 200, body: { removed: { conversations: 3, journal: 12, quota: 4 } } });
+    expect(await eraseAccount(one.all, { userId: USER_ID }, SECRET)).toEqual({ status: 200, body: { removed: { conversations: 3, journal: 12, quota: 4, notes: 1 } } });
     expect(one.conversations.erase).toHaveBeenCalledWith(USER_ID);
     expect(one.journal.erase).toHaveBeenCalledWith(USER_ID);
     expect(one.store.erase).toHaveBeenCalledWith(USER_ID);
+    expect(one.notes.erase).toHaveBeenCalledWith(USER_ID);
   });
 
   it('sans secret configuré : 503, la route est fermée, rien n’est supprimé', async () => {
@@ -74,7 +77,8 @@ describe('POST api/assistant/internal/erase', () => {
     one.conversations.erase.mockResolvedValue(0);
     one.journal.erase.mockResolvedValue(0);
     one.store.erase.mockResolvedValue(0);
-    expect(await eraseAccount(one.all, { userId: USER_ID }, SECRET)).toEqual({ status: 200, body: { removed: { conversations: 0, journal: 0, quota: 0 } } });
+    one.notes.erase.mockResolvedValue(0);
+    expect(await eraseAccount(one.all, { userId: USER_ID }, SECRET)).toEqual({ status: 200, body: { removed: { conversations: 0, journal: 0, quota: 0, notes: 0 } } });
   });
 });
 

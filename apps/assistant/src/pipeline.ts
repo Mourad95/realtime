@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ModelClient } from './anthropic';
 import type { Identity, IdentityOptions, IdentityResult } from './identity';
 import { ANSWER_MAX, type AssistantJournal, type JournalEntry } from './journal';
+import type { AssistantNotes } from './notes';
 import { SAY_CODE, sayCode, sayFault } from './say';
 import { OFFENSE_MAX, type AssistantStore, type Questions, type Quota, type Throttled } from './store';
 
@@ -34,6 +35,8 @@ export interface ServiceDeps {
   guideThinking?: 'off' | 'low';
   store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'retained' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn' | 'questions' | 'askQuestion' | 'releaseQuestion'>;
   journal: Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
+  /** Le carnet du guide (`notes.ts`) : lu et écrit par le guide seul. */
+  notes: Pick<AssistantNotes, 'read' | 'record'>;
   model: ModelClient;
   modelName: string;
   monthlyBudgetUsd: number;

@@ -392,3 +392,37 @@ describe('surface hub', () => {
     expect(complete).not.toHaveBeenCalled();
   });
 });
+
+describe('carnet du guide', () => {
+  const hub = (over: Record<string, unknown> = {}) => ({ surface: 'hub', request: 'je veux une partition en PDF', ...over });
+  const NOTED = { need: { app: 'guitarconvert' as const, format: 'guitarpro' as const }, lastOffer: { plan: 'galaxy' as const, at: new Date('2026-11-03T10:00:00Z') }, updatedAt: NOW };
+
+  it('lu au tour du guide, il part au modèle en âges, sans date ; la réponse écrit ce qu’elle apporte', async () => {
+    const { all, notes, complete } = deps();
+    notes.read.mockResolvedValue(NOTED);
+    complete.mockResolvedValue(sayReply());
+    expect((await scoreRoute(all, hub(), 'c')).status).toBe(200);
+    expect(notes.read).toHaveBeenCalledWith('u1', NOW);
+    const turn = complete.mock.calls[0]![0].turn as string;
+    expect(turn).toContain('<notes>\ninstrument_app: guitarconvert\nformat: guitarpro\nlast_offer: galaxy, 2 days ago\n</notes>');
+    expect(turn).not.toContain('2026-11-03');
+    expect(notes.record).toHaveBeenCalledWith('u1', { need: {}, offer: 'galaxy' }, NOW);
+  });
+
+  it('un carnet illisible : l’échec au log, le guide répond sans bloc carnet', async () => {
+    const { all, notes, complete } = deps();
+    notes.read.mockRejectedValue(new Error('mongo down'));
+    complete.mockResolvedValue(sayReply());
+    const outcome = await scoreRoute(all, hub(), 'c');
+    expect(outcome.status).toBe(200);
+    expect(all.logFailure).toHaveBeenCalledWith('carnet non lu, utilisateur u1', expect.any(Error));
+    expect(complete.mock.calls[0]![0].turn).not.toContain('<notes>');
+  });
+
+  it('un tour hors sujet n’écrit rien au carnet', async () => {
+    const { all, notes, complete } = deps();
+    complete.mockResolvedValue(guideReply({ kind: 'out_of_scope' }));
+    await scoreRoute(all, hub(), 'c');
+    expect(notes.record).not.toHaveBeenCalled();
+  });
+});
