@@ -2,6 +2,7 @@ import type { Collection, Db, UpdateFilter } from 'mongodb';
 import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
 import type { Capability } from './pipeline';
+import { isDuplicateKey } from './errors';
 import type { Plan } from './store';
 import { ensureTtlIndex } from './ttl-index';
 
@@ -179,7 +180,7 @@ export class AssistantJournal {
       await this.entries.updateOne(key, { $setOnInsert: rest, $inc: { repeats: 1 } }, { upsert: true });
     } catch (error) {
       // Deux refus simultanés : l'upsert perdant bute sur l'index unique ; le document existe, il ne reste qu'à compter.
-      if ((error as { code?: unknown } | null)?.code !== 11000) throw error;
+      if (!isDuplicateKey(error)) throw error;
       await this.entries.updateOne(key, { $inc: { repeats: 1 } });
     }
   }

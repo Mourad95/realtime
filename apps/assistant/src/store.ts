@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Collection, Db } from 'mongodb';
+import { isDuplicateKey } from './errors';
 
 /**
  * L'état de l'assistant dans sa propre base (spec Chopy §7) : compteurs de
@@ -113,7 +114,6 @@ export interface Account {
 }
 
 const digestOf = (request: string) => createHash('sha256').update(request).digest('hex');
-const isDuplicateKey = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
 
 interface Budget {
   _id: string;
