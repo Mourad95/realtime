@@ -1,7 +1,7 @@
 import { parseFeedFact, type FeedFact } from '../src/feed/feed-fact';
 
 /*
- * Le lecteur du fil jusqu'à T3, et la référence du rapport tiré des faits
+ * Le lecteur du fil jusqu'à T3 (2026-10-20), et la référence du rapport tiré des faits
  * (`from-facts.spec.ts`) : les règles `galaxyApp` de slack-report,
  * recopiées de `slack-report/rules.gs` au commit a5054d5 (`LANG`,
  * `familyOfApp`, `hubSubscriptionEvent`, entrées `galaxyApp` de `RULES`),

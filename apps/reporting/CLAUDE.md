@@ -50,11 +50,11 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 - **Pas de rafale d'historique** : le premier passage avec le drapeau ouvert
   pose `feed_store_events_since` (`feed_checkpoint`, une seule fois) ; seuls les
   `store.event` dont `recordedAt >=` cette date sont lus, plus la garde 24 h.
-- **Format v57, plus contraint depuis T3 (2026-10-20)** : le déclencheur de
-  `slack-report`, qui lisait ces messages par regex, est supprimé, et aucun
-  autre lecteur du canal n'est relevé (ADR-0037 § 3). Libellé et bot du
-  webhook sont libres ; `feed-text.spec.ts` rejoue encore les règles v57 et
-  se met à jour avec le format.
+- **Format v57** : la contrainte documentée (wiki O21) venait de
+  `slack-report`, qui lisait ces messages par regex ; son déclencheur est
+  supprimé depuis T3, le 2026-10-20, et O21 tombe avec lui.
+  `feed-text.spec.ts` rejoue les règles v57 (`test/v57-rules.ts`) sur chaque
+  texte produit : un changement de libellé y adapte ou retire le cas concerné.
 - **E-mail en dernière ligne** : décision assumée. Lu dans `users` au moment
   de poster, jamais transporté dans le fait.
 - **Garde du sujet**, la même que le worker : compte absent → rien ; compte
@@ -106,9 +106,9 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
 - `aggregate.ts` : compteurs, montants, les trois taux.
 - `render.ts`, `render-format.ts` : le message Slack, au caractère près.
 
-**Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : tant que
-l'Apps Script tourne (jusqu'à la bascule T3), il est la référence. Ses sorties
-sont enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
+**Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : l'Apps Script,
+référence jusqu'à la bascule T3 (2026-10-20), a fourni les sorties
+enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
 réels de `#ltm-app-news` (sans e-mail ni identifiant), un cas synthétique qui
 passe par chaque branche, un jour vide, un jour à un signal de chaque sorte.
 Le portage doit les reproduire à l'identique. Après une modification de
@@ -314,7 +314,7 @@ Pour le rapport, ensuite : `STRIPE_KEY_HUB` et `STRIPE_KEY_LEGACY` en secret
 dans les deux groupes ; il poste sur `SLACK_WEBHOOK_URL_APP_NEWS`, comme le fil,
 en prod seulement, sauf `REPORT_SLACK` explicite.
 
-## Pas encore là
+## Mise en service
 
-- La mise en service du rapport : clés Stripe restreintes (Library), index de la PR 1178 en prod.
-- La semaine fantôme (T2) puis la bascule (T3) depuis l'Apps Script.
+Rapport en prod depuis le 2026-10-20, T3 faite le même jour : wiki
+`03-bounded-contexts/reporting/README.md`, « État au 2026-10-20 ».
