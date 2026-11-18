@@ -392,8 +392,37 @@ export const MIXED_HINT =
 export const ANSWER_HINT =
   'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
 
+const SLICED: ErrorCode = 'notes_added_for_these_bars_only_write_them';
+const span = (from: number, to: number) => (from === to ? `bar ${from}` : `bars ${from} to ${to}`);
+/** Toutes les mesures, nommées : « les mesures de ce read_notes » laissait Haiku suivre la demande entière ou s'arrêter avant la fin. */
+function everyBar(from: number, to: number): string {
+  if (from === to) return `bar ${from} only`;
+  if (to === from + 1) return `both bars ${from} and ${to}, without stopping before bar ${to}`;
+  return `all ${to - from + 1} bars ${from}, ${from + 1}, … up to ${to}, without stopping before bar ${to}`;
+}
+
+/**
+ * La consigne d'une tranche, qui nomme ses mesures. La consigne générique (`RETRY_HINTS`) laissait Haiku écrire la
+ * demande entière ou s'arrêter en route : rejeu du 2026-11-18 sur les corps réels de la recette préprod (front
+ * `bench/replayslice`), 3 tranches complètes sur 7 avec elle, 8 sur 8 avec celle-ci (mesures 1-24 et 25-48).
+ */
+export function sliceHint(from: number, to: number, parts: number): string {
+  const before = from > 1 ? ` The bars before ${from} are already written.` : '';
+  const staves = parts === 1 ? 'for each staff of the part except drums' : 'for each staff of the parts read except drums';
+  return `These commands are applied and ${span(from, to)} ${from === to ? 'is' : 'are'} in notes: never send them again. The request is written in several calls and this call writes ${span(from, to)}; the bars after ${to} come in another call.${before} Write now: ${staves}, one write_notes whose measures are ${everyBar(from, to)}, each filled with real music that goes on from the bar before; never a bar before ${from} or after ${to}.`;
+}
+
+/** Les bornes du read_notes de la relance d'une tranche ; sans bornes numériques, la consigne générique reste. */
+function sliceOf(commands: readonly AssistantCommand[]): string | undefined {
+  const params = commands.find(({ command }) => command === 'read_notes')?.params;
+  const { fromMeasure: from, toMeasure: to, parts } = params ?? {};
+  if (!Number.isInteger(from) || !Number.isInteger(to) || (from as number) < 1 || (to as number) < (from as number)) return undefined;
+  return sliceHint(from as number, to as number, Array.isArray(parts) ? parts.length : 0);
+}
+
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
-  const hint = (surface === 'roll' ? ROLL_RETRY_HINTS : RETRY_HINTS)[retry.error];
+  const sliced = surface !== 'roll' && retry.error === SLICED ? sliceOf(retry.commands) : undefined;
+  const hint = sliced ?? (surface === 'roll' ? ROLL_RETRY_HINTS : RETRY_HINTS)[retry.error];
   return [`${JSON.stringify(retry.commands)} => ${retry.error}`, ...(hint ? [hint] : [])].join('\n');
 }
 
