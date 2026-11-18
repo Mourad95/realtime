@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, WRITE_DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -296,6 +296,10 @@ describe('costUsd', () => {
 
   it('le tour tient sous le délai du navigateur, identité comprise', () => {
     expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(33_000);
+  });
+
+  it('une relance d’écriture tient sous les 60 s du navigateur, identité comprise', () => {
+    expect(IDENTITY_TIMEOUT_MS + WRITE_DEADLINE_MS).toBeLessThanOrEqual(58_000);
   });
 
   const atThreshold = { input: 40_000, cacheRead: 30_000, cacheWrite: 30_000, output: 1_000 };

@@ -258,7 +258,7 @@ const WITHOUT_NOTE_TARGET = [
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
-  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING,
+  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': INSTRUCTIONS,
 };
 
 /**
@@ -309,8 +309,12 @@ export const instructionsFor = (catalogVersion: string, surface: Surface = 'scor
   return isPinned(catalogVersion) ? BY_VERSION[catalogVersion]! : INSTRUCTIONS;
 };
 
-/** L'Édition réfléchie (§2.3) suit les dernières consignes de sa surface : une version figée garde son appel forcé. */
-export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => (surface === 'roll' ? catalogVersion !== '27867157' : !isPinned(catalogVersion));
+/**
+ * L'Édition réfléchie (§2.3) suit les consignes servies : celles qui demandent de réfléchir (`THINK_FIRST`) la
+ * reçoivent, les autres gardent leur appel forcé. `73dd9d34`, figé à la livraison de `b0d9c181` avec les mêmes
+ * consignes, la garde ; `31ef51d7` et le roll `27867157`, d'avant elle, non.
+ */
+export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => instructionsFor(catalogVersion, surface).includes(THINK_FIRST);
 
 export const REQUEST_MAX = 300;
 export const HISTORY_MAX = 2;
@@ -339,6 +343,8 @@ const asked = (text: string) => head(text, REQUEST_MAX);
 export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   notes_added_to_score_now_write_them:
     'These commands are applied and the bars are in notes: never send them again. Write now: call write_notes once per staff except drums, bars never empty, with every bar to write: bars just added (they show rest, numbered after the change) or else every requested bar, each filled with real music.',
+  notes_added_for_these_bars_only_write_them:
+    'These commands are applied and the bars of this read_notes are in notes: never send them again. Write now: call write_notes once per staff except drums, on exactly the bars of this read_notes, every one of them, each filled with real music that goes on from the bars before; no other bar: the later bars come in another call.',
   added_already_in_score_never_add_again_do_the_rest_or_refuse:
     'These bars or this part are in the score: never add them again. An intro, an introduction, an ending or a conclusion is music, not empty bars: when the request asks for one, or for notes, music or a filled part, write it now: write_notes on those new bars, every staff except drums (they show rest in notes), with real notes, never rests only; or on that new part (read_notes of the bars to read when their notes are not in notes). A drum part just added stays silent until its hits are written: in this same reply, change_part_type to drums when it is not yet, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else refuse unsupported.',
   write_refused_write_real_notes_that_fit_each_bar:
@@ -349,6 +355,8 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'The editor can add a drum part, and its drum commands are now offered. When the request asks for drums, a drum beat, a groove or percussion: call add_part, then change_part_type with the new part (the last one) and type drums, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else give the same answer again.',
   drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked:
     'These commands are applied: the drum part they add has hits in one bar only. When the request asks for more bars than this one (a range, the whole piece, a beat that goes on), call repeat_measure with this part, measure that bar and count the number of bars after it to fill. When it asks for that bar only, give the same commands again.',
+  drum_part_added_silent_insert_drum_on_bars_asked:
+    'These commands are applied: the drum part they add (marked added) has no hit yet. When the request asks for drums that play (a beat, a rhythm, a groove, a style, bars or the whole piece), call insert_drum on this part for each hit of the first bar asked (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of bars after it to fill; never add_part or change_part_type again. When it asks for the part only, give the same commands again.',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
   new_bars_need_notes_on_every_staff_except_drums:

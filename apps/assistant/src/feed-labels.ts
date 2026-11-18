@@ -121,12 +121,14 @@ export const RETRY_REASONS: Record<ErrorCode, string> = {
   added_already_in_score_never_add_again_do_the_rest_or_refuse: 'la place était déjà créée',
   new_part_needs_pitched_notes_in_every_bar_not_rests: 'la nouvelle partie restait vide',
   notes_added_to_score_now_write_them: 'notes lues, reste à écrire',
+  notes_added_for_these_bars_only_write_them: 'notes lues par tranche, reste à écrire',
   write_refused_write_real_notes_that_fit_each_bar: 'écriture refusée',
   new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
   drum_part_takes_repeat_measure_or_insert_drum_never_write_notes: 'batterie écrite en notes',
   drum_part_can_be_added_or_answer_again: 'refus sans les outils de batterie',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them: 'batterie muette sur les mesures ajoutées',
   drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked: 'batterie frappée sur une seule mesure',
+  drum_part_added_silent_insert_drum_on_bars_asked: 'batterie ajoutée sans coup',
   new_track_not_added_send_add_track_then_write_notes: 'piste neuve jamais créée',
 };
 
