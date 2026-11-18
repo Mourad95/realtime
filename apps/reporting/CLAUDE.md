@@ -50,11 +50,11 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 - **Pas de rafale d'historique** : le premier passage avec le drapeau ouvert
   pose `feed_store_events_since` (`feed_checkpoint`, une seule fois) ; seuls les
   `store.event` dont `recordedAt >=` cette date sont lus, plus la garde 24 h.
-- **Format v57 jusqu'à la bascule du rapport (T3)** : `slack-report` lit ces
-  messages par regex. `apps/reporting/src/feed/feed-text.spec.ts` rejoue ses
-  règles sur chaque texte produit ; un changement de libellé qui casse le
-  rapport y échoue. Le webhook doit être celui de l'app Slack que le rapport
-  filtre (bot `galaxyApp`).
+- **Format v57, plus contraint depuis T3 (2026-10-20)** : le déclencheur de
+  `slack-report`, qui lisait ces messages par regex, est supprimé, et aucun
+  autre lecteur du canal n'est relevé (ADR-0037 § 3). Libellé et bot du
+  webhook sont libres ; `feed-text.spec.ts` rejoue encore les règles v57 et
+  se met à jour avec le format.
 - **E-mail en dernière ligne** : décision assumée. Lu dans `users` au moment
   de poster, jamais transporté dans le fait.
 - **Garde du sujet**, la même que le worker : compte absent → rien ; compte
