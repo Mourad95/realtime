@@ -162,6 +162,19 @@ const SIMPLIFY: readonly (readonly [string, string])[] = [
 const BEFORE_REASONING = guarded(BEFORE_SIMPLIFY, SIMPLIFY);
 
 /**
+ * La corde d'une note de tablature et l'élément du kit d'une note de batterie dans la notation (spec
+ * 2026-11-17-chopy-batterie-tablature, lots 1 et 2) : le front les écrit depuis le catalogue `73dd9d34`, les catalogues
+ * épinglés gardent leur texte. Miroir de front `bench/prompt.ts`.
+ */
+const NOTE_CODES: readonly (readonly [string, string])[] = [
+  [
+    '~ ties to the next note, fN is a finger)',
+    '~ ties to the next note, fN is a finger, sN the string of a tab note, 1 the highest; on a drums part a note is its kit piece, not a pitch: kick, snare, rim, hh, hho, hhp, ride, crash, tom, tom2, tom3, gmN a General MIDI percussion note, unknown a note the file does not name, then _accent, _ghost, _flam or _roll for its marks)',
+  ],
+];
+const CURRENT = guarded(BEFORE_REASONING, NOTE_CODES);
+
+/**
  * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.4) : réfléchir avant d'appeler, une phrase pour
  * l'utilisateur dans `params.message` de `clarify` et `refuse`, dans `tell` après des modifications (`said.ts`), annuler
  * et remercier, l'orthographe seule.
@@ -182,14 +195,14 @@ export const REASONING = [
   'Every parameter value is spelled exactly as the tool schema lists it: a figure is 32nd, 16th, 8th, quarter, half or whole, never eighth or sixteenth.',
 ];
 
-export const INSTRUCTIONS = [BEFORE_REASONING, ...REASONING].join('\n');
+export const INSTRUCTIONS = [CURRENT, ...REASONING].join('\n');
 
 /**
  * Les consignes sans l'Édition réfléchie, pour la relance après la place créée (`service.ts` `requestOf`) : sous les
  * consignes réfléchies, même sans réflexion, Haiku y écrivait `"figure":"eighth"` dans `insert_drum` (banc multi-tours
  * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
  */
-export const PLAIN_INSTRUCTIONS = BEFORE_REASONING;
+export const PLAIN_INSTRUCTIONS = CURRENT;
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
@@ -245,7 +258,7 @@ const WITHOUT_NOTE_TARGET = [
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
-  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING,
+  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': INSTRUCTIONS,
 };
 
 /**
@@ -296,8 +309,12 @@ export const instructionsFor = (catalogVersion: string, surface: Surface = 'scor
   return isPinned(catalogVersion) ? BY_VERSION[catalogVersion]! : INSTRUCTIONS;
 };
 
-/** L'Édition réfléchie (§2.3) suit les dernières consignes de sa surface : une version figée garde son appel forcé. */
-export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => (surface === 'roll' ? catalogVersion !== '27867157' : !isPinned(catalogVersion));
+/**
+ * L'Édition réfléchie (§2.3) suit les consignes servies : celles qui demandent de réfléchir (`THINK_FIRST`) la
+ * reçoivent, les autres gardent leur appel forcé. `73dd9d34`, figé à la livraison de `b0d9c181` avec les mêmes
+ * consignes, la garde ; `31ef51d7` et le roll `27867157`, d'avant elle, non.
+ */
+export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => instructionsFor(catalogVersion, surface).includes(THINK_FIRST);
 
 export const REQUEST_MAX = 300;
 export const HISTORY_MAX = 2;
@@ -336,6 +353,8 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'The editor can add a drum part, and its drum commands are now offered. When the request asks for drums, a drum beat, a groove or percussion: call add_part, then change_part_type with the new part (the last one) and type drums, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else give the same answer again.',
   drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked:
     'These commands are applied: the drum part they add has hits in one bar only. When the request asks for more bars than this one (a range, the whole piece, a beat that goes on), call repeat_measure with this part, measure that bar and count the number of bars after it to fill. When it asks for that bar only, give the same commands again.',
+  drum_part_added_silent_insert_drum_on_bars_asked:
+    'These commands are applied: the drum part they add (marked added) has no hit yet. When the request asks for drums that play (a beat, a rhythm, a groove, a style, bars or the whole piece), call insert_drum on this part for each hit of the first bar asked (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of bars after it to fill; never add_part or change_part_type again. When it asks for the part only, give the same commands again.',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
   new_bars_need_notes_on_every_staff_except_drums:

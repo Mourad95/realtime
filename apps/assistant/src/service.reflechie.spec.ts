@@ -6,7 +6,7 @@ import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
 
 /** L'Édition réfléchie et rédigée (spec 2026-11-15-chopy-edition-reflechie §2.2, §2.3), sur le dernier catalogue. */
-const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '73dd9d34', ...over });
+const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: 'b0d9c181', ...over });
 const asked = (message: unknown) => ({ name: 'clarify', input: { params: { missing: 'which_notes', [SAID]: message } } });
 const told = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
 const refused = (message: unknown) => ({ name: 'refuse', input: { params: { reason: 'unsupported', [SAID]: message } } });
@@ -23,7 +23,7 @@ describe('scoreEdit réfléchi', () => {
     expect(request.tools.at(-1)!.name).toBe(TELL);
   });
 
-  it.each(['added_already_in_score_never_add_again_do_the_rest_or_refuse', 'drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked'])('la relance %s part comme la variante D : sans réflexion ni phrase, en any, consignes sans l’Édition réfléchie', async (error) => {
+  it.each(['added_already_in_score_never_add_again_do_the_rest_or_refuse', 'drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked', 'drum_part_added_silent_insert_drum_on_bars_asked'])('la relance %s part comme la variante D : sans réflexion ni phrase, en any, consignes sans l’Édition réfléchie', async (error) => {
     const { all, complete } = deps();
     await scoreEdit(all, latest({ retry: { commands: [{ command: 'add_part', params: { name: 'Drums' } }], error } }), 'c');
     const request = complete.mock.calls[0]![0];
@@ -44,6 +44,15 @@ describe('scoreEdit réfléchi', () => {
     expect(request.effort).toBeUndefined();
     expect(request.tools.some(({ input_schema }) => input_schema.properties?.params?.properties?.[SAID])).toBe(false);
     expect(request.tools.some(({ name }) => name === TELL)).toBe(false);
+  });
+
+  it('73dd9d34, figé à la livraison de b0d9c181 avec les mêmes consignes, garde la réflexion et la phrase', async () => {
+    const { all, complete } = deps();
+    await scoreEdit(all, body({ catalogVersion: '73dd9d34' }), 'c');
+    const request = complete.mock.calls[0]![0];
+    expect(request).toMatchObject({ reasoning: true, effort: 'low', instructions: INSTRUCTIONS });
+    expect(request.forcedTool).toBeUndefined();
+    expect(request.tools.at(-1)!.name).toBe(TELL);
   });
 
   it('des commandes et tell : la phrase part avec elles, au journal dans say, answer gardant les commandes (§2.2 bis)', async () => {
