@@ -3,7 +3,8 @@ import { costUsd, ProviderError, type Completion, type ModelRequest } from '../a
 import { CANARY } from '../analysis/prompt';
 import { guardCode, guardFault, maskCanary } from '../analysis/guard';
 import { ANSWER_MAX, type JournalEntry } from '../journal';
-import { spend, type ServiceDeps } from '../pipeline';
+import { isEmptyNote, type Need, type NoteWrite, type NotesDigest } from '../notes';
+import { spend, traced, type ServiceDeps } from '../pipeline';
 import { codedSayFault, sayCode } from '../say';
 import type { Plan } from '../store';
 import type { ConversionDigest, GuideAccount } from '../identity';
@@ -68,8 +69,15 @@ const replySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('human') }).strict(),
   z.object({ kind: z.literal('out_of_scope') }).strict(),
 ]);
-const outputSchema = z.object({ reply: replySchema }).strict();
+/** Le besoin dit : un besoin illisible se perd, jamais la réponse qu'il accompagne. */
+const needSchema = z
+  .object({ instrument_app: z.enum([...ROUTE_APPS, 'unknown']), content: qualification(ASK_VOCAB.content), format: qualification(ASK_VOCAB.format) })
+  .strict()
+  .optional()
+  .catch(undefined);
+const outputSchema = z.object({ reply: replySchema, need: needSchema }).strict();
 type Output = z.infer<typeof replySchema>;
+type RawNeed = z.infer<typeof needSchema> | undefined;
 
 /** Le rang des offres : une offre au rang du forfait courant, ou en dessous, ne se propose pas. Un compte PianoGo seul n'a aucun forfait de conversion. */
 const RANK: Record<Plan | Offer | 'pianogo', number> = { none: 0, free: 0, pianogo: 0, solo: 1, galaxy: 2, universe: 3 };
@@ -109,8 +117,8 @@ export function guideRequest(turn: GuideTurn, thinking: GuideThinking = 'off'): 
 }
 
 type Fields = Pick<JournalEntry, 'result'> & Partial<Pick<JournalEntry, 'code' | 'answer'>>;
-/** `refuse` : le guide dit hors sujet (une infraction, comme l'aiguilleur). */
-export type Judged = { reply: GuideReply | 'refuse' | null; fields: Fields };
+/** `refuse` : le guide dit hors sujet (une infraction, comme l'aiguilleur). `need` : le besoin dit, validé, pour le carnet. */
+export type Judged = { reply: GuideReply | 'refuse' | null; fields: Fields; need?: Need };
 
 /** Ce que le jugement sait du tour : le forfait des offres, l'app courante, les formes servies, les réponses, le compte. */
 export interface JudgeContext {
@@ -124,11 +132,11 @@ export interface JudgeContext {
 
 const clipped = (text: string) => maskCanary(text, CANARY).slice(0, ANSWER_MAX);
 
-function read(text: string | undefined): Output | null {
+function read(text: string | undefined): { reply: Output; need?: RawNeed } | null {
   if (text === undefined) return null;
   try {
     const parsed = outputSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data.reply : null;
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -195,14 +203,61 @@ function cancelOf(context: JudgeContext): Judged {
 const lastIdOf = ({ lastConversion }: JudgeContext): string | undefined => (lastConversion && lastConversion !== 'unknown' ? lastConversion.id : undefined);
 const lastIdField = (context: JudgeContext) => (lastIdOf(context) ? { lastConversionId: lastIdOf(context) } : {});
 
+const known = (value: string | undefined): string | undefined => (value && value !== 'unknown' ? value : undefined);
+const firstKnown = (...values: (string | undefined)[]) => values.map(known).find((value) => value !== undefined);
+
+/**
+ * Le besoin à garder : ce que le modèle a relevé, sous ce que la route qualifie, sous les réponses données (`answers`), qui
+ * l'emportent. Des valeurs fermées seulement ; `undefined` quand rien n'est dit.
+ */
+export function needOf(raw: RawNeed, output: Output, answers: Answers = {}): Need | undefined {
+  const said: Partial<NonNullable<RawNeed>> = raw ?? {};
+  const routed: { content?: string; format?: string } = output.kind === 'route' ? output : {};
+  const entries = Object.entries({
+    app: known(said.instrument_app),
+    content: firstKnown(answers.content, routed.content, said.content),
+    format: firstKnown(answers.format, routed.format, said.format),
+  }).filter(([, value]) => value !== undefined);
+  return entries.length ? (Object.fromEntries(entries) as Need) : undefined;
+}
+
 /** La réponse jugée : ce qui part au front, et ce qu'en garde le journal (canari masqué, même illisible). */
 export function judgeGuide(completion: Completion, context: JudgeContext): Judged {
   if (completion.refusal !== undefined) return { reply: null, fields: { result: 'refusal', code: completion.refusal ?? 'none' } };
-  const output = read(completion.text);
-  if (!output) return { reply: null, fields: { result: 'invalid', ...(completion.text ? { answer: clipped(completion.text) } : {}) } };
+  const parsed = read(completion.text);
+  if (!parsed) return { reply: null, fields: { result: 'invalid', ...(completion.text ? { answer: clipped(completion.text) } : {}) } };
+  const output = parsed.reply;
   if (output.kind === 'out_of_scope') return { reply: 'refuse', fields: { result: 'refuse', code: 'out_of_scope' } };
   if (context.forms === false && output.kind !== 'say') return invalid('form_not_served');
-  return judgeForm(output, context);
+  const judged = judgeForm(output, context);
+  const need = judged.reply ? needOf(parsed.need, output, context.answers) : undefined;
+  return need ? { ...judged, need } : judged;
+}
+
+/**
+ * Ce que le tour apporte au carnet : le besoin qui diffère du carnet lu, la route suivie, l'offre proposée. Un besoin que le
+ * modèle ne fait que répéter n'est pas réécrit.
+ */
+export function noteOf(reply: GuideReply, need: Need = {}, notes?: NotesDigest | null): NoteWrite {
+  const fresh = Object.fromEntries(Object.entries(need).filter(([key, value]) => notes?.need[key as keyof Need] !== value)) as Need;
+  const { route } = reply.kind === 'route' ? reply : { route: undefined };
+  return {
+    need: fresh,
+    ...(route ? { route: { app: route.app, mode: route.mode, ...(route.difficulty ? { difficulty: route.difficulty } : {}) } } : {}),
+    ...(reply.kind === 'say' && reply.offer !== 'none' ? { offer: reply.offer } : {}),
+  };
+}
+
+/**
+ * Le carnet après le tour, en parallèle du journal : il ne retient que ce qui part au front. Un tour sans rien de neuf
+ * repousse l'expiration d'un carnet existant et n'en crée pas ; une écriture en échec n'empêche pas la réponse.
+ */
+type Noted = Pick<Judged, 'reply' | 'need'> & { userId: string; notes?: NotesDigest | null; at: Date };
+async function noted(deps: ServiceDeps, { userId, reply, need, notes, at }: Noted): Promise<void> {
+  if (!reply || reply === 'refuse') return;
+  const write = noteOf(reply, need, notes);
+  if (isEmptyNote(write) && !notes) return;
+  await traced(deps, 'carnet non écrit', userId, deps.notes.record(userId, write, at));
 }
 
 /** Une forme servie : le hors-sujet est déjà jugé par `judgeGuide`. */
@@ -239,9 +294,12 @@ export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan },
   }
   const account = turn.account;
   const offerPlan = account && account !== 'unknown' ? account.plan : turn.plan;
-  const { reply, fields } = judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
+  const { reply, fields, need } = judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
   const cost = costUsd(deps.modelName, completion.usage);
-  await deps.journal.record({ ...entry, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) });
+  await Promise.all([
+    deps.journal.record({ ...entry, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) }),
+    noted(deps, { userId: base.userId, reply, need, notes: turn.notes, at: entry.at }),
+  ]);
   await spend(deps, cost, entry.at);
   return reply;
 }
