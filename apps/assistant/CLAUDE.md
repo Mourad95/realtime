@@ -299,7 +299,8 @@ Sur le même webhook, l'alerte de volume (`src/volume-watch.ts`, `VolumeLifecycl
 wiki assistant README, « Profil du cache en prod »), un message unique demande de refaire
 le classement des écritures en cache. Unique toutes instances confondues : le marqueur
 `volume-alert-7700` se pose dans `assistant_meta` par `insertOne` avant l'envoi ; un envoi
-`not_sent` le retire (le passage suivant réessaie), `unknown` et `rejected` le gardent.
+`not_sent` le retire (le passage suivant réessaie) ; `unknown`, `rejected` et un envoi qui lève le gardent, et la
+trace `volume` nomme alors le document à supprimer.
 Supprimer ce document réarme l'alerte (écriture en prod : accord humain).
 Le plafond `ASSISTANT_MONTHLY_BUDGET_USD` reste unique : avec deux organisations, le
 porter à la somme des crédits. Le modèle est

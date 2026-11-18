@@ -1,7 +1,7 @@
 import type { Db } from 'mongodb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostOutcome } from './slack/slack-webhook';
-import { scheduleVolumeWatch, VOLUME_EVERY_MS, VOLUME_TURNS_PER_WEEK, VolumeWatch, volumeMessage, type VolumeAlert } from './volume-watch';
+import { markerOf, scheduleVolumeWatch, VOLUME_EVERY_MS, VOLUME_TURNS_PER_WEEK, VolumeWatch, volumeMessage, type VolumeAlert, type VolumePost } from './volume-watch';
 
 type Doc = Record<string, unknown> & { _id?: unknown };
 
@@ -57,7 +57,7 @@ describe('VolumeWatch', () => {
     memory.turns(5, DAY_MS);
     const post = postOf();
     const watch = new VolumeWatch(memory.db, post, 5);
-    expect(await watch.run(NOW)).toEqual({ turns: 5, outcome: SENT });
+    expect(await watch.run(NOW)).toEqual({ turns: 5, outcome: SENT, marker: 'volume-alert-5' });
     expect(post).toHaveBeenCalledWith(volumeMessage(5, 5));
     expect(memory.meta).toEqual([{ _id: 'volume-alert-5', at: NOW, turns: 5 }]);
     memory.turns(20, 0);
@@ -80,10 +80,10 @@ describe('VolumeWatch', () => {
     const notSent: PostOutcome = { kind: 'not_sent', detail: 'HTTP 404 no_service' };
     const post = postOf(notSent);
     const watch = new VolumeWatch(memory.db, post, 5);
-    expect(await watch.run(NOW)).toEqual({ turns: 5, outcome: notSent });
+    expect(await watch.run(NOW)).toEqual({ turns: 5, outcome: notSent, marker: 'volume-alert-5' });
     expect(memory.meta).toEqual([]);
     post.mockResolvedValueOnce(SENT);
-    expect(await watch.run(NOW)).toEqual({ turns: 5, outcome: SENT });
+    expect(await watch.run(NOW)).toEqual({ turns: 5, outcome: SENT, marker: 'volume-alert-5' });
     expect(memory.meta).toHaveLength(1);
   });
 
@@ -91,19 +91,23 @@ describe('VolumeWatch', () => {
     for (const outcome of [{ kind: 'unknown', detail: 'timeout' }, { kind: 'rejected', detail: 'HTTP 400 invalid_payload' }] as PostOutcome[]) {
       const memory = memoryDb();
       memory.turns(5, DAY_MS);
-      expect(await new VolumeWatch(memory.db, postOf(outcome), 5).run(NOW)).toEqual({ turns: 5, outcome });
+      expect(await new VolumeWatch(memory.db, postOf(outcome), 5).run(NOW)).toEqual({ turns: 5, outcome, marker: 'volume-alert-5' });
       expect(memory.meta).toHaveLength(1);
     }
   });
 
-  it('un envoi qui lève garde le marqueur, comme un envoi peut-être parti, et remonte la panne', async () => {
-    const memory = memoryDb();
-    memory.turns(5, DAY_MS);
-    const post = vi.fn<(text: string) => Promise<PostOutcome>>(async () => Promise.reject(new Error('boom')));
-    await expect(new VolumeWatch(memory.db, post, 5).run(NOW)).rejects.toThrow(
-      "envoi peut-être parti, marqueur gardé, supprimer `volume-alert-5` de `assistant_meta` pour réarmer s'il n'est pas arrivé : boom",
-    );
-    expect(memory.meta).toHaveLength(1);
+  it('un envoi qui lève, rejet ou levée synchrone, garde le marqueur et remonte la panne avec sa cause', async () => {
+    const boom = new Error('boom');
+    const posts: VolumePost[] = [async () => Promise.reject(boom), () => { throw boom; }];
+    for (const post of posts) {
+      const memory = memoryDb();
+      memory.turns(5, DAY_MS);
+      const error = await new VolumeWatch(memory.db, post, 5).run(NOW).catch((caught: unknown) => caught as Error);
+      expect(error).toBeInstanceOf(Error);
+      expect(error?.message).toBe("envoi peut-être parti, marqueur gardé, supprimer `volume-alert-5` de `assistant_meta` pour réarmer s'il n'est pas arrivé : boom");
+      expect(error?.cause).toBe(boom);
+      expect(memory.meta).toHaveLength(1);
+    }
   });
 
   it('rien n’est parti et le marqueur ne se retire pas : la panne nomme le document à supprimer pour réarmer', async () => {
@@ -139,6 +143,7 @@ describe('VolumeWatch', () => {
     expect(text).toContain('7812 tours sur les 7 derniers jours');
     expect(text).toContain('seuil de 7700');
     expect(text).toContain('`volume-alert-7700` de `assistant_meta`');
+    expect(markerOf(VOLUME_TURNS_PER_WEEK)).toBe('volume-alert-7700');
     const memory = memoryDb();
     memory.turns(7_699, DAY_MS);
     expect(await new VolumeWatch(memory.db, postOf()).run(NOW)).toBeNull();
@@ -150,25 +155,31 @@ describe('scheduleVolumeWatch', () => {
 
   it('surveille au démarrage puis toutes les six heures ; trace l’envoi, l’échec et la panne sans arrêter la suite', async () => {
     vi.useFakeTimers({ now: NOW });
-    const run = vi.fn<(now: Date) => Promise<VolumeAlert | null>>(async () => ({ turns: 7_800, outcome: SENT }));
+    const marker = 'volume-alert-7700';
+    const run = vi.fn<(now: Date) => Promise<VolumeAlert | null>>(async () => ({ turns: 7_800, outcome: SENT, marker }));
     const logger = { log: vi.fn<(text: string) => void>(), error: vi.fn<(text: string) => void>() };
     const stop = scheduleVolumeWatch({ run }, logger);
     await vi.advanceTimersByTimeAsync(0);
     expect(run).toHaveBeenCalledWith(NOW);
     expect(logger.log).toHaveBeenCalledWith('alerte de volume postée : 7800 tours sur 7 jours');
-    run.mockResolvedValueOnce({ turns: 7_800, outcome: { kind: 'not_sent', detail: 'HTTP 404 no_service' } });
+    run.mockResolvedValueOnce({ turns: 7_800, outcome: { kind: 'not_sent', detail: 'HTTP 404 no_service' }, marker });
     await vi.advanceTimersByTimeAsync(VOLUME_EVERY_MS);
-    expect(logger.error).toHaveBeenCalledWith('alerte de volume non postée : not_sent HTTP 404 no_service');
+    expect(logger.error).toHaveBeenCalledWith('alerte de volume non postée, réessai au passage suivant : not_sent HTTP 404 no_service');
+    run.mockResolvedValueOnce({ turns: 7_800, outcome: { kind: 'unknown', detail: 'HTTP 502' }, marker });
+    await vi.advanceTimersByTimeAsync(VOLUME_EVERY_MS);
+    expect(logger.error).toHaveBeenCalledWith(
+      "alerte de volume peut-être non postée, marqueur gardé, supprimer `volume-alert-7700` de `assistant_meta` pour réarmer si elle n'est pas arrivée : unknown HTTP 502",
+    );
     run.mockRejectedValueOnce(new Error('mongo'));
     await vi.advanceTimersByTimeAsync(VOLUME_EVERY_MS);
     expect(logger.error).toHaveBeenCalledWith('surveillance du volume : mongo');
     run.mockResolvedValueOnce(null);
     await vi.advanceTimersByTimeAsync(VOLUME_EVERY_MS);
-    expect(run).toHaveBeenCalledTimes(4);
+    expect(run).toHaveBeenCalledTimes(5);
     expect(logger.log).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledTimes(2);
+    expect(logger.error).toHaveBeenCalledTimes(3);
     await stop();
     await vi.advanceTimersByTimeAsync(VOLUME_EVERY_MS);
-    expect(run).toHaveBeenCalledTimes(4);
+    expect(run).toHaveBeenCalledTimes(5);
   });
 });

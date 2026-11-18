@@ -193,7 +193,7 @@ describe('câblage', () => {
     vi.stubGlobal('fetch', fetchMock);
     try {
       const feed = { feedWebhook: 'https://hooks.slack.test/fil' };
-      expect(await createVolumeWatch({ ...CONFIG_VALUE, ...feed }, client)?.run(new Date())).toEqual({ turns: 7_700, outcome: { kind: 'sent' } });
+      expect(await createVolumeWatch({ ...CONFIG_VALUE, ...feed }, client)?.run(new Date())).toEqual({ turns: 7_700, outcome: { kind: 'sent' }, marker: 'volume-alert-7700' });
       await createVolumeWatch({ ...CONFIG_VALUE, ...feed, envTag: 'PROD' }, client)?.run(new Date());
       expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant', 'db_assistant']);
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([feed.feedWebhook, feed.feedWebhook]);
