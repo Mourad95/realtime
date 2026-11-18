@@ -37,6 +37,7 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
     reserve: vi.fn<ServiceDeps['store']['reserve']>(async () => ({ ...QUOTA, used: 4 })),
     releaseSlot: vi.fn<ServiceDeps['store']['releaseSlot']>(async () => undefined),
     claimRetry: vi.fn<ServiceDeps['store']['claimRetry']>(async () => false),
+    retained: vi.fn<ServiceDeps['store']['retained']>(async () => false),
     releaseRetry: vi.fn<ServiceDeps['store']['releaseRetry']>(async () => undefined),
     remember: vi.fn<ServiceDeps['store']['remember']>(async () => false),
     settle: vi.fn<ServiceDeps['store']['settle']>(async () => ({ ...QUOTA, used: 4 })),

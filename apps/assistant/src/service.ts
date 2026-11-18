@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, type Completion, type ModelRequest, type Usage } from './anthropic';
+import { costUsd, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, remainingMs, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
@@ -7,7 +7,7 @@ import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type 
 import { speakerOf, type Identity } from './identity';
 import { aloneErrors, judge, type Judged } from './judge';
 import { memorySchema } from './memory-schema';
-import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX } from './prompt';
+import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX, SLICED } from './prompt';
 import { TELL, TELL_TOOL, unsaid, withSaid } from './said';
 import { EDIT_SAY_MAX, editSayFault, sayCode } from './say';
 import { ANSWER_MAX, answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
@@ -91,7 +91,8 @@ export type EditBody = ({ surface: 'score' } & ScoreEditBody) | ({ surface: 'rol
 function bodyOf(raw: unknown, surface: Surface): EditBody | null {
   if (surface === 'roll') {
     const roll = rollBodySchema.safeParse(raw);
-    return roll.success ? { surface, ...roll.data } : null;
+    // Le roll n'écrit pas par tranches : ce code n'y vient d'aucun parcours, il se refuse comme un corps invalide.
+    return roll.success && roll.data.retry?.error !== SLICED ? { surface, ...roll.data } : null;
   }
   const score = bodySchema.safeParse(raw);
   return score.success ? { surface, ...score.data } : null;
@@ -188,7 +189,7 @@ function parse(raw: unknown): Failure | { body: Sent } {
 /** Le front a joint les notes demandées par `read_notes` : relire ne servirait à rien, reste à écrire. */
 const NOTES_READ: ErrorCode = 'notes_added_to_score_now_write_them';
 /** Sa correction, notes toujours là : relire tournerait en rond, seule une écriture peut répondre. */
-const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
+const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, SLICED, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
 
 /**
  * Le roll a reçu un `write_notes` identique aux notes en place (« Compose la suite… » recopiée, préprod 2026-11-10,
@@ -337,7 +338,7 @@ const requestsOf = (...turns: Completion[]): Pick<Completed, 'requests' | 'fallb
 
 /**
  * Un refus ou une question joint à des éditions repart une fois au modèle (`aloneErrors`), dans le temps qui reste
- * avant `DEADLINE_MS` et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
+ * avant la fin du délai de la demande (`remainingMs`) et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
  * tour reste la réponse : le juge le tient pour invalide, comme sans rejeu, et le journal garde l'échec.
  */
 async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'notAlone' | 'notAloneError' | 'firstOutOfScope' | 'requests' | 'fallbackRequests'> & { result: Completion }> {
@@ -345,7 +346,7 @@ async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion
   const once = requestsOf(first);
   if (!results) return { result: first, ...once };
   const firstOutOfScope = outOfScope(judge({ ...first, calls: first.calls.filter(({ name }) => name === 'refuse') }, request.tools).reply);
-  const budgetMs = DEADLINE_MS - (deps.clock() - start);
+  const budgetMs = remainingMs(request, start, deps.clock());
   if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, ...once };
   try {
     const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
@@ -372,7 +373,7 @@ const surfaced = (body: Sent) =>
 async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number): Promise<{ first: Completion; extra: Completion[] }> {
   const first = await deps.model.complete(request);
   if (!request.reasoning || first.calls.some(({ name }) => name !== TELL) || first.refusal !== undefined) return { first, extra: [] };
-  const budgetMs = DEADLINE_MS - (deps.clock() - start);
+  const budgetMs = remainingMs(request, start, deps.clock());
   if (budgetMs < MIN_ATTEMPT_MS) return { first, extra: [] };
   try {
     const tools = request.tools.filter(({ name }) => name !== TELL);
@@ -381,6 +382,13 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
     if (error instanceof ProviderError) return { first, extra: [] };
     throw error;
   }
+}
+
+/** Les relances de la partition qui partent sans réflexion ; seule celle d'une tranche force `write_notes`. */
+function plainRetryOf(body: Sent): { forcedTool?: string } | undefined {
+  if (!body.retry || body.surface === 'roll') return undefined;
+  if (body.retry.error === SLICED) return { forcedTool: 'write_notes' };
+  return PLAIN_RETRIES.has(body.retry.error) ? {} : undefined;
 }
 
 /**
@@ -392,12 +400,18 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
  * en D). La phrase de la première réponse reste : le front la garde à la relance (`chopyRun.ts` `withTheRest`). De même
  * pour la recopie d'une batterie frappée sur une seule mesure (`DRUM_ONE_BAR`, front `drumsProlonged`) et pour les coups
  * d'une batterie ajoutée sans aucun (`DRUM_SILENT`, front `drumsStruck`).
+ * La relance d'une tranche (`SLICED`, front `chopySlices.ts`) part elle aussi sans réflexion, mais `write_notes`
+ * forcé : sous la réflexion, `choiceOf` (`anthropic.ts`) laisse `auto` et ignore l'outil forcé ; le modèle, qui ne voit
+ * que les mesures de la tranche alors que la demande en vise davantage, relisait la suite ou posait une question
+ * (recette préprod du 2026-11-18 : 0 tranche écrite sur 3, `clarify` ou `read_notes` à chaque fois).
  */
 function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: string): ModelRequest {
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
-  if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, tools: catalog.tools, forcedTool: forcedToolOf(body) };
-  if (body.retry && PLAIN_RETRIES.has(body.retry.error) && body.surface !== 'roll') return { ...base, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
-  return { ...base, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
+  const budget = body.surface !== 'roll' && body.retry && WRITE_ONLY.has(body.retry.error) ? { budgetMs: WRITE_DEADLINE_MS } : {};
+  if (!reasonsFor(body.catalogVersion)) return { ...base, ...budget, tools: catalog.tools, forcedTool: forcedToolOf(body) };
+  const plain = plainRetryOf(body);
+  if (plain) return { ...base, ...budget, ...plain, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
+  return { ...base, ...budget, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
 type Alone = Awaited<ReturnType<typeof alone>>;

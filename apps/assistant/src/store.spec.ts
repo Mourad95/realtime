@@ -1,13 +1,6 @@
-import type { Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { memoryCollection } from '../test/memory-collection';
-import { AssistantStore, BLOCK_MS, DAY_MAX, HOUR_MAX, OFFENSE_MAX, MONTHLY, periodEnd, TURN_TTL_MS } from './store';
-
-function setup() {
-  const collections = { assistant_quota: memoryCollection(), assistant_budget: memoryCollection() };
-  const db = { collection: (name: keyof typeof collections) => collections[name] } as unknown as Db;
-  return { store: new AssistantStore(db), ...collections };
-}
+import { storeSetup as setup } from '../test/store-setup';
+import { BLOCK_MS, DAY_MAX, HOUR_MAX, OFFENSE_MAX, MONTHLY, periodEnd, TURN_TTL_MS } from './store';
 
 const NOW = new Date('2026-11-05T10:15:00Z');
 const at = (iso: string) => new Date(iso);
@@ -109,27 +102,47 @@ describe('AssistantStore', () => {
     expect(await store.quota('u', 'free', null, NOW)).toMatchObject({ used: 0 });
   });
 
-  it('les nouveaux essais d’une demande comptée se prennent trois fois (place créée, lecture, correction), avec le même texte, et se rendent', async () => {
+  it('les nouveaux essais d’une demande comptée se prennent neuf fois (place créée, quatre tranches, une correction par tranche), avec le même texte, et se rendent', async () => {
     const { store, assistant_quota } = setup();
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.remember(U, turn('r1'), NOW);
     expect(assistant_quota.docs.get('u:r:r1')!.expiresAt).toEqual(at('2026-11-06T10:15:00Z'));
     expect(await store.claimRetry('u', turn('r1', 'autre chose'))).toBe(false);
-    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
-    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
-    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    for (let i = 0; i < 9; i += 1) expect(await store.claimRetry('u', turn('r1'))).toBe(true);
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
     await store.releaseRetry('u', 'r1');
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+  });
+
+  it('des relances concurrentes ne prennent pas plus de 9 essais', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    const claimed = await Promise.all(Array.from({ length: 12 }, () => store.claimRetry('u', turn('r1'))));
+    expect(claimed.filter(Boolean)).toHaveLength(9);
+    expect(assistant_quota.docs.get('u:r:r1')).toMatchObject({ count: 1, retries: 9 });
+  });
+
+  it('seule la demande retenue sous ce texte désigne la relance de trop ; un essai rendu entre-temps ne la fait pas compter', async () => {
+    const { store } = setup();
+    expect(await store.retained('u', turn('r1'))).toBe(false);
+    await store.remember(U, turn('r1'), NOW);
+    for (let i = 0; i < 9; i += 1) expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
+    await store.releaseRetry('u', 'r1');
+    expect(await store.retained('u', turn('r1'))).toBe(true);
+    expect(await store.retained('u', turn('r1', 'autre chose'))).toBe(false);
+    await store.remember(U, turn('r2'), NOW);
+    await store.remember(U, turn('r2'), NOW);
+    expect(await store.retained('u', turn('r2'))).toBe(false);
+    await store.settle(U, 'r1', NOW);
+    expect(await store.retained('u', turn('r1'))).toBe(false);
   });
 
   it('une demande retenue avant le compteur de nouveaux essais garde ses nouveaux essais', async () => {
     const { store, assistant_quota } = setup();
     await store.remember(U, turn('r1'), NOW);
     delete assistant_quota.docs.get('u:r:r1')!.retries;
-    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
-    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
-    expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    for (let i = 0; i < 9; i += 1) expect(await store.claimRetry('u', turn('r1'))).toBe(true);
     expect(await store.claimRetry('u', turn('r1'))).toBe(false);
   });
 
