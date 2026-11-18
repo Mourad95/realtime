@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, reasonsFor, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, reasonsFor, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -26,6 +26,44 @@ describe('composeTurn', () => {
         `<request>\n${'y'.repeat(300)}\n</request>`,
       ].join('\n'),
     );
+  });
+
+  describe('la relance d\'une tranche nomme ses mesures', () => {
+    const SLICED = 'notes_added_for_these_bars_only_write_them' as const;
+    const read = (params: Record<string, unknown>) => ({ command: 'read_notes', params });
+    const hintOf = (params: Record<string, unknown>) => composeTurn({ context: 'c', history: [], request: 'y', retry: { commands: [read(params)], error: SLICED } }).split(`=> ${SLICED}\n`)[1]?.split('\n</retry>')[0];
+
+    it('la consigne rejouée le 2026-11-18 (8 tranches sur 8), mot pour mot', () => {
+      expect(hintOf({ parts: [1], fromMeasure: 25, toMeasure: 48 })).toBe(
+        'These commands are applied and bars 25 to 48 are in notes: never send them again. The request is written in several calls and this call writes bars 25 to 48; the bars after 48 come in another call. The bars before 25 are already written. Write now: for each staff of the part except drums, one write_notes whose measures are all 24 bars 25, 26, … up to 48, without stopping before bar 48, each filled with real music that goes on from the bar before; never a bar before 25 or after 48.',
+      );
+      expect(hintOf({ parts: [1], fromMeasure: 1, toMeasure: 24 })).toBe(
+        'These commands are applied and bars 1 to 24 are in notes: never send them again. The request is written in several calls and this call writes bars 1 to 24; the bars after 24 come in another call. Write now: for each staff of the part except drums, one write_notes whose measures are all 24 bars 1, 2, … up to 24, without stopping before bar 24, each filled with real music that goes on from the bar before; never a bar before 1 or after 24.',
+      );
+    });
+
+    it('une ou deux mesures, plusieurs parties : la phrase suit', () => {
+      expect(sliceHint(7, 7, 1)).toContain('bar 7 is in notes');
+      expect(sliceHint(7, 7, 1)).toContain('whose measures are bar 7 only, each');
+      expect(sliceHint(7, 8, 1)).toContain('whose measures are both bars 7 and 8, without stopping before bar 8');
+      expect(sliceHint(1, 24, 2)).toContain('for each staff of the parts read except drums');
+      expect(hintOf({ fromMeasure: 1, toMeasure: 24 })).toContain('for each staff the request writes, except drums');
+    });
+
+    it('un ajout de partie n\'écrit que la partie ajoutée, pas celles lues pour l\'harmonie (revue PR 2865, tour 2)', () => {
+      const commands = [{ command: 'add_part' }, read({ parts: [1], fromMeasure: 1, toMeasure: 24 })];
+      const turn = composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: SLICED } });
+      expect(turn).toContain('Write now: for each staff of the new part, one write_notes');
+      expect(turn).not.toContain('for each staff of the part except drums');
+    });
+
+    it('sans bornes lisibles, la consigne générique reste ; le roll garde les siennes', () => {
+      for (const params of [{}, { fromMeasure: 5 }, { fromMeasure: 9, toMeasure: 4 }, { fromMeasure: '1', toMeasure: 24 }, { fromMeasure: 0, toMeasure: 3 }]) {
+        expect(hintOf(params)).toBe(RETRY_HINTS[SLICED]);
+      }
+      const roll = composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', retry: { commands: [read({ fromMeasure: 1, toMeasure: 4 })], error: SLICED } });
+      expect(roll).not.toContain('this call writes');
+    });
   });
 
   it('une relance « notes lues » ou « place faite » porte sa consigne dans <retry>, hors des consignes fixes', () => {
