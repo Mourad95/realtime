@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Completion } from '../anthropic';
 import { deps, NOW, usage } from '../../test/service-deps';
 import { guideInstructions, guideTurnText } from './guide-prompt';
@@ -89,6 +89,31 @@ describe('guide appelé, avec carnet', () => {
     complete.mockResolvedValue(output({ ...SAY, offer: 'galaxy' }, NEED));
     await guide(all, { plan: 'free', request: 'x', notes: { need: { app: 'guitarconvert' } } }, base);
     expect(notes.record).toHaveBeenCalledWith('u1', { need: { content: 'band', format: 'guitarpro' }, offer: 'galaxy' }, NOW);
+  });
+
+  it('rien de neuf : le carnet existant est seulement prolongé ; sans carnet, aucune écriture', async () => {
+    const { all, notes, complete } = deps();
+    complete.mockResolvedValue(output(SAY, NEED));
+    await guide(all, { plan: 'free', request: 'x', notes: { need: { app: 'guitarconvert', content: 'band', format: 'guitarpro' } } }, base);
+    expect(notes.record).toHaveBeenCalledWith('u1', { need: {} }, NOW);
+    notes.record.mockClear();
+    complete.mockResolvedValue(output(SAY));
+    await guide(all, { plan: 'free', request: 'x' }, base);
+    expect(notes.record).not.toHaveBeenCalled();
+  });
+
+  it('le carnet s’écrit en parallèle du journal, pas après lui', async () => {
+    const { all, notes, complete } = deps();
+    const order: string[] = [];
+    let finish = () => {};
+    vi.mocked(all.journal.record).mockImplementation(() => new Promise<void>((resolve) => { finish = () => { order.push('journal'); resolve(); }; }));
+    notes.record.mockImplementation(async () => { order.push('carnet'); });
+    complete.mockResolvedValue(output(SAY, NEED));
+    const turn = guide(all, { plan: 'free', request: 'x' }, base);
+    await vi.waitFor(() => expect(order).toEqual(['carnet']));
+    finish();
+    await turn;
+    expect(order).toEqual(['carnet', 'journal']);
   });
 
   it('hors sujet ou sortie illisible : rien au carnet', async () => {

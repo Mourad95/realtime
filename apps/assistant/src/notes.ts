@@ -72,7 +72,7 @@ export function digestOf(notes: Notes | null, now: Date): NotesDigest | null {
   return Object.keys(digest.need).length || digest.lastRoute || digest.lastOffer ? digest : null;
 }
 
-const isEmpty = ({ need, route, offer }: NoteWrite) => !route && !offer && Object.keys(need).length === 0;
+export const isEmptyNote = ({ need, route, offer }: NoteWrite) => !route && !offer && Object.keys(need).length === 0;
 
 /** Le besoin en champs pointés : une valeur dite remplace la précédente, une valeur tue garde celle du carnet. */
 const needFields = (need: Need) => Object.fromEntries(Object.entries(need).map(([key, value]) => [`need.${key}`, value]));
@@ -94,9 +94,15 @@ export class AssistantNotes {
     return this.notes.findOne({ _id: userId, updatedAt: { $gt: since } }, { projection: { _id: 0 } });
   }
 
-  /** Un tour sans rien de neuf n'écrit pas : seule une écriture repousse l'expiration. */
+  /**
+   * Un tour sans rien de neuf ne crée pas de carnet, mais repousse l'expiration de celui qui existe : comme une conversation,
+   * le carnet vit 30 jours après la dernière visite, pas après la dernière nouveauté.
+   */
   async record(userId: string, write: NoteWrite, now: Date): Promise<void> {
-    if (isEmpty(write)) return;
+    if (isEmptyNote(write)) {
+      await this.notes.updateOne({ _id: userId }, { $set: { updatedAt: now } });
+      return;
+    }
     const $set = {
       ...needFields(write.need),
       ...(write.route ? { lastRoute: { ...write.route, at: now } } : {}),

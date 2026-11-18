@@ -53,10 +53,10 @@ describe('AssistantNotes', () => {
     );
   });
 
-  it('un tour sans rien de neuf n’écrit pas : l’expiration n’est pas repoussée', async () => {
+  it('un tour sans rien de neuf repousse l’expiration d’un carnet existant, sans en créer', async () => {
     const { notes, collection } = setup();
     await notes.record('u1', { need: {} }, NOW);
-    expect(collection.updateOne).not.toHaveBeenCalled();
+    expect(collection.updateOne).toHaveBeenCalledWith({ _id: 'u1' }, { $set: { updatedAt: NOW } });
   });
 
   it('la purge retire le document du compte et rend le nombre supprimé', async () => {

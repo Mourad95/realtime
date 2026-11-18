@@ -3,7 +3,7 @@ import { costUsd, ProviderError, type Completion, type ModelRequest } from '../a
 import { CANARY } from '../analysis/prompt';
 import { guardCode, guardFault, maskCanary } from '../analysis/guard';
 import { ANSWER_MAX, type JournalEntry } from '../journal';
-import type { Need, NoteWrite, NotesDigest } from '../notes';
+import { isEmptyNote, type Need, type NoteWrite, type NotesDigest } from '../notes';
 import { spend, traced, type ServiceDeps } from '../pipeline';
 import { codedSayFault, sayCode } from '../say';
 import type { Plan } from '../store';
@@ -248,6 +248,18 @@ export function noteOf(reply: GuideReply, need: Need = {}, notes?: NotesDigest |
   };
 }
 
+/**
+ * Le carnet après le tour, en parallèle du journal : il ne retient que ce qui part au front. Un tour sans rien de neuf
+ * repousse l'expiration d'un carnet existant et n'en crée pas ; une écriture en échec n'empêche pas la réponse.
+ */
+type Noted = Pick<Judged, 'reply' | 'need'> & { userId: string; notes?: NotesDigest | null; at: Date };
+async function noted(deps: ServiceDeps, { userId, reply, need, notes, at }: Noted): Promise<void> {
+  if (!reply || reply === 'refuse') return;
+  const write = noteOf(reply, need, notes);
+  if (isEmptyNote(write) && !notes) return;
+  await traced(deps, 'carnet non écrit', userId, deps.notes.record(userId, write, at));
+}
+
 /** Une forme servie : le hors-sujet est déjà jugé par `judgeGuide`. */
 function judgeForm(output: Exclude<Output, { kind: 'out_of_scope' }>, context: JudgeContext): Judged {
   if (output.kind === 'ask') {
@@ -284,9 +296,10 @@ export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan },
   const offerPlan = account && account !== 'unknown' ? account.plan : turn.plan;
   const { reply, fields, need } = judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
   const cost = costUsd(deps.modelName, completion.usage);
-  await deps.journal.record({ ...entry, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) });
+  await Promise.all([
+    deps.journal.record({ ...entry, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) }),
+    noted(deps, { userId: base.userId, reply, need, notes: turn.notes, at: entry.at }),
+  ]);
   await spend(deps, cost, entry.at);
-  // Le carnet ne retient que ce qui part au front ; une écriture en échec n'empêche pas la réponse.
-  if (reply && reply !== 'refuse') await traced(deps, 'carnet non écrit', base.userId, deps.notes.record(base.userId, noteOf(reply, need, turn.notes), entry.at));
   return reply;
 }
