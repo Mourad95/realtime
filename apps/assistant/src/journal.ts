@@ -23,7 +23,7 @@ export type Vote = 'up' | 'down';
  * `say` : une phrase rendue (l'Analyse), son texte dans `answer`. `invalid` : la sortie rejetée, par le juge (`calls`)
  * ou par le validateur de `say` (`code` : `say_domain`…, le texte dans `answer`). `refusal` : le modèle a refusé
  * (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le modèle, `code` en dit la raison
- * (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`). `reroute` : l'Analyse renvoie vers
+ * (`assistant_paused`, `quota_exceeded`, `retries_exhausted`, `quota_hour`, `quota_day`, `abuse`). `reroute` : l'Analyse renvoie vers
  * Modifier (`code` : `edit`), sans compter au forfait ni comme refus. `route` : l'aiguilleur a choisi un profil (`code` :
  * `edit`, `analyze` ou `both`) ; son refus hors sujet s'écrit `refuse`.
  */

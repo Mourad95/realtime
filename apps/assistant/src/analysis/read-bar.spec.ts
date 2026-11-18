@@ -15,7 +15,7 @@ describe('readBar', () => {
   });
 
   it('une portée muette (`rest`) est une mesure vide, non coupée', () => {
-    expect(readBar('rest')).toEqual({ notes: [], rests: [], cut: false });
+    expect(readBar('rest')).toEqual({ notes: [], hits: [], rests: [], cut: false });
   });
 
   it('lit les voix d’une même attaque, leurs durées et leur rang', () => {
@@ -28,6 +28,22 @@ describe('readBar', () => {
     ]);
   });
 
+  it('lit les coups de batterie : élément du kit, marques et liaison, à part des hauteurs', () => {
+    const bar = readBar('1@1:kick,hh~/q+snare_accent_flam/e 2@2:gm57/h');
+    expect(bar?.notes).toEqual([]);
+    expect(bar?.hits).toEqual([
+      { attack: 1, beat: 1, duration: 1, piece: 'kick', marks: [], tied: false, voice: 0 },
+      { attack: 1, beat: 1, duration: 1, piece: 'hh', marks: [], tied: true, voice: 0 },
+      { attack: 1, beat: 1, duration: 0.5, piece: 'snare', marks: ['accent', 'flam'], tied: false, voice: 1 },
+      { attack: 2, beat: 2, duration: 2, piece: 'gm57', marks: [], tied: false, voice: 0 },
+    ]);
+  });
+
+  it('refuse une marque inconnue ou un code trop long', () => {
+    expect(readBar('1@1:snare_loud/q')).toBeNull();
+    expect(readBar('1@1:cymbalcrash/q')).toBeNull();
+  });
+
   it('garde l’orthographe de la partition, lit la liaison et ignore le doigté', () => {
     const bar = readBar('1@1:Cb4~f2,G#3/q. 2@2.5:Bbb2/e');
     expect(bar?.notes.map(({ name, pitch, tied }) => [name, pitch, tied])).toEqual([
@@ -36,6 +52,16 @@ describe('readBar', () => {
       ['Bbb2', 45, false],
     ]);
     expect(bar?.notes[0].duration).toBe(1.5);
+  });
+
+  it('lit la corde d’une note de tablature, après la liaison et le doigté', () => {
+    const bar = readBar('1@1:B3~f1s2,Db3s6/q 2@2:E4/q');
+    expect(bar?.notes.map(({ name, tied, string }) => [name, tied, string])).toEqual([
+      ['B3', true, 2],
+      ['Db3', false, 6],
+      ['E4', false, undefined],
+    ]);
+    expect(readBar('1@1:E4s/q')).toBeNull();
   });
 
   it('lit les silences écrits', () => {

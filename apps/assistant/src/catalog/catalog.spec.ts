@@ -54,6 +54,13 @@ describe('catalogue', () => {
     expect([...CATALOGS.keys()]).toEqual(expect.arrayContaining([...VARIANT_D]));
   });
 
+  it('b0d9c181 : une seule recopie de batterie couvre tout le morceau, sans plafond de mesures (recette du 2026-11-17)', () => {
+    type Repeat = { properties: { params: { properties: { count: unknown } } } };
+    const count = (version: string) => (CATALOGS.get(version)!.commands.find(({ name }) => name === 'repeat_measure')!.input_schema as unknown as Repeat).properties.params.properties.count;
+    expect(count('73dd9d34')).toMatchObject({ minimum: 1, maximum: 7 });
+    expect(count('b0d9c181')).toEqual({ type: 'integer', minimum: 1 });
+  });
+
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
     expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);

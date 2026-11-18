@@ -19,19 +19,33 @@ export const API_VERSION = '2026-10-21';
 /** Une portée pèse 65 jetons par mesure (relevé du 2026-11-07, 2 357 à 2 767 jetons pour 40 mesures) : 8 192 écrivent 126 mesures. Au-delà, la sortie est hors contrat. */
 export const MAX_TOKENS = 8192;
 /**
- * Le défaut de Haiku 5.5, celui du banc, écrit pour qu'un changement de défaut côté API ne change pas le service en
+ * Sans réflexion : le défaut de Haiku 5.5, écrit pour qu'un changement de défaut côté API ne change pas le service en
  * silence (skill claude-api, `shared/model-migration.md`, « Choosing an effort level »). En changer repasse par le
  * banc ; `high` au plus tant que `thinking` est coupé, sinon 400.
  */
 export const EFFORT = 'medium';
 /**
+ * L'Édition réfléchie et sa relance sans appel (`ModelRequest.effort`), comme la variante L des bancs un pas, roll et
+ * multi-tours des 2026-11-16 et 2026-11-17 : sans recul contre `medium`, latence et coût en baisse (wiki assistant,
+ * « Édition réfléchie à `effort: low` »). Les catalogues figés et la relance `PLAIN_INSTRUCTIONS`, non mesurés à `low`,
+ * gardent `EFFORT`.
+ */
+export const REASONING_EFFORT = 'low';
+/**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
- * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 36 s du navigateur
+ * (`IDENTITY_TIMEOUT_MS`), un tour finit en 33 s au plus, et une relance d'écriture (`WRITE_DEADLINE_MS`) en 55 s, sous les 60 s du navigateur
  * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
  * serveur au lieu d'abandonner sans savoir si la demande a compté.
  */
 /** 8 192 jetons au débit relevé de 335 jetons/s (2026-11-07) prennent 24,5 s. */
 export const DEADLINE_MS = 30_000;
+/**
+ * Délai d'une relance d'écriture de la partition (`WRITE_ONLY`) : une grande plage ou des mesures très denses
+ * dépassaient 30 s (prod, 2026-11-17 : 123 mesures, puis 13 mesures denses). Avec l'identité, 55 s au plus : les 5 s
+ * qui restent sous les 60 s du navigateur (`hub/front` `chopyClient.ts`, `CHOPY_TIMEOUT_MS`) couvrent les écritures
+ * Mongo du tour (place, journal, dépense), que ce délai ne borne pas.
+ */
+export const WRITE_DEADLINE_MS = 52_000;
 /**
  * Deux nouveaux essais, attente doublée à chaque fois, `retry-after` respecté :
  * la conduite des SDK officiels (skill claude-api, `error-codes.md`, 429 et
@@ -98,7 +112,7 @@ export interface ModelRequest {
   forcedTool?: string;
   /** Le tour précédent du modèle et ses appels rendus en erreur : la demande continue au lieu de repartir. */
   followUp?: { content: readonly unknown[]; results: readonly ToolError[] };
-  /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut. */
+  /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut (`budgetOf`). */
   budgetMs?: number;
   /**
    * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.3) : réflexion adaptative, outil non forcé, car
@@ -107,12 +121,20 @@ export interface ModelRequest {
    * ses blocs `thinking` reviennent tels quels.
    */
   reasoning?: true;
+  /** L'effort de l'appel, `EFFORT` par défaut ; la relance d'un tour réfléchi le garde (`REASONING_EFFORT`). */
+  effort?: TextMode['effort'];
   /**
    * Le mode texte : ni outils ni `tool_choice` ; `catalog` porte alors les données mises en cache (partition et faits),
    * en premier bloc du message de l'utilisateur comme au banc (`bancs/banc.mjs`), et `turn` le suit.
    */
   text?: TextMode;
 }
+
+/** Le délai d'une demande : le sien, sinon `DEADLINE_MS`. */
+export const budgetOf = ({ budgetMs }: Pick<ModelRequest, 'budgetMs'>): number => budgetMs ?? DEADLINE_MS;
+
+/** Ce qui reste du délai d'une demande partie à `started`, sur la même horloge que `now`. */
+export const remainingMs = (request: Pick<ModelRequest, 'budgetMs'>, started: number, now: number): number => budgetOf(request) - (now - started);
 
 /**
  * L'échec du fournisseur : statut HTTP, ou nom de l'erreur réseau. Jamais la clé ni le corps ; seulement le
@@ -168,7 +190,7 @@ const toolsOf = ({ tools, toolCuts = [] }: ModelRequest) => {
 
 function body(model: string, request: ModelRequest) {
   if (request.text) return textBody(model, request, request.text);
-  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: EFFORT } };
+  return { ...countBody(model, request), max_tokens: MAX_TOKENS, output_config: { effort: request.effort ?? EFFORT } };
 }
 
 /** Un bloc de texte vide est refusé par l'API : sans données (l'aiguilleur), le message ne porte que le tour. */
@@ -304,7 +326,7 @@ export function anthropicClient(options: ClientOptions): ModelClient {
   return {
     async complete(request) {
       // `budgetMs` se calcule sur performance.now(), fractionnaire ; AbortSignal.timeout refuse tout non-entier (ERR_OUT_OF_RANGE).
-      const budget = Math.floor(request.budgetMs ?? DEADLINE_MS);
+      const budget = Math.floor(budgetOf(request));
       const deadline = clock() + budget;
       const signal = AbortSignal.timeout(budget);
       const payload = JSON.stringify(body(model, request));

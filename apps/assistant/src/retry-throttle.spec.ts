@@ -36,3 +36,31 @@ describe('débit par demande', () => {
     expect(full.store.releaseRetry).not.toHaveBeenCalled();
   });
 });
+
+/** Le plafond des nouveaux essais (`store.ts`, `RETRIES_MAX`) appartient au service : le front n'en garde pas de copie. */
+describe('relance de trop', () => {
+  it.each([
+    ['sans tranches', 'invalid_params'],
+    ['par tranches', 'notes_added_for_these_bars_only_write_them'],
+  ])('%s, la relance de trop se refuse sans place, sans modèle, sans débit, et se journalise', async (_, error) => {
+    const { all, store, complete, journal } = deps();
+    store.claimRetry.mockResolvedValue(false);
+    store.retained.mockResolvedValue(true);
+    const retry = { commands: [{ command: 'set_tempo' }], error };
+    expect(await scoreEdit(all, body({ retry }), 'c')).toEqual({ status: 409, body: { error: 'retries_exhausted' } });
+    expect(store.retained).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' });
+    for (const spent of [store.reserve, store.throttle, store.remember, store.spend, store.settle]) expect(spent).not.toHaveBeenCalled();
+    expect(complete).not.toHaveBeenCalled();
+    expect(journal.recordBlocked).toHaveBeenCalledWith(expect.objectContaining({ result: 'blocked', code: 'retries_exhausted' }));
+  });
+
+  it('une relance qui n’est pas celle d’une demande retenue prend la place d’une nouvelle demande ; sans relance, rien n’est lu', async () => {
+    const { all, store, complete } = deps();
+    const retry = { commands: [{ command: 'set_tempo' }], error: 'invalid_params' };
+    expect((await scoreEdit(all, body({ retry }), 'c')).status).toBe(200);
+    expect(store.reserve).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(1);
+    await scoreEdit(all, body(), 'c');
+    expect(store.retained).toHaveBeenCalledTimes(1);
+  });
+});

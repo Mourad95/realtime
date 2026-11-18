@@ -1,4 +1,4 @@
-import { readBar } from './read-bar';
+import { readBar, type BarHit } from './read-bar';
 import { readRollBar } from './read-roll-bar';
 
 /**
@@ -21,8 +21,12 @@ export interface NoteEvent {
   names: string[];
   /** La vélocité MIDI (roll seulement). */
   velocity?: number;
-  /** La pièce de batterie du roll (`kick`). */
+  /** L'élément de batterie (`kick`, `gm57` hors du kit de la partition) : un coup, sans hauteur. */
   piece?: string;
+  /** Les marques d'un coup de batterie de la partition (`accent`, `ghost`, `flam`, `roll`). */
+  marks?: string[];
+  /** La corde de chaque hauteur d'une partie en tablature (`null` : note sans corde), dans l'ordre de `pitches`. */
+  strings?: (number | null)[];
 }
 
 export interface Timeline {
@@ -73,6 +77,12 @@ interface ScoreState {
   events: NoteEvent[];
   cut: Timeline['cut'];
   ties: Map<string, Set<number>>;
+  /**
+   * Les coups de batterie liés en attente, par ligne : l'élément et l'instant de fin de la liaison, en noires. La suite
+   * d'une liaison est la frappe du même élément qui commence à cette fin ; l'index de voix de `read-bar.ts` (rang dans le
+   * découpage par `+`) ne désigne pas une voix stable d'une attaque à l'autre.
+   */
+  drumTies: Map<string, DrumTie[]>;
   beatQ: number;
   barQ: number;
 }
@@ -90,8 +100,54 @@ function readEntry(state: ScoreState, entry: ScoreEntry): void {
   for (const notes of voices.values()) {
     const pitches = notes.map((note) => note.pitch);
     const t = (entry.measure - 1) * state.barQ + (notes[0].beat - 1) * state.beatQ;
-    state.events.push({ part: entry.part, line, bar: entry.measure, t, d: notes[0].duration, pitches, onsets: onsetsOf(pitches, pending), names: notes.map((note) => note.name) });
+    const event: NoteEvent = { part: entry.part, line, bar: entry.measure, t, d: notes[0].duration, pitches, onsets: onsetsOf(pitches, pending), names: notes.map((note) => note.name) };
+    if (notes.some((note) => note.string !== undefined)) event.strings = notes.map((note) => note.string ?? null);
+    state.events.push(event);
     for (const note of notes) if (note.tied) pending.add(note.pitch);
+  }
+  readHits(state, entry, line, read.hits);
+}
+
+interface DrumTie {
+  piece: string;
+  /** La mesure de la frappe liée et l'instant de fin de la liaison, en noires. */
+  bar: number;
+  end: number;
+}
+
+/**
+ * L'écart admis entre la fin d'une liaison et l'attaque de sa suite, en noires. Le front écrit la durée à 2 décimales et
+ * le temps à 3 (`hub/front` `barNotation.ts`, `durationText` et `beatOf`) : une croche de triolet liée finit à 0,33 et
+ * sa suite commence à 0,333. La plus petite valeur écrite, la triple croche, vaut 0,125 noire.
+ */
+const TIE_SLACK = 0.02;
+
+/**
+ * Retire la liaison que cette frappe prolonge, s'il y en a une : la frappe du même élément qui commence à sa fin, ou, au
+ * premier temps de la mesure suivante, une liaison restée ouverte. La fin se calcule sur une mesure de longueur nominale :
+ * une anacrouse, plus courte (`hub/front` `placement.ts`, `regularGrid`), met sa suite au temps 1 de la mesure 2 sans que
+ * les instants coïncident. Une liaison plus ancienne que la mesure précédente n'a plus de suite possible : elle tombe.
+ */
+function takeTie(pending: DrumTie[], hit: BarHit, bar: number, t: number): boolean {
+  for (let index = pending.length - 1; index >= 0; index -= 1) if (pending[index].bar < bar - 1) pending.splice(index, 1);
+  const continues = (tie: DrumTie) => Math.abs(tie.end - t) < TIE_SLACK || (tie.bar === bar - 1 && hit.beat === 1 && tie.end <= t);
+  const index = pending.findIndex((tie) => tie.piece === hit.piece && continues(tie));
+  if (index >= 0) pending.splice(index, 1);
+  return index >= 0;
+}
+
+/** Un événement par coup de batterie, comme le roll : sans hauteur, l'élément en nom ; la suite d'une liaison n'est pas un coup. */
+function readHits(state: ScoreState, entry: ScoreEntry, line: string, hits: readonly BarHit[]): void {
+  const pending = state.drumTies.get(line) ?? [];
+  state.drumTies.set(line, pending);
+  for (const hit of hits) {
+    const t = (entry.measure - 1) * state.barQ + (hit.beat - 1) * state.beatQ;
+    const held = takeTie(pending, hit, entry.measure, t);
+    if (hit.tied) pending.push({ piece: hit.piece, bar: entry.measure, end: t + hit.duration });
+    if (held) continue;
+    const event: NoteEvent = { part: entry.part, line, bar: entry.measure, t, d: hit.duration, pitches: [], onsets: [], names: [hit.piece], piece: hit.piece };
+    if (hit.marks.length) event.marks = hit.marks;
+    state.events.push(event);
   }
 }
 
@@ -99,7 +155,7 @@ export function scoreTimeline(header: ScoreHeader, entries: readonly ScoreEntry[
   const meter = { num: Math.max(header.time.beats, 1), den: header.time.beatType > 0 ? header.time.beatType : 4 };
   const beatQ = 4 / meter.den;
   const barQ = meter.num * beatQ;
-  const state: ScoreState = { events: [], cut: [], ties: new Map(), beatQ, barQ };
+  const state: ScoreState = { events: [], cut: [], ties: new Map(), drumTies: new Map(), beatQ, barQ };
   const sorted = [...entries].sort((one, other) => one.measure - other.measure || one.part - other.part || one.staff - other.staff);
   for (const entry of sorted) readEntry(state, entry);
   const seconds = scoreSecondsPerQuarter(header);

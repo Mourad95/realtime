@@ -67,6 +67,7 @@ describe('rollFacts', () => {
     const notes = [{ track: 1, bar: 1, text: '@1:kick/0.25~100 @1:hihat/0.25~80 @2:snare/0.25~100 @3:kick/0.25~100' }];
     const facts = rollFacts(input({ tracks: [{ name: 'Drums', instrument: 'drums' }], notes }));
     expect(facts).toContain('PISTE 1 Drums (batterie) — batterie : 4 coup(s) ; pièces jouées : kick 2, hihat 1, snare 1');
+    expect(facts).toContain('densité : médiane 4 coups par mesure jouée, mesures les plus chargées : m1 (4)');
     expect(facts).not.toContain('TONALITÉ');
     expect(facts).not.toContain('ACCORDS');
   });
