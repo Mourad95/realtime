@@ -33,7 +33,7 @@ export const EFFORT = 'medium';
 export const REASONING_EFFORT = 'low';
 /**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
- * (`IDENTITY_TIMEOUT_MS`), le premier tour finit avant les 36 s que le navigateur laissait, et une relance d'écriture (`WRITE_DEADLINE_MS`) avant ses 60 s
+ * (`IDENTITY_TIMEOUT_MS`), un tour finit en 33 s au plus, et une relance d'écriture (`WRITE_DEADLINE_MS`) en 58 s, sous les 60 s du navigateur
  * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
  * serveur au lieu d'abandonner sans savoir si la demande a compté.
  */

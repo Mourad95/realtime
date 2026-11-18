@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { body, deps } from '../test/service-deps';
 import { WRITE_DEADLINE_MS } from './anthropic';
+import type { RollContextData } from './context/roll-context';
 import { scoreEdit } from './service';
+
+const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/roll-golden.json'), 'utf8')) as { data: RollContextData }[];
+const roll = (over: Record<string, unknown> = {}) => body({ catalogVersion: '27867157', partKinds: [], context: golden[0]!.data, request: 'écris la suite', ...over });
 
 describe('scoreEdit, délai des relances d’écriture', () => {
   it('une relance par tranche impose write_notes et porte sa consigne', async () => {
@@ -21,6 +27,13 @@ describe('scoreEdit, délai des relances d’écriture', () => {
     await scoreEdit(all, body({ retry: { commands, error: 'invalid_params' } }), 'c');
     expect(complete.mock.lastCall![0].budgetMs).toBeUndefined();
     await scoreEdit(all, body(), 'c');
+    expect(complete.mock.lastCall![0].budgetMs).toBeUndefined();
+  });
+
+  it('le piano roll garde DEADLINE_MS, même sur une relance d’écriture', async () => {
+    const { all, complete } = deps();
+    await scoreEdit(all, roll({ retry: { commands: [{ command: 'write_notes' }], error: 'write_refused_write_real_notes_that_fit_each_bar' } }), 'c');
+    expect(complete).toHaveBeenCalled();
     expect(complete.mock.lastCall![0].budgetMs).toBeUndefined();
   });
 });
