@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { body, deps } from '../test/service-deps';
 import { WRITE_DEADLINE_MS } from './anthropic';
+import { PLAIN_INSTRUCTIONS } from './prompt';
 import type { RollContextData } from './context/roll-context';
 import { scoreEdit } from './service';
 
@@ -15,6 +16,16 @@ describe('scoreEdit, délai des relances d’écriture', () => {
     const slice = await scoreEdit(all, body({ retry: { commands: [{ command: 'read_notes' }], error: 'notes_added_for_these_bars_only_write_them' } }), 'f');
     expect(slice.status).not.toBe(400);
     expect(complete).toHaveBeenLastCalledWith(expect.objectContaining({ forcedTool: 'write_notes', turn: expect.stringContaining('the later bars come in another call') }));
+  });
+
+  it('sous le catalogue réfléchi, la relance par tranche sort de la réflexion et force write_notes (recette préprod du 2026-11-18)', async () => {
+    const { all, complete } = deps();
+    await scoreEdit(all, body({ catalogVersion: 'b0d9c181', retry: { commands: [{ command: 'read_notes', params: { fromMeasure: 1, toMeasure: 24 } }], error: 'notes_added_for_these_bars_only_write_them' } }), 'c');
+    const request = complete.mock.calls[0]![0];
+    expect(request).toMatchObject({ forcedTool: 'write_notes', instructions: PLAIN_INSTRUCTIONS, budgetMs: WRITE_DEADLINE_MS });
+    expect(request.reasoning).toBeUndefined();
+    expect(request.effort).toBeUndefined();
+    expect(request.turn).toContain('the later bars come in another call');
   });
 
   it('une relance d’écriture de la partition garde WRITE_DEADLINE_MS ; le premier tour et les autres relances, DEADLINE_MS par défaut', async () => {
