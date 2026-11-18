@@ -25,7 +25,7 @@ describe('scoreEdit, délai des relances d’écriture', () => {
     expect(request).toMatchObject({ forcedTool: 'write_notes', instructions: PLAIN_INSTRUCTIONS, budgetMs: WRITE_DEADLINE_MS });
     expect(request.reasoning).toBeUndefined();
     expect(request.effort).toBeUndefined();
-    expect(request.turn).toContain('the later bars come in another call');
+    expect(request.turn).toContain('this call writes bars 1 to 24; the bars after 24 come in another call');
   });
 
   it('une relance d’écriture de la partition garde WRITE_DEADLINE_MS ; le premier tour et les autres relances, DEADLINE_MS par défaut', async () => {
