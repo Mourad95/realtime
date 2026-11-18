@@ -385,6 +385,13 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
   }
 }
 
+/** Les relances de la partition qui partent sans réflexion ; seule celle d'une tranche force `write_notes`. */
+function plainRetryOf(body: Sent): { forcedTool?: string } | undefined {
+  if (!body.retry || body.surface === 'roll') return undefined;
+  if (body.retry.error === SLICE_READ) return { forcedTool: 'write_notes' };
+  return PLAIN_RETRIES.has(body.retry.error) ? {} : undefined;
+}
+
 /**
  * La réflexion, l'outil non forcé et la phrase (`message` dans `clarify` et `refuse`, `tell` après des commandes) :
  * dernières consignes seulement. `tell` vient en dernier : les coupes du cache (`toolCuts`) restent sur les mêmes têtes.
@@ -403,8 +410,8 @@ function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: str
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
   const budget = body.surface !== 'roll' && body.retry && WRITE_ONLY.has(body.retry.error) ? { budgetMs: WRITE_DEADLINE_MS } : {};
   if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, ...budget, tools: catalog.tools, forcedTool: forcedToolOf(body) };
-  if (body.retry?.error === SLICE_READ && body.surface !== 'roll') return { ...base, ...budget, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools, forcedTool: 'write_notes' };
-  if (body.retry && PLAIN_RETRIES.has(body.retry.error) && body.surface !== 'roll') return { ...base, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
+  const plain = plainRetryOf(body);
+  if (plain) return { ...base, ...budget, ...plain, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
   return { ...base, ...budget, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
