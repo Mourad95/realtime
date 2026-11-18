@@ -1,13 +1,6 @@
-import type { Db } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { memoryCollection } from '../test/memory-collection';
-import { AssistantStore, HOUR_MAX, WRITE_HOUR_MAX } from './store';
-
-function setup() {
-  const collections = { assistant_quota: memoryCollection(), assistant_budget: memoryCollection() };
-  const db = { collection: (name: keyof typeof collections) => collections[name] } as unknown as Db;
-  return { store: new AssistantStore(db), ...collections };
-}
+import { storeSetup as setup } from '../test/store-setup';
+import { HOUR_MAX, WRITE_HOUR_MAX } from './store';
 
 const NOW = new Date('2026-11-05T10:15:00Z');
 

@@ -21,7 +21,7 @@ import { OFFENSE_MAX, type AssistantStore, type Questions, type Quota, type Thro
 /** ADR-0045 point 7 : la capacité de chaque tour, au journal. `score.route` est l'aiguillage (spec §5). */
 export type Capability = 'score.edit' | 'score.analyze' | 'score.route' | 'score.guide';
 
-export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'assistant_paused' | 'assistant_unavailable';
+export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'retries_exhausted' | 'assistant_paused' | 'assistant_unavailable';
 export type Failure =
   | { status: 400 | 401 | 403 | 409 | 503; body: { error: ErrorName } }
   | { status: 402; body: { error: 'quota_exceeded'; quota: Quota } }
@@ -33,7 +33,7 @@ export interface ServiceDeps {
   identify: (cookie: string | undefined, options?: IdentityOptions) => Promise<IdentityResult>;
   /** Le raisonnement du guide (`ASSISTANT_GUIDE_THINKING`) : coupé par défaut. */
   guideThinking?: 'off' | 'low';
-  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn' | 'questions' | 'askQuestion' | 'releaseQuestion'>;
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'retained' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn' | 'questions' | 'askQuestion' | 'releaseQuestion'>;
   journal: Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
   /** Le carnet du guide (`notes.ts`) : lu et écrit par le guide seul. */
   notes: Pick<AssistantNotes, 'read' | 'record'>;
@@ -141,12 +141,16 @@ function stampOf<Body>(profile: Common<Body>, body: Body): Pick<JournalEntry, 'c
 /**
  * Le nouvel essai d'une demande retenue ne reprend pas de place : le forfait épuisé ne le bloque pas. Seul un profil
  * qui se règle à l'application retient ses demandes (`remember`) : une question n'a pas de nouvel essai, même sous
- * l'identifiant et le texte d'une modification retenue, sinon elle passerait gratuite.
+ * l'identifiant et le texte d'une modification retenue, sinon elle passerait gratuite. Deux politiques se suivent ici :
+ * les relances (`claimRetry`, `RETRIES_MAX`, seul compteur, pris atomiquement), puis le forfait (`reserve`). La relance
+ * de trop d'une demande retenue s'arrête à la première : `409 retries_exhausted`, ni place, ni modèle, ni débit.
  */
 async function hold<Body>(deps: ServiceDeps, profile: Common<Body>, { identity, body, now }: Turn<Body>): Promise<Failure | Hold> {
   const { userId, plan, renewsAt } = identity;
-  if (profile.settleOn === 'applied' && profile.retries(body) && (await deps.store.claimRetry(userId, profile.counted(body)))) {
-    return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+  if (profile.settleOn === 'applied' && profile.retries(body)) {
+    const counted = profile.counted(body);
+    if (await deps.store.claimRetry(userId, counted)) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+    if (await deps.store.retained(userId, counted)) return fail(409, 'retries_exhausted');
   }
   const quota = await deps.store.reserve(userId, plan, renewsAt, now);
   if (quota) return { hold: 'slot', quota };
