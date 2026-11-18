@@ -33,12 +33,18 @@ export const EFFORT = 'medium';
 export const REASONING_EFFORT = 'low';
 /**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
- * (`IDENTITY_TIMEOUT_MS`), le tour finit avant le délai de 36 s du navigateur
+ * (`IDENTITY_TIMEOUT_MS`), un tour finit en 33 s au plus, et une relance d'écriture (`WRITE_DEADLINE_MS`) en 58 s, sous les 60 s du navigateur
  * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
  * serveur au lieu d'abandonner sans savoir si la demande a compté.
  */
 /** 8 192 jetons au débit relevé de 335 jetons/s (2026-11-07) prennent 24,5 s. */
 export const DEADLINE_MS = 30_000;
+/**
+ * Délai d'une relance d'écriture de la partition (`WRITE_ONLY`) : une grande plage ou des mesures très denses
+ * dépassaient 30 s (prod, 2026-11-17 : 123 mesures, puis 13 mesures denses). Avec l'identité, 58 s au plus, sous
+ * les 60 s du navigateur (`hub/front` `chopyClient.ts`, `CHOPY_TIMEOUT_MS`).
+ */
+export const WRITE_DEADLINE_MS = 55_000;
 /**
  * Deux nouveaux essais, attente doublée à chaque fois, `retry-after` respecté :
  * la conduite des SDK officiels (skill claude-api, `error-codes.md`, 429 et

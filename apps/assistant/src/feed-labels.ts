@@ -121,6 +121,7 @@ export const RETRY_REASONS: Record<ErrorCode, string> = {
   added_already_in_score_never_add_again_do_the_rest_or_refuse: 'la place était déjà créée',
   new_part_needs_pitched_notes_in_every_bar_not_rests: 'la nouvelle partie restait vide',
   notes_added_to_score_now_write_them: 'notes lues, reste à écrire',
+  notes_added_for_these_bars_only_write_them: 'notes lues par tranche, reste à écrire',
   write_refused_write_real_notes_that_fit_each_bar: 'écriture refusée',
   new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
   drum_part_takes_repeat_measure_or_insert_drum_never_write_notes: 'batterie écrite en notes',
