@@ -1,4 +1,4 @@
-import { DEADLINE_MS, MIN_ATTEMPT_MS, ProviderError, type Completion, type ModelClient, type ModelRequest } from './anthropic';
+import { MIN_ATTEMPT_MS, ProviderError, remainingMs, type Completion, type ModelClient, type ModelRequest } from './anthropic';
 
 /** Délai avant de redonner sa chance à la clé principale : ses crédits ont pu être rechargés ou renouvelés. */
 export const RECHECK_MS = 60 * 60 * 1000;
@@ -52,7 +52,7 @@ export function withFallbackKey(primary: ModelClient, secondary: ModelClient, op
     // Une alerte par épuisement : ni pendant RECHECK_MS, ni tant que les deux clés restent à sec.
     if (exhaustedAt === null && !bothOut) options.onSwitch?.();
     exhaustedAt = clock();
-    const remaining = (request.budgetMs ?? DEADLINE_MS) - (clock() - started);
+    const remaining = remainingMs(request, started, clock());
     if (remaining < MIN_ATTEMPT_MS) {
       // Les deux à sec : la demande suivante retente la principale plutôt que d'aller droit à la secours.
       if (bothOut) exhaustedAt = null;

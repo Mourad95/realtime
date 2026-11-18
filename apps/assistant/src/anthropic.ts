@@ -33,7 +33,7 @@ export const EFFORT = 'medium';
 export const REASONING_EFFORT = 'low';
 /**
  * Délai de l'appel au modèle, nouveaux essais compris. Avec l'identité
- * (`IDENTITY_TIMEOUT_MS`), un tour finit en 33 s au plus, et une relance d'écriture (`WRITE_DEADLINE_MS`) en 58 s, sous les 60 s du navigateur
+ * (`IDENTITY_TIMEOUT_MS`), un tour finit en 33 s au plus, et une relance d'écriture (`WRITE_DEADLINE_MS`) en 55 s, sous les 60 s du navigateur
  * (`hub/front` `chopyClient.ts`, spec §5.3) : le client lit l'erreur du
  * serveur au lieu d'abandonner sans savoir si la demande a compté.
  */
@@ -41,10 +41,11 @@ export const REASONING_EFFORT = 'low';
 export const DEADLINE_MS = 30_000;
 /**
  * Délai d'une relance d'écriture de la partition (`WRITE_ONLY`) : une grande plage ou des mesures très denses
- * dépassaient 30 s (prod, 2026-11-17 : 123 mesures, puis 13 mesures denses). Avec l'identité, 58 s au plus, sous
- * les 60 s du navigateur (`hub/front` `chopyClient.ts`, `CHOPY_TIMEOUT_MS`).
+ * dépassaient 30 s (prod, 2026-11-17 : 123 mesures, puis 13 mesures denses). Avec l'identité, 55 s au plus : les 5 s
+ * qui restent sous les 60 s du navigateur (`hub/front` `chopyClient.ts`, `CHOPY_TIMEOUT_MS`) couvrent les écritures
+ * Mongo du tour (place, journal, dépense), que ce délai ne borne pas.
  */
-export const WRITE_DEADLINE_MS = 55_000;
+export const WRITE_DEADLINE_MS = 52_000;
 /**
  * Deux nouveaux essais, attente doublée à chaque fois, `retry-after` respecté :
  * la conduite des SDK officiels (skill claude-api, `error-codes.md`, 429 et
@@ -111,7 +112,7 @@ export interface ModelRequest {
   forcedTool?: string;
   /** Le tour précédent du modèle et ses appels rendus en erreur : la demande continue au lieu de repartir. */
   followUp?: { content: readonly unknown[]; results: readonly ToolError[] };
-  /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut. */
+  /** Le temps laissé à l'appel, nouveaux essais compris ; `DEADLINE_MS` par défaut (`budgetOf`). */
   budgetMs?: number;
   /**
    * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.3) : réflexion adaptative, outil non forcé, car
@@ -128,6 +129,12 @@ export interface ModelRequest {
    */
   text?: TextMode;
 }
+
+/** Le délai d'une demande : le sien, sinon `DEADLINE_MS`. */
+export const budgetOf = ({ budgetMs }: Pick<ModelRequest, 'budgetMs'>): number => budgetMs ?? DEADLINE_MS;
+
+/** Ce qui reste du délai d'une demande partie à `started`, sur la même horloge que `now`. */
+export const remainingMs = (request: Pick<ModelRequest, 'budgetMs'>, started: number, now: number): number => budgetOf(request) - (now - started);
 
 /**
  * L'échec du fournisseur : statut HTTP, ou nom de l'erreur réseau. Jamais la clé ni le corps ; seulement le
@@ -319,7 +326,7 @@ export function anthropicClient(options: ClientOptions): ModelClient {
   return {
     async complete(request) {
       // `budgetMs` se calcule sur performance.now(), fractionnaire ; AbortSignal.timeout refuse tout non-entier (ERR_OUT_OF_RANGE).
-      const budget = Math.floor(request.budgetMs ?? DEADLINE_MS);
+      const budget = Math.floor(budgetOf(request));
       const deadline = clock() + budget;
       const signal = AbortSignal.timeout(budget);
       const payload = JSON.stringify(body(model, request));

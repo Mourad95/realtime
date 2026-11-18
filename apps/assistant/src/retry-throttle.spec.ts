@@ -36,3 +36,21 @@ describe('débit par demande', () => {
     expect(full.store.releaseRetry).not.toHaveBeenCalled();
   });
 });
+
+/** Le plafond des nouveaux essais (`store.ts`, `RETRIES_MAX`) appartient au service : le front n'en garde pas de copie. */
+describe('relance de trop', () => {
+  it('la relance de trop se refuse sans prendre de place, sans appeler le modèle, et se journalise', async () => {
+    const { all, store, complete, journal } = deps();
+    store.claimRetry.mockResolvedValue(false);
+    store.retriesSpent.mockResolvedValue(true);
+    const retry = { commands: [{ command: 'set_tempo' }], error: 'invalid_params' };
+    expect(await scoreEdit(all, body({ retry }), 'c')).toEqual({ status: 409, body: { error: 'retries_exhausted' } });
+    expect(store.retriesSpent).toHaveBeenCalledWith('u1', { requestId: REQUEST_ID, request: 'tempo 90' });
+    expect(store.reserve).not.toHaveBeenCalled();
+    expect(complete).not.toHaveBeenCalled();
+    expect(journal.recordBlocked).toHaveBeenCalledWith(expect.objectContaining({ result: 'blocked', code: 'retries_exhausted' }));
+    expect(store.retriesSpent).toHaveBeenCalledTimes(1);
+    await scoreEdit(all, body(), 'c');
+    expect(store.retriesSpent).toHaveBeenCalledTimes(1);
+  });
+});

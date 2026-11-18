@@ -30,6 +30,22 @@ describe('scoreEdit, délai des relances d’écriture', () => {
     expect(complete.mock.lastCall![0].budgetMs).toBeUndefined();
   });
 
+  it('sur le catalogue réfléchi b0d9c181, une relance par tranche réfléchit sans outil forcé et garde WRITE_DEADLINE_MS', async () => {
+    const { all, complete } = deps();
+    const slice = await scoreEdit(all, body({ catalogVersion: 'b0d9c181', retry: { commands: [{ command: 'read_notes' }], error: 'notes_added_for_these_bars_only_write_them' } }), 'f');
+    expect(slice.status).not.toBe(400);
+    const sent = complete.mock.lastCall![0];
+    expect(sent).toMatchObject({ budgetMs: WRITE_DEADLINE_MS, reasoning: true });
+    expect(sent.forcedTool).toBeUndefined();
+  });
+
+  it('le piano roll refuse le code de tranche, qu’il n’envoie pas', async () => {
+    const { all, complete } = deps();
+    const refused = await scoreEdit(all, roll({ retry: { commands: [{ command: 'write_notes' }], error: 'notes_added_for_these_bars_only_write_them' } }), 'c');
+    expect(refused.status).toBe(400);
+    expect(complete).not.toHaveBeenCalled();
+  });
+
   it('le piano roll garde DEADLINE_MS, même sur une relance d’écriture', async () => {
     const { all, complete } = deps();
     await scoreEdit(all, roll({ retry: { commands: [{ command: 'write_notes' }], error: 'write_refused_write_real_notes_that_fit_each_bar' } }), 'c');

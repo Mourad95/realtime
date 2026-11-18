@@ -310,11 +310,12 @@ export const instructionsFor = (catalogVersion: string, surface: Surface = 'scor
 };
 
 /**
- * L'Édition réfléchie (§2.3) suit les consignes servies : celles qui demandent de réfléchir (`THINK_FIRST`) la
- * reçoivent, les autres gardent leur appel forcé. `73dd9d34`, figé à la livraison de `b0d9c181` avec les mêmes
- * consignes, la garde ; `31ef51d7` et le roll `27867157`, d'avant elle, non.
+ * Les catalogues d'avant l'Édition réfléchie (§2.3), partition et roll : ils gardent leur appel forcé. Tout autre
+ * réfléchit. Une liste et non le texte des consignes servies : retoucher une consigne ne fait pas basculer un
+ * catalogue livré d'un mode à l'autre.
  */
-export const reasonsFor = (catalogVersion: string, surface: Surface = 'score') => instructionsFor(catalogVersion, surface).includes(THINK_FIRST);
+const FORCED_VERSIONS: ReadonlySet<string> = new Set(['2e3be3ac', '31778462', '089ae4a7', 'e9654071', '85c8d3b3', '0199ed58', '8b3343ec', '27867157', '31ef51d7']);
+export const reasonsFor = (catalogVersion: string) => !FORCED_VERSIONS.has(catalogVersion);
 
 export const REQUEST_MAX = 300;
 export const HISTORY_MAX = 2;

@@ -121,6 +121,20 @@ describe('AssistantStore', () => {
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
   });
 
+  it('seule une demande retenue qui a pris tous ses essais a une relance de trop', async () => {
+    const { store } = setup();
+    expect(await store.retriesSpent('u', turn('r1'))).toBe(false);
+    await store.remember(U, turn('r1'), NOW);
+    for (let i = 0; i < 9; i += 1) {
+      expect(await store.retriesSpent('u', turn('r1'))).toBe(false);
+      await store.claimRetry('u', turn('r1'));
+    }
+    expect(await store.retriesSpent('u', turn('r1'))).toBe(true);
+    expect(await store.retriesSpent('u', turn('r1', 'autre chose'))).toBe(false);
+    await store.remember(U, turn('r1'), NOW);
+    expect(await store.retriesSpent('u', turn('r1'))).toBe(false);
+  });
+
   it('une demande retenue avant le compteur de nouveaux essais garde ses nouveaux essais', async () => {
     const { store, assistant_quota } = setup();
     await store.remember(U, turn('r1'), NOW);

@@ -38,10 +38,10 @@ dans cet ordre (`apps/assistant/src/service.ts`, `apps/assistant/src/pipeline.ts
 4. compte bloqué pour récidive → `429 rate_limited`, `reason: abuse`, `resetsAt` à la fin
    du blocage ; le front l'affiche comme tout 429 ;
 5. plafond mensuel atteint → `503 assistant_paused` ;
-6. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
+6. relance de trop d'une demande retenue → `409 retries_exhausted` ; forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
 7. garde d'abus (60 demandes l'heure, 300 par jour ; un nouvel essai par `claimRetry` et la première capacité d'un tour aiguillé n'en prennent pas ; un essai qui ne modifie rien en prend un pour rendre son droit, sinon il repartirait sans fin) → `429 rate_limited` avec `reason` et `resetsAt` ;
 8. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
-   échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
+   échéance 30 s nouveaux essais compris, 52 s pour une relance d'écriture), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
    jauge `quota`.
 
@@ -111,8 +111,10 @@ La place se **réserve avant** l'appel au modèle (filtre `count < limite` et
 incrément dans un même `findOneAndUpdate`) et **se rend toujours** après : le
 forfait épuisé refuse la demande avant de payer le modèle. Une réponse `commands`
 retient sa demande (`requestId` + empreinte du texte, 24 h) : son nouvel essai
-(même `requestId`, même texte) ne prend pas de place, trois fois au plus, et le front
-peut la régler. Une demande réglée n'a plus de nouvel essai.
+(même `requestId`, même texte) ne prend pas de place, neuf fois au plus, et le front
+peut la régler. La relance de trop se refuse en `409 retries_exhausted`, sans place ni
+appel au modèle : le service seul tient ce plafond, le front n'en garde pas de copie.
+Une demande réglée n'a plus de nouvel essai.
 
 Contrepartie voulue : la place reste prise pendant l'appel au modèle. À une
 place de la limite, une demande lancée pendant qu'une autre attend sa réponse

@@ -38,8 +38,8 @@ function closeKeepAliveAfterShutdown(fastify: Hookable): void {
 /**
  * Pas de `forceCloseConnections`, contrairement à realtime (`apps/realtime/src/main.ts`),
  * qui n'y recourt que pour ses flux SSE, jamais finis : ici, il couperait au SIGTERM
- * l'appel au modèle en vol (20 s au plus), alors que `deploy/docker-compose.yml` laisse
- * 30 s pour l'achever. Les connexions en vol se ferment à la fin de leur réponse (`closeKeepAliveAfterShutdown`).
+ * l'appel au modèle en vol (`DEADLINE_MS`, 30 s, ou `WRITE_DEADLINE_MS`, 52 s, pour une relance
+ * d'écriture), alors que `deploy/docker-compose.yml` laisse 60 s pour l'achever. Les connexions en vol se ferment à la fin de leur réponse (`closeKeepAliveAfterShutdown`).
  * `bodyLimit` va au constructeur de l'adaptateur, option de Fastify et non de Nest.
  * `abortOnError: false` : une fabrique qui lève (Mongo injoignable) rejette au lieu de
  * terminer le processus hors de `bootstrap`.
