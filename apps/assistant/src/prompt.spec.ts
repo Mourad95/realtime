@@ -47,7 +47,14 @@ describe('composeTurn', () => {
       expect(sliceHint(7, 7, 1)).toContain('whose measures are bar 7 only, each');
       expect(sliceHint(7, 8, 1)).toContain('whose measures are both bars 7 and 8, without stopping before bar 8');
       expect(sliceHint(1, 24, 2)).toContain('for each staff of the parts read except drums');
-      expect(hintOf({ fromMeasure: 1, toMeasure: 24 })).toContain('for each staff of every part except drums');
+      expect(hintOf({ fromMeasure: 1, toMeasure: 24 })).toContain('for each staff the request writes, except drums');
+    });
+
+    it('un ajout de partie n\'écrit que la partie ajoutée, pas celles lues pour l\'harmonie (revue PR 2865, tour 2)', () => {
+      const commands = [{ command: 'add_part' }, read({ parts: [1], fromMeasure: 1, toMeasure: 24 })];
+      const turn = composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: SLICED } });
+      expect(turn).toContain('Write now: for each staff of the new part, one write_notes');
+      expect(turn).not.toContain('for each staff of the part except drums');
     });
 
     it('sans bornes lisibles, la consigne générique reste ; le roll garde les siennes', () => {

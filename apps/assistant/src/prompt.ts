@@ -407,18 +407,21 @@ function everyBar(from: number, to: number): string {
  * demande entière ou s'arrêter en route : rejeu du 2026-11-18 sur les corps réels de la recette préprod (front
  * `bench/replayslice`), 3 tranches complètes sur 7 avec elle, 8 sur 8 avec celle-ci (mesures 1-24 et 25-48).
  */
-export function sliceHint(from: number, to: number, parts: number): string {
+export function sliceHint(from: number, to: number, parts: number, added = false): string {
   const before = from > 1 ? ` The bars before ${from} are already written.` : '';
-  const staves = parts === 1 ? 'for each staff of the part except drums' : parts > 1 ? 'for each staff of the parts read except drums' : 'for each staff of every part except drums';
+  const staves = added ? 'for each staff of the new part' : parts === 1 ? 'for each staff of the part except drums' : parts > 1 ? 'for each staff of the parts read except drums' : 'for each staff the request writes, except drums';
   return `These commands are applied and ${span(from, to)} ${from === to ? 'is' : 'are'} in notes: never send them again. The request is written in several calls and this call writes ${span(from, to)}; the bars after ${to} come in another call.${before} Write now: ${staves}, one write_notes whose measures are ${everyBar(from, to)}, each filled with real music that goes on from the bar before; never a bar before ${from} or after ${to}.`;
 }
+
+/** La première tranche d'un ajout de partie porte son `add_part` : seule la partie ajoutée s'écrit, pas celles lues pour l'harmonie. */
+const isAddPart = ({ command }: AssistantCommand) => command === 'add_part';
 
 /** Les bornes du read_notes de la relance d'une tranche ; sans bornes numériques, la consigne générique reste. */
 function sliceOf(commands: readonly AssistantCommand[]): string | undefined {
   const params = commands.find(({ command }) => command === 'read_notes')?.params;
   const { fromMeasure: from, toMeasure: to, parts } = params ?? {};
   if (!Number.isInteger(from) || !Number.isInteger(to) || (from as number) < 1 || (to as number) < (from as number)) return undefined;
-  return sliceHint(from as number, to as number, Array.isArray(parts) ? parts.length : 0);
+  return sliceHint(from as number, to as number, Array.isArray(parts) ? parts.length : 0, commands.some(isAddPart));
 }
 
 function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): string {
