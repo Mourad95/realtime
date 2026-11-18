@@ -6,7 +6,8 @@ import { parseFeedFact, type FeedFact } from '../src/feed/feed-fact';
  * recopiées de `slack-report/rules.gs` au commit a5054d5 (`LANG`,
  * `familyOfApp`, `hubSubscriptionEvent`, entrées `galaxyApp` de `RULES`),
  * `normalizeText` de `text.gs` et le filtre préprod de `toEvents` (`events.gs`).
- * Si slack-report change, ces copies se mettent à jour avec lui.
+ * Copies figées depuis T3 : un changement de libellé adapte le cas `GOLDEN`
+ * concerné, que `feed-text.spec.ts` et `from-facts.spec.ts` lisent tous deux.
  */
 const LANG = '([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)';
 

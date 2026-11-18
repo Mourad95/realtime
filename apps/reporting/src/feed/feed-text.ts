@@ -6,7 +6,8 @@
  * par regex ; son déclencheur est supprimé depuis T3, le 2026-10-20 (wiki
  * `reporting/README.md`, « État au 2026-10-20 »), et O21 tombe avec lui.
  * `feed-text.spec.ts` rejoue les règles v57 (`test/v57-rules.ts`) sur chaque
- * texte produit : un changement de libellé y adapte ou retire le cas concerné.
+ * cas `GOLDEN`, pas sur un texte qui n'y a pas de cas. Un changement de libellé
+ * adapte le cas concerné, que `from-facts.spec.ts` lit aussi.
  * L'adresse e-mail en dernière ligne est une décision assumée (19/10).
  *
  * Repris du catalogue du worker hub/mailing

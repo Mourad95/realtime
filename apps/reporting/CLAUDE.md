@@ -13,7 +13,7 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
 - **alertes** d'exploitation (`apps/reporting/src/slack/alerter.ts`) ;
 - **rapport du matin** — chaque jour à 7 h de Paris, celui de la veille
   (`apps/reporting/src/report/`, montants dans `apps/reporting/src/stripe/` et
-  `apps/reporting/src/stores/`). Il remplacera l'Apps Script `slack-report`.
+  `apps/reporting/src/stores/`). Il remplace l'Apps Script `slack-report` depuis T3 (2026-10-20).
 
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
 écrit jamais. Raisons de ces choix : ADR-0037 du wiki
@@ -54,7 +54,9 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   `slack-report`, qui lisait ces messages par regex ; son déclencheur est
   supprimé depuis T3, le 2026-10-20, et O21 tombe avec lui.
   `feed-text.spec.ts` rejoue les règles v57 (`test/v57-rules.ts`) sur chaque
-  texte produit : un changement de libellé y adapte ou retire le cas concerné.
+  cas `GOLDEN`, pas sur un texte qui n'y a pas de cas. Un changement de libellé
+  adapte le cas concerné, que `from-facts.spec.ts` lit aussi : le retirer ôte
+  aussi la vérification des compteurs du rapport.
 - **E-mail en dernière ligne** : décision assumée. Lu dans `users` au moment
   de poster, jamais transporté dans le fait.
 - **Garde du sujet**, la même que le worker : compte absent → rien ; compte
@@ -111,8 +113,10 @@ référence jusqu'à la bascule T3 (2026-10-20), a fourni les sorties
 enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
 réels de `#ltm-app-news` (sans e-mail ni identifiant), un cas synthétique qui
 passe par chaque branche, un jour vide, un jour à un signal de chaque sorte.
-Le portage doit les reproduire à l'identique. Après une modification de
-`slack-report`, régénérer depuis la racine du dépôt :
+Le rapport doit les reproduire à l'identique. Elles sont figées depuis T3 :
+`slack-report` n'est plus la référence, et un changement voulu du rapport
+adapte la fixture concernée dans le même commit. Commande qui les a produites
+depuis `slack-report`, gardée pour l'historique :
 
 ```bash
 node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
@@ -167,7 +171,8 @@ Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
 
 **Index** : la lecture filtre sur `type` et `occurredAt`, servie par
 `report_by_type_day` (`hub/api` `FACT_INDEXES`, `services/facts/factJournal.ts`,
-PR 1178, à déployer avant la mise en service du rapport).
+PR 1178, mergée ; posé au démarrage de `hub/api` par `ensureFactIndexesAtBoot`,
+`config/bootstrap.js`).
 
 ### Les montants
 
@@ -306,7 +311,7 @@ CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
 Arrêt : `stop_grace_period: 30s`, pour que l'envoi Slack en cours (10 s au
 plus) se termine au lieu de passer `uncertain`.
 
-**À faire une fois, par un humain, avant le premier run** : utilisateur Atlas
+**Accès à créer à la main pour un environnement neuf** : utilisateur Atlas
 `ltm-reporting` ; groupes Library `ltm-reporting-{preprod,prod}` (les six
 variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
 pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
