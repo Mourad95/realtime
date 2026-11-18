@@ -102,7 +102,10 @@ describe('VolumeWatch', () => {
     for (const post of posts) {
       const memory = memoryDb();
       memory.turns(5, DAY_MS);
-      const error = await new VolumeWatch(memory.db, post, 5).run(NOW).catch((caught: unknown) => caught as Error);
+      const error = await new VolumeWatch(memory.db, post, 5).run(NOW).then(
+        () => undefined,
+        (caught: unknown) => caught as Error,
+      );
       expect(error).toBeInstanceOf(Error);
       expect(error?.message).toBe("envoi peut-être parti, marqueur gardé, supprimer `volume-alert-5` de `assistant_meta` pour réarmer s'il n'est pas arrivé : boom");
       expect(error?.cause).toBe(boom);
