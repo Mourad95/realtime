@@ -18,6 +18,7 @@ import { scoreRoute } from './route/route';
 import { applied, readQuota, scoreEdit, undone } from './service';
 import { postToSlack, type SlackMessage } from './slack/slack-webhook';
 import { AssistantStore } from './store';
+import { scheduleVolumeWatch, VolumeWatch } from './volume-watch';
 
 export const CONFIG = Symbol('CONFIG');
 
@@ -48,6 +49,38 @@ export class ArchiveLifecycle implements OnApplicationBootstrap, OnModuleDestroy
   async onModuleDestroy(): Promise<void> {
     await this.stop?.();
   }
+}
+
+/**
+ * La surveillance du volume (`src/volume-watch.ts`), seulement quand le webhook de #chopy-messages est posé : un
+ * passage au démarrage puis toutes les six heures. À l'arrêt, comme l'archive, le passage en cours se termine avant
+ * la fermeture du client.
+ */
+@Injectable()
+export class VolumeLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
+  private stop?: () => Promise<void>;
+
+  constructor(
+    @Inject(CONFIG) private readonly config: AssistantConfig,
+    @Inject(MongoClient) private readonly client: MongoClient,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    const watch = createVolumeWatch(this.config, this.client);
+    if (watch) this.stop = scheduleVolumeWatch(watch, new Logger('volume'));
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.stop?.();
+  }
+}
+
+/** Le message part sur #chopy-messages, préfixé hors production comme les alertes. */
+export function createVolumeWatch(config: AssistantConfig, client: MongoClient): VolumeWatch | undefined {
+  const webhook = config.feedWebhook;
+  if (!webhook) return undefined;
+  const prefix = config.envTag === 'PROD' ? '' : `[${config.envTag}] `;
+  return new VolumeWatch(client.db(config.db), (text) => postToSlack(webhook, `${prefix}${text}`));
 }
 
 export async function createArchive(config: AssistantConfig, client: MongoClient): Promise<JournalArchive> {
@@ -161,6 +194,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     MongoLifecycle,
     { provide: JournalArchive, useFactory: createArchive, inject: [CONFIG, MongoClient] },
     ArchiveLifecycle,
+    VolumeLifecycle,
     { provide: ASSISTANT, useFactory: createAssistant, inject: [CONFIG, MongoClient] },
   ],
 })

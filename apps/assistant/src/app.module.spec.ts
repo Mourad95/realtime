@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import type { Db, MongoClient } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import { JournalArchive } from './archive';
-import { ArchiveLifecycle, connectMongo, createAlert, createArchive, createAssistant, createFailureLog, createFeedPost, createModel, feedJournal, MongoLifecycle } from './app.module';
+import { ArchiveLifecycle, connectMongo, createAlert, createArchive, createAssistant, createFailureLog, createFeedPost, createModel, createVolumeWatch, feedJournal, MongoLifecycle, VolumeLifecycle } from './app.module';
 import type { AssistantJournal } from './journal';
 import type { AssistantConfig } from './config';
 
@@ -181,6 +181,48 @@ describe('câblage', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('createVolumeWatch : sans webhook du fil, aucune surveillance ; avec, le message part sur #chopy-messages, préfixé hors production', async () => {
+    const insertOne = vi.fn<() => Promise<void>>(async () => {});
+    const collection = { findOne: async () => null, countDocuments: async () => 7_700, insertOne, deleteOne: async () => {} };
+    const db = vi.fn<(name: string) => Db>(() => ({ collection: () => collection }) as unknown as Db);
+    const client = { db } as unknown as MongoClient;
+    expect(createVolumeWatch(CONFIG_VALUE, client)).toBeUndefined();
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const feed = { feedWebhook: 'https://hooks.slack.test/fil' };
+      expect(await createVolumeWatch({ ...CONFIG_VALUE, ...feed }, client)?.run(new Date())).toEqual({ turns: 7_700, outcome: { kind: 'sent' } });
+      await createVolumeWatch({ ...CONFIG_VALUE, ...feed, envTag: 'PROD' }, client)?.run(new Date());
+      expect(db.mock.calls.map(([name]) => name)).toEqual(['db_assistant', 'db_assistant']);
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([feed.feedWebhook, feed.feedWebhook]);
+      const texts = fetchMock.mock.calls.map(([, init]) => JSON.parse(init?.body as string).text as string);
+      expect(texts[0]).toMatch(/^\[PREPROD\] 📈 Chopy : 7700 tours/);
+      expect(texts[1]).toMatch(/^📈 Chopy : 7700 tours/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('VolumeLifecycle : surveille au démarrage seulement avec le webhook du fil et, à l’arrêt, attend le passage en cours', async () => {
+    let release!: () => void;
+    const findOne = vi.fn<() => Promise<null>>(() => new Promise((resolve) => (release = () => resolve(null))));
+    const collection = { findOne, countDocuments: async () => 0 };
+    const client = { db: () => ({ collection: () => collection }) } as unknown as MongoClient;
+    const idle = new VolumeLifecycle(CONFIG_VALUE, client);
+    idle.onApplicationBootstrap();
+    await idle.onModuleDestroy();
+    expect(findOne).not.toHaveBeenCalled();
+    const lifecycle = new VolumeLifecycle({ ...CONFIG_VALUE, feedWebhook: 'https://hooks.slack.test/fil' }, client);
+    lifecycle.onApplicationBootstrap();
+    expect(findOne).toHaveBeenCalledTimes(1);
+    let destroyed = false;
+    const destroying = lifecycle.onModuleDestroy().then(() => (destroyed = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(destroyed).toBe(false);
+    release();
+    await destroying;
   });
 
   it("MongoLifecycle ferme le client à l'arrêt", async () => {

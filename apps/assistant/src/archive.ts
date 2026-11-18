@@ -5,6 +5,7 @@ import { Binary, type Collection, type Db } from 'mongodb';
 import { sumDays, tally, type DayStats, type MonthStats } from './archive-stats';
 import type { JournalEntry } from './journal';
 import { redactEntry } from './redact';
+import { scheduleEvery } from './schedule';
 
 /**
  * L'archive du journal de Chopy : de quoi relire un an de demandes et de réponses pour améliorer les versions
@@ -66,7 +67,7 @@ export interface ArchiveLogger {
 
 const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
 const startOf = (day: string): Date => new Date(`${day}T00:00:00Z`);
-const isDuplicate = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 11000;
+export const isDuplicate = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 11000;
 const pseudonym = (salt: Uint8Array, userId: string): string => createHmac('sha256', salt).update(userId).digest('hex').slice(0, 16);
 
 function candidates(now: Date): string[] {
@@ -205,28 +206,14 @@ export class JournalArchive {
   }
 }
 
-/**
- * Archive au démarrage puis toutes les six heures, un passage à la fois ; une panne se trace et le suivant reprend.
- * L'arrêt rendu attend le passage en cours, pour que le client Mongo ne se ferme pas sous lui.
- */
+/** Archive au démarrage puis toutes les six heures, un passage à la fois ; une panne se trace et le suivant reprend. */
 export function scheduleArchive(archive: Pick<JournalArchive, 'run'>, logger: ArchiveLogger): () => Promise<void> {
-  let current: Promise<void> | undefined;
-  const pass = async (): Promise<void> => {
+  return scheduleEvery(async () => {
     try {
       const days = await archive.run(new Date());
       if (days.length > 0) logger.log(`journal archivé : ${days.join(', ')}`);
     } catch (error) {
       logger.error(`archive du journal : ${error instanceof Error ? error.message : String(error)}`);
     }
-  };
-  const start = (): void => {
-    current ??= pass().finally(() => (current = undefined));
-  };
-  start();
-  const timer = setInterval(start, ARCHIVE_EVERY_MS);
-  timer.unref();
-  return async () => {
-    clearInterval(timer);
-    await current;
-  };
+  }, ARCHIVE_EVERY_MS);
 }
