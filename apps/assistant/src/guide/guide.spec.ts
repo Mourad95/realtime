@@ -55,14 +55,17 @@ describe('consignes du guide', () => {
     for (const app of GUIDE_APPS.filter((name) => name !== 'none')) expect(text).toContain(app);
   });
 
+  type Form = { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean };
+  const forms = (GUIDE_SCHEMA.properties.reply as { anyOf: Form[] }).anyOf;
+
   it('une requête sans raisonnement ni outil, à sortie fermée : une union sous `reply`', () => {
     const request = guideRequest({ plan: 'free', request: 'prix ?' });
     expect(request.text).toEqual({ thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA });
     expect(request.tools).toEqual([]);
     expect(GUIDE_SCHEMA.required).toEqual(['reply']);
-    const kinds = GUIDE_SCHEMA.properties.reply.anyOf.map((form) => (form.properties.kind as { enum: string[] }).enum[0]);
+    const kinds = forms.map((form) => (form.properties.kind as { enum: string[] }).enum[0]);
     expect(kinds).toEqual(['say', 'ask', 'route', 'cancel', 'human', 'out_of_scope']);
-    for (const form of GUIDE_SCHEMA.properties.reply.anyOf) {
+    for (const form of forms) {
       expect(form.additionalProperties).toBe(false);
       expect(form.required).toEqual(Object.keys(form.properties));
     }
@@ -87,7 +90,7 @@ describe('tour du guide', () => {
       plan: 'solo',
       app: 'guitarconvert',
       lang: 'fr',
-      page: { kind: 'convert', app: 'guitarconvert', step: 'mode' },
+      page: { kind: 'convert', app: 'guitarconvert', step: 'transcription-mode' },
       account: ACCOUNT,
       credits: { wallet: 12, here: 12, refusal: null },
       lastConversion: LAST,
@@ -97,7 +100,7 @@ describe('tour du guide', () => {
       request: 'como descargo la partitura',
     });
     for (const part of [
-      '<page>\nkind: convert\napp: guitarconvert\nstep: mode\n</page>',
+      '<page>\nkind: convert\napp: guitarconvert\nstep: transcription-mode\n</page>',
       '<app>\nguitarconvert\n</app>',
       '<account>\nplan: galaxy\nstatus: active\ninterval: year\nbilled_by: stripe\ncancel_scheduled: no\npause_eligible: yes\n</account>',
       '<credits>\nwallet: 12\nhere: 12\nrefusal: none\n</credits>',
@@ -110,6 +113,13 @@ describe('tour du guide', () => {
       expect(text).toContain(part);
     expect(text).toContain('<last_conversion>\napp: pianoconvert\nstatus: done\nstopped: no\nnotes: 120\n</last_conversion>');
     expect(text.endsWith('(fr only when <request> has no clear language), and write say in it.')).toBe(true);
+  });
+
+  it('on_hold : le statut part dans le bloc compte et la consigne interdit de proposer un plan', () => {
+    const text = guideTurnText({ plan: 'solo', request: 'x', account: { ...ACCOUNT, status: 'on_hold', pauseEligible: false } });
+    expect(text).toContain('status: on_hold');
+    expect(text).toContain('pause_eligible: no');
+    expect(guideInstructions()).toMatch(/on_hold[^']*never suggest subscribing/);
   });
 
   it('jamais l’adresse, l’identifiant, l’id de conversion, ni les dates', () => {

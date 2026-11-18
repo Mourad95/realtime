@@ -71,6 +71,8 @@ const GUIDED = { say: 'Le PDF est toujours gratuit : ouvrez le menu Télécharge
 const guideReply = (value: Record<string, unknown>): Completion => ({ calls: [], usage, text: JSON.stringify({ reply: value }) });
 const sayReply = (say = GUIDED.say, offer = GUIDED.offer, app = GUIDED.app): Completion => guideReply({ kind: 'say', language: 'French', say, offer, app });
 const USED = { ...QUESTIONS_LEFT, used: 4 };
+/** Un morceau du guide que le HUB n'a pas rendu : `unknown` hors du type du schéma (le `catch` le fabrique). */
+const UNK = 'unknown' as never;
 const withGuide = (guide: Identity['guide']): IdentityResult => ({ kind: 'user', identity: { ...(USER as { identity: Identity }).identity, guide } });
 
 describe('aiguilleur : une question sur le service va au guide', () => {
@@ -102,7 +104,7 @@ describe('aiguilleur : une question sur le service va au guide', () => {
   });
 
   it('dans l’éditeur : l’identité de base d’abord, le bloc du guide en second appel seulement après product', async () => {
-    const full = withGuide({ account: 'unknown', credits: { wallet: 5, here: null, refusal: null }, lastConversion: null });
+    const full = withGuide({ account: UNK, credits: { wallet: 5, here: null, refusal: null }, lastConversion: null });
     const identify = vi.fn<(cookie: string | undefined, options?: unknown) => Promise<IdentityResult>>(async (_cookie, options) => (options ? full : USER));
     const made = deps({ identify });
     made.complete.mockResolvedValueOnce(answering('product')).mockResolvedValueOnce(sayReply());
@@ -251,7 +253,7 @@ describe('aiguilleur : refus et pannes', () => {
   it.each(['edit', 'analyze', 'both'])('forfait d’édition épuisé : %s reçoit le 402 après l’aiguillage, journalisé, sans tour gardé', async (route) => {
     const { all, store, journal } = deps();
     store.quota.mockResolvedValue({ ...QUOTA, used: 10 });
-    all.model.complete = vi.fn(async () => answering(route));
+    all.model.complete = vi.fn<() => Promise<Completion>>(async () => answering(route));
     expect(await scoreRoute(all, ask(), 'c')).toEqual({ status: 402, body: { error: 'quota_exceeded', quota: { ...QUOTA, used: 10 } } });
     expect(store.reserve).not.toHaveBeenCalled();
     expect(store.routeTurn).not.toHaveBeenCalled();
@@ -319,7 +321,7 @@ describe('surface hub', () => {
   };
 
   it('l’aiguilleur est sauté, l’identité enrichie est le seul appel, le guide répond', async () => {
-    const { all, identify, complete, journal } = identified({ account: 'unknown', credits: { wallet: 7, here: 7, refusal: null }, lastConversion: null });
+    const { all, identify, complete, journal } = identified({ account: UNK, credits: { wallet: 7, here: 7, refusal: null }, lastConversion: null });
     complete.mockResolvedValue(guideReply({ kind: 'ask', question: 'format', choices: ['pdf', 'midi', 'play'] }));
     const outcome = await scoreRoute(all, hub({ page: { kind: 'convert', app: 'pianoconvert', step: 'transcription-mode' } }), 'c');
     expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: { kind: 'ask', question: 'format', choices: ['pdf', 'midi', 'play'] }, quota: QUOTA, questions: USED } });
@@ -368,7 +370,7 @@ describe('surface hub', () => {
 
   it('l’adresse, l’identifiant et l’id de conversion ne partent jamais au modèle', async () => {
     const digest = { id: 'conv-secret-42', app: 'pianoconvert', status: 'done', createdAt: '2026-11-17T10:00:00.000Z', stopped: false };
-    const identify = vi.fn(async (): Promise<IdentityResult> => ({ kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null, email: 'jean@exemple.fr', guide: { account: 'unknown', credits: 'unknown', lastConversion: digest } } }));
+    const identify = vi.fn<() => Promise<IdentityResult>>(async () => ({ kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null, email: 'jean@exemple.fr', guide: { account: UNK, credits: UNK, lastConversion: digest } } }));
     const { all, complete } = deps({ identify });
     complete.mockResolvedValue(guideReply({ kind: 'human' }));
     const outcome = await scoreRoute(all, hub(), 'c');

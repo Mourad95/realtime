@@ -154,21 +154,34 @@ function askOf(question: AskQuestion, wanted: readonly string[] | null, answers:
   return choices.length >= 2 ? { kind: 'ask', question, choices } : null;
 }
 
+function qualifiedBy(output: Extract<Output, { kind: 'route' }>, given: Answers = {}): Answers {
+  return { ...(output.format !== 'unknown' ? { format: output.format as AskChoice } : {}), ...(output.content !== 'unknown' ? { content: output.content as AskChoice } : {}), ...given };
+}
+
+function refusedBy(app: RouteApp, mode: RouteMode, source: RouteSource): 'mode' | 'source' | null {
+  if (!modesOf(app).includes(mode)) return 'mode';
+  return app === 'scoreconvert' && source !== 'file' ? 'source' : null;
+}
+
+function difficultyOf(output: Extract<Output, { kind: 'route' }>): string | undefined {
+  return output.mode === 'arrangement' && LEVEL_APPS.includes(output.app) && output.difficulty !== 'none' ? output.difficulty : undefined;
+}
+
 /** La route revalidée par le code : les modes de l'app, la source de ScoreConvert, la difficulté d'un arrangement à niveau. */
 function routeOf(output: Extract<Output, { kind: 'route' }>, context: JudgeContext): Judged {
   const { app, source, mode, say } = output;
-  const answers: Answers = { ...(output.format !== 'unknown' ? { format: output.format as AskChoice } : {}), ...(output.content !== 'unknown' ? { content: output.content as AskChoice } : {}), ...context.answers };
+  const answers = qualifiedBy(output, context.answers);
   const missing = REQUIRED_QUALIFICATIONS.find((question) => !answers[question]);
   if (missing) {
     const ask = askOf(missing, null, context.answers);
     return ask ? judgedReply(ask, say) : invalid('route_unqualified', say);
   }
-  const refused = !modesOf(app).includes(mode) ? 'mode' : app === 'scoreconvert' && source !== 'file' ? 'source' : null;
+  const refused = refusedBy(app, mode, source);
   if (refused) {
     const simple = { kind: 'say', say, offer: 'none', app: appFor(app, context.current) } as const;
     return { reply: simple, fields: { result: 'say', code: `route_refused:${refused}`, answer: clipped(say) } };
   }
-  const difficulty = mode === 'arrangement' && LEVEL_APPS.includes(app) && output.difficulty !== 'none' ? output.difficulty : undefined;
+  const difficulty = difficultyOf(output);
   return judgedReply({ kind: 'route', say, route: { app, source, mode, ...(difficulty ? { difficulty: difficulty as Difficulty } : {}) } }, say);
 }
 
@@ -189,12 +202,17 @@ export function judgeGuide(completion: Completion, context: JudgeContext): Judge
   if (!output) return { reply: null, fields: { result: 'invalid', ...(completion.text ? { answer: clipped(completion.text) } : {}) } };
   if (output.kind === 'out_of_scope') return { reply: 'refuse', fields: { result: 'refuse', code: 'out_of_scope' } };
   if (context.forms === false && output.kind !== 'say') return invalid('form_not_served');
+  return judgeForm(output, context);
+}
+
+function judgeForm(output: Output, context: JudgeContext): Judged {
   if (output.kind === 'ask') {
     const ask = askOf(output.question, output.choices, context.answers);
     return ask ? judgedReply(ask) : invalid('ask_invalid');
   }
   if (output.kind === 'cancel') return cancelOf(context);
   if (output.kind === 'human') return { reply: { kind: 'human', ...lastIdField(context) }, fields: { result: 'say', code: 'human' } };
+  if (output.kind === 'out_of_scope') return { reply: 'refuse', fields: { result: 'refuse', code: 'out_of_scope' } };
   const fault = faultOf(output.say);
   if (fault) return invalid(fault, output.say);
   if (output.kind === 'route') return routeOf(output, context);

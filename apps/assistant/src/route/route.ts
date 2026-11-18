@@ -172,8 +172,16 @@ async function questionsClosed(deps: ServiceDeps, turn: Turn<RouteBody>, turnId:
   return failure;
 }
 
+/** Ce qui accompagne le tour d'une étape à l'autre : le quota lu, l'id du tour, le cookie pour le second appel d'identité. */
+interface Step {
+  quota: Quota;
+  turnId: string;
+  cookie: string | undefined;
+}
+
 /** La réponse du guide : une question décomptée d'abord (atomique), puis le modèle ; le front d'avant le guide reçoit le refus d'avant, sans rien décompter. */
-async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, turnId: string, cookie: string | undefined): Promise<RouteOutcome> {
+async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step): Promise<RouteOutcome> {
+  const { quota, turnId, cookie } = step;
   if (!turn.body.guide && !isHub(turn)) return { status: 200, body: { ...NOT_SERVED, quota } };
   const { userId, plan, renewsAt } = turn.identity;
   const questions = await deps.store.askQuestion(userId, plan, renewsAt, turn.now);
@@ -207,9 +215,10 @@ async function editClosed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota
 }
 
 /** Le tour décidé : l'infraction d'un refus, le guide, ou la décision gardée sous un `turnId` neuf. Aucune écriture ne retient la réponse. */
-async function decided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, { route, turnId }: { route: Route; turnId: string }, cookie: string | undefined): Promise<RouteOutcome> {
+async function decided(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step, route: Route): Promise<RouteOutcome> {
+  const { quota, turnId } = step;
   const { userId } = turn.identity;
-  if (route === 'product') return guided(deps, turn, quota, turnId, cookie);
+  if (route === 'product') return guided(deps, turn, step);
   if (route === 'out_of_scope') {
     await traced(deps, 'refus non compté', userId, offend(deps, turn));
     return { status: 200, body: { refuse: 'out_of_scope', quota } };
@@ -233,7 +242,7 @@ async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, co
   const cost = costUsd(deps.modelName, completion.usage);
   await deps.journal.record({ ...base, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) });
   await spend(deps, cost, base.at);
-  return decided(deps, turn, quota, { route, turnId }, cookie);
+  return decided(deps, turn, { quota, turnId, cookie }, route);
 }
 
 function parse(raw: unknown): Failure | RouteBody {
@@ -253,7 +262,7 @@ export async function scoreRoute(deps: ServiceDeps, raw: unknown, cookie: string
   const quota = await closedFor(deps, turn);
   if (!('status' in quota)) {
     // Aiguilleur sauté : le HUB n'a pas d'édition à désigner, et une réponse à une question du guide reste au guide.
-    if (hub || body.answer) return guided(deps, turn, quota, randomUUID(), cookie);
+    if (hub || body.answer) return guided(deps, turn, { quota, turnId: randomUUID(), cookie });
     return routed(deps, turn, quota, cookie);
   }
   const entry: JournalEntry = { ...entryOf(deps, turn, randomUUID()), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(quota) };

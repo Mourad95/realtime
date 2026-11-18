@@ -15,6 +15,15 @@ function fake(response: Response | Error) {
 }
 
 describe('identityClient', () => {
+  it('le statut on_hold est lu ; un statut inconnu devient absent', async () => {
+    const hold = fake(Response.json({ ...user, guide: { account: { ...account, status: 'on_hold', pauseEligible: false }, credits, lastConversion: null } }));
+    const held = await hold.identify('c', { for: 'guide' });
+    expect(held.kind === 'user' && guideOf(held.identity).account).toMatchObject({ status: 'on_hold' });
+    const odd = fake(Response.json({ ...user, guide: { account: { ...account, status: 'weird' }, credits, lastConversion: null } }));
+    const read = await odd.identify('c', { for: 'guide' });
+    expect(read.kind === 'user' && guideOf(read.identity).account).toMatchObject({ status: null });
+  });
+
   it('relaie le cookie au HUB et rend l’identité', async () => {
     const { sent, identify } = fake(Response.json(user));
     expect(await identify('session=abc')).toEqual({ kind: 'user', identity: user });

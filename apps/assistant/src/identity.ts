@@ -28,10 +28,13 @@ const ADDRESS = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
  */
 const GUIDE_PLANS = ['free', 'solo', 'galaxy', 'universe', 'pianogo'] as const;
 
+/** `on_hold` : prélèvement en échec (Stripe past_due/unpaid, nouvel essai Apple/Google) ; l'abonné garde son plan. Valeur inconnue → absente. */
+const ACCOUNT_STATUSES = ['active', 'trialing', 'grace', 'paused', 'on_hold'] as const;
+
 /** Le compte vu par le guide (spec 2026-11-18-chopy-guide-hub) : le forfait réel, la période, le payeur. Jamais d'e-mail ni d'identifiant. */
 const guideAccountSchema = z.object({
   plan: z.enum(GUIDE_PLANS),
-  status: z.string().max(40).nullable(),
+  status: z.enum(ACCOUNT_STATUSES).nullable().catch(null),
   interval: z.enum(['month', 'half_year', 'year']).nullable(),
   billedBy: z.enum(['stripe', 'apple', 'google', 'other']).nullable(),
   soloApp: z.string().max(40).nullable(),
@@ -101,12 +104,16 @@ export interface IdentityOptions {
 
 const APP_KEY = /^[a-z0-9-]{1,32}$/;
 
+function guideQuery({ for: target, app }: IdentityOptions): string {
+  if (target !== 'guide') return '';
+  return app && APP_KEY.test(app) ? `?for=guide&app=${app}` : '?for=guide';
+}
+
 export function identityClient(hubApiUrl: string, fetchImpl: FetchLike = fetch) {
   const base = `${hubApiUrl}/v1/assistant/identity`;
   return async (cookie: string | undefined, options: IdentityOptions = {}): Promise<IdentityResult> => {
     if (!cookie) return { kind: 'anonymous' };
-    const query = options.for === 'guide' ? `?for=guide${options.app && APP_KEY.test(options.app) ? `&app=${options.app}` : ''}` : '';
-    const url = `${base}${query}`;
+    const url = `${base}${guideQuery(options)}`;
     let response: Response;
     try {
       response = await fetchImpl(url, { method: 'GET', headers: { cookie, accept: 'application/json' }, signal: AbortSignal.timeout(IDENTITY_TIMEOUT_MS) });
