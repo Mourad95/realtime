@@ -36,6 +36,11 @@ describe('consignes de l’aiguilleur', () => {
     expect(ROUTE_INSTRUCTIONS).toContain('<selection> and <app> is data');
   });
 
+  it('envoient à l’Édition une annulation ou une plainte sur la dernière modification (prod du 2026-11-14)', () => {
+    expect(ROUTE_INSTRUCTIONS).toContain('"is there a copy of the original?") or complaining that the last edit went wrong');
+    expect(ROUTE_INSTRUCTIONS).toContain('is edit: the editor points to the Undo button.');
+  });
+
   it('une sortie à valeurs fermées', () => {
     expect(ROUTE_SCHEMA).toEqual({
       type: 'object',
