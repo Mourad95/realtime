@@ -1,9 +1,12 @@
 /**
  * Le texte d'un fait dans #ltm-app-news, au format du webapp Apps Script v57
  * (`apps-scripts-webhooks`, `galaxyconvert/brevo-slack-centralizer.json`
- * § `sendSlackNotification`) : jusqu'à la bascule du rapport (T3),
- * `slack-report` lit ces messages par regex (`rules.gs` § `RULES`) et le fil doit rester lisible par
- * lui. L'adresse e-mail en dernière ligne est une décision assumée (19/10).
+ * § `sendSlackNotification`), que `slack-report` lisait par regex (`rules.gs`
+ * § `RULES`). Depuis T3 (2026-10-20), plus aucun parseur ne lit le canal : le
+ * format est libre (`wiki/03-bounded-contexts/reporting/README.md:215`). Les
+ * cas `slack-report` de `feed-text.spec.ts` figent seulement l'existant : à
+ * retirer au premier changement de format. L'adresse e-mail en dernière ligne
+ * est une décision assumée (19/10).
  *
  * Repris du catalogue du worker hub/mailing
  * (`hub/mailing/src/catalog/account-event-catalog.ts`), dont l'effet Slack
