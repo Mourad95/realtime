@@ -392,7 +392,8 @@ export const MIXED_HINT =
 export const ANSWER_HINT =
   'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
 
-const SLICED: ErrorCode = 'notes_added_for_these_bars_only_write_them';
+/** Une tranche des mesures à écrire : le front en relance une à la fois (le roll n'envoie pas ce code). */
+export const SLICED: ErrorCode = 'notes_added_for_these_bars_only_write_them';
 const span = (from: number, to: number) => (from === to ? `bar ${from}` : `bars ${from} to ${to}`);
 /** Toutes les mesures, nommées : « les mesures de ce read_notes » laissait Haiku suivre la demande entière ou s'arrêter avant la fin. */
 function everyBar(from: number, to: number): string {
@@ -408,7 +409,7 @@ function everyBar(from: number, to: number): string {
  */
 export function sliceHint(from: number, to: number, parts: number): string {
   const before = from > 1 ? ` The bars before ${from} are already written.` : '';
-  const staves = parts === 1 ? 'for each staff of the part except drums' : 'for each staff of the parts read except drums';
+  const staves = parts === 1 ? 'for each staff of the part except drums' : parts > 1 ? 'for each staff of the parts read except drums' : 'for each staff of every part except drums';
   return `These commands are applied and ${span(from, to)} ${from === to ? 'is' : 'are'} in notes: never send them again. The request is written in several calls and this call writes ${span(from, to)}; the bars after ${to} come in another call.${before} Write now: ${staves}, one write_notes whose measures are ${everyBar(from, to)}, each filled with real music that goes on from the bar before; never a bar before ${from} or after ${to}.`;
 }
 

@@ -25,7 +25,7 @@ describe('scoreEdit, délai des relances d’écriture', () => {
     expect(request).toMatchObject({ forcedTool: 'write_notes', instructions: PLAIN_INSTRUCTIONS, budgetMs: WRITE_DEADLINE_MS });
     expect(request.reasoning).toBeUndefined();
     expect(request.effort).toBeUndefined();
-    expect(request.turn).toContain('the later bars come in another call');
+    expect(request.turn).toContain('this call writes bars 1 to 24; the bars after 24 come in another call');
   });
 
   it('sur le roll réfléchi (ee46c82a), une relance par tranche garde la réflexion : la sortie ne vaut que pour la partition', async () => {

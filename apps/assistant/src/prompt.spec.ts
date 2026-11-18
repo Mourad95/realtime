@@ -47,7 +47,7 @@ describe('composeTurn', () => {
       expect(sliceHint(7, 7, 1)).toContain('whose measures are bar 7 only, each');
       expect(sliceHint(7, 8, 1)).toContain('whose measures are both bars 7 and 8, without stopping before bar 8');
       expect(sliceHint(1, 24, 2)).toContain('for each staff of the parts read except drums');
-      expect(hintOf({ fromMeasure: 1, toMeasure: 24 })).toContain('for each staff of the parts read except drums');
+      expect(hintOf({ fromMeasure: 1, toMeasure: 24 })).toContain('for each staff of every part except drums');
     });
 
     it('sans bornes lisibles, la consigne générique reste ; le roll garde les siennes', () => {

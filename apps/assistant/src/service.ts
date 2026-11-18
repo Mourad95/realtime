@@ -7,7 +7,7 @@ import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type 
 import { speakerOf, type Identity } from './identity';
 import { aloneErrors, judge, type Judged } from './judge';
 import { memorySchema } from './memory-schema';
-import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX } from './prompt';
+import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX, SLICED } from './prompt';
 import { TELL, TELL_TOOL, unsaid, withSaid } from './said';
 import { EDIT_SAY_MAX, editSayFault, sayCode } from './say';
 import { ANSWER_MAX, answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
@@ -187,10 +187,8 @@ function parse(raw: unknown): Failure | { body: Sent } {
 
 /** Le front a joint les notes demandées par `read_notes` : relire ne servirait à rien, reste à écrire. */
 const NOTES_READ: ErrorCode = 'notes_added_to_score_now_write_them';
-/** Même sens, pour une tranche des mesures à écrire : le front en relance une à la fois (le roll n'envoie pas ce code). */
-const SLICE_READ: ErrorCode = 'notes_added_for_these_bars_only_write_them';
 /** Sa correction, notes toujours là : relire tournerait en rond, seule une écriture peut répondre. */
-const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, SLICE_READ, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
+const WRITE_ONLY: ReadonlySet<string> = new Set<ErrorCode>([NOTES_READ, SLICED, 'write_refused_write_real_notes_that_fit_each_bar', 'new_part_needs_pitched_notes_in_every_bar_not_rests', 'new_bars_need_notes_on_every_staff_except_drums']);
 
 /**
  * Le roll a reçu un `write_notes` identique aux notes en place (« Compose la suite… » recopiée, préprod 2026-11-10,
@@ -388,7 +386,7 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
 /** Les relances de la partition qui partent sans réflexion ; seule celle d'une tranche force `write_notes`. */
 function plainRetryOf(body: Sent): { forcedTool?: string } | undefined {
   if (!body.retry || body.surface === 'roll') return undefined;
-  if (body.retry.error === SLICE_READ) return { forcedTool: 'write_notes' };
+  if (body.retry.error === SLICED) return { forcedTool: 'write_notes' };
   return PLAIN_RETRIES.has(body.retry.error) ? {} : undefined;
 }
 
@@ -401,7 +399,7 @@ function plainRetryOf(body: Sent): { forcedTool?: string } | undefined {
  * en D). La phrase de la première réponse reste : le front la garde à la relance (`chopyRun.ts` `withTheRest`). De même
  * pour la recopie d'une batterie frappée sur une seule mesure (`DRUM_ONE_BAR`, front `drumsProlonged`) et pour les coups
  * d'une batterie ajoutée sans aucun (`DRUM_SILENT`, front `drumsStruck`).
- * La relance d'une tranche (`SLICE_READ`, front `chopySlices.ts`) part elle aussi sans réflexion, mais `write_notes`
+ * La relance d'une tranche (`SLICED`, front `chopySlices.ts`) part elle aussi sans réflexion, mais `write_notes`
  * forcé : sous la réflexion, `choiceOf` (`anthropic.ts`) laisse `auto` et ignore l'outil forcé ; le modèle, qui ne voit
  * que les mesures de la tranche alors que la demande en vise davantage, relisait la suite ou posait une question
  * (recette préprod du 2026-11-18 : 0 tranche écrite sur 3, `clarify` ou `read_notes` à chaque fois).
