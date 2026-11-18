@@ -205,14 +205,14 @@ export function judgeGuide(completion: Completion, context: JudgeContext): Judge
   return judgeForm(output, context);
 }
 
-function judgeForm(output: Output, context: JudgeContext): Judged {
+/** Une forme servie : le hors-sujet est déjà jugé par `judgeGuide`. */
+function judgeForm(output: Exclude<Output, { kind: 'out_of_scope' }>, context: JudgeContext): Judged {
   if (output.kind === 'ask') {
     const ask = askOf(output.question, output.choices, context.answers);
     return ask ? judgedReply(ask) : invalid('ask_invalid');
   }
   if (output.kind === 'cancel') return cancelOf(context);
   if (output.kind === 'human') return { reply: { kind: 'human', ...lastIdField(context) }, fields: { result: 'say', code: 'human' } };
-  if (output.kind === 'out_of_scope') return { reply: 'refuse', fields: { result: 'refuse', code: 'out_of_scope' } };
   const fault = faultOf(output.say);
   if (fault) return invalid(fault, output.say);
   if (output.kind === 'route') return routeOf(output, context);
@@ -223,7 +223,7 @@ function judgeForm(output: Output, context: JudgeContext): Judged {
 type Base = Omit<JournalEntry, 'usage' | 'costUsd' | 'latencyMs' | 'result' | 'at'>;
 
 /** Le guide appelé : sa réponse, `refuse` s'il dit hors sujet, `null` si elle ne part pas, `unavailable` si le fournisseur n'a pas répondu. */
-export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan; offerPlan?: Plan | 'pianogo' }, base: Base): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
+export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
   const start = deps.clock();
   let completion: Completion | ProviderError;
   try {
@@ -238,8 +238,8 @@ export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan; o
     return 'unavailable';
   }
   const account = turn.account;
-  const offerPlan = turn.offerPlan ?? (account && account !== 'unknown' ? account.plan : turn.plan);
-  const { reply, fields } = judgeGuide(completion, { offerPlan: offerPlan as Plan | 'pianogo', current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
+  const offerPlan = account && account !== 'unknown' ? account.plan : turn.plan;
+  const { reply, fields } = judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
   const cost = costUsd(deps.modelName, completion.usage);
   await deps.journal.record({ ...entry, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) });
   await spend(deps, cost, entry.at);

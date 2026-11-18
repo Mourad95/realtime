@@ -45,7 +45,8 @@ const guideAccountSchema = z.object({
 export type GuideAccount = z.infer<typeof guideAccountSchema>;
 
 const guideCreditsSchema = z.object({
-  wallet: z.number().int().min(0),
+  // Somme brute des compteurs côté HUB (`readCredits.ts` `walletIn`), sans plancher : un compteur négatif ne doit pas effacer le refus typé.
+  wallet: z.number().int(),
   here: z.number().int().min(0).nullable(),
   refusal: z.enum(['SUBSCRIPTION_PAUSED', 'PLAN_NOT_COVERING_APP', 'INSUFFICIENT_CREDITS']).nullable(),
 });
@@ -55,7 +56,8 @@ const conversionSchema = z.object({
   id: z.string().min(1).max(80),
   app: z.string().max(40),
   status: z.string().max(40),
-  createdAt: z.iso.datetime(),
+  // Jamais montré au modèle ; le HUB le rend vide sur une date illisible (`conversionDigest.ts` `isoOf`).
+  createdAt: z.string().max(40).optional().catch(undefined),
   requestedMode: z.enum(['solo', 'extraction']).optional(),
   probe: z
     .object({ verdict: z.string().max(40), appliedMode: z.enum(['solo', 'extraction']), modeChanged: z.boolean(), arrangement: z.boolean() })

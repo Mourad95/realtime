@@ -122,6 +122,12 @@ describe('tour du guide', () => {
     expect(guideInstructions()).toMatch(/on_hold[^']*never suggest subscribing/);
   });
 
+  it('la consigne du Solo nomme le champ que le bloc compte écrit', () => {
+    const text = guideTurnText({ plan: 'solo', request: 'x', account: { ...ACCOUNT, plan: 'solo', soloApp: 'pianoconvert' } });
+    expect(text).toContain('solo_app: pianoconvert');
+    expect(guideInstructions()).toContain('<account> solo_app');
+  });
+
   it('jamais l’adresse, l’identifiant, l’id de conversion, ni les dates', () => {
     const text = guideTurnText({ plan: 'free', request: 'x', account: ACCOUNT, lastConversion: LAST });
     expect(text).not.toContain('conv-secret-42');
