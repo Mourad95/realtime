@@ -288,14 +288,14 @@ describe('consignes', () => {
   /** Le renvoi au bouton Annuler (`route/route-prompt.ts`, au-dessus de `EDIT`) : là où l'Édition réfléchie s'applique, et là seulement. */
   it.each([...CATALOGS.keys()])('la version %s porte la règle d\'annulation si et seulement si elle suit l\'Édition réfléchie', (version) => {
     const surface = surfaceOf(CATALOGS.get(version)!);
-    expect(instructionsFor(version, surface).includes(UNDO_RULE)).toBe(reasonsFor(version, surface));
+    expect(instructionsFor(version, surface).includes(UNDO_RULE)).toBe(reasonsFor(version));
   });
 
   it("la relance de partition sans réflexion ne porte pas la règle d'annulation", () => {
     expect(PLAIN_INSTRUCTIONS.includes(UNDO_RULE)).toBe(false);
   });
 
-    it('la règle de transposition et ses déclencheurs sont ceux du banc du front (export `transpose-rule-b0d9c181.json`)', () => {
+  it('la règle de transposition et ses déclencheurs sont ceux du banc du front (export `transpose-rule-b0d9c181.json`)', () => {
     const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/transpose-rule-b0d9c181.json'), 'utf8');
     expect(`${JSON.stringify({ rule: TRANSPOSE_RULE, ruleNoSelection: TRANSPOSE_RULE_NO_SELECTION, noSelection: NO_SELECTION.source, pattern: TRANSPOSING.source, flags: TRANSPOSING.flags, keyPattern: KEY_TARGET.source, keyFlags: KEY_TARGET.flags }, null, 2)}\n`).toBe(fixture);
   });
