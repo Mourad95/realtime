@@ -1,4 +1,5 @@
 import type { Collection, Db } from 'mongodb';
+import { isDuplicateKey } from './errors';
 import { ensureTtlIndex } from './ttl-index';
 
 /**
@@ -64,8 +65,6 @@ export interface AppendedMessages {
   scoreId: string;
   messages: StoredMessage[];
 }
-
-const isDuplicateKey = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
 
 const LIVE = { live: true } as const;
 
