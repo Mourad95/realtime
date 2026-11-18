@@ -114,6 +114,9 @@ retient sa demande (`requestId` + empreinte du texte, 24 h) : son nouvel essai
 (même `requestId`, même texte) ne prend pas de place, neuf fois au plus, et le front
 peut la régler. La relance de trop se refuse en `409 retries_exhausted`, sans place ni
 appel au modèle : le service seul tient ce plafond, le front n'en garde pas de copie.
+Le plafond se prend atomiquement (`claimRetry`) ; un refus relit seulement si la demande
+est retenue (`retained`), pas le compteur, pour qu'un essai rendu en concurrence ne fasse
+pas passer la relance sur le forfait.
 Une demande réglée n'a plus de nouvel essai.
 
 Contrepartie voulue : la place reste prise pendant l'appel au modèle. À une

@@ -22,7 +22,7 @@ interface Hookable {
 /**
  * Sans `forceCloseConnections`, `close()` attend que chaque connexion se libère. Une demande en
  * vol sur une connexion keep-alive (nginx) la rend inactive, mais ouverte 72 s (`keepAliveTimeout`
- * de Fastify) : l'arrêt dépasserait les 30 s du compose. Fastify ne pose `Connection: close` que
+ * de Fastify) : l'arrêt dépasserait les 60 s du compose. Fastify ne pose `Connection: close` que
  * sur les requêtes arrivées après l'arrêt ; on le pose aussi sur la réponse de celles en vol.
  */
 function closeKeepAliveAfterShutdown(fastify: Hookable): void {

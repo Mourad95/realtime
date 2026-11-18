@@ -29,7 +29,7 @@ const SETTLED = 3;
 /**
  * Les nouveaux essais gratuits d'une demande retenue : la place créée (1), quatre tranches d'écriture au plus, et une
  * correction par tranche (4). Les tranches restent une seule unité de quota. Le service seul tient ce plafond : la
- * relance de trop se refuse (`retriesSpent`, `pipeline.ts` `hold`), le front n'en garde pas de copie.
+ * relance de trop se refuse (`retained`, `pipeline.ts` `hold`), le front n'en garde pas de copie.
  */
 const RETRIES_MAX = 9;
 
@@ -232,13 +232,15 @@ export class AssistantStore {
   }
 
   /**
-   * La demande retenue a pris tous ses nouveaux essais : la relance de trop se refuse (`hold`), au lieu de prendre une
-   * place que l'utilisateur n'a pas demandée. Un identifiant réemployé, une demande réglée ou un autre texte n'est pas
-   * une relance de trop : il garde la place d'une nouvelle demande.
+   * La demande est retenue sous ce texte. Lue après un `claimRetry` refusé, elle désigne la relance de trop, qui se
+   * refuse (`hold`) au lieu de prendre une place que l'utilisateur n'a pas demandée. Le compteur n'est pas relu : un
+   * essai rendu entre-temps (`releaseRetry`, autre appel du même identifiant) ne fait pas basculer la relance sur le
+   * forfait, elle se refuse de même. Un identifiant réemployé, une demande réglée ou un autre texte n'est pas retenu :
+   * il prend la place d'une nouvelle demande.
    */
-  async retriesSpent(userId: string, turn: CountedTurn): Promise<boolean> {
+  async retained(userId: string, turn: CountedTurn): Promise<boolean> {
     const request = await this.counters.findOne({ _id: `${userId}:r:${turn.requestId}` });
-    return request?.count === 1 && request.digest === digestOf(turn.request) && request.retries === RETRIES_MAX;
+    return request?.count === 1 && request.digest === digestOf(turn.request);
   }
 
   /** Rend le nouvel essai pris par une demande qui n'a rien modifié. */

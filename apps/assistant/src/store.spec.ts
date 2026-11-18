@@ -121,18 +121,28 @@ describe('AssistantStore', () => {
     expect(await store.claimRetry('u', turn('r1'))).toBe(true);
   });
 
-  it('seule une demande retenue qui a pris tous ses essais a une relance de trop', async () => {
+  it('des relances concurrentes ne prennent pas plus de 9 essais', async () => {
+    const { store, assistant_quota } = setup();
+    await store.remember(U, turn('r1'), NOW);
+    const claimed = await Promise.all(Array.from({ length: 12 }, () => store.claimRetry('u', turn('r1'))));
+    expect(claimed.filter(Boolean)).toHaveLength(9);
+    expect(assistant_quota.docs.get('u:r:r1')).toMatchObject({ count: 1, retries: 9 });
+  });
+
+  it('seule la demande retenue sous ce texte désigne la relance de trop ; un essai rendu entre-temps ne la fait pas compter', async () => {
     const { store } = setup();
-    expect(await store.retriesSpent('u', turn('r1'))).toBe(false);
+    expect(await store.retained('u', turn('r1'))).toBe(false);
     await store.remember(U, turn('r1'), NOW);
-    for (let i = 0; i < 9; i += 1) {
-      expect(await store.retriesSpent('u', turn('r1'))).toBe(false);
-      await store.claimRetry('u', turn('r1'));
-    }
-    expect(await store.retriesSpent('u', turn('r1'))).toBe(true);
-    expect(await store.retriesSpent('u', turn('r1', 'autre chose'))).toBe(false);
-    await store.remember(U, turn('r1'), NOW);
-    expect(await store.retriesSpent('u', turn('r1'))).toBe(false);
+    for (let i = 0; i < 9; i += 1) expect(await store.claimRetry('u', turn('r1'))).toBe(true);
+    expect(await store.claimRetry('u', turn('r1'))).toBe(false);
+    await store.releaseRetry('u', 'r1');
+    expect(await store.retained('u', turn('r1'))).toBe(true);
+    expect(await store.retained('u', turn('r1', 'autre chose'))).toBe(false);
+    await store.remember(U, turn('r2'), NOW);
+    await store.remember(U, turn('r2'), NOW);
+    expect(await store.retained('u', turn('r2'))).toBe(false);
+    await store.settle(U, 'r1', NOW);
+    expect(await store.retained('u', turn('r1'))).toBe(false);
   });
 
   it('une demande retenue avant le compteur de nouveaux essais garde ses nouveaux essais', async () => {
