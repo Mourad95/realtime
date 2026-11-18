@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, reasonsFor, NO_SELECTION, RETRY_HINTS, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -253,5 +253,21 @@ describe('consignes', () => {
   it('les consignes de relance sont celles du banc du front (export `retry-hints-b0d9c181.json`)', () => {
     const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/retry-hints-b0d9c181.json'), 'utf8');
     expect(`${JSON.stringify(RETRY_HINTS, null, 2)}\n`).toBe(fixture);
+  });
+});
+
+describe('reasonsFor', () => {
+  it('fige le mode de chaque catalogue livré : seuls ee46c82a (roll), 73dd9d34 et b0d9c181 réfléchissent', () => {
+    const modes = Object.fromEntries([...CATALOGS.keys()].map((version) => [version, reasonsFor(version)]));
+    expect(modes).toEqual({
+      '2e3be3ac': false, '31778462': false, '089ae4a7': false, e9654071: false, '85c8d3b3': false, '0199ed58': false,
+      '8b3343ec': false, '27867157': false, '31ef51d7': false, ee46c82a: true, '73dd9d34': true, b0d9c181: true,
+    });
+  });
+
+  it('suit encore les consignes servies : un catalogue réfléchi reçoit la consigne de réflexion, un catalogue forcé non', () => {
+    const asked = (version: string) => instructionsFor(version, surfaceOf(CATALOGS.get(version)!)).includes('Think first about what the user wants musically');
+    const versions = [...CATALOGS.keys()];
+    expect(Object.fromEntries(versions.map((version) => [version, asked(version)]))).toEqual(Object.fromEntries(versions.map((version) => [version, reasonsFor(version)])));
   });
 });

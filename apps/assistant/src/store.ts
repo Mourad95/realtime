@@ -27,8 +27,9 @@ const REQUEST_TTL_MS = 24 * 3600_000;
 /** Le compteur d'un `requestId` : 1 retenue, 2 livrée de nouveau, 3 réglée. */
 const SETTLED = 3;
 /**
- * Le front relance au plus neuf fois (`hub/front` `chopyRun.ts`, `attempt`) : la place créée (1), quatre tranches
- * d'écriture au plus, et une correction par tranche (4). Les tranches restent une seule unité de quota.
+ * Les nouveaux essais gratuits d'une demande retenue : la place créée (1), quatre tranches d'écriture au plus, et une
+ * correction par tranche (4). Les tranches restent une seule unité de quota. Le service seul tient ce plafond : la
+ * relance de trop se refuse (`retained`, `pipeline.ts` `hold`), le front n'en garde pas de copie.
  */
 const RETRIES_MAX = 9;
 
@@ -221,14 +222,25 @@ export class AssistantStore {
   }
 
   /**
-   * Prend un nouvel essai d'une demande retenue, `RETRIES_MAX` fois au plus (la place créée seule, la lecture des notes,
-   * puis la correction de ce qui en est sorti) : il passe même au forfait épuisé. Un identifiant réemployé (compteur à 2), une demande
+   * Prend un nouvel essai d'une demande retenue, `RETRIES_MAX` fois au plus : il passe même au forfait épuisé. Un identifiant réemployé (compteur à 2), une demande
    * réglée ou un autre texte n'y a pas droit et prend une place. `$ne` et non `$lt` : une demande retenue avant ce
    * compteur n'a pas le champ, que `$lt` ne retiendrait pas ; `$inc` le fait monter de 1 en 1, il ne dépasse donc pas le plafond.
    */
   async claimRetry(userId: string, turn: CountedTurn): Promise<boolean> {
     const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request), retries: { $ne: RETRIES_MAX } }, { $inc: { retries: 1 } });
     return claimed !== null;
+  }
+
+  /**
+   * La demande est retenue sous ce texte. Lue après un `claimRetry` refusé, elle désigne la relance de trop, qui se
+   * refuse (`hold`) au lieu de prendre une place que l'utilisateur n'a pas demandée. Le compteur n'est pas relu : un
+   * essai rendu entre-temps (`releaseRetry`, autre appel du même identifiant) ne fait pas basculer la relance sur le
+   * forfait, elle se refuse de même. Un identifiant réemployé, une demande réglée ou un autre texte n'est pas retenu :
+   * il prend la place d'une nouvelle demande.
+   */
+  async retained(userId: string, turn: CountedTurn): Promise<boolean> {
+    const request = await this.counters.findOne({ _id: `${userId}:r:${turn.requestId}` });
+    return request?.count === 1 && request.digest === digestOf(turn.request);
   }
 
   /** Rend le nouvel essai pris par une demande qui n'a rien modifié. */

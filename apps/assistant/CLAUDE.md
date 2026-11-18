@@ -36,10 +36,10 @@ dans cet ordre (`apps/assistant/src/service.ts`, `apps/assistant/src/pipeline.ts
 4. compte bloqué pour récidive → `429 rate_limited`, `reason: abuse`, `resetsAt` à la fin
    du blocage ; le front l'affiche comme tout 429 ;
 5. plafond mensuel atteint → `503 assistant_paused` ;
-6. forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
+6. relance de trop d'une demande retenue → `409 retries_exhausted` ; forfait mensuel épuisé → `402 quota_exceeded` avec la jauge ;
 7. garde d'abus (60 demandes l'heure, 300 par jour ; un nouvel essai par `claimRetry` et la première capacité d'un tour aiguillé n'en prennent pas ; un essai qui ne modifie rien en prend un pour rendre son droit, sinon il repartirait sans fin) → `429 rate_limited` avec `reason` et `resetsAt` ;
 8. appel au modèle (`apps/assistant/src/anthropic.ts`, `fetch` sans SDK,
-   échéance 14 s nouveaux essais compris), jugement de la réponse contre le catalogue
+   échéance 30 s nouveaux essais compris, 52 s pour une relance d'écriture), jugement de la réponse contre le catalogue
    (`apps/assistant/src/judge.ts`), journal, dépense. La réponse 200 porte la
    jauge `quota`.
 
@@ -109,8 +109,13 @@ La place se **réserve avant** l'appel au modèle (filtre `count < limite` et
 incrément dans un même `findOneAndUpdate`) et **se rend toujours** après : le
 forfait épuisé refuse la demande avant de payer le modèle. Une réponse `commands`
 retient sa demande (`requestId` + empreinte du texte, 24 h) : son nouvel essai
-(même `requestId`, même texte) ne prend pas de place, trois fois au plus, et le front
-peut la régler. Une demande réglée n'a plus de nouvel essai.
+(même `requestId`, même texte) ne prend pas de place, neuf fois au plus, et le front
+peut la régler. La relance de trop se refuse en `409 retries_exhausted`, sans place ni
+appel au modèle : le service seul tient ce plafond, le front n'en garde pas de copie.
+Le plafond se prend atomiquement (`claimRetry`) ; un refus relit seulement si la demande
+est retenue (`retained`), pas le compteur, pour qu'un essai rendu en concurrence ne fasse
+pas passer la relance sur le forfait.
+Une demande réglée n'a plus de nouvel essai.
 
 Contrepartie voulue : la place reste prise pendant l'appel au modèle. À une
 place de la limite, une demande lancée pendant qu'une autre attend sa réponse
@@ -183,7 +188,7 @@ Le journal sert à améliorer Chopy (`src/journal.ts`, `src/archive.ts`, `src/ar
 
 | Collection | Contenu | Durée |
 |---|---|---|
-| `assistant_journal` | Un document par appel au modèle : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front (`undoneAt` : défaite au moins une fois ; un rétablissement ne l'efface pas). Une demande refusée avant le modèle (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`) tient en un document par compte, raison et heure UTC (`hour`, index unique partiel) : la première demande et `repeats`, le nombre d'essais ; deux refus simultanés comptent tous deux (le perdant de l'upsert se rattrape sur le doublon). Un compte refusé en boucle écrit donc 5 documents par heure au plus. Texte brut, pour le support | 30 jours (TTL) |
+| `assistant_journal` | Un document par appel au modèle : demande, réponse rendue (2 000 caractères au plus), noms des commandes, conversation, langue, app, forfait, forme de la partition (jamais son contenu), coût, latence, `appliedAt` / `undoneAt` posés par le front (`undoneAt` : défaite au moins une fois ; un rétablissement ne l'efface pas). Une demande refusée avant le modèle (`result: blocked`, raison en `code` : `assistant_paused`, `quota_exceeded`, `questions_exceeded` (guide), `retries_exhausted`, `quota_hour`, `quota_day`, `abuse`) tient en un document par compte, raison et heure UTC (`hour`, index unique partiel) : la première demande et `repeats`, le nombre d'essais ; deux refus simultanés comptent tous deux (le perdant de l'upsert se rattrape sur le doublon). Un compte refusé en boucle écrit donc 7 documents par heure au plus. Texte brut, pour le support | 30 jours (TTL) |
 | `assistant_archive` | Un jour clos (`_id` `AAAA-MM-JJ`) : ses tours en JSON Lines gzip 9, `userId` remplacé par `user` (pseudonyme HMAC-SHA256 stable), e-mails, numéros de téléphone (9 chiffres au moins, dont un groupe de deux : une suite de doigtés reste lisible) et liens du texte libre remplacés par `[email]`, `[tel]`, `[url]`, cherchés sur la forme compatible (NFKC) sans caractère invisible ni contrôle hors sauts de ligne : un lien coupé par un invisible ou écrit en pleine chasse se masque aussi. Sans rien à masquer, le texte reste tel qu'il est saisi, privé des invisibles qui ne composent pas un emoji. Au-delà de 8 Mio de JSON, le jour se découpe en parties (`<jour>/<lot>/<n>`), sous la limite de 16 Mo d'un document. Lecture par `JournalArchive.read(jour)` | 365 jours (TTL) |
 | `assistant_conversations` | Une conversation affichée de Chopy (`_id` UUID du front, `userId`, `scoreId`, `title` : la première demande coupée à 80 caractères, `requests`, `messages` : texte, rôle, date, surface, `requestId`, mesures, `result`). 200 messages au plus (les plus anciens tombent), 30 conversations vivantes par compte et transcription, 500 par compte toutes transcriptions confondues (au-delà, la moins récente passe en pierre tombale). Une conversation vivante porte `live: true`. Une suppression laisse une pierre tombale (`deletedAt`, messages et titre vidés, `scoreId`, `createdAt` et `live` retirés) pour qu'une écriture en vol ne la recrée pas. Index `{userId, scoreId, updatedAt}` (liste, plafond par transcription ; purge à la suppression du compte par son préfixe `userId`, `src/erase.ts`), `{userId, updatedAt, _id}` partiel sur `live: true` (plafond par compte, couvert : aucun document lu), TTL `{updatedAt}` et `{deletedAt}` | 30 jours après le dernier message (TTL sur `updatedAt`, décision de Joris du 2026-11-11 ; un index posé avec une autre durée est remis à celle du code au démarrage, `src/ttl-index.ts` ; une image d'avant ce changement repose l'index par un `createIndex` simple et ne démarre plus : retirer d'abord `updatedAt_1` pour un retour arrière) ; une pierre tombale, 30 jours (TTL sur `deletedAt`) |
 | `assistant_meta` | Le sel du pseudonyme (`_id: pseudonym`), tiré une fois | sans limite |
