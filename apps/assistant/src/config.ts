@@ -20,6 +20,8 @@ const envSchema = z.object({
   SLACK_WEBHOOK_URL_CHOPY_MESSAGES: optional(z.url()),
   /** Secret partagé avec le HUB pour la purge d'un compte supprimé (`erase.ts`), 32 caractères au moins. Absent, la route est fermée. */
   ASSISTANT_ERASE_SECRET: optional(z.string().min(32)),
+  /** Réflexion du guide Chopy : `off` (défaut) ou `low` (adaptative, effort bas, résumé jamais renvoyé au front). */
+  ASSISTANT_GUIDE_THINKING: z.preprocess(blankToUndefined, z.enum(['off', 'low']).default('off')),
   ENV_TAG: z.enum(['PROD', 'PREPROD']),
   PORT: optional(z.coerce.number().int().positive()),
 });
@@ -37,6 +39,7 @@ export interface AssistantConfig {
   eraseSecret?: string;
   envTag: 'PROD' | 'PREPROD';
   port: number;
+  guideThinking: 'off' | 'low';
 }
 
 /** Port par défaut, après realtime (1340) et reporting (sans HTTP). */
@@ -63,5 +66,6 @@ export function readConfig(env: Record<string, string | undefined>): AssistantCo
     eraseSecret: vars.ASSISTANT_ERASE_SECRET,
     envTag: vars.ENV_TAG,
     port: vars.PORT ?? DEFAULT_PORT,
+    guideThinking: vars.ASSISTANT_GUIDE_THINKING,
   };
 }

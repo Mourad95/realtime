@@ -298,8 +298,8 @@ describe('costUsd', () => {
     expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(33_000);
   });
 
-  it('une relance d’écriture tient sous les 60 s du navigateur, identité comprise', () => {
-    expect(IDENTITY_TIMEOUT_MS + WRITE_DEADLINE_MS).toBeLessThanOrEqual(58_000);
+  it('une relance d’écriture laisse 5 s aux écritures Mongo sous les 60 s du navigateur, identité comprise', () => {
+    expect(IDENTITY_TIMEOUT_MS + WRITE_DEADLINE_MS).toBeLessThanOrEqual(55_000);
   });
 
   const atThreshold = { input: 40_000, cacheRead: 30_000, cacheWrite: 30_000, output: 1_000 };

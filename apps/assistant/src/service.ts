@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
+import { costUsd, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, remainingMs, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
@@ -91,7 +91,8 @@ export type EditBody = ({ surface: 'score' } & ScoreEditBody) | ({ surface: 'rol
 function bodyOf(raw: unknown, surface: Surface): EditBody | null {
   if (surface === 'roll') {
     const roll = rollBodySchema.safeParse(raw);
-    return roll.success ? { surface, ...roll.data } : null;
+    // Le roll n'écrit pas par tranches : ce code n'y vient d'aucun parcours, il se refuse comme un corps invalide.
+    return roll.success && roll.data.retry?.error !== SLICED ? { surface, ...roll.data } : null;
   }
   const score = bodySchema.safeParse(raw);
   return score.success ? { surface, ...score.data } : null;
@@ -337,7 +338,7 @@ const requestsOf = (...turns: Completion[]): Pick<Completed, 'requests' | 'fallb
 
 /**
  * Un refus ou une question joint à des éditions repart une fois au modèle (`aloneErrors`), dans le temps qui reste
- * avant `DEADLINE_MS` et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
+ * avant la fin du délai de la demande (`remainingMs`) et s'il en reste `MIN_ATTEMPT_MS`. Si le tour de suite échoue côté fournisseur, le premier
  * tour reste la réponse : le juge le tient pour invalide, comme sans rejeu, et le journal garde l'échec.
  */
 async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion, start: number): Promise<Pick<Completed, 'notAlone' | 'notAloneError' | 'firstOutOfScope' | 'requests' | 'fallbackRequests'> & { result: Completion }> {
@@ -345,7 +346,7 @@ async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion
   const once = requestsOf(first);
   if (!results) return { result: first, ...once };
   const firstOutOfScope = outOfScope(judge({ ...first, calls: first.calls.filter(({ name }) => name === 'refuse') }, request.tools).reply);
-  const budgetMs = (request.budgetMs ?? DEADLINE_MS) - (deps.clock() - start);
+  const budgetMs = remainingMs(request, start, deps.clock());
   if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, ...once };
   try {
     const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
@@ -372,7 +373,7 @@ const surfaced = (body: Sent) =>
 async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number): Promise<{ first: Completion; extra: Completion[] }> {
   const first = await deps.model.complete(request);
   if (!request.reasoning || first.calls.some(({ name }) => name !== TELL) || first.refusal !== undefined) return { first, extra: [] };
-  const budgetMs = (request.budgetMs ?? DEADLINE_MS) - (deps.clock() - start);
+  const budgetMs = remainingMs(request, start, deps.clock());
   if (budgetMs < MIN_ATTEMPT_MS) return { first, extra: [] };
   try {
     const tools = request.tools.filter(({ name }) => name !== TELL);
@@ -407,7 +408,7 @@ function plainRetryOf(body: Sent): { forcedTool?: string } | undefined {
 function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: string): ModelRequest {
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
   const budget = body.surface !== 'roll' && body.retry && WRITE_ONLY.has(body.retry.error) ? { budgetMs: WRITE_DEADLINE_MS } : {};
-  if (!reasonsFor(body.catalogVersion, body.surface)) return { ...base, ...budget, tools: catalog.tools, forcedTool: forcedToolOf(body) };
+  if (!reasonsFor(body.catalogVersion)) return { ...base, ...budget, tools: catalog.tools, forcedTool: forcedToolOf(body) };
   const plain = plainRetryOf(body);
   if (plain) return { ...base, ...budget, ...plain, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
   return { ...base, ...budget, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };

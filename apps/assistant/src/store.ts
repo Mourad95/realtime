@@ -27,12 +27,26 @@ const REQUEST_TTL_MS = 24 * 3600_000;
 /** Le compteur d'un `requestId` : 1 retenue, 2 livrée de nouveau, 3 réglée. */
 const SETTLED = 3;
 /**
- * Le front relance au plus neuf fois (`hub/front` `chopyRun.ts`, `attempt`) : la place créée (1), quatre tranches
- * d'écriture au plus, et une correction par tranche (4). Les tranches restent une seule unité de quota.
+ * Les nouveaux essais gratuits d'une demande retenue : la place créée (1), quatre tranches d'écriture au plus, et une
+ * correction par tranche (4). Les tranches restent une seule unité de quota. Le service seul tient ce plafond : la
+ * relance de trop se refuse (`retained`, `pipeline.ts` `hold`), le front n'en garde pas de copie.
  */
 const RETRIES_MAX = 9;
 
+/**
+ * Les questions du guide (spec 2026-11-18-chopy-guide-hub, D2) : un compteur de la même période que le forfait d'édition,
+ * séparé de lui. Un tour de guide décompte une question et jamais une place d'édition.
+ */
+export const QUESTIONS = { free: 20, solo: 200, galaxy: 1000, universe: 3000 } as const;
+
 export type Plan = keyof typeof MONTHLY;
+
+/** Les questions du guide d'une période. */
+export interface Questions {
+  limit: number;
+  used: number;
+  renewsAt: string;
+}
 
 export interface Quota {
   plan: Plan;
@@ -159,6 +173,39 @@ export class AssistantStore {
     return { plan, limit: MONTHLY[plan], used: Math.min(counter?.count ?? 0, MONTHLY[plan]), renewsAt: end.toISOString() };
   }
 
+  private questionPeriod(userId: string, renewsAt: string | null, now: Date) {
+    const end = periodEnd(renewsAt, now);
+    return { _id: `${userId}:q:${end.toISOString()}`, end };
+  }
+
+  /** Les questions du guide de la période : la limite du plan, le nombre posé, la date de remise à zéro. */
+  async questions(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Questions> {
+    const { _id, end } = this.questionPeriod(userId, renewsAt, now);
+    const counter = await this.counters.findOne({ _id });
+    return { limit: QUESTIONS[plan], used: Math.min(counter?.count ?? 0, QUESTIONS[plan]), renewsAt: end.toISOString() };
+  }
+
+  /** Décompte une question, dans la même opération que le filtre (deux tours simultanés ne dépassent pas la limite) ; `null` si épuisé. */
+  async askQuestion(userId: string, plan: Plan, renewsAt: string | null, now: Date): Promise<Questions | null> {
+    const { _id, end } = this.questionPeriod(userId, renewsAt, now);
+    try {
+      const counter = await this.counters.findOneAndUpdate(
+        { _id, count: { $lt: QUESTIONS[plan] } },
+        { $inc: { count: 1 }, $set: { lastAt: now }, $setOnInsert: { expiresAt: new Date(end.getTime() + MONTH_MS) } },
+        { upsert: true, returnDocument: 'after' },
+      );
+      return counter && { limit: QUESTIONS[plan], used: counter.count, renewsAt: end.toISOString() };
+    } catch (error) {
+      if (isDuplicateKey(error)) return null;
+      throw error;
+    }
+  }
+
+  /** Rend la question décomptée quand le guide n'a pas répondu. */
+  async releaseQuestion(userId: string, renewsAt: string | null, now: Date): Promise<void> {
+    await this.counters.updateOne({ _id: this.questionPeriod(userId, renewsAt, now)._id, count: { $gt: 0 } }, { $inc: { count: -1 } });
+  }
+
   /**
    * Réserve une place du forfait le temps de l'appel au modèle et rend le forfait, cette demande comprise ; `null`
    * s'il est épuisé. Une question dont la réponse part la garde (`settleOn: 'reply'`, `pipeline.ts`). Le filtre et l'incrément vont dans la même opération : deux demandes simultanées ne dépassent
@@ -221,14 +268,25 @@ export class AssistantStore {
   }
 
   /**
-   * Prend un nouvel essai d'une demande retenue, `RETRIES_MAX` fois au plus (la place créée seule, la lecture des notes,
-   * puis la correction de ce qui en est sorti) : il passe même au forfait épuisé. Un identifiant réemployé (compteur à 2), une demande
+   * Prend un nouvel essai d'une demande retenue, `RETRIES_MAX` fois au plus : il passe même au forfait épuisé. Un identifiant réemployé (compteur à 2), une demande
    * réglée ou un autre texte n'y a pas droit et prend une place. `$ne` et non `$lt` : une demande retenue avant ce
    * compteur n'a pas le champ, que `$lt` ne retiendrait pas ; `$inc` le fait monter de 1 en 1, il ne dépasse donc pas le plafond.
    */
   async claimRetry(userId: string, turn: CountedTurn): Promise<boolean> {
     const claimed = await this.counters.findOneAndUpdate({ _id: `${userId}:r:${turn.requestId}`, count: 1, digest: digestOf(turn.request), retries: { $ne: RETRIES_MAX } }, { $inc: { retries: 1 } });
     return claimed !== null;
+  }
+
+  /**
+   * La demande est retenue sous ce texte. Lue après un `claimRetry` refusé, elle désigne la relance de trop, qui se
+   * refuse (`hold`) au lieu de prendre une place que l'utilisateur n'a pas demandée. Le compteur n'est pas relu : un
+   * essai rendu entre-temps (`releaseRetry`, autre appel du même identifiant) ne fait pas basculer la relance sur le
+   * forfait, elle se refuse de même. Un identifiant réemployé, une demande réglée ou un autre texte n'est pas retenu :
+   * il prend la place d'une nouvelle demande.
+   */
+  async retained(userId: string, turn: CountedTurn): Promise<boolean> {
+    const request = await this.counters.findOne({ _id: `${userId}:r:${turn.requestId}` });
+    return request?.count === 1 && request.digest === digestOf(turn.request);
   }
 
   /** Rend le nouvel essai pris par une demande qui n'a rien modifié. */
