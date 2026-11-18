@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { costUsd, ProviderError, type Completion, type ModelRequest } from '../anthropic';
-import { speakerOf } from '../identity';
+import { guideOf, speakerOf, UNKNOWN_GUIDE, type GuideBlock, type IdentityOptions } from '../identity';
 import type { JournalEntry } from '../journal';
 import { blockedCode, fail, identify, limited, offend, opened, spend, traced, type Failure, type ServiceDeps, type Turn } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
+import { answerSchema, answersSchema, linkSchema, pageSchema, type Answers } from '../guide/context';
 import { guide, type GuideReply } from '../guide/guide';
-import type { Quota, RouteProfile } from '../store';
+import { looseCommands, memorySchema } from '../memory-schema';
+import type { Questions, Quota, RouteProfile } from '../store';
 import { ROUTE_INSTRUCTIONS, ROUTE_PROMPT_VERSION, ROUTE_SCHEMA, ROUTES, routeTurnText, SELECTION_MAX, type Route } from './route-prompt';
 
 /**
@@ -17,25 +19,41 @@ import { ROUTE_INSTRUCTIONS, ROUTE_PROMPT_VERSION, ROUTE_SCHEMA, ROUTES, routeTu
  * sur le service (`product`) va au guide quand le front le demande (`guide`), sans infraction ni place du forfait ;
  * sans cette demande (front d'avant le guide) ou si la réponse du guide ne part pas, elle reçoit le refus d'avant,
  * sans infraction non plus.
+ *
+ * Le guide a son compteur (`store.askQuestion`, les « questions » du mois) : un tour de guide ne dépend plus du forfait
+ * d'édition, que seuls les profils `edit`, `analyze` et `both` testent (402 `quota_exceeded`). Sur le HUB
+ * (`surface: 'hub'`) et quand la demande répond à une question du guide (`answer`), l'aiguilleur est sauté : le guide
+ * reçoit le message et dit lui-même `out_of_scope`.
  */
 
 const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
 const message = () => z.string().trim().min(1).max(2 * REQUEST_MAX).refine(fits);
 
 export const routeBodySchema = z.object({
-  surface: z.enum(['score', 'roll']),
+  /** `score` et `roll` : l'éditeur ouvert sur l'une ou l'autre surface ; `editor` : l'éditeur, surface `score` ; `hub` : hors de l'éditeur. */
+  surface: z.enum(['score', 'roll', 'editor', 'hub']),
   request: message(),
   selection: z.string().max(SELECTION_MAX).optional(),
   previous: z.object({ request: message(), profile: z.enum(['edit', 'analyze']) }).optional(),
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
   app: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
-  /** Le front sait afficher la réponse du guide et son offre. */
-  guide: z.literal(true).optional(),
+  /** `true` : le front sait afficher la réponse simple du guide et son offre. `2` : il sait aussi `ask`, `route`, `cancel` et `human`. Le HUB (`surface: 'hub'`) les sait toutes. */
+  guide: z.union([z.literal(true), z.literal(2)]).optional(),
+  /** Où est l'utilisateur : valeurs fermées, une valeur inconnue devient absente (`guide/context.ts`). */
+  page: pageSchema.optional(),
+  /** Titre et auteur d'un lien collé : texte non fiable, borné. */
+  link: linkSchema.optional(),
+  /** La mémoire commune de la conversation (`memory.ts`) : le guide la reçoit comme l'Analyse. */
+  history: memorySchema(looseCommands).optional(),
+  /** Cette demande répond à une question du guide : le choix, dans son vocabulaire fermé. L'aiguilleur est sauté. */
+  answer: answerSchema.optional(),
+  /** Les réponses déjà données à cette conversation, que le front garde (les deux qualifications d'une route). */
+  answers: answersSchema.optional(),
 });
 export type RouteBody = z.infer<typeof routeBodySchema>;
 
-export type RouteReply = { turnId: string; profile: RouteProfile } | { turnId: string; guide: GuideReply } | { refuse: 'out_of_scope' };
+export type RouteReply = { turnId: string; profile: RouteProfile } | { turnId: string; guide: GuideReply; questions: Questions } | { refuse: 'out_of_scope' };
 export type RouteOutcome = { status: 200; body: RouteReply & { quota: Quota } } | Failure;
 
 /** Un mot de sortie, quelques jetons de JSON autour : la borne coupe une sortie qui déraperait. */
@@ -76,7 +94,7 @@ export function routeRequest(body: RouteBody): ModelRequest {
     instructions: ROUTE_INSTRUCTIONS,
     catalog: '',
     tools: [],
-    turn: routeTurnText(body),
+    turn: routeTurnText({ ...body, surface: body.surface === 'roll' ? 'roll' : 'score' }),
     text: { thinking: { type: 'disabled' }, effort: 'low', maxTokens: ROUTE_MAX_TOKENS, schema: ROUTE_SCHEMA },
   };
 }
@@ -102,13 +120,12 @@ export function judgeRoute(completion: Completion): Judged {
   return { route, fields: { result: 'route', code: route } };
 }
 
-/** Compte bloqué, plafond du mois, forfait épuisé (sans réserver de place), puis débit. */
+/** Compte bloqué, puis débit. Le forfait d'édition ne se teste pas ici : seuls les profils d'édition le comptent (`decided`). */
 async function closedFor(deps: ServiceDeps, turn: Turn<RouteBody>): Promise<Failure | Quota> {
   const shut = await opened(deps, turn);
   if (shut) return shut;
   const { userId, plan, renewsAt } = turn.identity;
   const quota = await deps.store.quota(userId, plan, renewsAt, turn.now);
-  if (quota.used >= quota.limit) return { status: 402, body: { error: 'quota_exceeded', quota } };
   const throttled = await deps.store.throttle(userId, turn.now);
   return throttled ? limited(throttled) : quota;
 }
@@ -124,28 +141,85 @@ async function called(deps: ServiceDeps, body: RouteBody): Promise<Completion | 
 
 const NOT_SERVED = { refuse: 'out_of_scope' } as const;
 
-/** La question sur le service : la réponse du guide si le front la sait afficher, le refus d'avant sinon, jamais d'infraction. */
-async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, turnId: string): Promise<RouteOutcome> {
-  if (!turn.body.guide) return { status: 200, body: { ...NOT_SERVED, quota } };
-  const { request, app, lang } = turn.body;
-  const reply = await guide(deps, { plan: turn.identity.plan, request, app, lang }, entryOf(deps, turn, turnId));
-  if (reply === 'unavailable') return fail(503, 'assistant_unavailable');
-  return { status: 200, body: reply ? { turnId, guide: reply, quota } : { ...NOT_SERVED, quota } };
+const appOf = ({ body }: Turn<RouteBody>): string | undefined => body.page?.app ?? body.app;
+const isHub = ({ body }: Turn<RouteBody>): boolean => body.surface === 'hub';
+/** Le front sait afficher les nouvelles formes : le HUB toujours, l'éditeur quand il le dit (`guide: 2`). */
+const formsServed = (turn: Turn<RouteBody>): boolean => isHub(turn) || turn.body.guide === 2;
+
+/** Le bloc du guide : sur le HUB, l'identité l'a déjà rendu ; dans l'éditeur, un second appel, seulement ici. Illisible : `unknown`. */
+async function guideBlockOf(deps: ServiceDeps, turn: Turn<RouteBody>, cookie: string | undefined): Promise<GuideBlock> {
+  if (isHub(turn)) return guideOf(turn.identity);
+  const options: IdentityOptions = { for: 'guide', ...(appOf(turn) ? { app: appOf(turn) } : {}) };
+  const who = await deps.identify(cookie, options);
+  return who.kind === 'user' ? guideOf(who.identity) : UNKNOWN_GUIDE;
+}
+
+const answersOf = ({ body }: Turn<RouteBody>): Answers | undefined => {
+  const { answer, answers } = body;
+  return answer ? { ...answers, [answer.question]: answer.choice } : answers;
+};
+
+/** Rend la question décomptée quand le guide n'a rien dit (réponse perdue, hors sujet) : la place revient à l'utilisateur. */
+const giveBack = (deps: ServiceDeps, turn: Turn<RouteBody>) => traced(deps, 'question non rendue', turn.identity.userId, deps.store.releaseQuestion(turn.identity.userId, turn.identity.renewsAt, turn.now));
+
+/** Les questions épuisées : le refus typé, distinct du forfait d'édition, que le front lit. */
+async function questionsClosed(deps: ServiceDeps, turn: Turn<RouteBody>, turnId: string): Promise<RouteOutcome> {
+  const { userId, plan, renewsAt } = turn.identity;
+  const questions = await deps.store.questions(userId, plan, renewsAt, turn.now);
+  const failure: Failure = { status: 402, body: { error: 'questions_exceeded', questions } };
+  const entry: JournalEntry = { ...entryOf(deps, turn, turnId), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(failure) };
+  await traced(deps, 'tour non journalisé', userId, deps.journal.recordBlocked(entry));
+  return failure;
+}
+
+/** La réponse du guide : une question décomptée d'abord (atomique), puis le modèle ; le front d'avant le guide reçoit le refus d'avant, sans rien décompter. */
+async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, turnId: string, cookie: string | undefined): Promise<RouteOutcome> {
+  if (!turn.body.guide && !isHub(turn)) return { status: 200, body: { ...NOT_SERVED, quota } };
+  const { userId, plan, renewsAt } = turn.identity;
+  const questions = await deps.store.askQuestion(userId, plan, renewsAt, turn.now);
+  if (!questions) return questionsClosed(deps, turn, turnId);
+  const { request, app, lang, link, history } = turn.body;
+  const block = await guideBlockOf(deps, turn, cookie);
+  const input = { plan, request, app: appOf(turn) ?? app, lang, page: turn.body.page, link, history, answers: answersOf(turn), ...block, questionsLeft: questions.limit - questions.used, forms: formsServed(turn) };
+  const reply = await guide(deps, input, entryOf(deps, turn, turnId));
+  if (reply === 'unavailable') {
+    await giveBack(deps, turn);
+    return fail(503, 'assistant_unavailable');
+  }
+  if (reply === 'refuse') {
+    await giveBack(deps, turn);
+    await traced(deps, 'refus non compté', userId, offend(deps, turn));
+    return { status: 200, body: { refuse: 'out_of_scope', quota } };
+  }
+  if (!reply) {
+    await giveBack(deps, turn);
+    return { status: 200, body: { ...NOT_SERVED, quota } };
+  }
+  return { status: 200, body: { turnId, guide: reply, quota, questions } };
+}
+
+/** Le forfait d'édition épuisé : 402 pour l'Édition et l'Analyse, que l'aiguillage vient de désigner. */
+async function editClosed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, turnId: string): Promise<RouteOutcome> {
+  const failure: Failure = { status: 402, body: { error: 'quota_exceeded', quota } };
+  const entry: JournalEntry = { ...entryOf(deps, turn, turnId), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(failure) };
+  await traced(deps, 'tour non journalisé', turn.identity.userId, deps.journal.recordBlocked(entry));
+  return failure;
 }
 
 /** Le tour décidé : l'infraction d'un refus, le guide, ou la décision gardée sous un `turnId` neuf. Aucune écriture ne retient la réponse. */
-async function decided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, { route, turnId }: { route: Route; turnId: string }): Promise<RouteOutcome> {
+async function decided(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, { route, turnId }: { route: Route; turnId: string }, cookie: string | undefined): Promise<RouteOutcome> {
   const { userId } = turn.identity;
-  if (route === 'product') return guided(deps, turn, quota, turnId);
+  if (route === 'product') return guided(deps, turn, quota, turnId, cookie);
   if (route === 'out_of_scope') {
     await traced(deps, 'refus non compté', userId, offend(deps, turn));
     return { status: 200, body: { refuse: 'out_of_scope', quota } };
   }
+  if (quota.used >= quota.limit) return editClosed(deps, turn, quota, turnId);
   await traced(deps, 'aiguillage non gardé', userId, deps.store.routeTurn(userId, turnId, route, turn.now));
   return { status: 200, body: { turnId, profile: route, quota } };
 }
 
-async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota): Promise<RouteOutcome> {
+async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, cookie: string | undefined): Promise<RouteOutcome> {
   const start = deps.clock();
   const turnId = randomUUID();
   const completion = await called(deps, turn.body);
@@ -159,7 +233,7 @@ async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota): P
   const cost = costUsd(deps.modelName, completion.usage);
   await deps.journal.record({ ...base, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) });
   await spend(deps, cost, base.at);
-  return decided(deps, turn, quota, { route, turnId });
+  return decided(deps, turn, quota, { route, turnId }, cookie);
 }
 
 function parse(raw: unknown): Failure | RouteBody {
@@ -170,11 +244,18 @@ function parse(raw: unknown): Failure | RouteBody {
 export async function scoreRoute(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<RouteOutcome> {
   const body = parse(raw);
   if ('status' in body) return body;
-  const identity = await identify(deps, cookie);
+  const hub = body.surface === 'hub';
+  const app = body.page?.app ?? body.app;
+  // Sur le HUB, l'identité enrichie est le seul appel du tour ; dans l'éditeur, le bloc du guide n'est lu qu'après `product`.
+  const identity = await identify(deps, cookie, hub ? { for: 'guide', ...(app ? { app } : {}) } : undefined);
   if ('status' in identity) return identity;
   const turn: Turn<RouteBody> = { identity, body, now: deps.now() };
   const quota = await closedFor(deps, turn);
-  if (!('status' in quota)) return routed(deps, turn, quota);
+  if (!('status' in quota)) {
+    // Aiguilleur sauté : le HUB n'a pas d'édition à désigner, et une réponse à une question du guide reste au guide.
+    if (hub || body.answer) return guided(deps, turn, quota, randomUUID(), cookie);
+    return routed(deps, turn, quota, cookie);
+  }
   const entry: JournalEntry = { ...entryOf(deps, turn, randomUUID()), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(quota) };
   await traced(deps, 'tour non journalisé', identity.userId, deps.journal.recordBlocked(entry));
   return quota;
