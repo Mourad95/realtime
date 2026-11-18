@@ -1,3 +1,8 @@
+export interface PassLogger {
+  log(text: string): void;
+  error(text: string): void;
+}
+
 /**
  * Un passage tout de suite puis à chaque intervalle, un seul à la fois : un passage encore en cours à l'échéance
  * suivante n'en lance pas un second. Le passage trace lui-même ses pannes. L'arrêt rendu attend le passage en cours,

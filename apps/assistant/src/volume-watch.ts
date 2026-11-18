@@ -1,6 +1,6 @@
 import type { Collection, Db } from 'mongodb';
-import { isDuplicate, type ArchiveLogger } from './archive';
-import { scheduleEvery } from './schedule';
+import { isDuplicateKey } from './mongo-errors';
+import { scheduleEvery, type PassLogger } from './schedule';
 import type { PostOutcome } from './slack/slack-webhook';
 
 /**
@@ -35,8 +35,10 @@ export function volumeMessage(turns: number, threshold: number): string {
 /**
  * Un seul message par seuil, toutes instances confondues : le marqueur de `assistant_meta` se pose par `insertOne`
  * avant l'envoi, et l'instance qui perd la course se tait. Un envoi dont rien n'est parti (`not_sent`) retire le
- * marqueur, et le passage suivant réessaie ; un envoi peut-être parti (`unknown`) ou refusé tel quel (`rejected`) le
- * garde, pour ne jamais doubler le message (`src/slack/slack-webhook.ts`).
+ * marqueur, et le passage suivant réessaie ; un envoi peut-être parti (`unknown`), refusé tel quel (`rejected`) ou
+ * qui lève le garde, pour ne jamais doubler le message (`src/slack/slack-webhook.ts`). Au plus une fois, donc : un
+ * arrêt entre la pose du marqueur et l'envoi perd l'alerte, et un `not_sent` attend le passage suivant, six heures
+ * plus tard, quel que soit son `retryAfterMs` ; le seuil suit une tendance sur sept jours, le délai ne change rien.
  */
 export class VolumeWatch {
   private readonly journal: Collection<{ at: Date }>;
@@ -64,20 +66,28 @@ export class VolumeWatch {
     try {
       await this.meta.insertOne({ _id: this.marker, at: now, turns });
     } catch (error) {
-      if (isDuplicate(error)) return null;
+      if (isDuplicateKey(error)) return null;
       throw error;
     }
-    const outcome = await this.post(volumeMessage(turns, this.threshold)).catch(async (error: unknown) => {
-      await this.meta.deleteOne({ _id: this.marker });
-      throw error;
-    });
-    if (outcome.kind === 'not_sent') await this.meta.deleteOne({ _id: this.marker });
+    // `postToSlack` ne lève jamais (`src/slack/slack-webhook.ts`) : une exception ici ne dit pas que rien n'est parti,
+    // le marqueur reste comme pour `unknown`.
+    const outcome = await this.post(volumeMessage(turns, this.threshold));
+    if (outcome.kind === 'not_sent') await this.rearm(outcome.detail);
     return { turns, outcome };
+  }
+
+  private async rearm(detail: string): Promise<void> {
+    try {
+      await this.meta.deleteOne({ _id: this.marker });
+    } catch (error) {
+      const cause = error instanceof Error ? error.message : String(error);
+      throw new Error(`envoi non parti (${detail}) et marqueur non retiré, supprimer \`${this.marker}\` de \`assistant_meta\` pour réarmer : ${cause}`);
+    }
   }
 }
 
 /** Surveille le volume au démarrage puis toutes les six heures ; une panne se trace et le passage suivant reprend. */
-export function scheduleVolumeWatch(watch: Pick<VolumeWatch, 'run'>, logger: ArchiveLogger): () => Promise<void> {
+export function scheduleVolumeWatch(watch: Pick<VolumeWatch, 'run'>, logger: PassLogger): () => Promise<void> {
   return scheduleEvery(async () => {
     try {
       const alert = await watch.run(new Date());

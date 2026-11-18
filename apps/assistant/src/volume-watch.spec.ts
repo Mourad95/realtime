@@ -96,12 +96,27 @@ describe('VolumeWatch', () => {
     }
   });
 
-  it('un envoi qui lève retire le marqueur et remonte la panne', async () => {
+  it('un envoi qui lève garde le marqueur, comme un envoi peut-être parti, et remonte la panne', async () => {
     const memory = memoryDb();
     memory.turns(5, DAY_MS);
     const post = vi.fn<(text: string) => Promise<PostOutcome>>(async () => Promise.reject(new Error('boom')));
     await expect(new VolumeWatch(memory.db, post, 5).run(NOW)).rejects.toThrow('boom');
-    expect(memory.meta).toEqual([]);
+    expect(memory.meta).toHaveLength(1);
+  });
+
+  it('rien n’est parti et le marqueur ne se retire pas : la panne nomme le document à supprimer pour réarmer', async () => {
+    const memory = memoryDb();
+    memory.turns(5, DAY_MS);
+    const meta = memory.db.collection('assistant_meta') as unknown as Record<string, unknown>;
+    const db = {
+      collection: (name: string) =>
+        name === 'assistant_meta'
+          ? { findOne: meta.findOne, insertOne: meta.insertOne, deleteOne: async () => Promise.reject(new Error('mongo')) }
+          : memory.db.collection(name),
+    } as unknown as Db;
+    const run = new VolumeWatch(db, postOf({ kind: 'not_sent', detail: 'HTTP 404 no_service' }), 5).run(NOW);
+    await expect(run).rejects.toThrow('envoi non parti (HTTP 404 no_service) et marqueur non retiré, supprimer `volume-alert-5` de `assistant_meta` pour réarmer : mongo');
+    expect(memory.meta).toHaveLength(1);
   });
 
   it('une écriture du marqueur en panne remonte sans rien poster', async () => {

@@ -4,8 +4,9 @@ import { gunzipSync, gzip } from 'node:zlib';
 import { Binary, type Collection, type Db } from 'mongodb';
 import { sumDays, tally, type DayStats, type MonthStats } from './archive-stats';
 import type { JournalEntry } from './journal';
+import { isDuplicateKey } from './mongo-errors';
 import { redactEntry } from './redact';
-import { scheduleEvery } from './schedule';
+import { scheduleEvery, type PassLogger } from './schedule';
 
 /**
  * L'archive du journal de Chopy : de quoi relire un an de demandes et de réponses pour améliorer les versions
@@ -60,14 +61,8 @@ type StoredDay = DayStats & { _id: string };
 /** Un tour archivé : les champs de `JournalEntry` sauf `userId`, dates en ISO, et `user`, le pseudonyme. */
 export type ArchivedLine = Record<string, unknown> & { at: string; user: string };
 
-export interface ArchiveLogger {
-  log(text: string): void;
-  error(text: string): void;
-}
-
 const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
 const startOf = (day: string): Date => new Date(`${day}T00:00:00Z`);
-export const isDuplicate = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 11000;
 const pseudonym = (salt: Uint8Array, userId: string): string => createHmac('sha256', salt).update(userId).digest('hex').slice(0, 16);
 
 function candidates(now: Date): string[] {
@@ -174,7 +169,7 @@ export class JournalArchive {
       // Doublon : une autre instance a archivé le jour. Autre panne : le passage suivant reprend avec un nouveau lot.
       // Dans les deux cas, ce lot s'efface plutôt que d'attendre un an son expiration.
       await this.days.deleteMany({ day, batch });
-      if (isDuplicate(error)) return false;
+      if (isDuplicateKey(error)) return false;
       throw error;
     }
   }
@@ -207,7 +202,7 @@ export class JournalArchive {
 }
 
 /** Archive au démarrage puis toutes les six heures, un passage à la fois ; une panne se trace et le suivant reprend. */
-export function scheduleArchive(archive: Pick<JournalArchive, 'run'>, logger: ArchiveLogger): () => Promise<void> {
+export function scheduleArchive(archive: Pick<JournalArchive, 'run'>, logger: PassLogger): () => Promise<void> {
   return scheduleEvery(async () => {
     try {
       const days = await archive.run(new Date());
