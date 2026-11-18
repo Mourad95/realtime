@@ -14,6 +14,7 @@ export const NOW = new Date('2026-11-05T10:00:00Z');
 export const usage = { input: 600, cacheRead: 2300, cacheWrite: 0, output: 150 };
 export const USER: IdentityResult = { kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null } };
 export const REQUEST_ID = '0b6b9f4e-8a3c-4c1d-9e2f-6a7b8c9d0e1f';
+export const QUESTIONS_LEFT = { limit: 20, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 export const QUOTA = { plan: 'free' as const, limit: 10, used: 3, renewsAt: '2026-12-01T00:00:00.000Z' };
 
 export const body = (over: Record<string, unknown> = {}) => ({
@@ -45,11 +46,18 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
     routeTurn: vi.fn<ServiceDeps['store']['routeTurn']>(async () => undefined),
     passTurn: vi.fn<ServiceDeps['store']['passTurn']>(async () => false),
     forgive: vi.fn<ServiceDeps['store']['forgive']>(async () => false),
+    questions: vi.fn<ServiceDeps['store']['questions']>(async () => QUESTIONS_LEFT),
+    askQuestion: vi.fn<ServiceDeps['store']['askQuestion']>(async () => ({ ...QUESTIONS_LEFT, used: 4 })),
+    releaseQuestion: vi.fn<ServiceDeps['store']['releaseQuestion']>(async () => undefined),
   };
   const journal = {
     record: vi.fn<ServiceDeps['journal']['record']>(async () => undefined),
     recordBlocked: vi.fn<ServiceDeps['journal']['recordBlocked']>(async () => undefined),
     mark: vi.fn<ServiceDeps['journal']['mark']>(async () => undefined),
+  };
+  const notes = {
+    read: vi.fn<ServiceDeps['notes']['read']>(async () => null),
+    record: vi.fn<ServiceDeps['notes']['record']>(async () => undefined),
   };
   const complete = vi.fn<(request: ModelRequest) => Promise<Completion>>(async () => ({ calls, usage }));
   let clock = 0;
@@ -57,6 +65,7 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
     identify: vi.fn<ServiceDeps['identify']>(async () => USER),
     store,
     journal,
+    notes,
     model: { complete },
     modelName: 'claude-haiku-5-5',
     monthlyBudgetUsd: 50,
@@ -66,6 +75,6 @@ export function deps(over: Partial<ServiceDeps> & { calls?: Completion['calls'] 
     clock: () => (clock += 250),
     ...rest,
   };
-  return { all, store, journal, complete };
+  return { all, store, journal, notes, complete };
 }
 

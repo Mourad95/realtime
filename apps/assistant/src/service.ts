@@ -386,6 +386,13 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
   }
 }
 
+/** Les relances de la partition qui partent sans réflexion ; seule celle d'une tranche force `write_notes`. */
+function plainRetryOf(body: Sent): { forcedTool?: string } | undefined {
+  if (!body.retry || body.surface === 'roll') return undefined;
+  if (body.retry.error === SLICE_READ) return { forcedTool: 'write_notes' };
+  return PLAIN_RETRIES.has(body.retry.error) ? {} : undefined;
+}
+
 /**
  * La réflexion, l'outil non forcé et la phrase (`message` dans `clarify` et `refuse`, `tell` après des commandes) :
  * dernières consignes seulement. `tell` vient en dernier : les coupes du cache (`toolCuts`) restent sur les mêmes têtes.
@@ -395,12 +402,17 @@ async function firstOf(deps: ServiceDeps, request: ModelRequest, start: number):
  * en D). La phrase de la première réponse reste : le front la garde à la relance (`chopyRun.ts` `withTheRest`). De même
  * pour la recopie d'une batterie frappée sur une seule mesure (`DRUM_ONE_BAR`, front `drumsProlonged`) et pour les coups
  * d'une batterie ajoutée sans aucun (`DRUM_SILENT`, front `drumsStruck`).
+ * La relance d'une tranche (`SLICE_READ`, front `chopySlices.ts`) part elle aussi sans réflexion, mais `write_notes`
+ * forcé : sous la réflexion, `choiceOf` (`anthropic.ts`) laisse `auto` et ignore l'outil forcé ; le modèle, qui ne voit
+ * que les mesures de la tranche alors que la demande en vise davantage, relisait la suite ou posait une question
+ * (recette préprod du 2026-11-18 : 0 tranche écrite sur 3, `clarify` ou `read_notes` à chaque fois).
  */
 function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: string): ModelRequest {
   const base = { instructions: instructionsFor(body.catalogVersion, body.surface), catalog: catalog.prompt, toolCuts: catalog.cacheCuts, turn };
   const budget = body.surface !== 'roll' && body.retry && WRITE_ONLY.has(body.retry.error) ? { budgetMs: WRITE_DEADLINE_MS } : {};
   if (!reasonsFor(body.catalogVersion)) return { ...base, ...budget, tools: catalog.tools, forcedTool: forcedToolOf(body) };
-  if (body.retry && PLAIN_RETRIES.has(body.retry.error) && body.surface !== 'roll') return { ...base, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
+  const plain = plainRetryOf(body);
+  if (plain) return { ...base, ...budget, ...plain, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
   return { ...base, ...budget, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
