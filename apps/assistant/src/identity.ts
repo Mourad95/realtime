@@ -45,9 +45,10 @@ const guideAccountSchema = z.object({
 export type GuideAccount = z.infer<typeof guideAccountSchema>;
 
 const guideCreditsSchema = z.object({
-  // Somme brute des compteurs côté HUB (`readCredits.ts` `walletIn`), sans plancher : un compteur négatif ne doit pas effacer le refus typé.
+  // Sommes brutes des compteurs côté HUB (`readCredits.ts` `walletIn`, `hubCredits.ts` `spendableFor`), sans plancher :
+  // un compteur négatif ne doit pas effacer le refus typé.
   wallet: z.number().int(),
-  here: z.number().int().min(0).nullable(),
+  here: z.number().int().nullable(),
   refusal: z.enum(['SUBSCRIPTION_PAUSED', 'PLAN_NOT_COVERING_APP', 'INSUFFICIENT_CREDITS']).nullable(),
 });
 export type GuideCredits = z.infer<typeof guideCreditsSchema>;

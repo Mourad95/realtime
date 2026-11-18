@@ -123,10 +123,10 @@ describe('identityClient : bloc du guide', () => {
   });
 
   it('une date vide ou un portefeuille négatif ne rendent pas leur bloc unknown', async () => {
-    const odd = { guide: { account, credits: { ...credits, wallet: -3 }, lastConversion: { ...lastConversion, createdAt: '' } } };
+    const odd = { guide: { account, credits: { ...credits, wallet: -3, here: -1 }, lastConversion: { ...lastConversion, createdAt: '' } } };
     const result = await fake(Response.json({ ...user, ...odd })).identify('c', { for: 'guide' });
     const block = result.kind === 'user' ? guideOf(result.identity) : undefined;
-    expect(block?.credits).toEqual({ ...credits, wallet: -3 });
+    expect(block?.credits).toEqual({ ...credits, wallet: -3, here: -1 });
     expect(block?.lastConversion).toEqual({ ...lastConversion, createdAt: '' });
   });
 
