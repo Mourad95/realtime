@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { ModelClient } from './anthropic';
-import type { Identity, IdentityResult } from './identity';
+import type { Identity, IdentityOptions, IdentityResult } from './identity';
 import { ANSWER_MAX, type AssistantJournal, type JournalEntry } from './journal';
 import { SAY_CODE, sayCode, sayFault } from './say';
-import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
+import { OFFENSE_MAX, type AssistantStore, type Questions, type Quota, type Throttled } from './store';
 
 /**
  * Le parcours commun à toutes les capacités de Chopy (spec 2026-11-10-chopy-analyse-musicale lot 0a, base de la spec
@@ -24,12 +24,15 @@ export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' |
 export type Failure =
   | { status: 400 | 401 | 403 | 409 | 503; body: { error: ErrorName } }
   | { status: 402; body: { error: 'quota_exceeded'; quota: Quota } }
+  | { status: 402; body: { error: 'questions_exceeded'; questions: Questions } }
   | { status: 429; body: { error: 'rate_limited'; reason: Throttled['reason']; resetsAt: string } };
 export type Outcome<Reply> = { status: 200; body: Reply & { quota: Quota } } | Failure;
 
 export interface ServiceDeps {
-  identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn'>;
+  identify: (cookie: string | undefined, options?: IdentityOptions) => Promise<IdentityResult>;
+  /** Le raisonnement du guide (`ASSISTANT_GUIDE_THINKING`) : coupé par défaut. */
+  guideThinking?: 'off' | 'low';
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn' | 'questions' | 'askQuestion' | 'releaseQuestion'>;
   journal: Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
   model: ModelClient;
   modelName: string;
@@ -111,8 +114,8 @@ export const fingerprint = (text: string): string => createHash('sha256').update
 export const fail = (status: 400 | 401 | 403 | 409 | 503, error: ErrorName): Failure => ({ status, body: { error } });
 export const limited = ({ reason, resetsAt }: Throttled): Failure => ({ status: 429, body: { error: 'rate_limited', reason, resetsAt: resetsAt.toISOString() } });
 
-export async function identify(deps: ServiceDeps, cookie: string | undefined): Promise<Failure | Identity> {
-  const who = await deps.identify(cookie);
+export async function identify(deps: ServiceDeps, cookie: string | undefined, options?: IdentityOptions): Promise<Failure | Identity> {
+  const who = await (options ? deps.identify(cookie, options) : deps.identify(cookie));
   if (who.kind === 'anonymous') return fail(401, 'unauthenticated');
   if (who.kind === 'unavailable') return fail(503, 'assistant_unavailable');
   if (who.identity.support) return fail(403, 'support_session');

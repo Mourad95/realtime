@@ -134,6 +134,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     logFailure: createFailureLog(new Logger('quota')),
     now: () => new Date(),
     clock: () => performance.now(),
+    guideThinking: config.guideThinking,
   };
   return {
     scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie),

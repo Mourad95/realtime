@@ -26,14 +26,72 @@ const ADDRESS = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u;
  * 2026-11-12 ne la rend pas, et une valeur qui n'en a pas la forme (`ADDRESS`) devient nulle : le fil ne bloque jamais une
  * demande. 254 unités UTF-16 au plus : un garde-fou de longueur, pas la borne de la RFC 5321, qui compte des octets.
  */
+const GUIDE_PLANS = ['free', 'solo', 'galaxy', 'universe', 'pianogo'] as const;
+
+/** `on_hold` : prélèvement en échec (Stripe past_due/unpaid, nouvel essai Apple/Google) ; l'abonné garde son plan. Valeur inconnue → absente. */
+const ACCOUNT_STATUSES = ['active', 'trialing', 'grace', 'paused', 'on_hold'] as const;
+
+/** Le compte vu par le guide (spec 2026-11-18-chopy-guide-hub) : le forfait réel, la période, le payeur. Jamais d'e-mail ni d'identifiant. */
+const guideAccountSchema = z.object({
+  plan: z.enum(GUIDE_PLANS),
+  status: z.enum(ACCOUNT_STATUSES).nullable().catch(null),
+  interval: z.enum(['month', 'half_year', 'year']).nullable(),
+  billedBy: z.enum(['stripe', 'apple', 'google', 'other']).nullable(),
+  soloApp: z.string().max(40).nullable(),
+  cancelScheduled: z.boolean(),
+  periodEnd: z.iso.datetime().nullable(),
+  pauseEligible: z.boolean(),
+});
+export type GuideAccount = z.infer<typeof guideAccountSchema>;
+
+const guideCreditsSchema = z.object({
+  // Sommes brutes des compteurs côté HUB (`readCredits.ts` `walletIn`, `hubCredits.ts` `spendableFor`), sans plancher :
+  // un compteur négatif ne doit pas effacer le refus typé.
+  wallet: z.number().int(),
+  here: z.number().int().nullable(),
+  refusal: z.enum(['SUBSCRIPTION_PAUSED', 'PLAN_NOT_COVERING_APP', 'INSUFFICIENT_CREDITS']).nullable(),
+});
+export type GuideCredits = z.infer<typeof guideCreditsSchema>;
+
+const conversionSchema = z.object({
+  id: z.string().min(1).max(80),
+  app: z.string().max(40),
+  status: z.string().max(40),
+  // Jamais montré au modèle ; le HUB le rend vide sur une date illisible (`conversionDigest.ts` `isoOf`).
+  createdAt: z.string().max(40).optional().catch(undefined),
+  requestedMode: z.enum(['solo', 'extraction']).optional(),
+  probe: z
+    .object({ verdict: z.string().max(40), appliedMode: z.enum(['solo', 'extraction']), modeChanged: z.boolean(), arrangement: z.boolean() })
+    .optional()
+    .catch(undefined),
+  stopped: z.boolean(),
+  notes: z.number().int().min(0).optional().catch(undefined),
+  failureCode: z.string().max(60).optional().catch(undefined),
+});
+export type ConversionDigest = z.infer<typeof conversionSchema>;
+
+export type GuideBlock = { account: GuideAccount | 'unknown'; credits: GuideCredits | 'unknown'; lastConversion: ConversionDigest | null | 'unknown' };
+export const UNKNOWN_GUIDE: GuideBlock = { account: 'unknown', credits: 'unknown', lastConversion: 'unknown' };
+
+/** Chaque morceau se lit seul : un morceau illisible devient `unknown`, jamais un échec du tour. */
+const guideSchema = z.object({
+  account: guideAccountSchema.catch('unknown' as never),
+  credits: guideCreditsSchema.catch('unknown' as never),
+  lastConversion: conversionSchema.nullable().catch('unknown' as never),
+});
+
 const identitySchema = z.object({
   userId: z.string().min(1),
   plan: z.enum(['free', 'solo', 'galaxy', 'universe']),
   support: z.boolean(),
   renewsAt: z.iso.datetime().nullable(),
   email: z.string().max(254).regex(ADDRESS).nullish().catch(null),
+  guide: guideSchema.optional().catch(undefined),
 });
 export type Identity = z.infer<typeof identitySchema>;
+
+/** Le bloc du guide d'une identité : tout `unknown` quand le HUB n'en a pas rendu (HUB d'avant le guide, bloc invalide). */
+export const guideOf = ({ guide }: Identity): GuideBlock => guide ?? UNKNOWN_GUIDE;
 
 /** Qui parle, dans une entrée du journal : l'adresse n'y passe que pour le fil, `AssistantJournal` la retire avant d'écrire. */
 export const speakerOf = ({ userId, email }: Identity): { userId: string; email?: string } => (email ? { userId, email } : { userId });
@@ -41,10 +99,24 @@ export const speakerOf = ({ userId, email }: Identity): { userId: string; email?
 /** `anonymous` : le HUB ne reconnaît pas le cookie (401). `unavailable` : il n'a pas su répondre. */
 export type IdentityResult = { kind: 'user'; identity: Identity } | { kind: 'anonymous' } | { kind: 'unavailable'; detail: string };
 
+/** `for: 'guide'` demande le bloc du guide ; `app` : la clé de l'app ouverte, pour le crédit « ici ». */
+export interface IdentityOptions {
+  for?: 'guide';
+  app?: string;
+}
+
+const APP_KEY = /^[a-z0-9-]{1,32}$/;
+
+function guideQuery({ for: target, app }: IdentityOptions): string {
+  if (target !== 'guide') return '';
+  return app && APP_KEY.test(app) ? `?for=guide&app=${app}` : '?for=guide';
+}
+
 export function identityClient(hubApiUrl: string, fetchImpl: FetchLike = fetch) {
-  const url = `${hubApiUrl}/v1/assistant/identity`;
-  return async (cookie: string | undefined): Promise<IdentityResult> => {
+  const base = `${hubApiUrl}/v1/assistant/identity`;
+  return async (cookie: string | undefined, options: IdentityOptions = {}): Promise<IdentityResult> => {
     if (!cookie) return { kind: 'anonymous' };
+    const url = `${base}${guideQuery(options)}`;
     let response: Response;
     try {
       response = await fetchImpl(url, { method: 'GET', headers: { cookie, accept: 'application/json' }, signal: AbortSignal.timeout(IDENTITY_TIMEOUT_MS) });

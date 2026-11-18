@@ -23,7 +23,15 @@ describe('readConfig', () => {
       alertWebhook: env.SLACK_WEBHOOK_URL_ERROR,
       envTag: 'PREPROD',
       port: DEFAULT_PORT,
+      guideThinking: 'off',
     });
+  });
+
+  it('la réflexion du guide : off par défaut (vide aussi), low sur demande, valeur inconnue nommée', () => {
+    expect(readConfig(env).guideThinking).toBe('off');
+    expect(readConfig({ ...env, ASSISTANT_GUIDE_THINKING: '' }).guideThinking).toBe('off');
+    expect(readConfig({ ...env, ASSISTANT_GUIDE_THINKING: 'low' }).guideThinking).toBe('low');
+    expect(() => readConfig({ ...env, ASSISTANT_GUIDE_THINKING: 'high' })).toThrow('configuration invalide : ASSISTANT_GUIDE_THINKING');
   });
 
   it('la clé de secours est facultative ; vide, elle vaut absente', () => {
