@@ -1,8 +1,7 @@
-import { Logger } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
-import { hubSaleFacts, saleFactsByReference, stripeDay } from './stripe-day';
+import { hubSaleFacts, saleFactsByReference, STRIPE_CONCURRENCY, stripeDay } from './stripe-day';
 
 const charge = (amount: number, reference?: string, paymentIntent?: string) => ({
   id: `txn_${amount}`,
@@ -76,6 +75,40 @@ describe('hubSaleFacts', () => {
     );
     expect(retrieve.mock.calls.map(([id]) => id)).toEqual(['cs_abo', 'cs_vide', 'cs_objet']);
   });
+
+  it('nomme la session dont la lecture échoue, et laisse remonter l’erreur', async () => {
+    const { client, retrieve } = fakeStripe([]);
+    const panne = Object.assign(new Error('Stripe 429'), { type: 'StripeRateLimitError', statusCode: 429, requestId: 'req_1' });
+    retrieve.mockRejectedValue(panne);
+
+    await expect(hubSaleFacts(client, fakeFactsDb([]).db, ['cs_abo'])).rejects.toMatchObject({
+      message: 'session Checkout cs_abo illisible (StripeRateLimitError 429 req_1) : Stripe 429',
+      cause: panne,
+    });
+  });
+
+  it.each([
+    ['un 403', Object.assign(new Error('permission'), { type: 'StripePermissionError', statusCode: 403 }), 'session Checkout cs_abo illisible (StripePermissionError 403) : permission'],
+    ['un 400', Object.assign(new Error('requête'), { type: 'StripeInvalidRequestError', statusCode: 400 }), 'session Checkout cs_abo illisible (StripeInvalidRequestError 400) : requête'],
+    ['un objet', { code: 'ETIMEDOUT', detail: { long: true } }, "session Checkout cs_abo illisible : { code: 'ETIMEDOUT', detail: [Object] }"],
+  ])('fait échouer la lecture de la session sur %s', async (_, rejection, message) => {
+    const { client, retrieve } = fakeStripe([]);
+    retrieve.mockRejectedValue(rejection);
+
+    const error = await hubSaleFacts(client, fakeFactsDb([]).db, ['cs_abo']).catch((thrown: unknown) => thrown);
+
+    expect((error as Error).message).toBe(message);
+  });
+
+  it('ne copie sur l’erreur que les champs Stripe définis', async () => {
+    const { client, retrieve } = fakeStripe([]);
+    retrieve.mockRejectedValue(Object.assign(new Error('réseau'), { name: 'StripeConnectionError', type: 'StripeConnectionError' }));
+
+    const error = (await hubSaleFacts(client, fakeFactsDb([]).db, ['cs_abo']).catch((thrown: unknown) => thrown)) as Error;
+
+    expect(Object.keys(error).sort()).toEqual(['name', 'type']);
+    expect(error.stack?.split('\n')[0]).toBe('StripeConnectionError: session Checkout cs_abo illisible (StripeConnectionError) : réseau');
+  });
 });
 
 describe('stripeDay', () => {
@@ -100,6 +133,18 @@ describe('stripeDay', () => {
       ],
       unattributed: [],
     });
+  });
+
+  it('nomme le compte et le jour quand la lecture du solde échoue', async () => {
+    const legacy = fakeStripe([]);
+    legacy.list.mockImplementation(async function* () {
+      yield* [];
+      throw Object.assign(new Error('clé révoquée'), { type: 'StripeAuthenticationError', statusCode: 401 });
+    });
+
+    await expect(stripeDay({ hub: fakeStripe([]).client, legacy: legacy.client }, fakeFactsDb([]).db, '2026-11-18')).rejects.toThrow(
+      'transactions du solde legacy du 2026-11-18 illisible (StripeAuthenticationError 401) : clé révoquée',
+    );
   });
 
   // Relevé du 19/11 sur 31 jours : 6 ventes HUB sans fait pour leur référence, dont la
@@ -149,26 +194,51 @@ describe('stripeDay', () => {
       expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900', 'txn_500']);
     });
 
-    it('laisse non rattachée une ligne dont la recherche de session échoue, sans tomber le rapport', async () => {
+    // Un rapport parti n'est plus renvoyé (`claimSend`) : une panne doit faire échouer le calcul,
+    // que `ReportService` retente toutes les 10 min, plutôt que poster un CA sous-évalué.
+    it('fait échouer le jour quand la recherche de session échoue, au lieu de poster un CA incomplet', async () => {
       const hub = fakeStripe([charge(1900, undefined, 'pi_panne'), charge(454, undefined, 'pi_clp')], {}, {
         pi_clp: { id: 'cs_clp', invoice: 'in_clp' },
       });
+      const panne = Object.assign(new Error('Stripe 500'), { type: 'StripeAPIError', statusCode: 500 });
       hub.listSessions.mockImplementation(async ({ payment_intent }) => {
-        if (payment_intent === 'pi_panne') throw Object.assign(new Error('Stripe 500'), { type: 'StripeAPIError', statusCode: 500 });
+        if (payment_intent === 'pi_panne') throw panne;
         return { data: [{ id: 'cs_clp', invoice: 'in_clp' }] };
       });
       const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new')]);
-      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
-      try {
-        const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+      // Le journal de `ReportService` ne porte que `message`, Slack que `name`.
+      const error = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18').catch((thrown: unknown) => thrown);
+      expect(error).toMatchObject({ name: 'Error', cause: panne, type: 'StripeAPIError', statusCode: 500 });
+      expect((error as Error).message).toBe('session Checkout de pi_panne illisible (StripeAPIError 500) : Stripe 500');
+    });
 
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('pi_panne illisible (StripeAPIError 500 : Stripe 500)'));
-        expect(day.events).toContainEqual({ type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' });
-        expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900']);
-      } finally {
-        warn.mockRestore();
-      }
+    it('nomme la PaymentIntent même pour un rejet qui n’est pas une Error', async () => {
+      const hub = fakeStripe([charge(1900, undefined, 'pi_panne')]);
+      hub.listSessions.mockRejectedValue('timeout');
+
+      await expect(stripeDay({ hub: hub.client, legacy: noLegacy() }, fakeFactsDb([]).db, '2026-11-18')).rejects.toThrow(
+        "session Checkout de pi_panne illisible : 'timeout'",
+      );
+    });
+
+    it(`n'interroge Stripe que par lots de ${STRIPE_CONCURRENCY}`, async () => {
+      const intents = Array.from({ length: 12 }, (_, index) => `pi_${index}`);
+      const hub = fakeStripe(intents.map((id, index) => charge(100 + index, undefined, id)));
+      let inFlight = 0;
+      let peak = 0;
+      hub.listSessions.mockImplementation(async () => {
+        peak = Math.max(peak, ++inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        inFlight -= 1;
+        return { data: [] };
+      });
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, fakeFactsDb([]).db, '2026-11-18');
+
+      expect(hub.listSessions).toHaveBeenCalledTimes(12);
+      expect(peak).toBe(STRIPE_CONCURRENCY);
+      expect(day.unattributed).toHaveLength(12);
     });
 
     it("n'interroge Stripe ni pour une ligne déjà rattachée, ni pour une ligne legacy", async () => {
