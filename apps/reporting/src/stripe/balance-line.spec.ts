@@ -2,7 +2,7 @@ import type Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 import { balanceLineOf } from './balance-line';
 
-type Intent = { metadata?: Record<string, string>; description?: string | null; payment_details?: { order_reference: string | null } };
+type Intent = { id?: string; metadata?: Record<string, string>; description?: string | null; payment_details?: { order_reference: string | null } };
 
 const transaction = (type: string, amount: number, intent?: Intent | string | null, currency = 'eur') =>
   ({
@@ -77,24 +77,43 @@ describe('balanceLineOf', () => {
     expect(line).not.toHaveProperty('giftCard');
   });
 
+  it('garde la PaymentIntent, pour un rattachement de repli', () => {
+    const intent = { id: 'pi_1', metadata: {}, payment_details: { order_reference: null } };
+    expect(balanceLineOf('hub', transaction('charge', 999, intent))).toEqual({
+      id: 'txn_1',
+      account: 'hub',
+      side: 'revenue',
+      amount: 9.99,
+      currency: 'eur',
+      paymentIntent: 'pi_1',
+    });
+  });
+
   it("lit une source restée en identifiant comme une ligne sans rattachement", () => {
     const tx = { ...transaction('charge', 999), source: 'ch_1' } as unknown as Stripe.BalanceTransaction;
     expect(balanceLineOf('hub', tx)).toEqual({ id: 'txn_1', account: 'hub', side: 'revenue', amount: 9.99, currency: 'eur' });
   });
 
   describe('PayPal réglé sur PayPal : balance transaction à 0, montant sur la source', () => {
-    const payPal = (type: string, source: Record<string, unknown>) =>
-      ({ id: 'txn_pp', type, amount: 0, currency: 'eur', source: { ...source, payment_intent: invoiceIntent } }) as unknown as Stripe.BalanceTransaction;
+    const payPal = (type: string, source: Record<string, unknown>, exchangeRate: number | null = null) =>
+      ({
+        id: 'txn_pp',
+        type,
+        amount: 0,
+        currency: 'eur',
+        exchange_rate: exchangeRate,
+        source: { ...source, payment_intent: invoiceIntent },
+      }) as unknown as Stripe.BalanceTransaction;
     const charge = (amount: number, currency = 'eur', method = 'paypal') => ({
       object: 'charge',
       amount,
       currency,
       payment_method_details: { type: method },
     });
-    const refund = (amount: number, method = 'paypal') => ({
+    const refund = (amount: number, method = 'paypal', currency = 'eur') => ({
       object: 'refund',
       amount,
-      currency: 'eur',
+      currency,
       destination_details: { type: method },
     });
 
@@ -113,8 +132,36 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('legacy', payPal('payment_refund', refund(6299)))).toMatchObject({ side: 'refund', amount: 62.99, currency: 'eur' });
     });
 
-    it('garde la devise du client, sans taux inventé', () => {
+    // Taux relevés sur les balance transactions PayPal HUB du 18/11 (sondes de la PR).
+    it('convertit une vente hors euro au taux Stripe de la balance transaction', () => {
+      expect(balanceLineOf('hub', payPal('payment', charge(1399, 'usd'), 0.892618))).toMatchObject({ amount: 12.49, currency: 'eur' });
+    });
+
+    it('applique le taux aux unités entières de Stripe, devise sans décimales comprise', () => {
+      expect(balanceLineOf('hub', payPal('payment', charge(4990, 'clp'), 0.0910123))).toMatchObject({ amount: 4.54, currency: 'eur' });
+    });
+
+    it('convertit un remboursement hors euro au taux Stripe', () => {
+      expect(balanceLineOf('hub', payPal('payment_refund', refund(1399, 'paypal', 'usd'), 0.892618))).toMatchObject({
+        side: 'refund',
+        amount: 12.49,
+        currency: 'eur',
+      });
+    });
+
+    it('arrondit un remboursement sur sa valeur absolue, comme hub/api', () => {
+      // 1001 × 0,5 = 500,5 tout juste : `Math.round(-500,5)` donne -500, hub/api compte 501.
+      expect(balanceLineOf('hub', payPal('payment_refund', refund(1001, 'paypal', 'usd'), 0.5))).toMatchObject({ amount: 5.01 });
+    });
+
+    it('garde la devise du client sans taux Stripe, sans taux inventé', () => {
       expect(balanceLineOf('hub', payPal('payment', charge(1299, 'usd')))).toMatchObject({ amount: 12.99, currency: 'usd' });
+      expect(balanceLineOf('hub', payPal('payment_refund', refund(1299, 'paypal', 'usd')))).toMatchObject({ side: 'refund', amount: 12.99, currency: 'usd' });
+      expect(balanceLineOf('hub', payPal('payment', charge(1299, 'usd'), 0))).toMatchObject({ amount: 12.99, currency: 'usd' });
+    });
+
+    it("n'applique pas de taux à une vente déjà en euro", () => {
+      expect(balanceLineOf('hub', payPal('payment', charge(900), 1))).toMatchObject({ amount: 9, currency: 'eur' });
     });
 
     it.each([

@@ -1,24 +1,34 @@
+import { Logger } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
 import { hubSaleFacts, saleFactsByReference, stripeDay } from './stripe-day';
 
-const charge = (amount: number, reference?: string) => ({
+const charge = (amount: number, reference?: string, paymentIntent?: string) => ({
   id: `txn_${amount}`,
   type: 'charge',
   amount,
   currency: 'eur',
-  source: { object: 'charge', payment_intent: { metadata: {}, payment_details: { order_reference: reference ?? null } } },
+  source: {
+    object: 'charge',
+    payment_intent: { id: paymentIntent, metadata: {}, payment_details: { order_reference: reference ?? null } },
+  },
 });
 
 async function* iterate<T>(items: readonly T[]) {
   yield* items;
 }
 
-function fakeStripe(transactions: unknown[], sessions: Record<string, unknown> = {}) {
+type Session = { id: string; invoice: unknown };
+
+function fakeStripe(transactions: unknown[], sessions: Record<string, unknown> = {}, sessionsOfIntent: Record<string, Session> = {}) {
   const list = vi.fn<() => AsyncGenerator<unknown>>(() => iterate(transactions));
-  const retrieve = vi.fn<(id: string) => Promise<{ id: string; invoice: unknown }>>(async (id) => ({ id, invoice: sessions[id] ?? null }));
-  return { client: { balanceTransactions: { list }, checkout: { sessions: { retrieve } } } as unknown as Stripe, list, retrieve };
+  const retrieve = vi.fn<(id: string) => Promise<Session>>(async (id) => ({ id, invoice: sessions[id] ?? null }));
+  const listSessions = vi.fn<(params: { payment_intent: string; limit: number }) => Promise<{ data: Session[] }>>(async ({ payment_intent }) => ({
+    data: sessionsOfIntent[payment_intent] ? [sessionsOfIntent[payment_intent]] : [],
+  }));
+  const client = { balanceTransactions: { list }, checkout: { sessions: { retrieve, list: listSessions } } } as unknown as Stripe;
+  return { client, list, retrieve, listSessions };
 }
 
 const fact = (orderReference: string, family = 'transcription', kind = 'renewal') => ({
@@ -89,6 +99,87 @@ describe('stripeDay', () => {
         { type: 'revenue', family: 'learning', amount: 12 },
       ],
       unattributed: [],
+    });
+  });
+
+  // Relevé du 19/11 sur 31 jours : 6 ventes HUB sans fait pour leur référence, dont la
+  // PaymentIntent mène à une session Checkout puis à la facture qui porte le fait.
+  describe('repli par la session Checkout de la PaymentIntent', () => {
+    const noLegacy = () => fakeStripe([]).client;
+
+    it('rattache une ligne sans fait par la facture de la session de sa PaymentIntent', async () => {
+      const hub = fakeStripe([charge(454, undefined, 'pi_clp'), charge(1225, 'cs_inconnue', 'pi_aud')], {}, {
+        pi_clp: { id: 'cs_clp', invoice: 'in_clp' },
+        pi_aud: { id: 'cs_aud', invoice: { id: 'in_aud' } },
+      });
+      const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new'), fact('in_aud', 'transcription', 'new')]);
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+
+      expect(hub.listSessions.mock.calls.map(([params]) => params)).toEqual([
+        { payment_intent: 'pi_clp', limit: 1 },
+        { payment_intent: 'pi_aud', limit: 1 },
+      ]);
+      expect(day).toEqual({
+        events: [
+          { type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' },
+          { type: 'revenue', family: 'transcription', amount: 12.25, kind: 'new' },
+        ],
+        unattributed: [],
+      });
+    });
+
+    it("rattache un achat ponctuel par l'identifiant de la session, sans facture", async () => {
+      const hub = fakeStripe([charge(900, undefined, 'pi_achat')], {}, { pi_achat: { id: 'cs_achat', invoice: null } });
+      const { db } = fakeFactsDb([fact('cs_achat', 'learning', 'one_shot')]);
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+
+      expect(day.events).toEqual([{ type: 'revenue', family: 'learning', amount: 9, kind: 'one_shot' }]);
+    });
+
+    it('laisse non rattachée une ligne dont la session ne mène à aucun fait', async () => {
+      const hub = fakeStripe([charge(1900, undefined, 'pi_sans_fait'), charge(500, undefined, 'pi_sans_session')], {}, {
+        pi_sans_fait: { id: 'cs_x', invoice: 'in_x' },
+      });
+      const { db } = fakeFactsDb([]);
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-13');
+
+      expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900', 'txn_500']);
+    });
+
+    it('laisse non rattachée une ligne dont la recherche de session échoue, sans tomber le rapport', async () => {
+      const hub = fakeStripe([charge(1900, undefined, 'pi_panne'), charge(454, undefined, 'pi_clp')], {}, {
+        pi_clp: { id: 'cs_clp', invoice: 'in_clp' },
+      });
+      hub.listSessions.mockImplementation(async ({ payment_intent }) => {
+        if (payment_intent === 'pi_panne') throw Object.assign(new Error('Stripe 500'), { type: 'StripeAPIError', statusCode: 500 });
+        return { data: [{ id: 'cs_clp', invoice: 'in_clp' }] };
+      });
+      const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new')]);
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+      try {
+        const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('pi_panne illisible (StripeAPIError 500 : Stripe 500)'));
+        expect(day.events).toContainEqual({ type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' });
+        expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900']);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("n'interroge Stripe ni pour une ligne déjà rattachée, ni pour une ligne legacy", async () => {
+      const hub = fakeStripe([charge(999, 'in_1', 'pi_1')]);
+      const legacy = fakeStripe([charge(1200, undefined, 'pi_legacy')]);
+      const { db } = fakeFactsDb([fact('in_1')]);
+
+      await stripeDay({ hub: hub.client, legacy: legacy.client }, db, '2026-11-18');
+
+      expect(hub.listSessions).not.toHaveBeenCalled();
+      expect(legacy.listSessions).not.toHaveBeenCalled();
     });
   });
 });

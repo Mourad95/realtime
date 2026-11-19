@@ -1,7 +1,8 @@
 /**
  * Le rapport du matin en Block Kit : Hub, Transcription, Apprentissage,
  * Résumé. Portage de `slack-report/render.gs`, vérifié par `golden.spec.ts` :
- * même texte au caractère près, que l'équipe lit chaque matin.
+ * même texte au caractère près, que l'équipe lit chaque matin, hors l'écart
+ * voulu du Résumé (« → CA net » les jours de remboursement).
  */
 import type { Aggregate, AmountCounter, HubAggregate, LearningAggregate, TranscriptionAggregate, UnrecognizedEntry } from './aggregate';
 import {
@@ -144,13 +145,17 @@ function unrecognizedLine(unrecognized: readonly UnrecognizedEntry[]): string | 
   return `⚠️ ${total} ${plural(total, 'message non reconnu', 'messages non reconnus')} : ${detail}${suffix}`;
 }
 
-/** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise. */
+/** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise, net des remboursements. */
 function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
   const codes = Object.keys(unconverted);
   if (!codes.length) return null;
   const total = codes.reduce((sum, code) => sum + unconverted[code].count, 0);
   const detail = codes
-    .map((code) => `${unconverted[code].amount.toFixed(2).replace('.', ',')}${NBSP}${code}`)
+    .map((code) => {
+      const { amount, refunds } = unconverted[code];
+      const net = refunds ? ` (dont ${refunds} ${plural(refunds, 'remboursement déduit', 'remboursements déduits')})` : '';
+      return `${amount.toFixed(2).replace('.', ',')}${NBSP}${code}${net}`;
+    })
     .join(' · ');
   return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors CA (devise sans taux) : ${detail}`;
 }
@@ -171,7 +176,9 @@ function renderSummary(agg: Aggregate, { dashboardUrl }: RenderOptions): Block[]
     `Transcription${NBSP}${fmtRate(agg.transcription.rate)}`,
     `Apprentissage${NBSP}${fmtRate(agg.learning.rate)}`,
   ];
-  const lines = [`📊${NBSP}${rates.join(' · ')}`, `💶${NBSP}CA total${NBSP}${fmtAmount(agg.hub.revenue)}`];
+  const total = `💶${NBSP}CA total${NBSP}${fmtAmount(agg.hub.revenue)}`;
+  const revenue = agg.hub.refunds > 0 ? `${total} → CA${NBSP}net${NBSP}${fmtAmount(agg.hub.net)}` : total;
+  const lines = [`📊${NBSP}${rates.join(' · ')}`, revenue];
   const contexts = compact([
     dashboardUrl ? `📈 <${dashboardUrl}|Tableau de bord>` : null,
     unconvertedLine(agg.unconverted),

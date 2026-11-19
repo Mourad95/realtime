@@ -158,13 +158,23 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   bot `facts`, sous son type ;
 - un abonnement PianoGo web (`service: pianogo` sur une offre universe ou
   galaxy, posé par hub/api depuis le 22/10) compte en apprentissage ; avant,
-  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription ;
+  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription.
+  Règle générale : Universe et Galaxy comptent dans la famille de l'app d'où ils
+  sont pris (`service`, ou `app` du fait de paiement), en Transcription par
+  défaut ; le bloc Hub est le total des deux familles (`aggregate.ts`). Pas de
+  famille propre aux offres multi-apps : relevé du 19/11, Universe = 14 des 674
+  paiements HUB et 10 des 315 débuts depuis le 20/10. Début, paiement et fin
+  lisent la même app (fin : hub/api `webhook.js` § `noteSubscriptionEnded`,
+  l'app de l'abonnement avant celle du tarif) ;
 - une notification store **orpheline** (`orphan: true`, aucun compte ne porte
   l'achat) compte comme les autres et ajoute un événement `orphan` : le Résumé
   dit « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
   l'apprentissage ». L'Apps Script ne les voyait pas (`notifyAppNews` ne les
   annonçait pas) : `golden.spec.ts` compare l'agrégat sans `orphans`, qu'il
   exige à zéro. Dans le fil, l'en-tête porte « · 🔗 sans compte rattaché ».
+- le Résumé ajoute « → CA net » au CA total les jours de remboursement, comme
+  le bloc Hub. Écart voulu du Block Kit : `golden.spec.ts` l'applique aux
+  sorties de l'Apps Script (`withNetInSummary`), qui restent régénérables.
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
@@ -190,10 +200,16 @@ définitions, écart assumé.
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
-  remboursement `pyr_…` (`payment_refund`), dans la devise du client : hors
-  euro, elle ressort en « non converti ». Sans cette lecture, le 19/10, 31,99 €
-  sur 4 ventes manquaient (relevé sur 90 jours : 266 paiements PayPal HUB, dont
-  6 hors euro, et 3 legacy).
+  remboursement `pyr_…` (`payment_refund`), dans la devise du client. Hors
+  euro, la balance transaction porte quand même son `exchange_rate` : la vente
+  est convertie à ce taux Stripe (unités mineures × taux, devises sans
+  décimales comprises), comme `hub/api` (`services/stripeSettlement.ts`,
+  `montantEurDuReglement`). Une seule source de taux pour Stripe ; la BCE ne
+  sert qu'aux stores (`stores/store-money.ts`). Sans taux, elle reste « non
+  convertie ». Sans cette lecture, le 19/10, 31,99 € sur 4 ventes manquaient
+  (relevé sur 90 jours : 266 paiements PayPal HUB, dont 6 hors euro, et 3
+  legacy) ; du 19/10 au 18/11, 6 ventes PayPal hors euro (173,81 € au taux
+  Stripe) étaient sorties du CA en « non converti ».
 - `attribute.ts` (pur) donne la famille :
   - carte **GiftUp** (métadonnée `Gift Up Order Id`, titre lu dans
     « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
@@ -204,12 +220,22 @@ définitions, écart assumé.
   - compte **HUB** : famille et `kind` du fait `payment.succeeded` dont
     `orderReference` égale l'`order_reference` de la PaymentIntent. Une
     référence `cs_…` sans fait se résout par la facture de sa session
-    (`stripe-day.ts`).
+    (`stripe-day.ts`). Une ligne restée sans fait, avec ou sans référence,
+    repasse par la session Checkout de sa PaymentIntent
+    (`checkout.sessions.list({ payment_intent })`) : l'identifiant de la
+    session, puis sa facture. Du 19/10 au 18/11, 6 ventes HUB (82,07 €)
+    restaient « non rattachées » faute de ce repli, chacune rattachée ainsi à
+    un fait du même jour et du même montant ; une 7ᵉ (19 €, 13/11) n'a pas de
+    fait, son webhook Stripe (`evt_1UbGM5DF7AdmiGB5232phuBP`) étant resté en
+    `processing` dans `hub/api`.
 - **Non rattaché** : une ligne HUB sans fait sort du CA, ressort en « non
   reconnu » (bot `stripe`) et dans `unattributed`, destiné à l'alerte. Le
   journal ne contient des `payment.succeeded` que depuis le 16/10 15:21 UTC :
   le remboursement d'un paiement antérieur n'a pas de fait.
-- Une devise de solde autre que l'euro ressort en « non converti ».
+- Une devise de solde autre que l'euro ressort en « non converti ». Un
+  remboursement non converti (Stripe ou store) s'y déduit des ventes de sa
+  devise, montant négatif ; la ligne le signale (« dont 1 remboursement
+  déduit »), solde nul ou négatif compris.
 
 Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
 ressort en « non rattaché ».
