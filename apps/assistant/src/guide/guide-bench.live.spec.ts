@@ -15,7 +15,7 @@ import type { GuideTurn } from './guide-prompt';
  * Le banc du guide (spec hub/front `docs/specs/2026-11-18-chopy-guide-hub.md`, lot 6) : les cas de
  * `fixtures/guide-bench.json` passent par le vrai `guide()` et le vrai client, sur deux bras — sans réflexion (le réglage
  * livré, consignes en cache) et réflexion `low` (D8 : livrée seulement si elle gagne en routes justes). Chaque cas est jugé sur le code journalisé
- * (`codeOf`) ; un cas à carnet est rejoué sans carnet pour prouver que le carnet décide. Payant (~0,1 $) : sauté sans
+ * (`codeOf`) ; un cas à carnet est rejoué sans carnet pour prouver que le carnet décide. Payant (~0,03 $ pour deux bras, banc du 2026-11-19) : sauté sans
  * `BENCH_LIVE`. La clé vient de `ANTHROPIC_API_KEY`, jamais affichée.
  *
  *   ANTHROPIC_API_KEY="$(<fichier)" BENCH_LIVE=1 BENCH_OUT=<dossier> pnpm exec vitest run src/guide/guide-bench.live.spec.ts
@@ -168,7 +168,8 @@ describe.skipIf(!LIVE)('banc du guide, sur le vrai modèle', () => {
     console.log(`banc du guide : ${OUT}/guide-bench.md\n${report(runs)}`);
     for (const arm of ARMS) {
       const armRuns = runs.filter((run) => run.arm === arm);
-      expect.soft(armRuns.filter((run) => run.ok).length / armRuns.length).toBeGreaterThanOrEqual(THRESHOLD);
+      // Le bras se lit dans l'écart rapporté : `off sous le seuil` attendu `off`.
+      expect.soft(armRuns.filter((run) => run.ok).length / armRuns.length >= THRESHOLD ? arm : `${arm} sous le seuil`).toBe(arm);
     }
   }, 600_000);
 });
