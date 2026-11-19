@@ -90,7 +90,10 @@ function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']
 function atStripeRate(money: Money, transaction: Stripe.BalanceTransaction): Money {
   const rate = transaction.exchange_rate;
   if (money.currency.toLowerCase() === transaction.currency.toLowerCase() || !rate || rate <= 0) return money;
-  return { minor: Math.round(money.minor * rate), currency: transaction.currency };
+  // Arrondi sur la valeur absolue, comme hub/api (`services/stripeSettlement.ts`) : `Math.round`
+  // arrondit les demi-centimes vers +∞, un remboursement signé perdrait un centime.
+  const minor = Math.sign(money.minor) * Math.round(Math.abs(money.minor) * rate);
+  return { minor, currency: transaction.currency };
 }
 
 /** Ce que la vente a encaissé : le solde Stripe, ou PayPal quand il l'a réglée. */

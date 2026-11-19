@@ -92,7 +92,10 @@ export async function hubSaleFacts(client: Stripe, factsDb: Db, references: read
 
 /** La session Checkout d'une PaymentIntent : son identifiant, puis sa facture s'il y en a une. */
 async function sessionReferences(client: Stripe, paymentIntent: string): Promise<string[]> {
-  const [session] = (await client.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 })).data;
+  // Le repli est un complément : son échec laisse la ligne non rattachée, sans tomber le rapport.
+  const session = await client.checkout.sessions
+    .list({ payment_intent: paymentIntent, limit: 1 })
+    .then(({ data }) => data[0], () => undefined);
   if (!session) return [];
   const invoice = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id;
   return invoice ? [session.id, invoice] : [session.id];

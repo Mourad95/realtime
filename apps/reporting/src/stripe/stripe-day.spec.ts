@@ -148,6 +148,22 @@ describe('stripeDay', () => {
       expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900', 'txn_500']);
     });
 
+    it('laisse non rattachée une ligne dont la recherche de session échoue, sans tomber le rapport', async () => {
+      const hub = fakeStripe([charge(1900, undefined, 'pi_panne'), charge(454, undefined, 'pi_clp')], {}, {
+        pi_clp: { id: 'cs_clp', invoice: 'in_clp' },
+      });
+      hub.listSessions.mockImplementation(async ({ payment_intent }) => {
+        if (payment_intent === 'pi_panne') throw new Error('Stripe 500');
+        return { data: [{ id: 'cs_clp', invoice: 'in_clp' }] };
+      });
+      const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new')]);
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+
+      expect(day.events).toContainEqual({ type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' });
+      expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900']);
+    });
+
     it("n'interroge Stripe ni pour une ligne déjà rattachée, ni pour une ligne legacy", async () => {
       const hub = fakeStripe([charge(999, 'in_1', 'pi_1')]);
       const legacy = fakeStripe([charge(1200, undefined, 'pi_legacy')]);
