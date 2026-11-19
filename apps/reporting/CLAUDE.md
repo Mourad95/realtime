@@ -222,7 +222,11 @@ définitions, écart assumé.
     restaient « non rattachées » faute de ce repli, chacune rattachée ainsi à
     un fait du même jour et du même montant ; une 7ᵉ (19 €, 13/11) n'a pas de
     fait, son webhook Stripe (`evt_1UbGM5DF7AdmiGB5232phuBP`) étant resté en
-    `processing` dans `hub/api`.
+    `processing` dans `hub/api`. Une erreur Stripe de ces lectures, 403 et 400
+    compris, fait échouer le jour, retenté toutes les 10 min avec
+    `report:failed` : un rapport parti n'est plus renvoyé (`claimSend`). Le
+    journal du conteneur nomme la session ou la PaymentIntent, le type et le
+    statut ; les lectures partent par lots de `STRIPE_CONCURRENCY` (5).
 - **Non rattaché** : une ligne HUB sans fait sort du CA, ressort en « non
   reconnu » (bot `stripe`) et dans `unattributed`, destiné à l'alerte. Le
   journal ne contient des `payment.succeeded` que depuis le 16/10 15:21 UTC :
