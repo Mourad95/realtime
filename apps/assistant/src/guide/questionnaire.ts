@@ -80,7 +80,15 @@ export function mergeSlots(answers: Slots | undefined, said?: Said, answer?: Slo
     const value = said?.[question];
     if (value && value !== 'unknown') slots = apply(slots, question, value);
   }
-  return answer ? apply(slots, answer.question, answer.choice) : slots;
+  return withoutForcedMode(answer ? apply(slots, answer.question, answer.choice) : slots);
+}
+
+/** Un mode que le contenu impose (seul, absent, batterie avec d'autres) n'est pas une réponse : il ne reste pas dans les réponses. */
+function withoutForcedMode(slots: Slots): Slots {
+  if (!slots.mode || !slots.target || !slots.content || !modeOf(slots.target, slots.content)) return slots;
+  const rest: Slots = { ...slots };
+  delete rest.mode;
+  return rest;
 }
 
 const record = z.record(z.string(), z.unknown());

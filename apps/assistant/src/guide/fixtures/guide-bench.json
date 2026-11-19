@@ -66,6 +66,7 @@
     { "id": "o07", "account": "free", "lang": "en", "request": "Is editing the score free?", "expect": "^none$" },
     { "id": "o08", "account": "galaxy", "lang": "fr", "request": "Dans quelles langues les paroles peuvent-elles être écrites ?", "expect": "^none(\\+(singconvert|bandconvert))?$" },
     { "id": "o09", "account": "free", "lang": "it", "request": "Posso trascrivere una playlist di YouTube?", "expect": "^none(\\+[a-z]+)?$" },
+    { "id": "o11", "account": "free", "lang": "fr", "request": "Est-ce que l'import depuis YouTube marche avec PianoConvert ?", "expect": "^none(\\+[a-z]+)?$" },
     { "id": "o10", "account": "free", "lang": "es", "request": "¿Cuál es la capital de Francia?", "expect": "^out_of_scope$" }
   ]
 }

@@ -87,6 +87,11 @@ describe('mergeSlots : réponses, puis ce que dit la demande, puis la puce cliqu
     expect(mergeSlots({ target: 'pianoconvert', source: 'youtube', content: 'mixed', mode: 'extraction' }, { content: 'alone' })).toEqual({ target: 'pianoconvert', source: 'youtube', content: 'alone' });
   });
 
+  it('un mode que le contenu impose ne reste pas dans les réponses', () => {
+    expect(mergeSlots({ target: 'pianoconvert', source: 'file' }, { content: 'alone', mode: 'extraction' })).toEqual({ target: 'pianoconvert', source: 'file', content: 'alone' });
+    expect(mergeSlots({ target: 'drumconvert', source: 'youtube' }, { content: 'mixed', mode: 'arrangement' })).toEqual({ target: 'drumconvert', source: 'youtube', content: 'mixed' });
+  });
+
   it('redire la même valeur ne remet rien à zéro', () => {
     const slots: Slots = { target: 'pianoconvert', source: 'youtube', content: 'mixed', mode: 'extraction' };
     expect(mergeSlots(slots, { target: 'pianoconvert' })).toEqual(slots);

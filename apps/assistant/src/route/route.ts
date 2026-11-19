@@ -275,6 +275,9 @@ function parse(raw: unknown): Failure | RouteBody {
   return parsed.success ? parsed.data : fail(400, 'invalid_body');
 }
 
+/** Aiguilleur sauté : le HUB n'a pas d'édition à désigner, et une réponse à une question du guide reste au guide. */
+const skipsRouter = (body: RouteBody): boolean => body.surface === 'hub' || (body.answer !== undefined && body.guide === 3);
+
 export async function scoreRoute(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<RouteOutcome> {
   const started = deps.clock();
   const body = parse(raw);
@@ -287,8 +290,7 @@ export async function scoreRoute(deps: ServiceDeps, raw: unknown, cookie: string
   const turn: Turn<RouteBody> = { identity, body, now: deps.now() };
   const quota = await closedFor(deps, turn);
   if (!('status' in quota)) {
-    // Aiguilleur sauté : le HUB n'a pas d'édition à désigner, et une réponse à une question du guide reste au guide.
-    if (hub || (body.answer && body.guide === 3)) return guided(deps, turn, { quota, turnId: randomUUID(), cookie, started });
+    if (skipsRouter(body)) return guided(deps, turn, { quota, turnId: randomUUID(), cookie, started });
     return routed(deps, turn, { quota, cookie, started });
   }
   const entry: JournalEntry = { ...entryOf(deps, turn, randomUUID()), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(quota) };

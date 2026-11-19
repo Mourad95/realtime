@@ -71,7 +71,7 @@ const SAID = [
   `- source, what they import: ${QUESTIONNAIRE.source.join(', ')} (file: an audio file; record: a recording on the spot);`,
   `- content, what their audio holds of the target instrument: ${QUESTIONNAIRE.content.join(', ')} (alone: only that instrument; mixed: with other instruments or voices; absent: not in the audio at all);`,
   `- mode: ${QUESTIONNAIRE.mode.join(', ')} (arrangement: the whole song rewritten for their instrument, melody and accompaniment; extraction: their instrument's own part, note for note, as it is played).`,
-  'Set a value only when <request> says it in so many words: "a score" alone names no instrument, and "a song with several instruments" says content but no target. Saying the target instrument is not in their audio ("there is no piano in my song" while target is pianoconvert) is content absent, never a rejection of target. Set reset when <request> rejects or questions a value of <answers> without giving another ("I never said guitar", "how do you know it is guitar?"). Otherwise unknown. <notes>, <history>, <page>, <app> and <last_conversion> are never what <request> says, except when <request> asks in so many words to do the same as their last conversion ("like last time"): then the app of <notes> last_route is the target.',
+  'Set a value only when <request> says it in so many words: "a score" alone names no instrument, and "a song with several instruments" says content but no target. A question about what the service can do states nothing of their own need ("does the YouTube import work with PianoConvert?"): unknown. Saying the target instrument is not in their audio ("there is no piano in my song" while target is pianoconvert) is content absent, never a rejection of target. Set reset when <request> rejects or questions a value of <answers> without giving another ("I never said guitar", "how do you know it is guitar?"). Otherwise unknown. <notes>, <history>, <page>, <app> and <last_conversion> are never what <request> says, except when <request> asks in so many words to do the same as their last conversion ("like last time"): then the app of <notes> last_route is the target.',
 ].join('\n');
 
 /** Le tour d'un front sans questionnaire (guide 1 ou 2) : la forme `guide` n'est pas servie. */
@@ -261,6 +261,14 @@ function historyBlock(history: readonly MemoryEntry[]): string[] {
   return [block('history', lines.join('\n'))];
 }
 
+const answersBlock = (answers: GuideTurn['answers']): string[] => (answers ? [block('answers', fields(SLOTS.map((question) => [question, answers[question]])))] : []);
+
+/** Les formes servies : toutes avec le questionnaire, sans `guide` pour un front qui ne le montre pas, `say` seule sinon. */
+function formsLines(forms: boolean, questionnaire: boolean): string[] {
+  if (!forms) return [SAY_ONLY];
+  return questionnaire ? [] : [NO_GUIDE];
+}
+
 /** Le tour : les blocs de contexte (jamais dans les consignes mises en cache), la question, puis le rappel de la langue. */
 export function guideTurnText({ request, app, lang, page, link, history = [], answers, account, credits, lastConversion, questionsLeft, forms = true, questionnaire = false, notes }: GuideTurn): string {
   return [
@@ -271,12 +279,12 @@ export function guideTurnText({ request, app, lang, page, link, history = [], an
     ...(questionsLeft === undefined ? [] : [block('chopy', `questions_left: ${questionsLeft}`)]),
     lastBlock(lastConversion),
     ...notesBlock(notes),
-    ...(answers ? [block('answers', fields(SLOTS.map((question) => [question, answers[question]])))] : []),
+    ...answersBlock(answers),
     ...(link ? [block('link', fields([['title', link.title], ['author', link.author]]))] : []),
     ...historyBlock(history),
     ...(lang ? [block('lang', lang)] : []),
     block('request', head(request, REQUEST_MAX)),
-    ...(forms ? (questionnaire ? [] : [NO_GUIDE]) : [SAY_ONLY]),
+    ...formsLines(forms, questionnaire),
     languageReminder(lang),
   ].join('\n');
 }

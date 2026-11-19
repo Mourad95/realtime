@@ -184,8 +184,11 @@ export function judgeGuide(completion: Completion, context: JudgeContext): Judge
   const output = parsed.reply;
   if (output.kind === 'out_of_scope') return { reply: 'refuse', fields: { result: 'refuse', code: 'out_of_scope' } };
   if (context.forms === false && output.kind !== 'say') return invalid('form_not_served');
-  const judged = judgeForm(output, parsed.said, context);
-  const need = judged.reply && judged.reply !== 'refuse' ? needOf(parsed.need, judged.reply) : undefined;
+  return withNeed(judgeForm(output, parsed.said, context), parsed.need);
+}
+
+function withNeed(judged: Judged, raw: RawNeed): Judged {
+  const need = judged.reply && judged.reply !== 'refuse' ? needOf(raw, judged.reply) : undefined;
   return need ? { ...judged, need } : judged;
 }
 
@@ -311,12 +314,13 @@ export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan },
 
 /**
  * Une puce du questionnaire cliquée : le code seul répond, sans appel au modèle ni coût. Le tour reste au journal (fil
- * Slack, pouces, statistiques) et au carnet, comme une réponse du modèle.
+ * Slack, pouces, statistiques) et au carnet, comme une réponse du modèle. Seule la puce de l'instrument change le
+ * besoin noté ; les autres n'écrivent au carnet que la route qu'elles rendent.
  */
 export async function answered(deps: ServiceDeps, base: Base, answers: Slots | undefined, answer: SlotAnswer): Promise<GuideReply> {
   const start = deps.clock();
   const reply = stepReply(mergeSlots(answers, undefined, answer));
   const entry = guideEntry(deps, base, start);
-  await Promise.all([deps.journal.record({ ...entry, usage: null, costUsd: 0, result: 'say', code: codeOf(reply) }), noted(deps, { userId: base.userId, reply, need: needOf(undefined, reply), at: entry.at })]);
+  await Promise.all([deps.journal.record({ ...entry, usage: null, costUsd: 0, result: 'say', code: codeOf(reply) }), noted(deps, { userId: base.userId, reply, need: answer.question === 'target' ? needOf(undefined, reply) : undefined, at: entry.at })]);
   return reply;
 }

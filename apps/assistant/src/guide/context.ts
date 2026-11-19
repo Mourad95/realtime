@@ -32,17 +32,9 @@ export type StepId = (typeof STEP_IDS)[number];
 
 export const ROUTE_SOURCES = ['youtube', 'file', 'record'] as const;
 export type RouteSource = (typeof ROUTE_SOURCES)[number];
-export const ROUTE_MODES = ['transcription', 'extraction', 'arrangement'] as const;
-export type RouteMode = (typeof ROUTE_MODES)[number];
+export type RouteMode = 'transcription' | 'extraction' | 'arrangement';
 export const DIFFICULTIES = ['simplified', 'complete'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
-
-/** Les modes qu'une app propose (`hub/front` `StepTranscriptionMode.tsx:134-141`). ScoreConvert n'en a aucun : « transcription » est la valeur neutre. */
-export function modesOf(app: RouteApp): readonly RouteMode[] {
-  if (app === 'bandconvert' || app === 'scoreconvert') return ['transcription'];
-  if (app === 'drumconvert') return ['transcription', 'extraction'];
-  return ROUTE_MODES;
-}
 
 const LINK_MAX = 120;
 

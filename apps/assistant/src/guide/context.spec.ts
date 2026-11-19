@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkSchema, modesOf, pageSchema, ROUTE_APPS, STEP_IDS } from './context';
+import { linkSchema, pageSchema, ROUTE_APPS, STEP_IDS } from './context';
 
 describe('pageSchema', () => {
   it('une page valide passe telle quelle', () => {
@@ -30,15 +30,5 @@ describe('linkSchema', () => {
     expect(linkSchema.parse(42)).toBeUndefined();
     expect(linkSchema.parse({})).toBeUndefined();
     expect(linkSchema.parse({ title: '  ' })).toBeUndefined();
-  });
-});
-
-describe('modesOf', () => {
-  it('bandconvert : transcription seule ; drumconvert : transcription et extraction ; scoreconvert : transcription (neutre) ; les autres : trois', () => {
-    expect(modesOf('bandconvert')).toEqual(['transcription']);
-    expect(modesOf('drumconvert')).toEqual(['transcription', 'extraction']);
-    expect(modesOf('scoreconvert')).toEqual(['transcription']);
-    expect(modesOf('pianoconvert')).toEqual(['transcription', 'extraction', 'arrangement']);
-    expect(modesOf('singconvert')).toEqual(['transcription', 'extraction', 'arrangement']);
   });
 });
