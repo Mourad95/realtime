@@ -172,6 +172,9 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   l'apprentissage ». L'Apps Script ne les voyait pas (`notifyAppNews` ne les
   annonçait pas) : `golden.spec.ts` compare l'agrégat sans `orphans`, qu'il
   exige à zéro. Dans le fil, l'en-tête porte « · 🔗 sans compte rattaché ».
+- le Résumé ajoute « → CA net » au CA total les jours de remboursement, comme
+  le bloc Hub : seul écart voulu du Block Kit, porté par les cas dorés
+  `2026-09-02` et `synthetic`.
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).

@@ -171,7 +171,9 @@ function renderSummary(agg: Aggregate, { dashboardUrl }: RenderOptions): Block[]
     `Transcription${NBSP}${fmtRate(agg.transcription.rate)}`,
     `Apprentissage${NBSP}${fmtRate(agg.learning.rate)}`,
   ];
-  const lines = [`📊${NBSP}${rates.join(' · ')}`, `💶${NBSP}CA total${NBSP}${fmtAmount(agg.hub.revenue)}`];
+  const total = `💶${NBSP}CA total${NBSP}${fmtAmount(agg.hub.revenue)}`;
+  const revenue = agg.hub.refunds > 0 ? `${total} → CA${NBSP}net${NBSP}${fmtAmount(agg.hub.net)}` : total;
+  const lines = [`📊${NBSP}${rates.join(' · ')}`, revenue];
   const contexts = compact([
     dashboardUrl ? `📈 <${dashboardUrl}|Tableau de bord>` : null,
     unconvertedLine(agg.unconverted),

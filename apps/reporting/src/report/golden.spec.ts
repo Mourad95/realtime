@@ -5,7 +5,10 @@ import { aggregate } from './aggregate';
 import { renderReport } from './render';
 import type { ReportEvent } from './report-event';
 
-/** Sorties de l'Apps Script `slack-report` (`generate.cjs`) : le portage doit les reproduire. */
+/**
+ * Sorties de l'Apps Script `slack-report` (`generate.cjs`) : le portage doit les reproduire,
+ * sauf le « → CA net » du Résumé les jours de remboursement, ajouté depuis (2026-09-02, synthetic).
+ */
 interface Golden {
   dateLabel: string;
   dashboardUrl?: string;
