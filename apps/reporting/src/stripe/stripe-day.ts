@@ -14,6 +14,7 @@
  * retente toutes les 10 min avec l'alerte `report:failed`, alors qu'un rapport
  * parti n'est plus renvoyé (`claimSend`).
  */
+import { inspect } from 'node:util';
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { z } from 'zod';
@@ -82,10 +83,28 @@ export async function saleFactsByReference(factsDb: Db, references: readonly str
   return facts;
 }
 
+/**
+ * L'erreur Stripe, avec l'objet lu, le type et le statut dans le message journalisé par
+ * `ReportService` (qui ne journalise que `message`). Le nom, seul envoyé à Slack, reste celui de
+ * Stripe ; `type`, `statusCode`, `requestId` et l'erreur d'origine (`cause`) restent lisibles.
+ */
+function withStripeContext(error: unknown, subject: string): Error {
+  if (!(error instanceof Error)) return new Error(`${subject} illisible : ${inspect(error)}`);
+  const { type, statusCode, requestId } = error as Partial<Record<'type' | 'statusCode' | 'requestId', unknown>>;
+  const detail = [type, statusCode, requestId]
+    .filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
+    .join(' ');
+  const wrapped = new Error(`${subject} illisible (${detail || error.name}) : ${error.message}`, { cause: error });
+  wrapped.name = error.name;
+  return Object.assign(wrapped, { type, statusCode, requestId });
+}
+
 /** Session Checkout → sa facture, pour les sessions d'abonnement. */
 async function invoicesOfSessions(client: Stripe, sessions: readonly string[]): Promise<Map<string, string>> {
   const pairs = await mapInBatches(sessions, async (id) => {
-    const { invoice } = await client.checkout.sessions.retrieve(id);
+    const { invoice } = await client.checkout.sessions
+      .retrieve(id)
+      .catch((error: unknown) => Promise.reject(withStripeContext(error, `session Checkout ${id}`)));
     return [id, typeof invoice === 'string' ? invoice : invoice?.id] as const;
   });
   return new Map(pairs.filter((pair): pair is readonly [string, string] => Boolean(pair[1])));
@@ -104,26 +123,11 @@ export async function hubSaleFacts(client: Stripe, factsDb: Db, references: read
   return facts;
 }
 
-/**
- * L'erreur Stripe, avec la PaymentIntent et le statut dans le message journalisé par
- * `ReportService` (qui ne journalise que `message`) ; le nom, seul envoyé à Slack, reste celui de Stripe.
- */
-function withPaymentIntent(error: unknown, paymentIntent: string): Error {
-  if (!(error instanceof Error)) return new Error(`session Checkout de ${paymentIntent} illisible : ${String(error)}`);
-  const { type, statusCode, requestId } = error as Partial<Record<'type' | 'statusCode' | 'requestId', unknown>>;
-  const detail = [type, statusCode, requestId]
-    .filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
-    .join(' ');
-  const wrapped = new Error(`session Checkout de ${paymentIntent} illisible (${detail || error.name}) : ${error.message}`, { cause: error });
-  wrapped.name = error.name;
-  return wrapped;
-}
-
 /** La session Checkout d'une PaymentIntent : son identifiant, puis sa facture s'il y en a une. */
 async function sessionReferences(client: Stripe, paymentIntent: string): Promise<string[]> {
   const { data } = await client.checkout.sessions
     .list({ payment_intent: paymentIntent, limit: 1 })
-    .catch((error: unknown) => Promise.reject(withPaymentIntent(error, paymentIntent)));
+    .catch((error: unknown) => Promise.reject(withStripeContext(error, `session Checkout de ${paymentIntent}`)));
   const session = data[0];
   if (!session) return [];
   const invoice = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id;

@@ -75,6 +75,17 @@ describe('hubSaleFacts', () => {
     );
     expect(retrieve.mock.calls.map(([id]) => id)).toEqual(['cs_abo', 'cs_vide', 'cs_objet']);
   });
+
+  it('nomme la session dont la lecture échoue, et laisse remonter l’erreur', async () => {
+    const { client, retrieve } = fakeStripe([]);
+    const panne = Object.assign(new Error('Stripe 429'), { type: 'StripeRateLimitError', statusCode: 429, requestId: 'req_1' });
+    retrieve.mockRejectedValue(panne);
+
+    await expect(hubSaleFacts(client, fakeFactsDb([]).db, ['cs_abo'])).rejects.toMatchObject({
+      message: 'session Checkout cs_abo illisible (StripeRateLimitError 429 req_1) : Stripe 429',
+      cause: panne,
+    });
+  });
 });
 
 describe('stripeDay', () => {
@@ -163,7 +174,7 @@ describe('stripeDay', () => {
 
       // Le journal de `ReportService` ne porte que `message`, Slack que `name`.
       const error = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18').catch((thrown: unknown) => thrown);
-      expect(error).toMatchObject({ name: 'Error', cause: panne });
+      expect(error).toMatchObject({ name: 'Error', cause: panne, type: 'StripeAPIError', statusCode: 500 });
       expect((error as Error).message).toBe('session Checkout de pi_panne illisible (StripeAPIError 500) : Stripe 500');
     });
 
@@ -172,7 +183,7 @@ describe('stripeDay', () => {
       hub.listSessions.mockRejectedValue('timeout');
 
       await expect(stripeDay({ hub: hub.client, legacy: noLegacy() }, fakeFactsDb([]).db, '2026-11-18')).rejects.toThrow(
-        'session Checkout de pi_panne illisible : timeout',
+        "session Checkout de pi_panne illisible : 'timeout'",
       );
     });
 
