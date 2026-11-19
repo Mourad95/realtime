@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
@@ -149,26 +148,20 @@ describe('stripeDay', () => {
       expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900', 'txn_500']);
     });
 
-    it('laisse non rattachée une ligne dont la recherche de session échoue, sans tomber le rapport', async () => {
+    // Un rapport parti n'est plus renvoyé (`claimSend`) : une panne doit faire échouer le calcul,
+    // que `ReportService` retente toutes les 10 min, plutôt que poster un CA sous-évalué.
+    it('fait échouer le jour quand la recherche de session échoue, au lieu de poster un CA incomplet', async () => {
       const hub = fakeStripe([charge(1900, undefined, 'pi_panne'), charge(454, undefined, 'pi_clp')], {}, {
         pi_clp: { id: 'cs_clp', invoice: 'in_clp' },
       });
+      const panne = Object.assign(new Error('Stripe 500'), { type: 'StripeAPIError', statusCode: 500 });
       hub.listSessions.mockImplementation(async ({ payment_intent }) => {
-        if (payment_intent === 'pi_panne') throw Object.assign(new Error('Stripe 500'), { type: 'StripeAPIError', statusCode: 500 });
+        if (payment_intent === 'pi_panne') throw panne;
         return { data: [{ id: 'cs_clp', invoice: 'in_clp' }] };
       });
       const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new')]);
-      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
-      try {
-        const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
-
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('pi_panne illisible (StripeAPIError 500 : Stripe 500)'));
-        expect(day.events).toContainEqual({ type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' });
-        expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900']);
-      } finally {
-        warn.mockRestore();
-      }
+      await expect(stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18')).rejects.toBe(panne);
     });
 
     it("n'interroge Stripe ni pour une ligne déjà rattachée, ni pour une ligne legacy", async () => {
