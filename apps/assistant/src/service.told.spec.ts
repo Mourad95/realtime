@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { body, deps } from '../test/service-deps';
+import { REASONING_EFFORT } from './anthropic';
+import { TOLD } from './prompt';
+import { SAID, TELL } from './said';
+import type { RollContextData } from './context/roll-context';
+import { scoreEdit } from './service';
+
+const rollGolden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/roll-golden.json'), 'utf8')) as { data: RollContextData }[];
+
+/** Le catalogue réfléchi de la partition (`reasonsFor`), celui des tranches en préprod. */
+const REFLECTIVE = 'b0d9c181';
+const WRITTEN = [
+  { command: 'write_notes', params: { part: 2, staff: 1, bars: [{ measure: 1, notes: 'C4/q E4/q G4/h' }] } },
+  { command: 'write_notes', params: { part: 2, staff: 2, bars: [{ measure: 1, notes: 'C3/w' }] } },
+];
+const told = (over: Record<string, unknown> = {}) => body({ catalogVersion: REFLECTIVE, request: 'ajoute un 2e piano en accords sur 1-48', retry: { commands: WRITTEN, error: TOLD }, ...over });
+const SAY = 'J’ai ajouté un 2e piano qui joue les accords de la mélodie, mesures 1 à 48.';
+const tell = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
+
+describe('scoreEdit, la phrase des tranches (recette préprod du 2026-11-19 : « C’est fait » après 1-48)', () => {
+  it('part en réflexion, au même effort et avec les mêmes outils que le premier tour, la consigne de la phrase dans le tour', async () => {
+    const { all, complete } = deps({ calls: [tell(SAY)] });
+    await scoreEdit(all, told(), 'c');
+    expect(complete).toHaveBeenCalledTimes(1);
+    const request = complete.mock.calls[0]![0];
+    expect(request).toMatchObject({ reasoning: true, effort: REASONING_EFFORT });
+    expect(request.forcedTool).toBeUndefined();
+    expect(request.tools.at(-1)!.name).toBe(TELL);
+    expect(request.turn).toContain(`=> ${TOLD}`);
+    expect(request.turn).toContain('Never send an edit command again');
+  });
+
+  it('rend les commandes reçues avec la phrase du modèle : aucune nouvelle modification', async () => {
+    const { all, journal } = deps({ calls: [{ name: 'write_notes', input: { params: { part: 1, staff: 1, bars: [{ measure: 9, notes: 'C4/w' }] } } }, tell(SAY)] });
+    const answered = await scoreEdit(all, told(), 'c');
+    expect(answered.status).toBe(200);
+    expect(answered.body).toMatchObject({ commands: WRITTEN, say: SAY });
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'commands', say: SAY }));
+  });
+
+  it('tell seul, sans autre appel, ne relance pas le modèle (la relance sans tell de firstOf ne servirait à rien)', async () => {
+    const { all, complete } = deps({ calls: [tell(SAY)] });
+    const answered = await scoreEdit(all, told(), 'c');
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(answered.body).toMatchObject({ commands: WRITTEN, say: SAY });
+  });
+
+  it('une phrase rejetée par editSayFault part sans say : le front garde son texte de secours', async () => {
+    const { all, journal } = deps({ calls: [tell('write_notes posé')] });
+    const answered = await scoreEdit(all, told(), 'c');
+    expect(answered.body).toMatchObject({ commands: WRITTEN });
+    expect(answered.body).not.toHaveProperty('say');
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ sayRejected: expect.any(String) }));
+  });
+
+  it('sans phrase du modèle, les commandes reviennent seules', async () => {
+    const { all } = deps({ calls: [] });
+    const answered = await scoreEdit(all, told(), 'c');
+    expect(answered.status).toBe(200);
+    expect(answered.body).toMatchObject({ commands: WRITTEN });
+    expect(answered.body).not.toHaveProperty('say');
+  });
+
+  it('le piano roll refuse ce code, qu’il n’envoie pas', async () => {
+    const { all, complete } = deps();
+    const refused = await scoreEdit(all, body({ catalogVersion: '27867157', partKinds: [], context: rollGolden[0]!.data, request: 'écris la suite', retry: { commands: [{ command: 'write_notes' }], error: TOLD } }), 'c');
+    expect(refused.status).toBe(400);
+    expect(complete).not.toHaveBeenCalled();
+    // Le même corps sans ce code passe : le refus vient bien du code.
+    const accepted = await scoreEdit(all, body({ catalogVersion: '27867157', partKinds: [], context: rollGolden[0]!.data, request: 'écris la suite', retry: { commands: [{ command: 'write_notes' }], error: 'invalid_params' } }), 'c');
+    expect(accepted.status).not.toBe(400);
+  });
+});
