@@ -484,10 +484,14 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answe
 
 /**
  * Le rappel qui clôt le tour de la phrase réfléchie finale, comme `LANGUAGE_REMINDER` de l'Analyse : la consigne de TOLD
- * nomme déjà la langue, mais dans <retry>, avant la demande ; une demande anglaise sur une partition au titre et aux
- * paroles français recevait encore une phrase française 3 fois sur 6, 1 sur 6 avec ce rappel (banc front du 2026-11-19).
+ * nomme déjà la langue, mais dans <retry>, avant la demande. Banc front du 2026-11-19, demande anglaise sur une partition
+ * au titre et aux paroles français : phrase française 3 fois sur 3 avant la consigne, 1 sur 6 avec la consigne seule
+ * (0,065 $), 0 sur 5 avec ce rappel (0,072 $) ; la demande française reste française 6 sur 6.
  */
 export const TOLD_REMINDER = 'Write the sentence of tell in the language <request> is written in, never the language of the score, its title or its lyrics.';
+
+const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
+  surface === 'score' && retry?.error === TOLD ? [block('reminder', TOLD_REMINDER)] : [];
 
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
   const { lines, answered } = historyLines(history);
@@ -499,6 +503,6 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
-    ...(surface === 'score' && retry?.error === TOLD ? [block('reminder', TOLD_REMINDER)] : []),
+    ...toldReminder(surface, retry),
   ].join('\n');
 }
