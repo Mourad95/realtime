@@ -172,7 +172,23 @@ const NOTE_CODES: readonly (readonly [string, string])[] = [
     '~ ties to the next note, fN is a finger, sN the string of a tab note, 1 the highest; on a drums part a note is its kit piece, not a pitch: kick, snare, rim, hh, hho, hhp, ride, crash, tom, tom2, tom3, gmN a General MIDI percussion note, unknown a note the file does not name, then _accent, _ghost, _flam or _roll for its marks)',
   ],
 ];
-const CURRENT = guarded(BEFORE_REASONING, NOTE_CODES);
+/** La consigne du catalogue `73dd9d34`, figée à la livraison de la portée absente ci-dessous. */
+const BEFORE_MISSING_PART = guarded(BEFORE_REASONING, NOTE_CODES);
+
+/**
+ * Des notes demandées sur un instrument absent de la partition ajoutent sa portée d'abord (recette prod du 2026-11-19,
+ * conversation 2abaa213 ; banc multi-tours D du même jour, `part-long-piano-celine-fr` : « au piano » sans piano rendait
+ * clarify which_part ou refuse, faute de partie à situer). Miroir de front `bench/prompt.ts`.
+ */
+export const MISSING_PART_RULE =
+  ' Notes on an instrument the score lacks (piano arpeggios, no piano) add its part first: add_part, change_part_type, then read_notes (insert_drum for drums); no clarify.';
+/** La règle seule ne suffisait pas : « names a part … you cannot locate » envoyait le piano absent vers which_part (banc D relancé le même jour, 3/3). */
+export const MISSING_PART_CLARIFY = ' (never for an instrument missing from the score: add its part)';
+const MISSING_PART: readonly (readonly [string, string])[] = [
+  ['Only if notes are asked in it: add read_notes too.', `Only if notes are asked in it: add read_notes too.${MISSING_PART_RULE}`],
+  ['which_part, which_notes (no note', `which_part${MISSING_PART_CLARIFY}, which_notes (no note`],
+];
+const CURRENT = guarded(BEFORE_MISSING_PART, MISSING_PART);
 
 /**
  * L'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.4) : réfléchir avant d'appeler, une phrase pour
@@ -196,6 +212,9 @@ export const REASONING = [
 ];
 
 export const INSTRUCTIONS = [CURRENT, ...REASONING].join('\n');
+
+/** Les consignes réfléchies du catalogue `73dd9d34`, sans la portée absente. */
+const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING].join('\n');
 
 /**
  * Les consignes sans l'Édition réfléchie, pour la relance après la place créée (`service.ts` `requestOf`) : sous les
@@ -258,7 +277,7 @@ const WITHOUT_NOTE_TARGET = [
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
-  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': INSTRUCTIONS,
+  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART,
 };
 
 /**
@@ -347,7 +366,7 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   notes_added_for_these_bars_only_write_them:
     'These commands are applied and the bars of this read_notes are in notes: never send them again. Write now: call write_notes once per staff except drums, on exactly the bars of this read_notes, every one of them, each filled with real music that goes on from the bars before; no other bar: the later bars come in another call.',
   added_already_in_score_never_add_again_do_the_rest_or_refuse:
-    'These bars or this part are in the score: never add them again. An intro, an introduction, an ending or a conclusion is music, not empty bars: when the request asks for one, or for notes, music or a filled part, write it now: write_notes on those new bars, every staff except drums (they show rest in notes), with real notes, never rests only; or on that new part (read_notes of the bars to read when their notes are not in notes). A drum part just added stays silent until its hits are written: in this same reply, change_part_type to drums when it is not yet, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else refuse unsupported.',
+    'These bars or this part are in the score: never add them again. An intro, an introduction, an ending or a conclusion is music, not empty bars: when the request asks for one, or for notes, music or a filled part, write it now: write_notes on those new bars, every staff except drums (they show rest in notes), with real notes, never rests only; for that new part, except drums, read_notes alone, from the first bar asked to the last. A drum part just added stays silent until its hits are written: in this same reply, change_part_type to drums when it is not yet, then insert_drum for each hit of the first bar asked (part, measure, beat, piece, figure), then repeat_measure from that bar with count the number of bars after it to fill. Else refuse unsupported.',
   write_refused_write_real_notes_that_fit_each_bar:
     'The editor refused this write: a bar\'s durations went past its time signature, or a token was malformed. One voice per staff: n counts the notes of the bar (1, 2, 3...) and @beat is where each starts, from @1, always forward; the durations of a bar add up to its time signature, never more (4/4: q q q q, h h or w; 6/8: q. q.). A token is PITCH/DURATION: a pitch with its octave (C4, F#5, Bb3; a comma makes a chord), a duration (w h q e s t, . dotted); r/DURATION is a rest. Each bar once per staff, params an object. Call write_notes again with every requested bar, each filled with real music.',
   drum_part_takes_repeat_measure_or_insert_drum_never_write_notes:
@@ -360,6 +379,8 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'These commands are applied: the drum part they add (marked added) has no hit yet. When the request asks for drums that play (a beat, a rhythm, a groove, a style, bars or the whole piece), call insert_drum on this part for each hit of the first bar asked (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of bars after it to fill; never add_part or change_part_type again. When it asks for the part only, give the same commands again.',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
+  all_bars_written_now_tell_what_was_done:
+    'These commands are applied: they are the whole edit for this request, written in several calls, and the score now holds it. Never send an edit command again. Call tell alone: one sentence that answers the request with what these commands did, as done: the part, the bars and the music written (chords, a melody, a bass line, its style), in plain musical words.',
   new_bars_need_notes_on_every_staff_except_drums:
     'The bars this request adds are in the score (they show rest in notes): never add them again. They are music, not silence: an intro leads into the bars after it, an ending closes the bars before it, a fill links its neighbours. Call write_notes once per staff except drums, on every added bar, each filled with real pitched notes in the key and style of the piece, never rests only.',
 };
@@ -392,6 +413,13 @@ export const MIXED_HINT =
  */
 export const ANSWER_HINT =
   'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
+
+/**
+ * La phrase d'une composition écrite par tranches : chaque tranche part sans `tell` (`plainRetryOf`, `service.ts`), et
+ * sans ce dernier appel l'écran disait « C'est fait » tout fait (recette préprod du 2026-11-19, 2e piano en accords sur
+ * 1-48 de The Scientist). Le front le relance une fois, toutes les tranches écrites (le roll n'envoie pas ce code).
+ */
+export const TOLD: ErrorCode = 'all_bars_written_now_tell_what_was_done';
 
 /** Une tranche des mesures à écrire : le front en relance une à la fois (le roll n'envoie pas ce code). */
 export const SLICED: ErrorCode = 'notes_added_for_these_bars_only_write_them';

@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { costUsd, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, remainingMs, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
-import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
+import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface, type Tool } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
 import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type RefuseReason, type ScoreEditReply } from './contract';
 import { speakerOf, type Identity } from './identity';
 import { aloneErrors, judge, type Judged } from './judge';
 import { memorySchema } from './memory-schema';
-import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX, SLICED } from './prompt';
-import { TELL, TELL_TOOL, unsaid, withSaid } from './said';
+import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX, SLICED, TOLD } from './prompt';
+import { TELL, TELL_TOOL, tellSaid, unsaid, withSaid } from './said';
 import { EDIT_SAY_MAX, editSayFault, sayCode } from './say';
 import { ANSWER_MAX, answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
 import { fail, identify, run, traced, type Admitted, type Answered, type EntryBase, type Failure, type Outcome as Outcome_, type Profile, type ServiceDeps, type Turn } from './pipeline';
@@ -87,15 +87,23 @@ export type RollEditBody = z.infer<typeof rollBodySchema>;
 /** Le corps validé, avec la surface de son catalogue. */
 export type EditBody = ({ surface: 'score' } & ScoreEditBody) | ({ surface: 'roll' } & RollEditBody);
 
+const SLICES_ONLY: ReadonlySet<string> = new Set<ErrorCode>([SLICED, TOLD]);
+
+/**
+ * La phrase des tranches n'a que `tell` à rendre : sans réflexion, le catalogue n'a pas cet outil, l'appel serait payé
+ * pour rien (revue de la PR 3006, fil 20910).
+ */
+const toldPlain = ({ retry, catalogVersion }: ScoreEditBody): boolean => retry?.error === TOLD && !reasonsFor(catalogVersion);
+
 /** Le schéma ne se choisit qu'une fois le catalogue connu : sa surface dit la cible et le contexte attendus. */
 function bodyOf(raw: unknown, surface: Surface): EditBody | null {
   if (surface === 'roll') {
     const roll = rollBodySchema.safeParse(raw);
-    // Le roll n'écrit pas par tranches : ce code n'y vient d'aucun parcours, il se refuse comme un corps invalide.
-    return roll.success && roll.data.retry?.error !== SLICED ? { surface, ...roll.data } : null;
+    // Le roll n'écrit pas par tranches : ces codes n'y viennent d'aucun parcours, ils se refusent comme un corps invalide.
+    return roll.success && !SLICES_ONLY.has(roll.data.retry?.error ?? '') ? { surface, ...roll.data } : null;
   }
   const score = bodySchema.safeParse(raw);
-  return score.success ? { surface, ...score.data } : null;
+  return score.success && !toldPlain(score.data) ? { surface, ...score.data } : null;
 }
 
 const appliedSchema = z.object({ requestId: z.uuid() });
@@ -431,6 +439,12 @@ async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number
   const request = requestOf(body, catalog, turn);
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
+    // La phrase des tranches (`TOLD`) : un seul tour. Ses commandes sont déjà appliquées, seul `tell` compte ; ni la
+    // relance sans `tell` de `firstOf` ni celle d'`alone` n'y apporteraient rien.
+    if (isTold(body)) {
+      const first = await deps.model.complete(request);
+      return { ...done, result: first, ...requestsOf(first) };
+    }
     const { first, extra } = await firstOf(deps, request, start);
     return { ...done, ...withExtra(extra, await alone(deps, request, first, start)) };
   } catch (error) {
@@ -460,6 +474,31 @@ const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
   return 'clarify' in reply ? { code: reply.clarify } : {};
 };
 
+/** La relance de la phrase des tranches (front `chopyTold.ts`) : la partition seule l'envoie. */
+const isTold = (body: EditBody): body is EditBody & { surface: 'score'; retry: Retry } => body.surface === 'score' && body.retry?.error === TOLD;
+
+/**
+ * La phrase des tranches rend les commandes reçues, déjà appliquées par le front, quoi que le modèle ait appelé : ce
+ * tour ne modifie jamais la partition. Sa phrase, celle de `tell` seul (`tellSaid`), passe ensuite par `toldOf`, comme
+ * toute phrase d'une modification. Le tour reste `commands` au journal : l'application et l'annulation se marquent sur
+ * la dernière ligne `commands` de la demande (`journal.ts`, `findOneAndUpdate`), qui porte alors toute la composition.
+ */
+const toldJudged = (body: EditBody): Judged | null => (isTold(body) ? { reply: { commands: body.retry.commands }, result: 'commands' } : null);
+
+/** Le verdict et sa phrase ; pour la phrase des tranches, ce que le modèle a appelé d'autre que `tell`. */
+function spokenTurn(result: Completion, tools: readonly Tool[], body: EditBody): { judged: Judged; spoken: ReturnType<typeof spokenOf>; calls?: string } {
+  const { completion, said } = unsaid(result);
+  const told = toldJudged(body);
+  if (!told) {
+    const judged = settled(judge(completion, tools), body);
+    return { judged, spoken: spokenOf(judged.reply, said) };
+  }
+  // Ni rendu ni appliqué, ce que le modèle a appelé d'autre que `tell` reste au journal pour mesurer la dérive (revue
+  // de la PR 3006, fil 20911).
+  const calls = completion.calls.length ? { calls: JSON.stringify(result.calls).slice(0, CALLS_MAX) } : {};
+  return { judged: told, spoken: spokenOf(told.reply, tellSaid(result)), ...calls };
+}
+
 /** Le modèle et le juge ; le document du journal, le coût, et si la réponse refuse hors sujet. */
 async function answerEdit(deps: ServiceDeps, admitted: EditAdmitted, start: number): Promise<Answered<ScoreEditReply>> {
   const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope, requests, fallbackRequests } = await complete(deps, admitted, start);
@@ -469,15 +508,14 @@ async function answerEdit(deps: ServiceDeps, admitted: EditAdmitted, start: numb
     const entry: JournalEntry = { ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail, ...(result.requestId ? { providerRequestId: result.requestId } : {}) };
     return { outcome: fail(503, 'assistant_unavailable'), entry, costUsd: null, offense: false };
   }
-  const { completion, said } = unsaid(result);
-  const judged = settled(judge(completion, tools), admitted.body);
-  const spoken = spokenOf(judged.reply, said);
+  const { judged, spoken, calls } = spokenTurn(result, tools, admitted.body);
   const cost = costUsd(deps.modelName, ...requests);
   const entry: JournalEntry = {
     ...base,
     usage: result.usage,
     costUsd: cost,
     ...verdictOf(judged, result.calls),
+    ...(calls ? { calls } : {}),
     ...spoken.journal,
     ...(fallbackRequests ? { fallbackCostUsd: costUsd(deps.modelName, ...fallbackRequests) } : {}),
     ...(notAlone ? { notAlone: JSON.stringify(notAlone).slice(0, CALLS_MAX) } : {}),
