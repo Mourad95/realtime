@@ -11,8 +11,10 @@ import { appFor, codeOf, guide, GUIDE_MAX_TOKENS, GUIDE_SAY_MAX, GUIDE_THINKING_
 
 const reply = (value: Record<string, unknown>): Completion => ({ calls: [], usage, text: JSON.stringify({ reply: value }) });
 const saying = (say: string, offer = 'galaxy', app = 'none'): Completion => reply({ kind: 'say', language: 'French', say, offer, app });
-const routing = (over: Record<string, unknown> = {}): Completion =>
-  reply({ kind: 'route', language: 'French', say: 'Je vous ouvre PianoConvert.', app: 'pianoconvert', source: 'youtube', mode: 'arrangement', difficulty: 'none', format: 'pdf', content: 'solo', ...over });
+const UNSAID = { target: 'unknown', source: 'unknown', content: 'unknown', mode: 'unknown' };
+/** La forme `guide`, avec ce que la demande dit des questions (`said`) ; le reste vaut `unknown`. */
+const guiding = (said: Record<string, string> = {}, need = 'unknown'): Completion =>
+  ({ calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, ...said }, reply: { kind: 'guide' }, need: { instrument_app: need } }) });
 const SAY = 'Sans abonnement, chaque conversion est un extrait gratuit des 30 premières secondes. Abonnez-vous puis relancez la transcription en entier pour avoir toutes les notes.';
 
 const ACCOUNT: GuideAccount = { plan: 'galaxy', status: 'active', interval: 'year', billedBy: 'stripe', soloApp: null, cancelScheduled: false, periodEnd: '2027-03-01T00:00:00.000Z', pauseEligible: true };
@@ -62,12 +64,16 @@ describe('consignes du guide', () => {
     const request = guideRequest({ plan: 'free', request: 'prix ?' });
     expect(request.text).toEqual({ thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA, cacheInstructions: true });
     expect(request.tools).toEqual([]);
-    expect(GUIDE_SCHEMA.required).toEqual(['reply', 'need']);
+    expect(GUIDE_SCHEMA.required).toEqual(['said', 'reply', 'need']);
+    const said = GUIDE_SCHEMA.properties.said as Form;
+    expect(said.required).toEqual(['target', 'source', 'content', 'mode']);
+    expect(said.additionalProperties).toBe(false);
+    expect((said.properties.content as { enum: string[] }).enum).toEqual(['unknown', 'reset', 'alone', 'mixed', 'absent']);
     const need = GUIDE_SCHEMA.properties.need as Form;
-    expect(need.required).toEqual(['instrument_app', 'content', 'format']);
+    expect(need.required).toEqual(['instrument_app']);
     expect(need.additionalProperties).toBe(false);
     const kinds = forms.map((form) => (form.properties.kind as { enum: string[] }).enum[0]);
-    expect(kinds).toEqual(['say', 'ask', 'route', 'cancel', 'human', 'out_of_scope']);
+    expect(kinds).toEqual(['say', 'guide', 'cancel', 'human', 'out_of_scope']);
     for (const form of forms) {
       expect(form.additionalProperties).toBe(false);
       expect(form.required).toEqual(Object.keys(form.properties));
@@ -82,10 +88,15 @@ describe('consignes du guide', () => {
 
 describe('tour du guide', () => {
   it('un tour minimal : les blocs inconnus se disent inconnus, puis la question et le rappel de la langue', () => {
-    expect(guideTurnText({ plan: 'free', request: 'prix ?' })).toBe(
+    expect(guideTurnText({ plan: 'free', request: 'prix ?', questionnaire: true })).toBe(
       '<account>\nunknown\n</account>\n<credits>\nunknown\n</credits>\n<last_conversion>\nunknown\n</last_conversion>\n<request>\nprix ?\n</request>\n' +
         'Set language to the language <request> is written in, and write say in it.',
     );
+  });
+
+  it('un front sans questionnaire (guide 1 ou 2) : la forme guide n’est pas servie, la consigne le dit', () => {
+    expect(guideTurnText({ plan: 'free', request: 'x' })).toContain('The guide form is not available this turn');
+    expect(guideTurnText({ plan: 'free', request: 'x', questionnaire: true })).not.toContain('guide form is not available');
   });
 
   it('un tour complet : page, app, compte, crédits, questions restantes, dernière conversion, réponses, lien, langue', () => {
@@ -98,7 +109,7 @@ describe('tour du guide', () => {
       credits: { wallet: 12, here: 12, refusal: null },
       lastConversion: LAST,
       questionsLeft: 17,
-      answers: { format: 'pdf' },
+      answers: { target: 'guitarconvert', source: 'file' },
       link: { title: 'Titre du morceau', author: 'Un auteur' },
       request: 'como descargo la partitura',
     });
@@ -108,7 +119,7 @@ describe('tour du guide', () => {
       '<account>\nplan: galaxy\nstatus: active\ninterval: year\nbilled_by: stripe\ncancel_scheduled: no\npause_eligible: yes\n</account>',
       '<credits>\nwallet: 12\nhere: 12\nrefusal: none\n</credits>',
       '<chopy>\nquestions_left: 17\n</chopy>',
-      '<answers>\nformat: pdf\n</answers>',
+      '<answers>\ntarget: guitarconvert\nsource: file\n',
       '<link>\ntitle: Titre du morceau\nauthor: Un auteur\n</link>',
       '<lang>\nfr\n</lang>',
       '<request>\ncomo descargo la partitura\n</request>',
@@ -225,94 +236,80 @@ describe('réponse simple jugée', () => {
   });
 });
 
-describe('question à choix fermés', () => {
-  const asking = (question: string, choices: string[]) => reply({ kind: 'ask', question, choices });
+describe('questionnaire conduit par le code', () => {
+  const asked = { ...free, questionnaire: true };
 
-  it('les choix viennent du vocabulaire fermé du code, sans doublon ni intrus', () => {
-    const judged = judgeGuide(asking('format', ['pdf', 'midi', 'pdf', 'telepathie']), free);
-    expect(judged.reply).toEqual({ kind: 'ask', question: 'format', choices: ['pdf', 'midi'] });
-    expect(judged.fields).toEqual({ result: 'say', code: 'ask:format=pdf,midi' });
+  it('« je voudrais une partition » : la question du résultat voulu, jamais une app devinée', () => {
+    const judged = judgeGuide(guiding(), asked);
+    expect(judged.reply).toEqual({ kind: 'ask', question: 'target', choices: expect.arrayContaining(['pianoconvert', 'guitarconvert']), slots: {} });
+    expect(judged.fields).toEqual({ result: 'say', code: 'ask:target' });
   });
 
-  it('moins de deux choix valides : rien ne part', () => {
-    expect(judgeGuide(asking('format', ['pdf', 'telepathie']), free)).toEqual({ reply: null, fields: { result: 'invalid', code: 'ask_invalid' } });
-    expect(judgeGuide(asking('content', []), free).reply).toBeNull();
+  it('ce que la demande dit en toutes lettres avance le questionnaire dans l’ordre strict', () => {
+    const judged = judgeGuide(guiding({ target: 'pianoconvert', source: 'youtube', content: 'mixed' }), asked);
+    expect(judged.reply).toEqual({ kind: 'ask', question: 'mode', choices: ['arrangement', 'extraction'], slots: { target: 'pianoconvert', source: 'youtube', content: 'mixed' } });
+    expect(judged.fields.code).toBe('ask:mode@pianoconvert/youtube/mixed');
   });
 
-  it('une question hors vocabulaire est refusée par le schéma', () => {
-    expect(judgeGuide(asking('humeur', ['a', 'b']), free).reply).toBeNull();
+  it('un contenu dit sans le résultat ne saute pas la question du résultat', () => {
+    expect(judgeGuide(guiding({ content: 'mixed' }), asked).reply).toMatchObject({ kind: 'ask', question: 'target', slots: { content: 'mixed' } });
   });
 
-  it('une question déjà répondue ne se repose pas', () => {
-    expect(judgeGuide(asking('format', ['pdf', 'midi']), { ...free, answers: { format: 'pdf' } }).fields).toMatchObject({ result: 'invalid', code: 'ask_invalid' });
+  it('les réponses déjà données complètent la demande ; tout connu : la route, sans phrase du modèle', () => {
+    const judged = judgeGuide(guiding({ mode: 'extraction' }), { ...asked, answers: { target: 'pianoconvert', source: 'file', content: 'mixed' } });
+    expect(judged.reply).toEqual({ kind: 'route', route: { app: 'pianoconvert', source: 'file', mode: 'extraction' }, slots: { target: 'pianoconvert', source: 'file', content: 'mixed', mode: 'extraction' } });
+    expect(judged.fields).toEqual({ result: 'say', code: 'route:pianoconvert/extraction/file' });
   });
 
-  it('le niveau ne se demande qu’une fois le format et le contenu connus', () => {
-    expect(judgeGuide(asking('level', ['simplified', 'complete']), free).reply).toBeNull();
-    expect(judgeGuide(asking('level', ['simplified', 'complete']), { ...free, answers: { format: 'pdf', content: 'solo' } }).reply).toEqual({ kind: 'ask', question: 'level', choices: ['simplified', 'complete'] });
+  it('« je n’ai jamais dit guitare » : reset efface l’instrument et ce qui en dépendait, la question revient', () => {
+    const judged = judgeGuide(guiding({ target: 'reset' }), { ...asked, answers: { target: 'guitarconvert', source: 'youtube', content: 'mixed' } });
+    expect(judged.reply).toEqual({ kind: 'ask', question: 'target', choices: expect.any(Array), slots: { source: 'youtube' } });
+  });
+
+  it('« comment sais-tu que c’est la guitare ? » : un reset d’une réponse donnée relance le questionnaire, même sous une réponse simple', () => {
+    const contested: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'reset' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'none', app: 'none' } }) };
+    const answers = { target: 'guitarconvert', source: 'youtube' } as const;
+    expect(judgeGuide(contested, { ...asked, answers }).reply).toMatchObject({ kind: 'ask', question: 'target', slots: { source: 'youtube' } });
+    expect(judgeGuide(contested, asked).reply).toMatchObject({ kind: 'say' });
+    expect(judgeGuide(contested, { ...free, answers }).reply).toMatchObject({ kind: 'say' });
+  });
+
+  it('une demande qui dit l’instrument et l’import part au questionnaire, même sous une réponse simple qui nomme l’app', () => {
+    const said = (target: string): Completion => ({ calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target, source: 'file', content: 'alone' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'galaxy', app: target } }) });
+    expect(judgeGuide(said('pianoconvert'), asked).reply).toEqual({ kind: 'route', route: { app: 'pianoconvert', source: 'file', mode: 'transcription' }, slots: { target: 'pianoconvert', source: 'file', content: 'alone' } });
+    expect(judgeGuide(said('pianoconvert'), free).reply).toMatchObject({ kind: 'say' });
+  });
+
+  it('Solo sur une autre app : l’offre Galaxy reste, son forfait n’ouvre pas cette app', () => {
+    const solo = { ...asked, account: { ...ACCOUNT, plan: 'solo' as const, soloApp: 'pianoconvert' } };
+    const wish: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'guitarconvert', source: 'youtube' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'galaxy', app: 'guitarconvert' } }) };
+    expect(judgeGuide(wish, solo).reply).toMatchObject({ kind: 'say', offer: 'galaxy' });
+    const own: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'pianoconvert', source: 'youtube' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'none', app: 'pianoconvert' } }) };
+    expect(judgeGuide(own, solo).reply).toMatchObject({ kind: 'ask', question: 'content' });
+  });
+
+  it('une valeur dite hors vocabulaire se perd, la réponse reste', () => {
+    expect(judgeGuide(guiding({ target: 'ukuleleconvert' }), asked).reply).toMatchObject({ kind: 'ask', question: 'target' });
+  });
+
+  it('l’instrument retenu par le questionnaire passe au carnet, au-dessus de celui que relève le modèle', () => {
+    expect(judgeGuide(guiding({ target: 'pianoconvert' }, 'guitarconvert'), asked).need).toEqual({ app: 'pianoconvert' });
+    expect(judgeGuide(guiding({}, 'guitarconvert'), asked).need).toEqual({ app: 'guitarconvert' });
+    expect(judgeGuide(guiding(), asked).need).toBeUndefined();
+  });
+
+  it('un front sans questionnaire (guide 2) ne reçoit pas la forme guide', () => {
+    expect(judgeGuide(guiding(), { ...free, questionnaire: false })).toEqual({ reply: null, fields: { result: 'invalid', code: 'form_not_served' } });
   });
 
   it('un front d’avant les nouvelles formes ne reçoit que la réponse simple', () => {
-    expect(judgeGuide(asking('format', ['pdf', 'midi']), { ...free, forms: false })).toEqual({ reply: null, fields: { result: 'invalid', code: 'form_not_served' } });
-    expect(judgeGuide(routing(), { ...free, forms: false }).fields).toMatchObject({ code: 'form_not_served' });
+    expect(judgeGuide(guiding(), { ...asked, forms: false })).toEqual({ reply: null, fields: { result: 'invalid', code: 'form_not_served' } });
     expect(judgeGuide(saying(SAY), { ...free, forms: false }).reply).toMatchObject({ kind: 'say' });
   });
-});
 
-describe('route revalidée par le code', () => {
-  const qualified: JudgeContext = { ...free, answers: { format: 'pdf', content: 'solo' } };
-
-  it('une route valide, les deux qualifications connues : elle part, avec sa phrase', () => {
-    const judged = judgeGuide(routing(), qualified);
-    expect(judged.reply).toEqual({ kind: 'route', say: 'Je vous ouvre PianoConvert.', route: { app: 'pianoconvert', source: 'youtube', mode: 'arrangement' } });
-    expect(judged.fields).toEqual({ result: 'say', code: 'route:pianoconvert/arrangement/youtube', answer: 'Je vous ouvre PianoConvert.' });
-  });
-
-  it('les qualifications peuvent venir du modèle (format et contenu déjà dits dans la demande)', () => {
-    expect(judgeGuide(routing(), free).reply).toMatchObject({ kind: 'route' });
-  });
-
-  it('sans le format : la question du format d’abord, même si le modèle a tranché', () => {
-    const judged = judgeGuide(routing({ format: 'unknown' }), free);
-    expect(judged.reply).toMatchObject({ kind: 'ask', question: 'format' });
-    expect(judged.fields.code).toMatch(/^ask:format=/);
-  });
-
-  it('sans le contenu : la question du contenu', () => {
-    expect(judgeGuide(routing({ content: 'unknown' }), { ...free, answers: { format: 'pdf' } }).reply).toMatchObject({ kind: 'ask', question: 'content' });
-  });
-
-  it('un mode que l’app n’a pas : réponse simple, jamais la route', () => {
-    const judged = judgeGuide(routing({ app: 'bandconvert', mode: 'arrangement' }), qualified);
-    expect(judged.reply).toEqual({ kind: 'say', say: 'Je vous ouvre PianoConvert.', offer: 'none', app: 'bandconvert' });
-    expect(judged.fields.code).toBe('route_refused:mode');
-  });
-
-  it('DrumConvert : transcription et extraction, pas d’arrangement', () => {
-    expect(judgeGuide(routing({ app: 'drumconvert', mode: 'extraction' }), qualified).reply).toMatchObject({ kind: 'route' });
-    expect(judgeGuide(routing({ app: 'drumconvert', mode: 'arrangement' }), qualified).fields.code).toBe('route_refused:mode');
-  });
-
-  it('ScoreConvert : un fichier seulement, en transcription', () => {
-    expect(judgeGuide(routing({ app: 'scoreconvert', source: 'file', mode: 'transcription' }), qualified).reply).toMatchObject({ kind: 'route', route: { app: 'scoreconvert', source: 'file', mode: 'transcription' } });
-    expect(judgeGuide(routing({ app: 'scoreconvert', source: 'youtube', mode: 'transcription' }), qualified).fields.code).toBe('route_refused:source');
-  });
-
-  it('la difficulté ne reste que pour un arrangement sur piano, orgue ou guitare', () => {
-    const route = (over: Record<string, unknown>) => (judgeGuide(routing(over), qualified).reply as { route: { difficulty?: string } }).route;
-    expect(route({ difficulty: 'simplified' }).difficulty).toBe('simplified');
-    expect(route({ difficulty: 'simplified', mode: 'transcription' }).difficulty).toBeUndefined();
-    expect(route({ app: 'saxconvert', difficulty: 'complete' }).difficulty).toBeUndefined();
-  });
-
-  it('un mode, une source ou une app hors vocabulaire : le schéma les refuse', () => {
-    expect(judgeGuide(routing({ mode: 'remix' }), qualified).reply).toBeNull();
-    expect(judgeGuide(routing({ source: 'https://exemple.fr' }), qualified).reply).toBeNull();
-    expect(judgeGuide(routing({ app: 'ukuleleconvert' }), qualified).reply).toBeNull();
-  });
-
-  it('la phrase d’une route passe par les mêmes contrôles : un lien est refusé', () => {
-    expect(judgeGuide(routing({ say: 'Allez sur www.exemple.fr' }), qualified).fields).toMatchObject({ result: 'invalid', code: 'say_link' });
+  it('une forme hors vocabulaire (l’ancienne route du modèle) est refusée par le schéma', () => {
+    expect(judgeGuide(reply({ kind: 'route', app: 'pianoconvert', source: 'youtube', mode: 'arrangement' }), asked).reply).toBeNull();
+    expect(judgeGuide(reply({ kind: 'ask', question: 'format', choices: ['pdf', 'midi'] }), asked).reply).toBeNull();
   });
 });
 
@@ -347,8 +344,9 @@ describe('codes fixes', () => {
   });
 
   it('le code du journal de chaque forme', () => {
-    expect(codeOf({ kind: 'ask', question: 'content', choices: ['solo', 'band'] })).toBe('ask:content=solo,band');
-    expect(codeOf({ kind: 'route', say: 'x', route: { app: 'guitarconvert', source: 'file', mode: 'arrangement', difficulty: 'complete' } })).toBe('route:guitarconvert/arrangement/file/complete');
+    expect(codeOf({ kind: 'ask', question: 'target', choices: ['pianoconvert', 'guitarconvert'], slots: {} })).toBe('ask:target');
+    expect(codeOf({ kind: 'ask', question: 'content', choices: ['alone', 'mixed'], slots: { target: 'drumconvert', source: 'tiktok' } })).toBe('ask:content@drumconvert/tiktok');
+    expect(codeOf({ kind: 'route', route: { app: 'guitarconvert', source: 'file', mode: 'arrangement' }, slots: {} })).toBe('route:guitarconvert/arrangement/file');
     expect(codeOf({ kind: 'human' })).toBe('human');
   });
 });

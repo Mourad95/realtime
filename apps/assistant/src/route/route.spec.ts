@@ -69,6 +69,9 @@ describe('aiguilleur : un profil', () => {
 
 const GUIDED = { say: 'Le PDF est toujours gratuit : ouvrez le menu Télécharger de la partition.', offer: 'galaxy', app: 'guitarconvert' };
 const guideReply = (value: Record<string, unknown>): Completion => ({ calls: [], usage, text: JSON.stringify({ reply: value }) });
+/** La forme `guide` du questionnaire, avec ce que la demande dit des questions. */
+const questionnaireReply = (said: Record<string, string> = {}): Completion =>
+  ({ calls: [], usage, text: JSON.stringify({ said: { target: 'unknown', source: 'unknown', content: 'unknown', mode: 'unknown', ...said }, reply: { kind: 'guide' } }) });
 const sayReply = (say = GUIDED.say, offer = GUIDED.offer, app = GUIDED.app): Completion => guideReply({ kind: 'say', language: 'French', say, offer, app });
 const USED = { ...QUESTIONS_LEFT, used: 4 };
 /** Un morceau du guide que le HUB n'a pas rendu : `unknown` hors du type du schéma (le `catch` le fabrique). */
@@ -172,36 +175,59 @@ describe('aiguilleur : une question sur le service va au guide', () => {
     expect(store.askQuestion).not.toHaveBeenCalled();
   });
 
-  it('un front qui sait toutes les formes (guide: 2) reçoit ask, route, cancel, human', async () => {
-    const asked = guiding(guideReply({ kind: 'ask', question: 'format', choices: ['pdf', 'midi'] }));
-    expect(await scoreRoute(asked.all, ask({ guide: 2 }), 'c')).toMatchObject({ status: 200, body: { guide: { kind: 'ask', question: 'format', choices: ['pdf', 'midi'] } } });
+  it('un front qui conduit le questionnaire (guide: 3) reçoit ask et route ; guide 2 reçoit cancel et human, pas le questionnaire', async () => {
+    const asked = guiding(questionnaireReply({ target: 'pianoconvert' }));
+    expect(await scoreRoute(asked.all, ask({ guide: 3 }), 'c')).toMatchObject({ status: 200, body: { guide: { kind: 'ask', question: 'source', choices: ['youtube', 'tiktok', 'file', 'record'], slots: { target: 'pianoconvert' } } } });
+    const two = guiding(questionnaireReply({ target: 'pianoconvert' }));
+    expect(await scoreRoute(two.all, ask({ guide: 2 }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
+    expect(two.complete.mock.calls[1]![0].turn).toContain('The guide form is not available this turn');
     const human = guiding(guideReply({ kind: 'human' }));
     expect(await scoreRoute(human.all, ask({ guide: 2 }), 'c')).toMatchObject({ body: { guide: { kind: 'human' } } });
     const old = guiding(guideReply({ kind: 'human' }));
     expect(await scoreRoute(old.all, ask({ guide: true }), 'c')).toEqual({ status: 200, body: { refuse: 'out_of_scope', quota: QUOTA } });
   });
 
-  it('une réponse à une question du guide saute l’aiguilleur dans l’éditeur ; le choix rejoint les réponses', async () => {
+  it('une puce du questionnaire : ni aiguilleur ni modèle, la question suivante du code, sans décompter de question', async () => {
     const made = deps();
-    made.complete.mockResolvedValue(guideReply({ kind: 'ask', question: 'content', choices: ['solo', 'band'] }));
-    const outcome = await scoreRoute(made.all, ask({ guide: 2, answer: { question: 'format', choice: 'pdf' }, answers: {} }), 'c');
-    expect(outcome.status).toBe(200);
-    expect(made.complete).toHaveBeenCalledTimes(1);
-    expect(made.complete.mock.calls[0]![0].turn).toContain('<answers>\nformat: pdf\n</answers>');
+    const outcome = await scoreRoute(made.all, ask({ guide: 3, answer: { question: 'content', choice: 'mixed' }, answers: { target: 'pianoconvert', source: 'youtube' } }), 'c');
+    expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: { kind: 'ask', question: 'mode', choices: ['arrangement', 'extraction'], slots: { target: 'pianoconvert', source: 'youtube', content: 'mixed' } }, quota: QUOTA, questions: QUESTIONS_LEFT } });
+    expect(made.complete).not.toHaveBeenCalled();
+    expect(made.store.askQuestion).not.toHaveBeenCalled();
+    expect(made.store.spend).not.toHaveBeenCalled();
+    expect(made.journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', result: 'say', code: 'ask:mode@pianoconvert/youtube/mixed', usage: null, costUsd: 0 }));
+  });
+
+  it('la dernière puce rend la route, notée au carnet', async () => {
+    const made = deps();
+    const outcome = await scoreRoute(made.all, ask({ guide: 3, answer: { question: 'mode', choice: 'extraction' }, answers: { target: 'guitarconvert', source: 'file', content: 'mixed' } }), 'c');
+    expect(outcome.body).toMatchObject({ guide: { kind: 'route', route: { app: 'guitarconvert', source: 'file', mode: 'extraction' } } });
+    expect(made.notes.record).toHaveBeenCalledWith('u1', { need: { app: 'guitarconvert' }, route: { app: 'guitarconvert', mode: 'extraction' } }, NOW);
+  });
+
+  it('une puce hors vocabulaire, ou d’un front sans questionnaire, n’est pas lue : l’aiguilleur reprend', async () => {
+    const made = deps();
+    made.complete.mockResolvedValue(answering('edit'));
+    await scoreRoute(made.all, ask({ guide: 3, answer: { question: 'format', choice: 'pdf' } }), 'c');
+    expect(made.complete.mock.calls[0]![0].catalog).toBe('');
+    expect(made.complete.mock.calls[0]![0].turn).toContain('<surface>');
+    const two = deps();
+    two.complete.mockResolvedValue(answering('edit'));
+    await scoreRoute(two.all, ask({ guide: 2, answer: { question: 'target', choice: 'pianoconvert' } }), 'c');
+    expect(two.complete.mock.calls[0]![0].turn).toContain('<surface>');
   });
 
   it('une réponse invalide (choix hors vocabulaire) n’est pas lue : l’aiguilleur reprend', async () => {
     const made = deps();
     made.complete.mockResolvedValue(answering('edit'));
-    await scoreRoute(made.all, ask({ guide: 2, answer: { question: 'format', choice: 'telepathie' } }), 'c');
+    await scoreRoute(made.all, ask({ guide: 3, answer: { question: 'target', choice: 'telepathie' } }), 'c');
     expect(made.complete.mock.calls[0]![0].catalog).toBe('');
     expect(made.complete.mock.calls[0]![0].turn).toContain('<surface>');
   });
 
-  it('guide vaut true, 2 ou rien', async () => {
+  it('guide vaut true, 2, 3 ou rien', async () => {
     const { all } = deps();
     expect(await scoreRoute(all, ask({ guide: false }), 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
-    expect(await scoreRoute(all, ask({ guide: 3 }), 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
+    expect(await scoreRoute(all, ask({ guide: 4 }), 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
   });
 });
 
@@ -331,15 +357,15 @@ describe('surface hub', () => {
 
   it('l’aiguilleur est sauté, l’identité enrichie est le seul appel, le guide répond', async () => {
     const { all, identify, complete, journal } = identified({ account: UNK, credits: { wallet: 7, here: 7, refusal: null }, lastConversion: null });
-    complete.mockResolvedValue(guideReply({ kind: 'ask', question: 'format', choices: ['pdf', 'midi', 'play'] }));
-    const outcome = await scoreRoute(all, hub({ page: { kind: 'convert', app: 'pianoconvert', step: 'transcription-mode' } }), 'c');
-    expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: { kind: 'ask', question: 'format', choices: ['pdf', 'midi', 'play'] }, quota: QUOTA, questions: USED } });
+    complete.mockResolvedValue(questionnaireReply());
+    const outcome = await scoreRoute(all, hub({ guide: 3, page: { kind: 'convert', app: 'pianoconvert', step: 'transcription-mode' } }), 'c');
+    expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: { kind: 'ask', question: 'target', choices: expect.arrayContaining(['pianoconvert']), slots: {} }, quota: QUOTA, questions: USED } });
     expect(identify).toHaveBeenCalledTimes(1);
     expect(identify).toHaveBeenCalledWith('c', { for: 'guide', app: 'pianoconvert' });
     expect(complete).toHaveBeenCalledTimes(1);
     expect(complete.mock.calls[0]![0].turn).toContain('<page>\nkind: convert\napp: pianoconvert\nstep: transcription-mode\n</page>');
     expect(journal.record).toHaveBeenCalledTimes(1);
-    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', result: 'say', code: 'ask:format=pdf,midi,play' }));
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', result: 'say', code: 'ask:target' }));
   });
 
   it('l’échéance du tour vaut aussi sans aiguilleur : temps passé depuis la demande, le guide n’est pas tenté', async () => {
@@ -422,7 +448,8 @@ describe('carnet du guide', () => {
     expect((await scoreRoute(all, hub(), 'c')).status).toBe(200);
     expect(notes.read).toHaveBeenCalledWith('u1', NOW);
     const turn = complete.mock.calls[0]![0].turn as string;
-    expect(turn).toContain('<notes>\ninstrument_app: guitarconvert\nformat: guitarpro\nlast_offer: galaxy, 2 days ago\n</notes>');
+    // Un carnet d'avant le questionnaire porte encore un format : il ne part plus au modèle.
+    expect(turn).toContain('<notes>\ninstrument_app: guitarconvert\nlast_offer: galaxy, 2 days ago\n</notes>');
     expect(turn).not.toContain('2026-11-03');
     expect(notes.record).toHaveBeenCalledWith('u1', { need: {}, offer: 'galaxy' }, NOW);
   });

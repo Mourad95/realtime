@@ -37,33 +37,12 @@ export type RouteMode = (typeof ROUTE_MODES)[number];
 export const DIFFICULTIES = ['simplified', 'complete'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
-/**
- * Le vocabulaire fermé des questions du guide : le modèle choisit des identifiants, le front écrit les libellés. Trois
- * questions au plus, chacune posée une fois : le format voulu au final, le contenu de l'audio, puis le niveau.
- */
-export const ASK_VOCAB = {
-  format: ['play', 'pdf', 'midi', 'musicxml', 'guitarpro', 'video'],
-  content: ['solo', 'band', 'voice', 'drums', 'score'],
-  level: ['simplified', 'complete'],
-} as const;
-export type AskQuestion = keyof typeof ASK_VOCAB;
-export const ASK_QUESTIONS = Object.keys(ASK_VOCAB) as AskQuestion[];
-export type AskChoice = (typeof ASK_VOCAB)[AskQuestion][number];
-export type Answers = Partial<Record<AskQuestion, AskChoice>>;
-/** Les deux qualifications obligatoires avant toute route. */
-export const REQUIRED_QUALIFICATIONS = ['format', 'content'] as const satisfies readonly AskQuestion[];
-
-export const isChoice = (question: string, choice: unknown): choice is AskChoice => (ASK_QUESTIONS as string[]).includes(question) && (ASK_VOCAB[question as AskQuestion] as readonly unknown[]).includes(choice);
-
 /** Les modes qu'une app propose (`hub/front` `StepTranscriptionMode.tsx:134-141`). ScoreConvert n'en a aucun : « transcription » est la valeur neutre. */
 export function modesOf(app: RouteApp): readonly RouteMode[] {
   if (app === 'bandconvert' || app === 'scoreconvert') return ['transcription'];
   if (app === 'drumconvert') return ['transcription', 'extraction'];
   return ROUTE_MODES;
 }
-
-/** La difficulté ne se choisit que pour un arrangement sur ces trois apps. */
-export const LEVEL_APPS: readonly RouteApp[] = ['pianoconvert', 'organconvert', 'guitarconvert'];
 
 const LINK_MAX = 120;
 
@@ -95,20 +74,4 @@ export const linkSchema = z.unknown().transform((raw): Link | undefined => {
   const title = bounded(parsed.data.title);
   const author = bounded(parsed.data.author);
   return title || author ? { ...(title ? { title } : {}), ...(author ? { author } : {}) } : undefined;
-});
-
-/** Cette demande répond à une question du guide : le choix de l'utilisateur, dans le vocabulaire fermé. */
-export const answerSchema = z.unknown().transform((raw): { question: AskQuestion; choice: AskChoice } | undefined => {
-  const parsed = record.safeParse(raw);
-  if (!parsed.success) return undefined;
-  const { question, choice } = parsed.data;
-  return typeof question === 'string' && isChoice(question, choice) ? { question: question as AskQuestion, choice } : undefined;
-});
-
-/** Les réponses déjà données à la conversation, que le front garde. */
-export const answersSchema = z.unknown().transform((raw): Answers | undefined => {
-  const parsed = record.safeParse(raw);
-  if (!parsed.success) return undefined;
-  const found = Object.fromEntries(ASK_QUESTIONS.flatMap((question) => (isChoice(question, parsed.data[question]) ? [[question, parsed.data[question]]] : [])));
-  return Object.keys(found).length ? (found as Answers) : undefined;
 });

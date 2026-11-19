@@ -69,7 +69,6 @@ const GUIDE_HEADLINE = '🧭 Chopy guide sur le service';
 const GUIDE_FORM_HEADLINES: Record<string, string> = {
   ask: '🧭 Chopy guide : question à choix',
   route: '🧭 Chopy guide : route vers une app',
-  route_refused: '🧭 Chopy guide : route refusée par le code',
   cancel: '🧭 Chopy guide : résiliation (code fixe)',
   human: '🧭 Chopy guide : escalade vers l’équipe (code fixe)',
 };
@@ -289,7 +288,7 @@ const clarifyOf = (entry: JournalEntry): string => {
   return said && !entry.sayRejected ? said : [`Chopy : « ${questionOf(entry)} »`, said].filter(Boolean).join('\n');
 };
 
-/** La forme d'une réponse du guide, lue dans le préfixe de son code : `ask:format=pdf,midi`, `route:app/mode/source`, `cancel`, `human:no_account`. */
+/** La forme d'une réponse du guide, lue dans le préfixe de son code : `ask:mode@pianoconvert/youtube/mixed`, `route:app/mode/source`, `cancel`, `human:no_account`. */
 const guideFormOf = (code = 'none'): string | undefined => {
   const form = code.split(/[:=]/)[0] ?? '';
   return Object.hasOwn(GUIDE_FORM_HEADLINES, form) ? form : undefined;
@@ -301,13 +300,14 @@ function guidedOf(code = 'none'): string[] {
   return [`Offre proposée : ${clean(offer, TEXT_MAX)}`, ...(app ? [`App conseillée : ${clean(app, TEXT_MAX)}`] : [])];
 }
 
-/** Ce que le guide a rendu hors réponse simple : les choix, la route, ou le code fixe (aucune phrase du modèle pour `cancel` et `human`). */
+/** Ce que le guide a rendu hors réponse simple : la question du questionnaire, la route, ou le code fixe (aucune phrase du modèle). */
 function guideFormOutcome(form: string, entry: JournalEntry): string {
   const detail = clean((entry.code ?? '').slice(form.length + 1), TEXT_MAX);
-  const said = entry.answer ? `Chopy : « ${clean(entry.answer, SECTION_MAX - 100)} »` : '';
-  if (form === 'ask') return `Question posée, choix : ${detail.replace(/^[a-z]+=/, '')}`;
-  if (form === 'route') return [said, `Route : ${detail}`].filter(Boolean).join('\n');
-  if (form === 'route_refused') return [said, `Motif : ${detail}`].filter(Boolean).join('\n');
+  if (form === 'ask') {
+    const [question, known] = detail.split('@');
+    return `Question posée : ${question}${known ? ` (déjà connu : ${known})` : ''}`;
+  }
+  if (form === 'route') return `Route : ${detail}`;
   return form === 'cancel' ? 'Le service répond depuis le compte : fin de période, pause, payeur.' : `Mail à l’équipe${detail ? ` (${detail})` : ''}.`;
 }
 

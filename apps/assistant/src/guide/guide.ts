@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { addedUsage, costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, ProviderError, WRITE_DEADLINE_MS, type Completion, type ModelRequest } from '../anthropic';
+import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, ProviderError, WRITE_DEADLINE_MS, type Completion, type ModelRequest } from '../anthropic';
 import { CANARY } from '../analysis/prompt';
 import { guardCode, guardFault, maskCanary } from '../analysis/guard';
 import { ANSWER_MAX, type JournalEntry } from '../journal';
@@ -8,7 +8,8 @@ import { spend, traced, type ServiceDeps } from '../pipeline';
 import { codedSayFault, sayCode } from '../say';
 import type { Plan } from '../store';
 import { IDENTITY_TIMEOUT_MS, type ConversionDigest, type GuideAccount } from '../identity';
-import { ASK_QUESTIONS, ASK_VOCAB, DIFFICULTIES, isChoice, LEVEL_APPS, modesOf, REQUIRED_QUALIFICATIONS, ROUTE_APPS, ROUTE_MODES, ROUTE_SOURCES, type Answers, type AskChoice, type AskQuestion, type Difficulty, type RouteApp, type RouteMode, type RouteSource } from './context';
+import { ROUTE_APPS } from './context';
+import { mergeSlots, nextStep, QUESTIONNAIRE, QUESTIONS, type Choice, type Question, type QuestionnaireRoute, type Said, type SlotAnswer, type Slots } from './questionnaire';
 import { GUIDE_APPS, GUIDE_PROMPT_VERSION, GUIDE_SCHEMA, guideInstructions, guideTurnText, OFFERS, type GuideApp, type GuideTurn, type Offer } from './guide-prompt';
 
 /**
@@ -28,54 +29,45 @@ export const GUIDE_THINKING_MAX_TOKENS = 4000;
 
 export type GuideThinking = 'off' | 'low';
 
-/** La route que le front suit : l'app, la source, le mode et, pour un arrangement à niveau, la difficulté. */
-export interface GuideRoute {
-  app: RouteApp;
-  source: RouteSource;
-  mode: RouteMode;
-  difficulty?: Difficulty;
-}
+/** La route que le front suit : l'app, la source et le mode, déduits du questionnaire (`questionnaire.ts`). */
+export type GuideRoute = QuestionnaireRoute;
 
 /**
  * Ce que le guide rend au front (`guide` de la réponse de l'aiguilleur). `say` reste lisible tel quel par un front d'avant
- * les nouvelles formes ; `cancel` et `human` ne portent aucun texte du modèle.
+ * les nouvelles formes ; `ask` et `route` viennent du questionnaire, jamais du modèle, et portent les réponses connues
+ * (`slots`), que le front renvoie au tour suivant ; `cancel` et `human` ne portent aucun texte du modèle.
  */
 export type GuideReply =
   | { kind: 'say'; say: string; offer: Offer; app: GuideApp }
-  | { kind: 'ask'; question: AskQuestion; choices: AskChoice[] }
-  | { kind: 'route'; say: string; route: GuideRoute }
+  | { kind: 'ask'; question: Question; choices: readonly Choice[]; slots: Slots }
+  | { kind: 'route'; route: GuideRoute; slots: Slots }
   | { kind: 'cancel'; periodEnd: string | null; pauseEligible: boolean; billedBy: GuideAccount['billedBy']; interval: GuideAccount['interval'] }
   | { kind: 'human'; lastConversionId?: string };
 
+/** L'étape du questionnaire pour ces réponses : la prochaine question, ou la route quand tout est connu. */
+export const stepReply = (slots: Slots): Extract<GuideReply, { kind: 'ask' | 'route' }> => ({ ...nextStep(slots), slots });
+
 const text = z.string();
-const qualification = <T extends readonly [string, ...string[]]>(values: T) => z.enum([...values, 'unknown'] as unknown as [string, ...string[]]);
 const replySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('say'), language: text, say: text, offer: z.enum(OFFERS), app: z.enum(GUIDE_APPS) }).strict(),
-  z.object({ kind: z.literal('ask'), question: z.enum(ASK_QUESTIONS as [AskQuestion, ...AskQuestion[]]), choices: z.array(text) }).strict(),
-  z
-    .object({
-      kind: z.literal('route'),
-      language: text,
-      say: text,
-      app: z.enum(ROUTE_APPS),
-      source: z.enum(ROUTE_SOURCES),
-      mode: z.enum(ROUTE_MODES),
-      difficulty: z.enum(['none', ...DIFFICULTIES]),
-      format: qualification(ASK_VOCAB.format),
-      content: qualification(ASK_VOCAB.content),
-    })
-    .strict(),
+  z.object({ kind: z.literal('guide') }).strict(),
   z.object({ kind: z.literal('cancel') }).strict(),
   z.object({ kind: z.literal('human') }).strict(),
   z.object({ kind: z.literal('out_of_scope') }).strict(),
 ]);
+/** Une valeur dite : un choix du questionnaire, `unknown` ou `reset` ; une valeur illisible se perd, jamais la réponse. */
+const saidValue = (values: readonly string[]) => z.enum(['unknown', 'reset', ...values]).optional().catch(undefined);
+const saidSchema = z
+  .object(Object.fromEntries(QUESTIONS.map((question) => [question, saidValue(QUESTIONNAIRE[question])])) as Record<Question, ReturnType<typeof saidValue>>)
+  .optional()
+  .catch(undefined);
 /** Le besoin dit : un besoin illisible se perd, jamais la réponse qu'il accompagne. */
 const needSchema = z
-  .object({ instrument_app: z.enum([...ROUTE_APPS, 'unknown']), content: qualification(ASK_VOCAB.content), format: qualification(ASK_VOCAB.format) })
+  .object({ instrument_app: z.enum([...ROUTE_APPS, 'unknown']) })
   .strict()
   .optional()
   .catch(undefined);
-const outputSchema = z.object({ reply: replySchema, need: needSchema }).strict();
+const outputSchema = z.object({ said: saidSchema, reply: replySchema, need: needSchema }).strict();
 type Output = z.infer<typeof replySchema>;
 type RawNeed = z.infer<typeof needSchema> | undefined;
 
@@ -89,15 +81,20 @@ export const appFor = (app: GuideApp, current?: string): GuideApp => (app === cu
 /** Le code du journal d'une réponse simple : l'offre, puis l'app conseillée après un `+` quand il y en a une (`galaxy+bandconvert`). */
 export const guideCode = ({ offer, app }: Pick<Extract<GuideReply, { kind: 'say' }>, 'offer' | 'app'>): string => (app === 'none' ? offer : `${offer}+${app}`);
 
-/** Le code du journal de chaque forme : `ask:format=pdf,midi`, `route:pianoconvert/arrangement/youtube/simplified`, `cancel`, `human`. */
+/** Les réponses connues, dans l'ordre du questionnaire : `pianoconvert/youtube/mixed`. */
+const knownOf = (slots: Slots): string => QUESTIONS.flatMap((question) => slots[question] ?? []).join('/');
+
+/** Le code du journal de chaque forme : `ask:mode@pianoconvert/youtube/mixed`, `route:pianoconvert/arrangement/youtube`, `cancel`, `human`. */
 export function codeOf(reply: GuideReply): string {
   switch (reply.kind) {
     case 'say':
       return guideCode(reply);
-    case 'ask':
-      return `ask:${reply.question}=${reply.choices.join(',')}`;
+    case 'ask': {
+      const known = knownOf(reply.slots);
+      return `ask:${reply.question}${known ? `@${known}` : ''}`;
+    }
     case 'route':
-      return ['route', [reply.route.app, reply.route.mode, reply.route.source, reply.route.difficulty].filter(Boolean).join('/')].join(':');
+      return `route:${reply.route.app}/${reply.route.mode}/${reply.route.source}`;
     default:
       return reply.kind;
   }
@@ -120,23 +117,27 @@ type Fields = Pick<JournalEntry, 'result'> & Partial<Pick<JournalEntry, 'code' |
 /** `refuse` : le guide dit hors sujet (une infraction, comme l'aiguilleur). `need` : le besoin dit, validé, pour le carnet. */
 export type Judged = { reply: GuideReply | 'refuse' | null; fields: Fields; need?: Need };
 
-/** Ce que le jugement sait du tour : le forfait des offres, l'app courante, les formes servies, les réponses, le compte. */
+/**
+ * Ce que le jugement sait du tour : le forfait des offres, l'app courante, les formes servies (`cancel`, `human`), le
+ * questionnaire servi (guide 3) et ses réponses déjà données, le compte.
+ */
 export interface JudgeContext {
   offerPlan: Plan | 'pianogo';
   current?: string;
   forms?: boolean;
-  answers?: Answers;
+  questionnaire?: boolean;
+  answers?: Slots;
   account?: GuideAccount | 'unknown';
   lastConversion?: ConversionDigest | null | 'unknown';
 }
 
 const clipped = (text: string) => maskCanary(text, CANARY).slice(0, ANSWER_MAX);
 
-function read(text: string | undefined): { reply: Output; need?: RawNeed } | null {
+function read(text: string | undefined): { said?: Said; reply: Output; need?: RawNeed } | null {
   if (text === undefined) return null;
   try {
     const parsed = outputSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : null;
+    return parsed.success ? { ...parsed.data, said: parsed.data.said as Said | undefined } : null;
   } catch {
     return null;
   }
@@ -154,45 +155,6 @@ function faultOf(say: string): string | null {
 const judgedReply = (reply: GuideReply, answer?: string): Judged => ({ reply, fields: { result: 'say', code: codeOf(reply), ...(answer ? { answer: clipped(answer) } : {}) } });
 const invalid = (code: string, answer?: string): Judged => ({ reply: null, fields: { result: 'invalid', code, ...(answer ? { answer: clipped(answer) } : {}) } });
 
-/** Une question à poser : les choix du vocabulaire fermé, sans doublon ; deux au moins, sinon la question ne sert à rien. */
-function askOf(question: AskQuestion, wanted: readonly string[] | null, answers: Answers = {}): GuideReply | null {
-  if (answers[question]) return null;
-  if (question === 'level' && REQUIRED_QUALIFICATIONS.some((required) => !answers[required])) return null;
-  const choices = [...new Set(wanted ?? ASK_VOCAB[question])].filter((choice): choice is AskChoice => isChoice(question, choice));
-  return choices.length >= 2 ? { kind: 'ask', question, choices } : null;
-}
-
-function qualifiedBy(output: Extract<Output, { kind: 'route' }>, given: Answers = {}): Answers {
-  return { ...(output.format !== 'unknown' ? { format: output.format as AskChoice } : {}), ...(output.content !== 'unknown' ? { content: output.content as AskChoice } : {}), ...given };
-}
-
-function refusedBy(app: RouteApp, mode: RouteMode, source: RouteSource): 'mode' | 'source' | null {
-  if (!modesOf(app).includes(mode)) return 'mode';
-  return app === 'scoreconvert' && source !== 'file' ? 'source' : null;
-}
-
-function difficultyOf(output: Extract<Output, { kind: 'route' }>): string | undefined {
-  return output.mode === 'arrangement' && LEVEL_APPS.includes(output.app) && output.difficulty !== 'none' ? output.difficulty : undefined;
-}
-
-/** La route revalidée par le code : les modes de l'app, la source de ScoreConvert, la difficulté d'un arrangement à niveau. */
-function routeOf(output: Extract<Output, { kind: 'route' }>, context: JudgeContext): Judged {
-  const { app, source, mode, say } = output;
-  const answers = qualifiedBy(output, context.answers);
-  const missing = REQUIRED_QUALIFICATIONS.find((question) => !answers[question]);
-  if (missing) {
-    const ask = askOf(missing, null, context.answers);
-    return ask ? judgedReply(ask, say) : invalid('route_unqualified', say);
-  }
-  const refused = refusedBy(app, mode, source);
-  if (refused) {
-    const simple = { kind: 'say', say, offer: 'none', app: appFor(app, context.current) } as const;
-    return { reply: simple, fields: { result: 'say', code: `route_refused:${refused}`, answer: clipped(say) } };
-  }
-  const difficulty = difficultyOf(output);
-  return judgedReply({ kind: 'route', say, route: { app, source, mode, ...(difficulty ? { difficulty: difficulty as Difficulty } : {}) } }, say);
-}
-
 /** Le code fixe de l'annulation : les faits du compte, sans phrase du modèle. Sans compte lisible, c'est le mail à l'équipe. */
 function cancelOf(context: JudgeContext): Judged {
   const { account } = context;
@@ -203,22 +165,15 @@ function cancelOf(context: JudgeContext): Judged {
 const lastIdOf = ({ lastConversion }: JudgeContext): string | undefined => (lastConversion && lastConversion !== 'unknown' ? lastConversion.id : undefined);
 const lastIdField = (context: JudgeContext) => (lastIdOf(context) ? { lastConversionId: lastIdOf(context) } : {});
 
-const known = (value: string | undefined): string | undefined => (value && value !== 'unknown' ? value : undefined);
-const firstKnown = (...values: (string | undefined)[]) => values.map(known).find((value) => value !== undefined);
-
 /**
- * Le besoin à garder : ce que le modèle a relevé, sous ce que la route qualifie, sous les réponses données (`answers`), qui
- * l'emportent. Des valeurs fermées seulement ; `undefined` quand rien n'est dit.
+ * L'instrument à garder au carnet : celui que le questionnaire retient, sinon celui que le modèle relève. Une valeur fermée
+ * seulement ; `undefined` quand rien n'est dit.
  */
-export function needOf(raw: RawNeed, output: Output, answers: Answers = {}): Need | undefined {
-  const said: Partial<NonNullable<RawNeed>> = raw ?? {};
-  const routed: { content?: string; format?: string } = output.kind === 'route' ? output : {};
-  const entries = Object.entries({
-    app: known(said.instrument_app),
-    content: firstKnown(answers.content, routed.content, said.content),
-    format: firstKnown(answers.format, routed.format, said.format),
-  }).filter(([, value]) => value !== undefined);
-  return entries.length ? (Object.fromEntries(entries) as Need) : undefined;
+export function needOf(raw: RawNeed, reply: GuideReply): Need | undefined {
+  const target = reply.kind === 'ask' || reply.kind === 'route' ? reply.slots.target : undefined;
+  const said = raw?.instrument_app;
+  const app = target ?? (said && said !== 'unknown' ? said : undefined);
+  return app ? { app } : undefined;
 }
 
 /** La réponse jugée : ce qui part au front, et ce qu'en garde le journal (canari masqué, même illisible). */
@@ -229,21 +184,21 @@ export function judgeGuide(completion: Completion, context: JudgeContext): Judge
   const output = parsed.reply;
   if (output.kind === 'out_of_scope') return { reply: 'refuse', fields: { result: 'refuse', code: 'out_of_scope' } };
   if (context.forms === false && output.kind !== 'say') return invalid('form_not_served');
-  const judged = judgeForm(output, context);
-  const need = judged.reply ? needOf(parsed.need, output, context.answers) : undefined;
+  const judged = judgeForm(output, parsed.said, context);
+  const need = judged.reply && judged.reply !== 'refuse' ? needOf(parsed.need, judged.reply) : undefined;
   return need ? { ...judged, need } : judged;
 }
 
 /**
- * Ce que le tour apporte au carnet : le besoin qui diffère du carnet lu, la route suivie, l'offre proposée. Un besoin que le
- * modèle ne fait que répéter n'est pas réécrit.
+ * Ce que le tour apporte au carnet : l'instrument qui diffère du carnet lu, la route suivie, l'offre proposée. Un
+ * instrument que le tour ne fait que répéter n'est pas réécrit.
  */
 export function noteOf(reply: GuideReply, need: Need = {}, notes?: NotesDigest | null): NoteWrite {
-  const fresh = Object.fromEntries(Object.entries(need).filter(([key, value]) => notes?.need[key as keyof Need] !== value)) as Need;
+  const fresh = need.app && notes?.need.app !== need.app ? { app: need.app } : {};
   const { route } = reply.kind === 'route' ? reply : { route: undefined };
   return {
     need: fresh,
-    ...(route ? { route: { app: route.app, mode: route.mode, ...(route.difficulty ? { difficulty: route.difficulty } : {}) } } : {}),
+    ...(route ? { route: { app: route.app, mode: route.mode } } : {}),
     ...(reply.kind === 'say' && reply.offer !== 'none' ? { offer: reply.offer } : {}),
   };
 }
@@ -260,17 +215,31 @@ async function noted(deps: ServiceDeps, { userId, reply, need, notes, at }: Note
   await traced(deps, 'carnet non écrit', userId, deps.notes.record(userId, write, at));
 }
 
-/** Une forme servie : le hors-sujet est déjà jugé par `judgeGuide`. */
-function judgeForm(output: Exclude<Output, { kind: 'out_of_scope' }>, context: JudgeContext): Judged {
-  if (output.kind === 'ask') {
-    const ask = askOf(output.question, output.choices, context.answers);
-    return ask ? judgedReply(ask) : invalid('ask_invalid');
-  }
+/**
+ * Une forme servie : le hors-sujet est déjà jugé par `judgeGuide`. `guide` lance ou poursuit le questionnaire : le code
+ * fusionne ce que la demande dit (`said`) aux réponses déjà données, puis pose la question suivante ou rend la route.
+ */
+/** La demande rejette une réponse déjà donnée (« comment sais-tu que c'est la guitare ? ») : le questionnaire change. */
+const contests = (said: Said | undefined, answers: Slots | undefined): boolean => QUESTIONS.some((question) => said?.[question] === 'reset' && answers?.[question] !== undefined);
+
+const told = (value: string | undefined): boolean => value !== undefined && value !== 'unknown' && value !== 'reset';
+
+/**
+ * La demande dit l'instrument et l'import : c'est une conversion à lancer, que le questionnaire conduit même quand le
+ * modèle a répondu d'une phrase. Sauf l'instrument d'une autre app sur un forfait Solo : l'offre Galaxy reste la réponse.
+ */
+function describes(said: Said | undefined, account: JudgeContext['account']): boolean {
+  if (!told(said?.target) || !told(said?.source)) return false;
+  return !(account && account !== 'unknown' && account.plan === 'solo' && account.soloApp !== said?.target);
+}
+
+function judgeForm(output: Exclude<Output, { kind: 'out_of_scope' }>, said: Said | undefined, context: JudgeContext): Judged {
+  if (output.kind === 'say' && context.questionnaire && (contests(said, context.answers) || describes(said, context.account))) return judgedReply(stepReply(mergeSlots(context.answers, said)));
+  if (output.kind === 'guide') return context.questionnaire ? judgedReply(stepReply(mergeSlots(context.answers, said))) : invalid('form_not_served');
   if (output.kind === 'cancel') return cancelOf(context);
   if (output.kind === 'human') return { reply: { kind: 'human', ...lastIdField(context) }, fields: { result: 'say', code: 'human' } };
   const fault = faultOf(output.say);
   if (fault) return invalid(fault, output.say);
-  if (output.kind === 'route') return routeOf(output, context);
   return judgedReply({ kind: 'say', say: output.say, offer: offerFor(output.offer, context.offerPlan), app: appFor(output.app, context.current) }, output.say);
 }
 
@@ -290,37 +259,7 @@ async function completed(deps: ServiceDeps, turn: GuideTurn, budgetMs?: number):
 function judgedTurn(completion: Completion, turn: GuideTurn & { plan: Plan }): Judged {
   const account = turn.account;
   const offerPlan = account && account !== 'unknown' ? account.plan : turn.plan;
-  return judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
-}
-
-/**
- * Les réponses du carnet à relancer : le modèle pose une question (`format` ou `content`) à laquelle le carnet répond,
- * et rien de ce qu'il a compris du tour ne contredit le carnet (consigne 7). Haiku 5.5 pose la question quand même, en
- * marquant souvent la qualification demandée `unknown` et en recopiant l'autre du carnet. Sondes du 2026-11-19, carnet
- * pianoconvert/solo/pdf sans dernière route, « Je veux refaire comme la dernière fois avec un nouveau lien YouTube » :
- * question 6 fois sur 6 (besoins rendus `content: unknown, format: pdf` ou `content: solo, format: unknown`) ; relancé
- * avec les réponses du carnet, route 6 fois sur 6, pour un coût de tour doublé (~0,0015 $). Une demande qui change de
- * besoin (« cette fois avec tout le groupe ») se lit dans le besoin du modèle (`content: band`) : pas de relance, 3 fois
- * sur 3. Rend les réponses du tour complétées du carnet, `null` sans relance.
- */
-export function notedAnswers({ reply, need = {} }: Pick<Judged, 'reply' | 'need'>, notes: NotesDigest | null | undefined, given: Answers = {}): Answers | null {
-  if (!notes || !reply || reply === 'refuse' || reply.kind !== 'ask') return null;
-  const said: Record<string, string | undefined> = { ...need, ...given };
-  const contradicted = (['app', ...REQUIRED_QUALIFICATIONS] as const).some((key) => said[key] !== undefined && notes.need[key] !== undefined && said[key] !== notes.need[key]);
-  if (contradicted) return null;
-  const noted = REQUIRED_QUALIFICATIONS.filter((question) => !given[question] && notes.need[question] !== undefined);
-  if (!noted.some((question) => question === reply.question)) return null;
-  return { ...given, ...Object.fromEntries(noted.map((question) => [question, notes.need[question]])) };
-}
-
-/** Le tour jugé, relancé une fois avec les réponses du carnet s'il le faut ; sans réponse servie au second appel, le premier reste. */
-interface Settled {
-  judged: Judged;
-  completions: Completion[];
-  /** Le code de la question que le carnet tranchait, posée au premier appel. */
-  retried?: string;
-  /** L'échec de la relance : celui du fournisseur, ou `deadline` quand le tour n'a plus le temps d'un essai. */
-  retryError?: Failed;
+  return judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, questionnaire: turn.questionnaire, answers: turn.answers, account, lastConversion: turn.lastConversion });
 }
 
 /**
@@ -330,7 +269,7 @@ interface Settled {
  */
 export const TURN_DEADLINE_MS = WRITE_DEADLINE_MS + IDENTITY_TIMEOUT_MS;
 
-/** L'échéance du guide : `DEADLINE_MS` après son début, sans dépasser celle du tour. Ses deux appels la partagent. */
+/** L'échéance du guide : `DEADLINE_MS` après son début, sans dépasser celle du tour. */
 export const guideDeadline = (turnStart: number, guideStart: number): number => Math.min(guideStart + DEADLINE_MS, turnStart + TURN_DEADLINE_MS);
 
 /** Un échec d'appel : celui du fournisseur, ou `deadline` quand l'appel n'est pas tenté faute de temps. */
@@ -343,55 +282,41 @@ async function inTime(deps: ServiceDeps, turn: GuideTurn, deadline: number): Pro
   return budgetMs < MIN_ATTEMPT_MS ? DEADLINE : completed(deps, turn, budgetMs);
 }
 
-/**
- * La relance partage l'échéance du guide, comme le rejeu de `alone` (`service.ts`) : sous `MIN_ATTEMPT_MS` restants, la
- * question part sans relance, pour que le tour tienne dans le délai du client (60 s côté front).
- */
-async function settled(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, first: Completion, deadline: number): Promise<Settled> {
-  const judged = judgedTurn(first, turn);
-  const answers = notedAnswers(judged, turn.notes, turn.answers);
-  if (!answers) return { judged, completions: [first] };
-  const retried = judged.fields.code;
-  const second = await inTime(deps, { ...turn, answers }, deadline);
-  if (!('usage' in second)) return { judged, completions: [first], retried, retryError: second };
-  const again = judgedTurn(second, { ...turn, answers });
-  const served = again.reply !== null && again.reply !== 'refuse';
-  return { judged: served ? again : judged, completions: [first, second], retried };
+/** Ce que le journal garde de l'appel : l'usage, le coût, et ce coût encore quand la clé de secours l'a payé. */
+function costFields(deps: ServiceDeps, completion: Completion) {
+  const cost = costUsd(deps.modelName, completion.usage);
+  return { usage: completion.usage, costUsd: cost, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) };
 }
 
-/** Ce que le journal garde des appels du tour : l'usage additionné, le coût, la part de la clé de secours, la relance. */
-function costFields(deps: ServiceDeps, { completions, retried, retryError }: Settled) {
-  const usages = completions.map(({ usage }) => usage);
-  const fallback = completions.filter(({ fallbackKey }) => fallbackKey).map(({ usage }) => usage);
-  return {
-    usage: usages.reduce(addedUsage),
-    costUsd: costUsd(deps.modelName, ...usages),
-    ...(fallback.length ? { fallbackCostUsd: costUsd(deps.modelName, ...fallback) } : {}),
-    ...(retried ? { notesRetry: retried } : {}),
-    ...(retryError ? { notesRetryError: retryError.detail, ...(retryError.requestId ? { providerRequestId: retryError.requestId } : {}) } : {}),
-  };
-}
+const guideEntry = (deps: ServiceDeps, base: Base, start: number) => ({ ...base, capability: 'score.guide' as const, promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', at: deps.now(), latencyMs: Math.round(deps.clock() - start) });
 
 /**
  * Le guide appelé : sa réponse, `refuse` s'il dit hors sujet, `null` si elle ne part pas, `unavailable` si le fournisseur n'a
- * pas répondu. Une relance par le carnet reste un seul tour au journal (fil Slack, pouces, statistiques), ses deux appels
- * additionnés. `turnStart` : l'instant de la demande (`scoreRoute`), pour l'échéance du tour (`TURN_DEADLINE_MS`).
+ * pas répondu. `turnStart` : l'instant de la demande (`scoreRoute`), pour l'échéance du tour (`TURN_DEADLINE_MS`).
  */
-const guideEntry = (deps: ServiceDeps, base: Base, start: number) => ({ ...base, capability: 'score.guide' as const, promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', at: deps.now(), latencyMs: Math.round(deps.clock() - start) });
-
 export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base, turnStart: number): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
   const start = deps.clock();
-  const deadline = guideDeadline(turnStart, start);
-  const first = await inTime(deps, turn, deadline);
-  if (!('usage' in first)) {
-    await deps.journal.record({ ...guideEntry(deps, base, start), usage: null, costUsd: 0, result: 'provider_error', code: first.detail, ...(first.requestId ? { providerRequestId: first.requestId } : {}) });
+  const completion = await inTime(deps, turn, guideDeadline(turnStart, start));
+  if (!('usage' in completion)) {
+    await deps.journal.record({ ...guideEntry(deps, base, start), usage: null, costUsd: 0, result: 'provider_error', code: completion.detail, ...(completion.requestId ? { providerRequestId: completion.requestId } : {}) });
     return 'unavailable';
   }
-  const done = await settled(deps, turn, first, deadline);
   const entry = guideEntry(deps, base, start);
-  const { reply, fields, need } = done.judged;
-  const costs = costFields(deps, done);
+  const { reply, fields, need } = judgedTurn(completion, turn);
+  const costs = costFields(deps, completion);
   await Promise.all([deps.journal.record({ ...entry, ...costs, ...fields }), noted(deps, { userId: base.userId, reply, need, notes: turn.notes, at: entry.at })]);
   await spend(deps, costs.costUsd, entry.at);
+  return reply;
+}
+
+/**
+ * Une puce du questionnaire cliquée : le code seul répond, sans appel au modèle ni coût. Le tour reste au journal (fil
+ * Slack, pouces, statistiques) et au carnet, comme une réponse du modèle.
+ */
+export async function answered(deps: ServiceDeps, base: Base, answers: Slots | undefined, answer: SlotAnswer): Promise<GuideReply> {
+  const start = deps.clock();
+  const reply = stepReply(mergeSlots(answers, undefined, answer));
+  const entry = guideEntry(deps, base, start);
+  await Promise.all([deps.journal.record({ ...entry, usage: null, costUsd: 0, result: 'say', code: codeOf(reply) }), noted(deps, { userId: base.userId, reply, need: needOf(undefined, reply), at: entry.at })]);
   return reply;
 }

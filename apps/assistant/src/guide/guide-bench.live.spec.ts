@@ -15,7 +15,8 @@ import type { GuideTurn } from './guide-prompt';
  * Le banc du guide (spec hub/front `docs/specs/2026-11-18-chopy-guide-hub.md`, lot 6) : les cas de
  * `fixtures/guide-bench.json` passent par le vrai `guide()` et le vrai client, sur deux bras — sans réflexion (le réglage
  * livré, consignes en cache) et réflexion `low` (D8 : livrée seulement si elle gagne en routes justes). Chaque cas est jugé sur le code journalisé
- * (`codeOf`) ; un cas à carnet est rejoué sans carnet pour prouver que le carnet décide. Payant (~0,03 $ pour deux bras, banc du 2026-11-19) : sauté sans
+ * (`codeOf`), le questionnaire servi (guide 3) : `ask:<question>@<connus>` tant qu'une réponse manque, `route:<app>/<mode>/<source>`
+ * quand la demande et les réponses disent tout. Un cas à carnet est rejoué sans carnet : le carnet ne remplit jamais le questionnaire. Payant (~0,03 $ pour deux bras, banc du 2026-11-19) : sauté sans
  * `BENCH_LIVE`. La clé vient de `ANTHROPIC_API_KEY`, jamais affichée.
  *
  *   ANTHROPIC_API_KEY="$(<fichier)" BENCH_LIVE=1 BENCH_OUT=<dossier> pnpm exec vitest run src/guide/guide-bench.live.spec.ts
@@ -84,6 +85,7 @@ function turnOf(benchCase: BenchCase, withNotes: boolean): GuideTurn & { plan: P
     account,
     credits: credits ?? 'unknown',
     lastConversion: 'unknown',
+    questionnaire: true,
     ...(lang ? { lang } : {}),
     ...(app ? { app } : {}),
     ...(page ? { page } : {}),
@@ -100,11 +102,10 @@ async function runOne(key: string, arm: Arm, benchCase: BenchCase, withNotes: bo
   const turn = turnOf(benchCase, withNotes);
   const id = withNotes ? benchCase.id : `${benchCase.id}-sans-carnet`;
   await guide(all, turn, { requestId: id, turnId: id, userId: 'bench', request: turn.request, history: turn.history?.length ?? 0, plan: turn.plan } as never, performance.now());
-  const entry = journal.record.mock.calls[0]![0] as JournalEntry & { code?: string; notesRetry?: string };
+  const entry = journal.record.mock.calls[0]![0] as JournalEntry & { code?: string };
   const pattern = withNotes ? benchCase.expect : benchCase.expectWithoutNotes!;
-  // Une relance par le carnet se lit dans le rendu : `ask:…→route:…`.
-  const got = `${entry.notesRetry ? `${entry.notesRetry}→` : ''}${entry.code ?? entry.result}`;
-  return { id, arm, contextual: Boolean(benchCase.contextual), expect: pattern, got, ok: new RegExp(pattern).test(entry.code ?? entry.result), latencyMs: entry.latencyMs, costUsd: entry.costUsd, usage: entry.usage };
+  const got = entry.code ?? entry.result;
+  return { id, arm, contextual: Boolean(benchCase.contextual), expect: pattern, got, ok: new RegExp(pattern).test(got), latencyMs: entry.latencyMs, costUsd: entry.costUsd, usage: entry.usage };
 }
 
 async function pool<T>(tasks: (() => Promise<T>)[], size: number): Promise<T[]> {
