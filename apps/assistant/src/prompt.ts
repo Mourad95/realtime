@@ -181,7 +181,7 @@ const BEFORE_MISSING_PART = guarded(BEFORE_REASONING, NOTE_CODES);
  * clarify which_part ou refuse, faute de partie à situer). Miroir de front `bench/prompt.ts`.
  */
 export const MISSING_PART_RULE =
-  ' Notes on an instrument the score lacks (piano arpeggios, no piano) add its part first: add_part, change_part_type, then read_notes (insert_drum for drums); no clarify. A type change_part_type lacks: refuse unsupported.';
+  ' Notes on an instrument the score lacks (piano arpeggios, no piano) add its part first: add_part, change_part_type, then read_notes (insert_drum for drums); no clarify.';
 /** La règle seule ne suffisait pas : « names a part … you cannot locate » envoyait le piano absent vers which_part (banc D relancé le même jour, 3/3). */
 export const MISSING_PART_CLARIFY = ' (never for an instrument missing from the score: add its part)';
 const MISSING_PART: readonly (readonly [string, string])[] = [
