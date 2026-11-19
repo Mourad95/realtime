@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Completion } from '../anthropic';
+import { costUsd, ProviderError, type Completion } from '../anthropic';
 import { deps, NOW, usage } from '../../test/service-deps';
 import { guideInstructions, guideTurnText } from './guide-prompt';
-import { guide, judgeGuide, noteOf, type GuideReply, type JudgeContext } from './guide';
+import { guide, judgeGuide, notedAnswers, noteOf, type GuideReply, type JudgeContext } from './guide';
 
 /** Le carnet du guide (spec front 2026-11-18-chopy-guide-hub §5.6, D9) : lu en tête de tour, écrit après jugement. */
 
@@ -130,5 +130,80 @@ describe('guide appelé, avec carnet', () => {
     complete.mockResolvedValue(output(SAY, NEED));
     expect(await guide(all, { plan: 'free', request: 'x' }, base)).toMatchObject({ kind: 'say' });
     expect(all.logFailure).toHaveBeenCalledWith('carnet non écrit, utilisateur u1', expect.any(Error));
+  });
+});
+
+describe('relance par le carnet', () => {
+  const base = { requestId: 'r', turnId: 't', userId: 'u1', request: 'x', capability: 'score.route', promptVersion: 'p', catalogVersion: 'c' } as never;
+  const NOTES = { need: { app: 'pianoconvert', content: 'solo', format: 'pdf' } } as const;
+  const ASK = { kind: 'ask', question: 'format', choices: ['pdf', 'midi'] };
+  const SAME = { instrument_app: 'pianoconvert', content: 'solo', format: 'pdf' };
+  const asked: GuideReply = { kind: 'ask', question: 'format', choices: ['pdf', 'midi'] };
+  const turn = { plan: 'galaxy', request: 'comme la dernière fois', notes: NOTES } as const;
+
+  it('la question à laquelle le carnet répond, sans contradiction du modèle, se relance avec les réponses du carnet', () => {
+    expect(notedAnswers({ reply: asked, need: { app: 'pianoconvert', content: 'solo', format: 'pdf' } }, NOTES)).toEqual({ content: 'solo', format: 'pdf' });
+    expect(notedAnswers({ reply: asked, need: { app: 'pianoconvert', content: 'solo' } }, NOTES)).toEqual({ content: 'solo', format: 'pdf' });
+    expect(notedAnswers({ reply: { kind: 'ask', question: 'content', choices: ['solo', 'band'] }, need: { format: 'pdf' } }, NOTES)).toEqual({ content: 'solo', format: 'pdf' });
+    expect(notedAnswers({ reply: asked }, NOTES, { level: 'simplified' })).toEqual({ level: 'simplified', content: 'solo', format: 'pdf' });
+    expect(notedAnswers({ reply: asked, need: { format: 'pdf' } }, NOTES, { content: 'solo' })).toEqual({ content: 'solo', format: 'pdf' });
+  });
+
+  it('pas de relance : le modèle contredit le carnet, le carnet ne répond pas, la question est répondue, ou ce n’est pas une question', () => {
+    expect(notedAnswers({ reply: asked, need: { content: 'band' } }, NOTES)).toBeNull();
+    expect(notedAnswers({ reply: asked, need: { app: 'bandconvert' } }, NOTES)).toBeNull();
+    expect(notedAnswers({ reply: asked, need: { format: 'midi' } }, NOTES)).toBeNull();
+    expect(notedAnswers({ reply: asked, need: { content: 'solo' } }, { need: { content: 'solo' } })).toBeNull();
+    expect(notedAnswers({ reply: asked }, null)).toBeNull();
+    expect(notedAnswers({ reply: { kind: 'ask', question: 'level', choices: ['simplified', 'complete'] } }, NOTES)).toBeNull();
+    expect(notedAnswers({ reply: asked }, NOTES, { format: 'midi' })).toBeNull();
+    expect(notedAnswers({ reply: asked }, NOTES, { content: 'band' })).toBeNull();
+    expect(notedAnswers({ reply: { kind: 'say', say: 'x', offer: 'none', app: 'none' } }, NOTES)).toBeNull();
+    expect(notedAnswers({ reply: null }, NOTES)).toBeNull();
+  });
+
+  it('relancé : la route part, un seul tour au journal, usage et coût des deux appels additionnés', async () => {
+    const { all, journal, complete } = deps();
+    complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce({ ...output(ROUTE, SAME), fallbackKey: true });
+    expect(await guide(all, turn, base)).toMatchObject({ kind: 'route', route: { app: 'pianoconvert' } });
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(complete.mock.calls[0]?.[0].turn).not.toContain('<answers>');
+    expect(complete.mock.calls[1]?.[0].turn).toContain('<answers>\nformat: pdf\ncontent: solo\n</answers>');
+    expect(journal.record).toHaveBeenCalledTimes(1);
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({
+      code: 'route:pianoconvert/arrangement/youtube/simplified',
+      notesRetry: 'ask:format=pdf,midi',
+      usage: { input: 1200, cacheRead: 4600, cacheWrite: 0, output: 300 },
+      costUsd: costUsd('claude-haiku-5-5', usage, usage),
+      fallbackCostUsd: costUsd('claude-haiku-5-5', usage),
+    }));
+  });
+
+  it('pas de relance sans accord du carnet : un seul appel, la question part', async () => {
+    const { all, journal, complete } = deps();
+    complete.mockResolvedValue(output(ASK, { instrument_app: 'bandconvert', content: 'band', format: 'midi' }));
+    expect(await guide(all, { ...turn, request: 'cette fois avec tout le groupe' }, base)).toMatchObject({ kind: 'ask' });
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(journal.record).toHaveBeenCalledWith(expect.not.objectContaining({ notesRetry: expect.anything() }));
+  });
+
+  it('la relance qui échoue ou ne sert rien laisse partir la question, et le journal le dit', async () => {
+    const { all, journal, complete } = deps();
+    complete.mockResolvedValueOnce(output(ASK, SAME)).mockRejectedValueOnce(new ProviderError('overloaded', 'req_2'));
+    expect(await guide(all, turn, base)).toEqual(asked);
+    expect(journal.record).toHaveBeenCalledTimes(1);
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'say', notesRetry: 'ask:format=pdf,midi', notesRetryError: 'overloaded', providerRequestId: 'req_2', usage, costUsd: costUsd('claude-haiku-5-5', usage) }));
+    journal.record.mockClear();
+    complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce({ calls: [], usage, text: 'oops' });
+    expect(await guide(all, turn, base)).toEqual(asked);
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'say', notesRetry: 'ask:format=pdf,midi', costUsd: costUsd('claude-haiku-5-5', usage, usage) }));
+  });
+
+  it('le carnet s’écrit pour la réponse gardée', async () => {
+    const { all, notes, complete } = deps();
+    complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce(output(ROUTE, SAME));
+    await guide(all, turn, base);
+    expect(notes.record).toHaveBeenCalledTimes(1);
+    expect(notes.record).toHaveBeenCalledWith('u1', { need: {}, route: { app: 'pianoconvert', mode: 'arrangement', difficulty: 'simplified' } }, NOW);
   });
 });
