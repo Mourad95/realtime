@@ -154,18 +154,21 @@ describe('stripeDay', () => {
         pi_clp: { id: 'cs_clp', invoice: 'in_clp' },
       });
       hub.listSessions.mockImplementation(async ({ payment_intent }) => {
-        if (payment_intent === 'pi_panne') throw new Error('Stripe 500');
+        if (payment_intent === 'pi_panne') throw Object.assign(new Error('Stripe 500'), { type: 'StripeAPIError', statusCode: 500 });
         return { data: [{ id: 'cs_clp', invoice: 'in_clp' }] };
       });
       const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new')]);
       const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
-      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+      try {
+        const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
 
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('pi_panne illisible (Stripe 500)'));
-      warn.mockRestore();
-      expect(day.events).toContainEqual({ type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' });
-      expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900']);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('pi_panne illisible (StripeAPIError 500 : Stripe 500)'));
+        expect(day.events).toContainEqual({ type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' });
+        expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900']);
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it("n'interroge Stripe ni pour une ligne déjà rattachée, ni pour une ligne legacy", async () => {

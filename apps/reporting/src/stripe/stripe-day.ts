@@ -93,6 +93,14 @@ export async function hubSaleFacts(client: Stripe, factsDb: Db, references: read
   return facts;
 }
 
+/** « StripeRateLimitError 429 : message » : le type et le statut distinguent une panne d'une absence. */
+function stripeErrorOf(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const { type, statusCode } = error as { type?: string; statusCode?: number };
+  const tags = [type, statusCode].filter(Boolean).join(' ');
+  return tags ? `${tags} : ${error.message}` : error.message;
+}
+
 /** La session Checkout d'une PaymentIntent : son identifiant, puis sa facture s'il y en a une. */
 async function sessionReferences(client: Stripe, paymentIntent: string): Promise<string[]> {
   // Le repli est un complément : son échec laisse la ligne non rattachée, sans tomber le rapport,
@@ -100,7 +108,7 @@ async function sessionReferences(client: Stripe, paymentIntent: string): Promise
   const session = await client.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 }).then(
     ({ data }) => data[0],
     (error: unknown) => {
-      log.warn(`repli : session Checkout de ${paymentIntent} illisible (${error instanceof Error ? error.message : String(error)})`);
+      log.warn(`repli : session Checkout de ${paymentIntent} illisible (${stripeErrorOf(error)})`);
       return undefined;
     },
   );

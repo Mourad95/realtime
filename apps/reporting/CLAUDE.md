@@ -234,7 +234,8 @@ définitions, écart assumé.
   le remboursement d'un paiement antérieur n'a pas de fait.
 - Une devise de solde autre que l'euro ressort en « non converti ». Un
   remboursement non converti (Stripe ou store) s'y déduit des ventes de sa
-  devise, montant négatif.
+  devise, montant négatif ; la ligne le signale (« dont 1 remboursement
+  déduit »), solde nul ou négatif compris.
 
 Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
 ressort en « non rattaché ».

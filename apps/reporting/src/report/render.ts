@@ -145,13 +145,17 @@ function unrecognizedLine(unrecognized: readonly UnrecognizedEntry[]): string | 
   return `⚠️ ${total} ${plural(total, 'message non reconnu', 'messages non reconnus')} : ${detail}${suffix}`;
 }
 
-/** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise. */
+/** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise, net des remboursements. */
 function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
   const codes = Object.keys(unconverted);
   if (!codes.length) return null;
   const total = codes.reduce((sum, code) => sum + unconverted[code].count, 0);
   const detail = codes
-    .map((code) => `${unconverted[code].amount.toFixed(2).replace('.', ',')}${NBSP}${code}`)
+    .map((code) => {
+      const { amount, refunds } = unconverted[code];
+      const net = refunds ? ` (dont ${refunds} ${plural(refunds, 'remboursement déduit', 'remboursements déduits')})` : '';
+      return `${amount.toFixed(2).replace('.', ',')}${NBSP}${code}${net}`;
+    })
     .join(' · ');
   return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors CA (devise sans taux) : ${detail}`;
 }

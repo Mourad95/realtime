@@ -27,4 +27,14 @@ describe('rendu, hors portage de slack-report', () => {
     ]);
     expect(contexts([])).toEqual([]);
   });
+
+  it('un remboursement non converti se déduit et se signale, même à solde nul ou négatif', () => {
+    const usd = (amount: number): ReportEvent => ({ type: 'unconverted', family: 'learning', currency: 'USD', amount });
+    expect(contexts([usd(9.99), usd(-9.99)])).toEqual([
+      expect.stringContaining(`💱 2 montants non convertis, hors CA (devise sans taux) : 0,00${NBSP}USD (dont 1 remboursement déduit)`),
+    ]);
+    expect(contexts([usd(-9.99)])).toEqual([
+      expect.stringContaining(`: -9,99${NBSP}USD (dont 1 remboursement déduit)`),
+    ]);
+  });
 });
