@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { addedUsage, costUsd, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, remainingMs, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
-import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface } from './catalog/catalog';
+import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface, type Tool } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
 import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type RefuseReason, type ScoreEditReply } from './contract';
@@ -89,6 +89,12 @@ export type EditBody = ({ surface: 'score' } & ScoreEditBody) | ({ surface: 'rol
 
 const SLICES_ONLY: ReadonlySet<string> = new Set<ErrorCode>([SLICED, TOLD]);
 
+/**
+ * La phrase des tranches n'a que `tell` à rendre : sans réflexion, le catalogue n'a pas cet outil, l'appel serait payé
+ * pour rien (revue de la PR 3006, fil 20910).
+ */
+const toldPlain = ({ retry, catalogVersion }: ScoreEditBody): boolean => retry?.error === TOLD && !reasonsFor(catalogVersion);
+
 /** Le schéma ne se choisit qu'une fois le catalogue connu : sa surface dit la cible et le contexte attendus. */
 function bodyOf(raw: unknown, surface: Surface): EditBody | null {
   if (surface === 'roll') {
@@ -97,10 +103,7 @@ function bodyOf(raw: unknown, surface: Surface): EditBody | null {
     return roll.success && !SLICES_ONLY.has(roll.data.retry?.error ?? '') ? { surface, ...roll.data } : null;
   }
   const score = bodySchema.safeParse(raw);
-  // La phrase des tranches n'a que `tell` à rendre : sans réflexion, le catalogue n'a pas cet outil, l'appel serait payé
-  // pour rien (revue de la PR 3006, fil 20910).
-  const toldPlain = score.success && score.data.retry?.error === TOLD && !reasonsFor(score.data.catalogVersion);
-  return score.success && !toldPlain ? { surface, ...score.data } : null;
+  return score.success && !toldPlain(score.data) ? { surface, ...score.data } : null;
 }
 
 const appliedSchema = z.object({ requestId: z.uuid() });
@@ -480,6 +483,20 @@ const isTold = (body: EditBody): body is EditBody & { surface: 'score'; retry: R
  */
 const toldJudged = (body: EditBody): Judged | null => (isTold(body) ? { reply: { commands: body.retry.commands }, result: 'commands' } : null);
 
+/** Le verdict et sa phrase ; pour la phrase des tranches, ce que le modèle a appelé d'autre que `tell`. */
+function spokenTurn(result: Completion, tools: readonly Tool[], body: EditBody): { judged: Judged; spoken: ReturnType<typeof spokenOf>; calls?: string } {
+  const { completion, said } = unsaid(result);
+  const told = toldJudged(body);
+  if (!told) {
+    const judged = settled(judge(completion, tools), body);
+    return { judged, spoken: spokenOf(judged.reply, said) };
+  }
+  // Ni rendu ni appliqué, ce que le modèle a appelé d'autre que `tell` reste au journal pour mesurer la dérive (revue
+  // de la PR 3006, fil 20911).
+  const calls = completion.calls.length ? { calls: JSON.stringify(result.calls).slice(0, CALLS_MAX) } : {};
+  return { judged: told, spoken: spokenOf(told.reply, tellSaid(result)), ...calls };
+}
+
 /** Le modèle et le juge ; le document du journal, le coût, et si la réponse refuse hors sujet. */
 async function answerEdit(deps: ServiceDeps, admitted: EditAdmitted, start: number): Promise<Answered<ScoreEditReply>> {
   const { prefix, tools, result, notAlone, notAloneError, firstOutOfScope, requests, fallbackRequests } = await complete(deps, admitted, start);
@@ -489,19 +506,14 @@ async function answerEdit(deps: ServiceDeps, admitted: EditAdmitted, start: numb
     const entry: JournalEntry = { ...base, usage: null, costUsd: 0, result: 'provider_error', code: result.detail, ...(result.requestId ? { providerRequestId: result.requestId } : {}) };
     return { outcome: fail(503, 'assistant_unavailable'), entry, costUsd: null, offense: false };
   }
-  const { completion, said } = unsaid(result);
-  const told = toldJudged(admitted.body);
-  const judged = told ?? settled(judge(completion, tools), admitted.body);
-  const spoken = spokenOf(judged.reply, told ? tellSaid(result) : said);
+  const { judged, spoken, calls } = spokenTurn(result, tools, admitted.body);
   const cost = costUsd(deps.modelName, ...requests);
   const entry: JournalEntry = {
     ...base,
     usage: result.usage,
     costUsd: cost,
     ...verdictOf(judged, result.calls),
-    // Ce que le modèle a appelé d'autre que `tell` dans la phrase des tranches : ni rendu ni appliqué, gardé pour
-    // mesurer la dérive (revue de la PR 3006, fil 20911).
-    ...(told && completion.calls.length ? { calls: JSON.stringify(result.calls).slice(0, CALLS_MAX) } : {}),
+    ...(calls ? { calls } : {}),
     ...spoken.journal,
     ...(fallbackRequests ? { fallbackCostUsd: costUsd(deps.modelName, ...fallbackRequests) } : {}),
     ...(notAlone ? { notAlone: JSON.stringify(notAlone).slice(0, CALLS_MAX) } : {}),
