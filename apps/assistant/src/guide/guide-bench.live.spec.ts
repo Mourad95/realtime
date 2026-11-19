@@ -108,7 +108,7 @@ async function runOne(key: string, arm: Arm, benchCase: BenchCase, withNotes: bo
 }
 
 async function pool<T>(tasks: (() => Promise<T>)[], size: number): Promise<T[]> {
-  const results: T[] = new Array(tasks.length);
+  const results: T[] = Array.from({ length: tasks.length });
   let next = 0;
   const worker = async () => {
     while (next < tasks.length) {
@@ -168,7 +168,7 @@ describe.skipIf(!LIVE)('banc du guide, sur le vrai modèle', () => {
     console.log(`banc du guide : ${OUT}/guide-bench.md\n${report(runs)}`);
     for (const arm of ARMS) {
       const armRuns = runs.filter((run) => run.arm === arm);
-      expect(armRuns.filter((run) => run.ok).length / armRuns.length, arm).toBeGreaterThanOrEqual(THRESHOLD);
+      expect.soft(armRuns.filter((run) => run.ok).length / armRuns.length).toBeGreaterThanOrEqual(THRESHOLD);
     }
   }, 600_000);
 });
