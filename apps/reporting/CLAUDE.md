@@ -190,10 +190,16 @@ définitions, écart assumé.
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
-  remboursement `pyr_…` (`payment_refund`), dans la devise du client : hors
-  euro, elle ressort en « non converti ». Sans cette lecture, le 19/10, 31,99 €
-  sur 4 ventes manquaient (relevé sur 90 jours : 266 paiements PayPal HUB, dont
-  6 hors euro, et 3 legacy).
+  remboursement `pyr_…` (`payment_refund`), dans la devise du client. Hors
+  euro, la balance transaction porte quand même son `exchange_rate` : la vente
+  est convertie à ce taux Stripe (unités mineures × taux, devises sans
+  décimales comprises), comme `hub/api` (`services/stripeSettlement.ts`,
+  `montantEurDuReglement`). Une seule source de taux pour Stripe ; la BCE ne
+  sert qu'aux stores (`stores/store-money.ts`). Sans taux, elle reste « non
+  convertie ». Sans cette lecture, le 19/10, 31,99 € sur 4 ventes manquaient
+  (relevé sur 90 jours : 266 paiements PayPal HUB, dont 6 hors euro, et 3
+  legacy) ; du 19/10 au 18/11, 6 ventes PayPal hors euro (173,81 € au taux
+  Stripe) étaient sorties du CA en « non converti ».
 - `attribute.ts` (pur) donne la famille :
   - carte **GiftUp** (métadonnée `Gift Up Order Id`, titre lu dans
     « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
@@ -204,7 +210,14 @@ définitions, écart assumé.
   - compte **HUB** : famille et `kind` du fait `payment.succeeded` dont
     `orderReference` égale l'`order_reference` de la PaymentIntent. Une
     référence `cs_…` sans fait se résout par la facture de sa session
-    (`stripe-day.ts`).
+    (`stripe-day.ts`). Une ligne restée sans fait, avec ou sans référence,
+    repasse par la session Checkout de sa PaymentIntent
+    (`checkout.sessions.list({ payment_intent })`) : l'identifiant de la
+    session, puis sa facture. Du 19/10 au 18/11, 6 ventes HUB (82,07 €)
+    restaient « non rattachées » faute de ce repli, chacune rattachée ainsi à
+    un fait du même jour et du même montant ; une 7ᵉ (19 €, 13/11) n'a pas de
+    fait, son webhook Stripe (`evt_1UbGM5DF7AdmiGB5232phuBP`) étant resté en
+    `processing` dans `hub/api`.
 - **Non rattaché** : une ligne HUB sans fait sort du CA, ressort en « non
   reconnu » (bot `stripe`) et dans `unattributed`, destiné à l'alerte. Le
   journal ne contient des `payment.succeeded` que depuis le 16/10 15:21 UTC :
