@@ -47,9 +47,13 @@ export async function dayBalanceLines(client: Stripe, account: StripeAccount, da
     limit: 100,
     expand: ['data.source.payment_intent'],
   });
-  for await (const transaction of transactions) {
-    const line = balanceLineOf(account, transaction);
-    if (line) lines.push(line);
+  try {
+    for await (const transaction of transactions) {
+      const line = balanceLineOf(account, transaction);
+      if (line) lines.push(line);
+    }
+  } catch (error) {
+    throw withStripeContext(error, `transactions du solde ${account} du ${day}`);
   }
   return lines;
 }
@@ -83,20 +87,24 @@ export async function saleFactsByReference(factsDb: Db, references: readonly str
   return facts;
 }
 
+const STRIPE_ERROR_FIELDS = ['type', 'statusCode', 'requestId'] as const;
+
 /**
  * L'erreur Stripe, avec l'objet lu, le type et le statut dans le message journalisé par
  * `ReportService` (qui ne journalise que `message`). Le nom, seul envoyé à Slack, reste celui de
  * Stripe ; `type`, `statusCode`, `requestId` et l'erreur d'origine (`cause`) restent lisibles.
  */
 function withStripeContext(error: unknown, subject: string): Error {
-  if (!(error instanceof Error)) return new Error(`${subject} illisible : ${inspect(error)}`);
-  const { type, statusCode, requestId } = error as Partial<Record<'type' | 'statusCode' | 'requestId', unknown>>;
-  const detail = [type, statusCode, requestId]
-    .filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
-    .join(' ');
+  if (!(error instanceof Error)) return new Error(`${subject} illisible : ${inspect(error, { breakLength: Infinity, depth: 0 })}`);
+  const source = error as unknown as Record<string, unknown>;
+  const fields = Object.fromEntries(
+    STRIPE_ERROR_FIELDS.flatMap((key) => (typeof source[key] === 'string' || typeof source[key] === 'number' ? [[key, source[key]]] : [])),
+  );
+  const detail = Object.values(fields).join(' ');
   const wrapped = new Error(`${subject} illisible (${detail || error.name}) : ${error.message}`, { cause: error });
+  // V8 écrit l'en-tête du stack au premier accès : le nom posé ici y figure.
   wrapped.name = error.name;
-  return Object.assign(wrapped, { type, statusCode, requestId });
+  return Object.assign(wrapped, fields);
 }
 
 /** Session Checkout → sa facture, pour les sessions d'abonnement. */

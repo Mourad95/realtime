@@ -86,6 +86,29 @@ describe('hubSaleFacts', () => {
       cause: panne,
     });
   });
+
+  it.each([
+    ['un 403', Object.assign(new Error('permission'), { type: 'StripePermissionError', statusCode: 403 }), 'session Checkout cs_abo illisible (StripePermissionError 403) : permission'],
+    ['un 400', Object.assign(new Error('requête'), { type: 'StripeInvalidRequestError', statusCode: 400 }), 'session Checkout cs_abo illisible (StripeInvalidRequestError 400) : requête'],
+    ['un objet', { code: 'ETIMEDOUT', detail: { long: true } }, "session Checkout cs_abo illisible : { code: 'ETIMEDOUT', detail: [Object] }"],
+  ])('fait échouer la lecture de la session sur %s', async (_, rejection, message) => {
+    const { client, retrieve } = fakeStripe([]);
+    retrieve.mockRejectedValue(rejection);
+
+    const error = await hubSaleFacts(client, fakeFactsDb([]).db, ['cs_abo']).catch((thrown: unknown) => thrown);
+
+    expect((error as Error).message).toBe(message);
+  });
+
+  it('ne copie sur l’erreur que les champs Stripe définis', async () => {
+    const { client, retrieve } = fakeStripe([]);
+    retrieve.mockRejectedValue(Object.assign(new Error('réseau'), { name: 'StripeConnectionError', type: 'StripeConnectionError' }));
+
+    const error = (await hubSaleFacts(client, fakeFactsDb([]).db, ['cs_abo']).catch((thrown: unknown) => thrown)) as Error;
+
+    expect(Object.keys(error).sort()).toEqual(['name', 'type']);
+    expect(error.stack?.split('\n')[0]).toBe('StripeConnectionError: session Checkout cs_abo illisible (StripeConnectionError) : réseau');
+  });
 });
 
 describe('stripeDay', () => {
@@ -110,6 +133,18 @@ describe('stripeDay', () => {
       ],
       unattributed: [],
     });
+  });
+
+  it('nomme le compte et le jour quand la lecture du solde échoue', async () => {
+    const legacy = fakeStripe([]);
+    legacy.list.mockImplementation(async function* () {
+      yield* [];
+      throw Object.assign(new Error('clé révoquée'), { type: 'StripeAuthenticationError', statusCode: 401 });
+    });
+
+    await expect(stripeDay({ hub: fakeStripe([]).client, legacy: legacy.client }, fakeFactsDb([]).db, '2026-11-18')).rejects.toThrow(
+      'transactions du solde legacy du 2026-11-18 illisible (StripeAuthenticationError 401) : clé révoquée',
+    );
   });
 
   // Relevé du 19/11 sur 31 jours : 6 ventes HUB sans fait pour leur référence, dont la
