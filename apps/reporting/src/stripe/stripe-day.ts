@@ -9,6 +9,10 @@
  * sur 6 rattachées ainsi). Un achat ponctuel n'a pas de facture : son fait
  * porte la session. Une ligne restée sans fait repasse par la session
  * Checkout de sa PaymentIntent (`withSessionFallback`).
+ *
+ * Une erreur Stripe, à toute étape, fait échouer le jour : `ReportService` le
+ * retente toutes les 10 min avec l'alerte `report:failed`, alors qu'un rapport
+ * parti n'est plus renvoyé (`claimSend`).
  */
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
@@ -20,6 +24,18 @@ import { balanceLineOf, type BalanceLine, type StripeAccount } from './balance-l
 export type StripeClients = Readonly<Record<StripeAccount, Stripe>>;
 
 const toSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
+
+/** Appels Stripe simultanés au plus : un jour aux lignes orphelines nombreuses ne part pas en rafale. */
+export const STRIPE_CONCURRENCY = 5;
+
+/** `map` par lots de `STRIPE_CONCURRENCY`, dans l'ordre des entrées. */
+async function mapInBatches<T, R>(items: readonly T[], map: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += STRIPE_CONCURRENCY) {
+    results.push(...(await Promise.all(items.slice(start, start + STRIPE_CONCURRENCY).map(map))));
+  }
+  return results;
+}
 
 /** Les lignes de vente du jour d'un compte, PaymentIntent dépliée pour le rattachement. */
 export async function dayBalanceLines(client: Stripe, account: StripeAccount, day: string): Promise<BalanceLine[]> {
@@ -68,12 +84,10 @@ export async function saleFactsByReference(factsDb: Db, references: readonly str
 
 /** Session Checkout → sa facture, pour les sessions d'abonnement. */
 async function invoicesOfSessions(client: Stripe, sessions: readonly string[]): Promise<Map<string, string>> {
-  const pairs = await Promise.all(
-    sessions.map(async (id) => {
-      const { invoice } = await client.checkout.sessions.retrieve(id);
-      return [id, typeof invoice === 'string' ? invoice : invoice?.id] as const;
-    }),
-  );
+  const pairs = await mapInBatches(sessions, async (id) => {
+    const { invoice } = await client.checkout.sessions.retrieve(id);
+    return [id, typeof invoice === 'string' ? invoice : invoice?.id] as const;
+  });
   return new Map(pairs.filter((pair): pair is readonly [string, string] => Boolean(pair[1])));
 }
 
@@ -90,11 +104,24 @@ export async function hubSaleFacts(client: Stripe, factsDb: Db, references: read
   return facts;
 }
 
+/**
+ * L'erreur Stripe, avec la PaymentIntent et le statut dans le message journalisé par
+ * `ReportService` (qui ne journalise que `message`) ; le nom, seul envoyé à Slack, reste celui de Stripe.
+ */
+function withPaymentIntent(error: unknown, paymentIntent: string): Error {
+  if (!(error instanceof Error)) return new Error(`session Checkout de ${paymentIntent} illisible : ${String(error)}`);
+  const { type, statusCode, requestId } = error as Partial<Record<'type' | 'statusCode' | 'requestId', unknown>>;
+  const detail = [type, statusCode, requestId].filter((part) => part !== undefined).join(' ');
+  const wrapped = new Error(`session Checkout de ${paymentIntent} illisible (${detail || error.name}) : ${error.message}`, { cause: error });
+  wrapped.name = error.name;
+  return wrapped;
+}
+
 /** La session Checkout d'une PaymentIntent : son identifiant, puis sa facture s'il y en a une. */
 async function sessionReferences(client: Stripe, paymentIntent: string): Promise<string[]> {
-  // Une panne remonte : un rapport parti n'est plus renvoyé (`claimSend`), alors que l'échec du
-  // calcul est retenté toutes les 10 min avec l'alerte `report:failed` (`ReportService.attempt`).
-  const { data } = await client.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 });
+  const { data } = await client.checkout.sessions
+    .list({ payment_intent: paymentIntent, limit: 1 })
+    .catch((error: unknown) => Promise.reject(withPaymentIntent(error, paymentIntent)));
   const session = data[0];
   if (!session) return [];
   const invoice = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id;
@@ -116,7 +143,7 @@ async function withSessionFallback(
   const orphan = (line: BalanceLine) => !line.giftCard && !(line.orderReference && facts.has(line.orderReference));
   const intents = [...new Set(lines.filter(orphan).flatMap((line) => (line.paymentIntent ? [line.paymentIntent] : [])))];
   if (intents.length === 0) return { lines: [...lines], facts: new Map(facts) };
-  const candidates = new Map(await Promise.all(intents.map(async (id) => [id, await sessionReferences(client, id)] as const)));
+  const candidates = new Map(await mapInBatches(intents, async (id) => [id, await sessionReferences(client, id)] as const));
   const found = await saleFactsByReference(factsDb, [...new Set([...candidates.values()].flat())]);
   const reattached = lines.map((line) => {
     const reference = orphan(line) && line.paymentIntent ? candidates.get(line.paymentIntent)?.find((id) => found.has(id)) : undefined;

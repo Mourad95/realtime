@@ -1,7 +1,7 @@
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
-import { hubSaleFacts, saleFactsByReference, stripeDay } from './stripe-day';
+import { hubSaleFacts, saleFactsByReference, STRIPE_CONCURRENCY, stripeDay } from './stripe-day';
 
 const charge = (amount: number, reference?: string, paymentIntent?: string) => ({
   id: `txn_${amount}`,
@@ -161,7 +161,38 @@ describe('stripeDay', () => {
       });
       const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new')]);
 
-      await expect(stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18')).rejects.toBe(panne);
+      // Le journal de `ReportService` ne porte que `message`, Slack que `name`.
+      const error = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18').catch((thrown: unknown) => thrown);
+      expect(error).toMatchObject({ name: 'Error', cause: panne });
+      expect((error as Error).message).toBe('session Checkout de pi_panne illisible (StripeAPIError 500) : Stripe 500');
+    });
+
+    it('nomme la PaymentIntent même pour un rejet qui n’est pas une Error', async () => {
+      const hub = fakeStripe([charge(1900, undefined, 'pi_panne')]);
+      hub.listSessions.mockRejectedValue('timeout');
+
+      await expect(stripeDay({ hub: hub.client, legacy: noLegacy() }, fakeFactsDb([]).db, '2026-11-18')).rejects.toThrow(
+        'session Checkout de pi_panne illisible : timeout',
+      );
+    });
+
+    it(`n'interroge Stripe que par lots de ${STRIPE_CONCURRENCY}`, async () => {
+      const intents = Array.from({ length: 12 }, (_, index) => `pi_${index}`);
+      const hub = fakeStripe(intents.map((id, index) => charge(100 + index, undefined, id)));
+      let inFlight = 0;
+      let peak = 0;
+      hub.listSessions.mockImplementation(async () => {
+        peak = Math.max(peak, ++inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        inFlight -= 1;
+        return { data: [] };
+      });
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, fakeFactsDb([]).db, '2026-11-18');
+
+      expect(hub.listSessions).toHaveBeenCalledTimes(12);
+      expect(peak).toBe(STRIPE_CONCURRENCY);
+      expect(day.unattributed).toHaveLength(12);
     });
 
     it("n'interroge Stripe ni pour une ligne déjà rattachée, ni pour une ligne legacy", async () => {
