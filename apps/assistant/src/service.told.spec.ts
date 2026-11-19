@@ -37,7 +37,7 @@ describe('scoreEdit, la phrase réfléchie finale (recette préprod du 2026-11-1
     const { all, complete } = deps({ calls: [tell(SAY)] });
     await scoreEdit(all, told(), 'c');
     const { turn } = complete.mock.calls[0]![0];
-    expect(turn).toContain('one sentence, in the language of the words in <request>,');
+    expect(turn).toContain('one sentence, in the language of the words in <request> (an English request gets an English sentence), never the language of the score, its title or its lyrics,');
     expect(turn).toContain('never a part, a bar or music they did not change, even when the request asked for it');
     expect(turn).not.toContain('written in several calls');
   });
