@@ -372,6 +372,15 @@ describe('mode texte (profil Analyse, aiguilleur)', () => {
     expect(JSON.parse(http.sent[0]!.init.body as string).messages).toEqual([{ role: 'user', content: [{ type: 'text', text: '<question>tonalité ?</question>' }] }]);
   });
 
+  it('consignes constantes (guide) : un point de cache sur le système, seulement sur demande', async () => {
+    const http = fake(reply(200, written), reply(200, written));
+    const client = anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep });
+    await client.complete({ ...analysis, catalog: '', text: { ...text, cacheInstructions: true } });
+    await client.complete({ ...analysis, catalog: '' });
+    expect(JSON.parse(http.sent[0]!.init.body as string).system).toEqual([{ type: 'text', text: 'consignes', cache_control: { type: 'ephemeral' } }]);
+    expect(JSON.parse(http.sent[1]!.init.body as string).system).toEqual([{ type: 'text', text: 'consignes' }]);
+  });
+
   it('count_tokens compte le même corps, sans max_tokens ni tool_choice', () => {
     const counted = countBody('m', analysis);
     expect(counted).not.toHaveProperty('max_tokens');

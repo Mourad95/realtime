@@ -60,7 +60,7 @@ describe('consignes du guide', () => {
 
   it('une requête sans raisonnement ni outil, à sortie fermée : une union sous `reply`, le besoin sous `need`', () => {
     const request = guideRequest({ plan: 'free', request: 'prix ?' });
-    expect(request.text).toEqual({ thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA });
+    expect(request.text).toEqual({ thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA, cacheInstructions: true });
     expect(request.tools).toEqual([]);
     expect(GUIDE_SCHEMA.required).toEqual(['reply', 'need']);
     const need = GUIDE_SCHEMA.properties.need as Form;
@@ -76,7 +76,7 @@ describe('consignes du guide', () => {
 
   it('la réflexion `low` : adaptive, effort bas, plafond relevé', () => {
     const request = guideRequest({ plan: 'free', request: 'prix ?' }, 'low');
-    expect(request.text).toMatchObject({ thinking: { type: 'adaptive', display: 'summarized' }, effort: 'low', maxTokens: GUIDE_THINKING_MAX_TOKENS });
+    expect(request.text).toMatchObject({ thinking: { type: 'adaptive', display: 'summarized' }, effort: 'low', maxTokens: GUIDE_THINKING_MAX_TOKENS, cacheInstructions: true });
   });
 });
 
