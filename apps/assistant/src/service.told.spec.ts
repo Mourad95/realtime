@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { body, deps } from '../test/service-deps';
 import { REASONING_EFFORT } from './anthropic';
-import { TOLD } from './prompt';
+import { RETRY_HINTS, TOLD } from './prompt';
 import { SAID, TELL } from './said';
 import type { RollContextData } from './context/roll-context';
 import { scoreEdit } from './service';
@@ -38,8 +38,19 @@ describe('scoreEdit, la phrase réfléchie finale (recette préprod du 2026-11-1
     await scoreEdit(all, told(), 'c');
     const { turn } = complete.mock.calls[0]![0];
     expect(turn).toContain('one sentence, in the language of the words in <request>,');
-    expect(turn).toContain('never a part, a bar or music they did not write, even when the request asked for it');
+    expect(turn).toContain('never a part, a bar or music they did not change, even when the request asked for it');
     expect(turn).not.toContain('written in several calls');
+  });
+
+  it('dit la consigne de toute modification, pas celle d’une composition entière (revue PR 3060, fils 21468, 21469, 21470)', async () => {
+    const moved = [{ command: 'transpose', target: { scope: 'measures', fromMeasure: 1 }, params: { semitones: 2 } }];
+    const { all, complete } = deps({ calls: [tell('J’ai monté toute la partition d’un ton.')] });
+    await scoreEdit(all, told({ request: 'monte tout d’un ton', retry: { commands: moved, error: TOLD } }), 'c');
+    const { turn } = complete.mock.calls[0]![0];
+    expect(turn).toContain(RETRY_HINTS[TOLD]!);
+    expect(turn).toContain('a transposition');
+    expect(turn).toContain('never that the whole request is done when they cover only part of it');
+    expect(turn).not.toContain('the whole edit for this request');
   });
 
   it('vaut pour toute modification appliquée, pas seulement des tranches : une partie ajoutée sans notes', async () => {
