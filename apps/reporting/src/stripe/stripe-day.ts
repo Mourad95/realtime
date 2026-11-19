@@ -111,7 +111,9 @@ export async function hubSaleFacts(client: Stripe, factsDb: Db, references: read
 function withPaymentIntent(error: unknown, paymentIntent: string): Error {
   if (!(error instanceof Error)) return new Error(`session Checkout de ${paymentIntent} illisible : ${String(error)}`);
   const { type, statusCode, requestId } = error as Partial<Record<'type' | 'statusCode' | 'requestId', unknown>>;
-  const detail = [type, statusCode, requestId].filter((part) => part !== undefined).join(' ');
+  const detail = [type, statusCode, requestId]
+    .filter((part): part is string | number => typeof part === 'string' || typeof part === 'number')
+    .join(' ');
   const wrapped = new Error(`session Checkout de ${paymentIntent} illisible (${detail || error.name}) : ${error.message}`, { cause: error });
   wrapped.name = error.name;
   return wrapped;
