@@ -379,6 +379,8 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
     'These commands are applied: the drum part they add (marked added) has no hit yet. When the request asks for drums that play (a beat, a rhythm, a groove, a style, bars or the whole piece), call insert_drum on this part for each hit of the first bar asked (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of bars after it to fill; never add_part or change_part_type again. When it asks for the part only, give the same commands again.',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
+  all_bars_written_now_tell_what_was_done:
+    'These commands are applied: they are the whole edit for this request, written in several calls, and the score now holds it. Never send an edit command again. Call tell alone: one sentence that answers the request with what these commands did, as done: the part, the bars and the music written (chords, a melody, a bass line, its style), in plain musical words.',
   new_bars_need_notes_on_every_staff_except_drums:
     'The bars this request adds are in the score (they show rest in notes): never add them again. They are music, not silence: an intro leads into the bars after it, an ending closes the bars before it, a fill links its neighbours. Call write_notes once per staff except drums, on every added bar, each filled with real pitched notes in the key and style of the piece, never rests only.',
 };
@@ -411,6 +413,13 @@ export const MIXED_HINT =
  */
 export const ANSWER_HINT =
   'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
+
+/**
+ * La phrase d'une composition écrite par tranches : chaque tranche part sans `tell` (`plainRetryOf`, `service.ts`), et
+ * sans ce dernier appel l'écran disait « C'est fait » tout fait (recette préprod du 2026-11-19, 2e piano en accords sur
+ * 1-48 de The Scientist). Le front le relance une fois, toutes les tranches écrites (le roll n'envoie pas ce code).
+ */
+export const TOLD: ErrorCode = 'all_bars_written_now_tell_what_was_done';
 
 /** Une tranche des mesures à écrire : le front en relance une à la fois (le roll n'envoie pas ce code). */
 export const SLICED: ErrorCode = 'notes_added_for_these_bars_only_write_them';
