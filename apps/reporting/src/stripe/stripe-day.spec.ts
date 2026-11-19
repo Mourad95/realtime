@@ -76,6 +76,25 @@ describe('hubSaleFacts', () => {
     );
     expect(retrieve.mock.calls.map(([id]) => id)).toEqual(['cs_abo', 'cs_vide', 'cs_objet']);
   });
+
+  it("garde les autres sessions quand une session est illisible, et journalise la panne", async () => {
+    const { client, retrieve } = fakeStripe([], { cs_abo: 'in_abo' });
+    retrieve.mockImplementation(async (id) => {
+      if (id === 'cs_panne') throw Object.assign(new Error('Stripe 429'), { type: 'StripeRateLimitError', statusCode: 429 });
+      return { id, invoice: id === 'cs_abo' ? 'in_abo' : null };
+    });
+    const { db } = fakeFactsDb([fact('in_abo', 'learning', 'new')]);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    try {
+      const facts = await hubSaleFacts(client, db, ['cs_panne', 'cs_abo']);
+
+      expect(facts).toEqual(new Map([['cs_abo', { family: 'learning', kind: 'new' }]]));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('cs_panne illisible (StripeRateLimitError 429 : Stripe 429)'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe('stripeDay', () => {

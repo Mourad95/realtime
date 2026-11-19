@@ -71,11 +71,18 @@ export async function saleFactsByReference(factsDb: Db, references: readonly str
 
 /** Session Checkout → sa facture, pour les sessions d'abonnement. */
 async function invoicesOfSessions(client: Stripe, sessions: readonly string[]): Promise<Map<string, string>> {
+  // Comme le repli par PaymentIntent : une session illisible laisse sa ligne au repli, puis non
+  // rattachée, au lieu de faire tomber tout le rapport du jour.
   const pairs = await Promise.all(
-    sessions.map(async (id) => {
-      const { invoice } = await client.checkout.sessions.retrieve(id);
-      return [id, typeof invoice === 'string' ? invoice : invoice?.id] as const;
-    }),
+    sessions.map((id) =>
+      client.checkout.sessions.retrieve(id).then(
+        ({ invoice }) => [id, typeof invoice === 'string' ? invoice : invoice?.id] as const,
+        (error: unknown) => {
+          log.warn(`facture de la session ${id} illisible (${stripeErrorOf(error)})`);
+          return [id, undefined] as const;
+        },
+      ),
+    ),
   );
   return new Map(pairs.filter((pair): pair is readonly [string, string] => Boolean(pair[1])));
 }
