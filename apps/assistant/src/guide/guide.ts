@@ -111,8 +111,8 @@ export function guideRequest(turn: GuideTurn, thinking: GuideThinking = 'off'): 
     turn: guideTurnText(turn),
     text:
       thinking === 'low'
-        ? { thinking: { type: 'adaptive', display: 'summarized' }, effort: 'low', maxTokens: GUIDE_THINKING_MAX_TOKENS, schema: GUIDE_SCHEMA }
-        : { thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA },
+        ? { thinking: { type: 'adaptive', display: 'summarized' }, effort: 'low', maxTokens: GUIDE_THINKING_MAX_TOKENS, schema: GUIDE_SCHEMA, cacheInstructions: true }
+        : { thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA, cacheInstructions: true },
   };
 }
 

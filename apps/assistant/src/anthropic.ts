@@ -91,6 +91,8 @@ export interface TextMode {
   effort: 'low' | 'medium' | 'high';
   maxTokens: number;
   schema: Readonly<Record<string, unknown>>;
+  /** Un point de cache sur les consignes : seulement pour des consignes constantes d'un appel à l'autre (le guide). */
+  cacheInstructions?: boolean;
 }
 
 /** Un résultat d'outil en erreur (doc « Handle tool calls ») : le modèle corrige son appel au tour suivant. */
@@ -201,7 +203,7 @@ function textBody(model: string, request: ModelRequest, mode: TextMode) {
     max_tokens: mode.maxTokens,
     thinking: mode.thinking,
     output_config: { effort: mode.effort, format: { type: 'json_schema', schema: mode.schema } },
-    system: [{ type: 'text', text: request.instructions }],
+    system: [{ type: 'text', text: request.instructions, ...(mode.cacheInstructions ? { cache_control: { type: 'ephemeral' } } : {}) }],
     messages: [{ role: 'user', content: [...cached, { type: 'text', text: request.turn }] }],
   };
 }
