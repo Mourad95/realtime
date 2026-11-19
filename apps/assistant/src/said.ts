@@ -58,6 +58,13 @@ function toldOf(call: Call | undefined): unknown {
 }
 
 /**
+ * La phrase du seul `tell` : celle du tour de la phrase des tranches (`TOLD`, `service.ts`). Ses commandes sont déjà
+ * appliquées : la phrase d'un `refuse` ou d'un `clarify` y dirait un refus après une composition réussie (revue de la
+ * PR 3006, fil 20909).
+ */
+export const tellSaid = (completion: Completion): unknown => toldOf(completion.calls.find(({ name }) => name === TELL));
+
+/**
  * Les appels sans phrase ni `tell`, et la phrase : celle du premier `clarify` ou `refuse` qui en porte une, sinon celle
  * du premier `tell` ; absente sinon. Un `clarify` ou un `refuse` sans phrase ne prend jamais celle de `tell`, qui dit
  * une modification faite : le texte tout fait du front la remplace (revue de la PR 2762).
@@ -65,13 +72,6 @@ function toldOf(call: Call | undefined): unknown {
 export function unsaid(completion: Completion): { completion: Completion; said?: unknown } {
   const parts = completion.calls.filter(({ name }) => name !== TELL).map(unsaidCall);
   const asked = parts.some(({ call }) => SAID_ON.has(call.name));
-  const said = parts.find((part) => part.said !== undefined)?.said ?? (asked ? undefined : toldOf(completion.calls.find(({ name }) => name === TELL)));
+  const said = parts.find((part) => part.said !== undefined)?.said ?? (asked ? undefined : tellSaid(completion));
   return { completion: { ...completion, calls: parts.map(({ call }) => call) }, ...(said !== undefined ? { said } : {}) };
 }
-
-/**
- * La phrase du seul `tell` : celle du tour de la phrase des tranches (`TOLD`, `service.ts`). Ses commandes sont déjà
- * appliquées : la phrase d'un `refuse` ou d'un `clarify` y dirait un refus après une composition réussie (revue de la
- * PR 3006, fil 20909).
- */
-export const tellSaid = (completion: Completion): unknown => toldOf(completion.calls.find(({ name }) => name === TELL));
