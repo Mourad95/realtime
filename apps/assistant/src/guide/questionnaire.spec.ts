@@ -89,7 +89,12 @@ describe('mergeSlots : réponses, puis ce que dit la demande, puis la puce cliqu
 
   it('une première réponse garde ce qui a été dit avant elle', () => {
     expect(mergeSlots({ target: 'pianoconvert', source: 'youtube', mode: 'extraction' }, undefined, { question: 'content', choice: 'mixed' })).toEqual({ target: 'pianoconvert', source: 'youtube', content: 'mixed', mode: 'extraction' });
-    expect(mergeSlots({ source: 'file', content: 'mixed', mode: 'arrangement' }, { target: 'guitarconvert' })).toEqual({ target: 'guitarconvert', source: 'file', content: 'mixed', mode: 'arrangement' });
+    expect(mergeSlots({ source: 'file', mode: 'arrangement' }, { target: 'guitarconvert' })).toEqual({ target: 'guitarconvert', source: 'file', mode: 'arrangement' });
+  });
+
+  it('un contenu dit avant l’instrument se repose : il ne disait pas si cet instrument joue', () => {
+    expect(mergeSlots({ source: 'file', content: 'mixed', mode: 'arrangement' }, undefined, { question: 'target', choice: 'guitarconvert' })).toEqual({ target: 'guitarconvert', source: 'file', mode: 'arrangement' });
+    expect(nextStep(mergeSlots({ source: 'youtube', content: 'mixed' }, { target: 'guitarconvert' }))).toEqual(ask('content'));
   });
 
   it('un mode que le contenu impose ne reste pas dans les réponses', () => {

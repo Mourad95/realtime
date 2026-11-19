@@ -63,13 +63,18 @@ export function nextStep(slots: Slots): Step {
 
 /** Les questions dont la réponse dépend d'une autre : changer l'instrument rend caducs le contenu et le mode. */
 const DEPENDENTS: Partial<Record<Question, readonly Question[]>> = { target: ['content', 'mode'], content: ['mode'] };
+/**
+ * Une première réponse garde ce qui a été dit avant elle, sauf le contenu dit avant l'instrument : « plusieurs
+ * instruments » ne dit pas si l'instrument choisi ensuite y joue, la question se repose. Le mode, lui, ne dépend pas de
+ * l'instrument et reste.
+ */
+const FIRST_DEPENDENTS: Partial<Record<Question, readonly Question[]>> = { target: ['content'] };
 
-/** Seul un changement rend les dépendants caducs : une première réponse garde ce qui a été dit avant elle. */
 function apply(slots: Slots, question: Question, value: Choice | 'reset'): Slots {
   if (slots[question] === value) return slots;
   const next: Slots = { ...slots };
-  const changed = slots[question] !== undefined;
-  for (const dependent of changed ? (DEPENDENTS[question] ?? []) : []) delete next[dependent];
+  const stale = slots[question] === undefined ? FIRST_DEPENDENTS : DEPENDENTS;
+  for (const dependent of stale[question] ?? []) delete next[dependent];
   if (value === 'reset') delete next[question];
   else (next as Record<Question, Choice>)[question] = value;
   return next;
