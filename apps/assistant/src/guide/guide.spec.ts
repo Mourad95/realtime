@@ -359,7 +359,7 @@ describe('guide appelé', () => {
   it('rend la réponse, journalise sous score.guide et décompte le coût', async () => {
     const { all, journal, store, complete } = deps();
     complete.mockResolvedValue(saying(SAY));
-    expect(await guide(all, { plan: 'free', request: 'prix ?' }, base)).toEqual({ kind: 'say', say: SAY, offer: 'galaxy', app: 'none' });
+    expect(await guide(all, { plan: 'free', request: 'prix ?' }, base, 0)).toEqual({ kind: 'say', say: SAY, offer: 'galaxy', app: 'none' });
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', result: 'say', code: 'galaxy' }));
     expect(store.spend).toHaveBeenCalledTimes(1);
   });
@@ -367,13 +367,13 @@ describe('guide appelé', () => {
   it('le conseil d’offre suit le plan réel du compte, pas le plan de quota', async () => {
     const { all, complete } = deps();
     complete.mockResolvedValue(saying(SAY, 'solo'));
-    expect(await guide(all, { plan: 'free', request: 'prix ?', account: ACCOUNT }, base)).toMatchObject({ offer: 'none' });
+    expect(await guide(all, { plan: 'free', request: 'prix ?', account: ACCOUNT }, base, 0)).toMatchObject({ offer: 'none' });
   });
 
   it('la réflexion est lue dans le réglage ; rien d’autre que la réponse ne sort', async () => {
     const { all, complete } = deps({ guideThinking: 'low' });
     complete.mockResolvedValue({ ...saying(SAY), thinking: 'SECRET DE RAISONNEMENT' } as Completion);
-    const out = await guide(all, { plan: 'free', request: 'prix ?' }, base);
+    const out = await guide(all, { plan: 'free', request: 'prix ?' }, base, 0);
     expect(complete.mock.calls[0]![0].text).toMatchObject({ thinking: { type: 'adaptive' } });
     expect(JSON.stringify(out)).not.toContain('SECRET');
   });
@@ -381,7 +381,7 @@ describe('guide appelé', () => {
   it('aucune donnée du compte (identifiant de conversion, dates) ne part au modèle', async () => {
     const { all, complete } = deps();
     complete.mockResolvedValue(saying(SAY));
-    await guide(all, { plan: 'free', request: 'prix ?', account: ACCOUNT, lastConversion: LAST }, base);
+    await guide(all, { plan: 'free', request: 'prix ?', account: ACCOUNT, lastConversion: LAST }, base, 0);
     const sent = JSON.stringify(complete.mock.calls[0]![0]);
     expect(sent).not.toContain('conv-secret-42');
     expect(sent).not.toContain('2027-03-01');
@@ -390,14 +390,14 @@ describe('guide appelé', () => {
   it('une panne du fournisseur : unavailable, l’erreur au journal', async () => {
     const { all, journal, complete } = deps();
     complete.mockRejectedValue(new ProviderError('overloaded', 'req_9'));
-    expect(await guide(all, { plan: 'free', request: 'x' }, base)).toBe('unavailable');
+    expect(await guide(all, { plan: 'free', request: 'x' }, base, 0)).toBe('unavailable');
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', result: 'provider_error', code: 'overloaded', providerRequestId: 'req_9' }));
   });
 
   it('une autre erreur remonte', async () => {
     const { all, complete } = deps();
     complete.mockRejectedValue(new Error('bug'));
-    await expect(guide(all, { plan: 'free', request: 'x' }, base)).rejects.toThrow('bug');
+    await expect(guide(all, { plan: 'free', request: 'x' }, base, 0)).rejects.toThrow('bug');
   });
 });
 

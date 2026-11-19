@@ -87,18 +87,18 @@ describe('guide appelé, avec carnet', () => {
   it('écrit ce que le tour apporte, sous le compte et à l’heure du tour', async () => {
     const { all, notes, complete } = deps();
     complete.mockResolvedValue(output({ ...SAY, offer: 'galaxy' }, NEED));
-    await guide(all, { plan: 'free', request: 'x', notes: { need: { app: 'guitarconvert' } } }, base);
+    await guide(all, { plan: 'free', request: 'x', notes: { need: { app: 'guitarconvert' } } }, base, 0);
     expect(notes.record).toHaveBeenCalledWith('u1', { need: { content: 'band', format: 'guitarpro' }, offer: 'galaxy' }, NOW);
   });
 
   it('rien de neuf : le carnet existant est seulement prolongé ; sans carnet, aucune écriture', async () => {
     const { all, notes, complete } = deps();
     complete.mockResolvedValue(output(SAY, NEED));
-    await guide(all, { plan: 'free', request: 'x', notes: { need: { app: 'guitarconvert', content: 'band', format: 'guitarpro' } } }, base);
+    await guide(all, { plan: 'free', request: 'x', notes: { need: { app: 'guitarconvert', content: 'band', format: 'guitarpro' } } }, base, 0);
     expect(notes.record).toHaveBeenCalledWith('u1', { need: {} }, NOW);
     notes.record.mockClear();
     complete.mockResolvedValue(output(SAY));
-    await guide(all, { plan: 'free', request: 'x' }, base);
+    await guide(all, { plan: 'free', request: 'x' }, base, 0);
     expect(notes.record).not.toHaveBeenCalled();
   });
 
@@ -109,7 +109,7 @@ describe('guide appelé, avec carnet', () => {
     vi.mocked(all.journal.record).mockImplementation(() => new Promise<void>((resolve) => { finish = () => { order.push('journal'); resolve(); }; }));
     notes.record.mockImplementation(async () => { order.push('carnet'); });
     complete.mockResolvedValue(output(SAY, NEED));
-    const turn = guide(all, { plan: 'free', request: 'x' }, base);
+    const turn = guide(all, { plan: 'free', request: 'x' }, base, 0);
     await vi.waitFor(() => expect(order).toEqual(['carnet']));
     finish();
     await turn;
@@ -119,8 +119,8 @@ describe('guide appelé, avec carnet', () => {
   it('hors sujet ou sortie illisible : rien au carnet', async () => {
     const { all, notes, complete } = deps();
     complete.mockResolvedValueOnce(output({ kind: 'out_of_scope' }, NEED)).mockResolvedValueOnce({ calls: [], usage, text: 'oops' });
-    expect(await guide(all, { plan: 'free', request: 'x' }, base)).toBe('refuse');
-    expect(await guide(all, { plan: 'free', request: 'x' }, base)).toBeNull();
+    expect(await guide(all, { plan: 'free', request: 'x' }, base, 0)).toBe('refuse');
+    expect(await guide(all, { plan: 'free', request: 'x' }, base, 0)).toBeNull();
     expect(notes.record).not.toHaveBeenCalled();
   });
 
@@ -128,7 +128,7 @@ describe('guide appelé, avec carnet', () => {
     const { all, notes, complete } = deps();
     notes.record.mockRejectedValue(new Error('mongo down'));
     complete.mockResolvedValue(output(SAY, NEED));
-    expect(await guide(all, { plan: 'free', request: 'x' }, base)).toMatchObject({ kind: 'say' });
+    expect(await guide(all, { plan: 'free', request: 'x' }, base, 0)).toMatchObject({ kind: 'say' });
     expect(all.logFailure).toHaveBeenCalledWith('carnet non écrit, utilisateur u1', expect.any(Error));
   });
 });
@@ -165,7 +165,7 @@ describe('relance par le carnet', () => {
   it('relancé : la route part, un seul tour au journal, usage et coût des deux appels additionnés', async () => {
     const { all, journal, complete } = deps();
     complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce({ ...output(ROUTE, SAME), fallbackKey: true });
-    expect(await guide(all, turn, base)).toMatchObject({ kind: 'route', route: { app: 'pianoconvert' } });
+    expect(await guide(all, turn, base, 0)).toMatchObject({ kind: 'route', route: { app: 'pianoconvert' } });
     expect(complete).toHaveBeenCalledTimes(2);
     expect(complete.mock.calls[0]?.[0].turn).not.toContain('<answers>');
     expect(complete.mock.calls[1]?.[0].turn).toContain('<answers>\nformat: pdf\ncontent: solo\n</answers>');
@@ -182,7 +182,7 @@ describe('relance par le carnet', () => {
   it('pas de relance sans accord du carnet : un seul appel, la question part', async () => {
     const { all, journal, complete } = deps();
     complete.mockResolvedValue(output(ASK, { instrument_app: 'bandconvert', content: 'band', format: 'midi' }));
-    expect(await guide(all, { ...turn, request: 'cette fois avec tout le groupe' }, base)).toMatchObject({ kind: 'ask' });
+    expect(await guide(all, { ...turn, request: 'cette fois avec tout le groupe' }, base, 0)).toMatchObject({ kind: 'ask' });
     expect(complete).toHaveBeenCalledTimes(1);
     expect(journal.record).toHaveBeenCalledWith(expect.not.objectContaining({ notesRetry: expect.anything() }));
   });
@@ -190,24 +190,24 @@ describe('relance par le carnet', () => {
   it('la relance qui échoue ou ne sert rien laisse partir la question, et le journal le dit', async () => {
     const { all, journal, complete } = deps();
     complete.mockResolvedValueOnce(output(ASK, SAME)).mockRejectedValueOnce(new ProviderError('overloaded', 'req_2'));
-    expect(await guide(all, turn, base)).toEqual(asked);
+    expect(await guide(all, turn, base, 0)).toEqual(asked);
     expect(journal.record).toHaveBeenCalledTimes(1);
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'say', notesRetry: 'ask:format=pdf,midi', notesRetryError: 'overloaded', providerRequestId: 'req_2', usage, costUsd: costUsd('claude-haiku-5-5', usage) }));
     journal.record.mockClear();
     complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce({ calls: [], usage, text: 'oops' });
-    expect(await guide(all, turn, base)).toEqual(asked);
+    expect(await guide(all, turn, base, 0)).toEqual(asked);
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'say', notesRetry: 'ask:format=pdf,midi', costUsd: costUsd('claude-haiku-5-5', usage, usage) }));
   });
 
   it('la relance partage l’échéance du guide : budget restant transmis, pas de relance sous MIN_ATTEMPT_MS', async () => {
     const { all, complete } = deps();
     complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce(output(ROUTE, SAME));
-    await guide(all, turn, base);
+    await guide(all, turn, base, 0);
     expect(complete.mock.calls[0]?.[0].budgetMs).toBe(DEADLINE_MS - 250);
     expect(complete.mock.calls[1]?.[0].budgetMs).toBe(DEADLINE_MS - 500);
     const late = deps({ clock: vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(DEADLINE_MS - MIN_ATTEMPT_MS + 1) });
     late.complete.mockResolvedValueOnce(output(ASK, SAME));
-    expect(await guide(late.all, turn, base)).toEqual(asked);
+    expect(await guide(late.all, turn, base, 0)).toEqual(asked);
     expect(late.complete).toHaveBeenCalledTimes(1);
     expect(late.journal.record).toHaveBeenCalledWith(expect.objectContaining({ notesRetry: 'ask:format=pdf,midi', notesRetryError: 'deadline', costUsd: costUsd('claude-haiku-5-5', usage) }));
   });
@@ -226,7 +226,7 @@ describe('relance par le carnet', () => {
   it('le carnet s’écrit pour la réponse gardée', async () => {
     const { all, notes, complete } = deps();
     complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce(output(ROUTE, SAME));
-    await guide(all, turn, base);
+    await guide(all, turn, base, 0);
     expect(notes.record).toHaveBeenCalledTimes(1);
     expect(notes.record).toHaveBeenCalledWith('u1', { need: {}, route: { app: 'pianoconvert', mode: 'arrangement', difficulty: 'simplified' } }, NOW);
   });

@@ -75,6 +75,8 @@ const GUIDE_FORM_HEADLINES: Record<string, string> = {
 };
 /** Une réponse `say` rejetée par le validateur commun (`say.ts`), et non par le juge des commandes. */
 const SAY_REJECTED_HEADLINE = '⚠️ Réponse de Chopy rejetée par le contrôle du texte';
+/** Un appel non tenté faute de temps (`guide.ts` `inTime`, code `deadline`) : le fournisseur n'a pas été appelé. */
+const DEADLINE_HEADLINE = '⏱️ Tour hors délai : Chopy n’a pas été appelé';
 
 /** Les trois caractères que Slack demande d'échapper dans un texte (docs.slack.dev, « Formatting text for app surfaces »). */
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -332,11 +334,13 @@ const outcomeOf = (entry: JournalEntry): string => (OUTCOMES[entry.result] ?? ((
 
 const retryOf = (retry: string): string => `2e essai : ${labelIn(RETRY_REASONS, retry) ?? code(retry)}`;
 
+const resultHeadlineOf = ({ result, code }: JournalEntry): string => (result === 'provider_error' && code === 'deadline' ? DEADLINE_HEADLINE : HEADLINES[result]);
+
 function headlineOf(entry: JournalEntry): string {
   const { result, commands } = entry;
   if (result === 'commands' && commands?.length && commands.every((name) => name === 'read_notes')) return READ_HEADLINE;
   if (result === 'say' && entry.capability === 'score.guide') return GUIDE_FORM_HEADLINES[guideFormOf(entry.code) ?? ''] ?? GUIDE_HEADLINE;
-  return sayRejected(entry) ? SAY_REJECTED_HEADLINE : HEADLINES[result];
+  return sayRejected(entry) ? SAY_REJECTED_HEADLINE : resultHeadlineOf(entry);
 }
 
 /**

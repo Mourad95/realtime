@@ -342,6 +342,15 @@ describe('surface hub', () => {
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', result: 'say', code: 'ask:format=pdf,midi,play' }));
   });
 
+  it('l’échéance du tour vaut aussi sans aiguilleur : temps passé depuis la demande, le guide n’est pas tenté', async () => {
+    const identify = vi.fn<(cookie: string | undefined, options?: unknown) => Promise<IdentityResult>>(async () => withGuide(undefined));
+    const made = deps({ identify, clock: vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValue(53_000) });
+    expect(await scoreRoute(made.all, hub(), 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
+    expect(made.complete).not.toHaveBeenCalled();
+    expect(made.journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', result: 'provider_error', code: 'deadline', costUsd: 0 }));
+    expect(made.store.releaseQuestion).toHaveBeenCalledTimes(1);
+  });
+
   it('une page hors forme devient absente, un titre de lien est borné : jamais une erreur ni une URL au modèle', async () => {
     const { all, complete } = identified();
     complete.mockResolvedValue(sayReply());

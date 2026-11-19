@@ -375,13 +375,13 @@ function costFields(deps: ServiceDeps, { completions, retried, retryError }: Set
 /**
  * Le guide appelé : sa réponse, `refuse` s'il dit hors sujet, `null` si elle ne part pas, `unavailable` si le fournisseur n'a
  * pas répondu. Une relance par le carnet reste un seul tour au journal (fil Slack, pouces, statistiques), ses deux appels
- * additionnés. `turnStart` : l'instant de la demande, pour l'échéance du tour (`TURN_DEADLINE_MS`) ; à défaut, le début du guide.
+ * additionnés. `turnStart` : l'instant de la demande (`scoreRoute`), pour l'échéance du tour (`TURN_DEADLINE_MS`).
  */
 const guideEntry = (deps: ServiceDeps, base: Base, start: number) => ({ ...base, capability: 'score.guide' as const, promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', at: deps.now(), latencyMs: Math.round(deps.clock() - start) });
 
-export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base, turnStart?: number): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
+export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base, turnStart: number): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
   const start = deps.clock();
-  const deadline = guideDeadline(turnStart ?? start, start);
+  const deadline = guideDeadline(turnStart, start);
   const first = await inTime(deps, turn, deadline);
   if (!('usage' in first)) {
     await deps.journal.record({ ...guideEntry(deps, base, start), usage: null, costUsd: 0, result: 'provider_error', code: first.detail, ...(first.requestId ? { providerRequestId: first.requestId } : {}) });
