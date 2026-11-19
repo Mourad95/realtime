@@ -380,7 +380,7 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
   all_bars_written_now_tell_what_was_done:
-    'These commands are applied, and the score now holds them. Never send an edit command again. Call tell alone: one sentence, in the language of the words in <request>, that says what these commands did, as done, in plain musical words: the part and the bars they changed, and what changed there (the music written and its style, a drum beat, a transposition, a part added). Say only what they did: never a part, a bar or music they did not change, even when the request asked for it, and never that the whole request is done when they cover only part of it.',
+    'These commands are applied, and the score now holds them. Never send an edit command again. Call tell alone: one sentence, in the language of the words in <request> (an English request gets an English sentence), never the language of the score, its title or its lyrics, that says what these commands did, as done, in plain musical words: the part and the bars they changed, and what changed there (the music written and its style, a drum beat, a transposition, a part added). Say only what they did: never a part, a bar or music they did not change, even when the request asked for it, and never that the whole request is done when they cover only part of it.',
   new_bars_need_notes_on_every_staff_except_drums:
     'The bars this request adds are in the score (they show rest in notes): never add them again. They are music, not silence: an intro leads into the bars after it, an ending closes the bars before it, a fill links its neighbours. Call write_notes once per staff except drums, on every added bar, each filled with real pitched notes in the key and style of the piece, never rests only.',
 };
@@ -482,6 +482,13 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answe
   return { lines, answered: latest >= 0 };
 }
 
+/**
+ * Le rappel qui clôt le tour de la phrase réfléchie finale, comme `LANGUAGE_REMINDER` de l'Analyse : la consigne de TOLD
+ * nomme déjà la langue, mais dans <retry>, avant la demande ; une demande anglaise sur une partition au titre et aux
+ * paroles français recevait encore une phrase française 3 fois sur 6, 1 sur 6 avec ce rappel (banc front du 2026-11-19).
+ */
+export const TOLD_REMINDER = 'Write the sentence of tell in the language <request> is written in, never the language of the score, its title or its lyrics.';
+
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
   const { lines, answered } = historyLines(history);
   return [
@@ -492,5 +499,6 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
+    ...(surface === 'score' && retry?.error === TOLD ? [block('reminder', TOLD_REMINDER)] : []),
   ].join('\n');
 }
