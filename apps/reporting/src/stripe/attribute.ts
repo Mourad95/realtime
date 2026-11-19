@@ -49,7 +49,11 @@ function eventOf(line: BalanceLine, { family, kind }: Attribution): ReportEvent 
   const { amount } = line;
   // Le solde Stripe est en euros (relevé du 19/10). Une ligne restée dans une autre devise (PayPal
   // sans taux Stripe, `balance-line.ts`) n'est pas convertie ici : aucun taux ne s'invente.
-  if (line.currency !== 'eur') return { type: 'unconverted', family, currency: line.currency.toUpperCase(), amount };
+  if (line.currency !== 'eur') {
+    // Un remboursement se déduit des ventes de sa devise, comme du CA.
+    const signed = line.side === 'refund' ? -amount : amount;
+    return { type: 'unconverted', family, currency: line.currency.toUpperCase(), amount: signed };
+  }
   if (line.side === 'refund') return { type: 'refund', family, amount };
   if (line.giftCard !== undefined) return { type: 'gift_card', family, product: line.giftCard, amount };
   return kind ? { type: 'revenue', family, amount, kind } : { type: 'revenue', family, amount };

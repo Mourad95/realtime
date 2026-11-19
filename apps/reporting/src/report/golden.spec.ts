@@ -3,10 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { type Aggregate, aggregate } from './aggregate';
 import { renderReport } from './render';
-import { fmtAmount } from './render-format';
+import { fmtAmount, NBSP } from './render-format';
 import type { ReportEvent } from './report-event';
-
-const NBSP = '\u00a0';
 
 /**
  * Écart voulu du Block Kit, appliqué à la sortie de l'Apps Script pour que `generate.cjs`
@@ -56,9 +54,23 @@ describe('portage de slack-report (tests dorés)', () => {
       expect(ported).toStrictEqual(golden.agg);
     });
 
-    it('donne le même Block Kit, au caractère près', () => {
+    it("donne le même Block Kit au caractère près, hors l'écart voulu du Résumé", () => {
       const options = { dateLabel: golden.dateLabel, dashboardUrl: golden.dashboardUrl };
       expect(renderReport(agg, options)).toStrictEqual(withNetInSummary(golden.payload, agg));
     });
+  });
+});
+
+// L'écart du Résumé se dérive de l'agrégat : ses valeurs sont tenues ici en dur, relevées sur
+// le bloc Hub des sorties de l'Apps Script (« → CA net »).
+describe('CA net du Résumé', () => {
+  const golden: Record<string, Golden> = Object.fromEntries(CASES);
+  it.each([
+    ['2026-09-02.json', '386,69€', '338,69€'],
+    ['synthetic.json', '14,79€', '3,80€'],
+  ])('%s : CA total %s → CA net %s', (file, total, net) => {
+    const { events, dateLabel } = golden[file];
+    const text = JSON.stringify(renderReport(aggregate(events), { dateLabel }));
+    expect(text).toContain(`💶${NBSP}CA total${NBSP}${total} → CA${NBSP}net${NBSP}${net}`);
   });
 });

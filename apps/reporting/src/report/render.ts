@@ -1,7 +1,8 @@
 /**
  * Le rapport du matin en Block Kit : Hub, Transcription, Apprentissage,
  * Résumé. Portage de `slack-report/render.gs`, vérifié par `golden.spec.ts` :
- * même texte au caractère près, que l'équipe lit chaque matin.
+ * même texte au caractère près, que l'équipe lit chaque matin, hors l'écart
+ * voulu du Résumé (« → CA net » les jours de remboursement).
  */
 import type { Aggregate, AmountCounter, HubAggregate, LearningAggregate, TranscriptionAggregate, UnrecognizedEntry } from './aggregate';
 import {

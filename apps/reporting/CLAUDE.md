@@ -232,7 +232,9 @@ définitions, écart assumé.
   reconnu » (bot `stripe`) et dans `unattributed`, destiné à l'alerte. Le
   journal ne contient des `payment.succeeded` que depuis le 16/10 15:21 UTC :
   le remboursement d'un paiement antérieur n'a pas de fait.
-- Une devise de solde autre que l'euro ressort en « non converti ».
+- Une devise de solde autre que l'euro ressort en « non converti ». Un
+  remboursement non converti (Stripe ou store) s'y déduit des ventes de sa
+  devise, montant négatif.
 
 Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
 ressort en « non rattaché ».

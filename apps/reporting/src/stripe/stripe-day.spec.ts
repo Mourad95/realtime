@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
@@ -157,9 +158,12 @@ describe('stripeDay', () => {
         return { data: [{ id: 'cs_clp', invoice: 'in_clp' }] };
       });
       const { db } = fakeFactsDb([fact('in_clp', 'transcription', 'new')]);
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
       const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
 
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('pi_panne illisible (Stripe 500)'));
+      warn.mockRestore();
       expect(day.events).toContainEqual({ type: 'revenue', family: 'transcription', amount: 4.54, kind: 'new' });
       expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900']);
     });

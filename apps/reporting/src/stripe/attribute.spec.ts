@@ -76,4 +76,11 @@ describe('attributeLines', () => {
       { type: 'unconverted', family: 'transcription', currency: 'USD', amount: 9.99 },
     ]);
   });
+
+  it('déduit un remboursement non converti des ventes de sa devise', () => {
+    const refund = line({ currency: 'usd', orderReference: 'in_t', side: 'refund' });
+    expect(attributeLines([refund], facts).events).toEqual([
+      { type: 'unconverted', family: 'transcription', currency: 'USD', amount: -9.99 },
+    ]);
+  });
 });

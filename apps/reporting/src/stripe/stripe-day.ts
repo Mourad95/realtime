@@ -10,6 +10,7 @@
  * porte la session. Une ligne restée sans fait repasse par la session
  * Checkout de sa PaymentIntent (`withSessionFallback`).
  */
+import { Logger } from '@nestjs/common';
 import type { Db } from 'mongodb';
 import type Stripe from 'stripe';
 import { z } from 'zod';
@@ -18,6 +19,8 @@ import { attributeLines, type SaleFact, type StripeDay } from './attribute';
 import { balanceLineOf, type BalanceLine, type StripeAccount } from './balance-line';
 
 export type StripeClients = Readonly<Record<StripeAccount, Stripe>>;
+
+const log = new Logger('stripe-day');
 
 const toSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
@@ -92,10 +95,15 @@ export async function hubSaleFacts(client: Stripe, factsDb: Db, references: read
 
 /** La session Checkout d'une PaymentIntent : son identifiant, puis sa facture s'il y en a une. */
 async function sessionReferences(client: Stripe, paymentIntent: string): Promise<string[]> {
-  // Le repli est un complément : son échec laisse la ligne non rattachée, sans tomber le rapport.
-  const session = await client.checkout.sessions
-    .list({ payment_intent: paymentIntent, limit: 1 })
-    .then(({ data }) => data[0], () => undefined);
+  // Le repli est un complément : son échec laisse la ligne non rattachée, sans tomber le rapport,
+  // et se journalise pour qu'une panne Stripe ne se lise pas comme un fait manquant.
+  const session = await client.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 }).then(
+    ({ data }) => data[0],
+    (error: unknown) => {
+      log.warn(`repli : session Checkout de ${paymentIntent} illisible (${error instanceof Error ? error.message : String(error)})`);
+      return undefined;
+    },
+  );
   if (!session) return [];
   const invoice = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id;
   return invoice ? [session.id, invoice] : [session.id];

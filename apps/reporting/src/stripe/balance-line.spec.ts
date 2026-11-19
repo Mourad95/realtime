@@ -150,8 +150,8 @@ describe('balanceLineOf', () => {
     });
 
     it('arrondit un remboursement sur sa valeur absolue, comme hub/api', () => {
-      // 1399 × 0,89245 = 1248,5 : `Math.round(-1248,5)` donnerait -1248, hub/api compte 1249.
-      expect(balanceLineOf('hub', payPal('payment_refund', refund(1399, 'paypal', 'usd'), 0.89245))).toMatchObject({ amount: 12.49 });
+      // 1001 × 0,5 = 500,5 tout juste : `Math.round(-500,5)` donne -500, hub/api compte 501.
+      expect(balanceLineOf('hub', payPal('payment_refund', refund(1001, 'paypal', 'usd'), 0.5))).toMatchObject({ amount: 5.01 });
     });
 
     it('garde la devise du client sans taux Stripe, sans taux inventé', () => {
