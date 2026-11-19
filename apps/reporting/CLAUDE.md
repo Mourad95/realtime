@@ -158,7 +158,14 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   bot `facts`, sous son type ;
 - un abonnement PianoGo web (`service: pianogo` sur une offre universe ou
   galaxy, posé par hub/api depuis le 22/10) compte en apprentissage ; avant,
-  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription ;
+  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription.
+  Règle générale : Universe et Galaxy comptent dans la famille de l'app d'où ils
+  sont pris (`service`, ou `app` du fait de paiement), en Transcription par
+  défaut ; le bloc Hub est le total des deux familles (`aggregate.ts`). Pas de
+  famille propre aux offres multi-apps : relevé du 19/11, Universe = 14 des 674
+  paiements HUB et 10 des 315 débuts depuis le 20/10. Début, paiement et fin
+  lisent la même app (fin : hub/api `webhook.js` § `noteSubscriptionEnded`,
+  l'app de l'abonnement avant celle du tarif) ;
 - une notification store **orpheline** (`orphan: true`, aucun compte ne porte
   l'achat) compte comme les autres et ajoute un événement `orphan` : le Résumé
   dit « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
