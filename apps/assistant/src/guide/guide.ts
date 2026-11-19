@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { addedUsage, costUsd, MIN_ATTEMPT_MS, ProviderError, remainingMs, type Completion, type ModelRequest } from '../anthropic';
+import { addedUsage, costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, ProviderError, WRITE_DEADLINE_MS, type Completion, type ModelRequest } from '../anthropic';
 import { CANARY } from '../analysis/prompt';
 import { guardCode, guardFault, maskCanary } from '../analysis/guard';
 import { ANSWER_MAX, type JournalEntry } from '../journal';
@@ -7,7 +7,7 @@ import { isEmptyNote, type Need, type NoteWrite, type NotesDigest } from '../not
 import { spend, traced, type ServiceDeps } from '../pipeline';
 import { codedSayFault, sayCode } from '../say';
 import type { Plan } from '../store';
-import type { ConversionDigest, GuideAccount } from '../identity';
+import { IDENTITY_TIMEOUT_MS, type ConversionDigest, type GuideAccount } from '../identity';
 import { ASK_QUESTIONS, ASK_VOCAB, DIFFICULTIES, isChoice, LEVEL_APPS, modesOf, REQUIRED_QUALIFICATIONS, ROUTE_APPS, ROUTE_MODES, ROUTE_SOURCES, type Answers, type AskChoice, type AskQuestion, type Difficulty, type RouteApp, type RouteMode, type RouteSource } from './context';
 import { GUIDE_APPS, GUIDE_PROMPT_VERSION, GUIDE_SCHEMA, guideInstructions, guideTurnText, OFFERS, type GuideApp, type GuideTurn, type Offer } from './guide-prompt';
 
@@ -320,22 +320,40 @@ interface Settled {
   /** Le code de la question que le carnet tranchait, posée au premier appel. */
   retried?: string;
   /** L'échec de la relance : celui du fournisseur, ou `deadline` quand le tour n'a plus le temps d'un essai. */
-  retryError?: Pick<ProviderError, 'detail' | 'requestId'>;
+  retryError?: Failed;
 }
 
 /**
- * La relance partage le délai du tour, comme le rejeu de `alone` (`service.ts`) : sous `MIN_ATTEMPT_MS` restants, la
+ * Le tour entier, compté depuis la demande (`scoreRoute`) : identité, aiguilleur de l'éditeur, seconde identité et guide
+ * tiennent en 55 s, comme une relance d'écriture avec l'identité (`WRITE_DEADLINE_MS`) ; les 5 s sous les 60 s du front
+ * (`hub/front` `CHOPY_TIMEOUT_MS`) couvrent les écritures Mongo du tour.
+ */
+export const TURN_DEADLINE_MS = WRITE_DEADLINE_MS + IDENTITY_TIMEOUT_MS;
+
+/** L'échéance du guide : `DEADLINE_MS` après son début, sans dépasser celle du tour. Ses deux appels la partagent. */
+export const guideDeadline = (turnStart: number, guideStart: number): number => Math.min(guideStart + DEADLINE_MS, turnStart + TURN_DEADLINE_MS);
+
+/** Un échec d'appel : celui du fournisseur, ou `deadline` quand l'appel n'est pas tenté faute de temps. */
+type Failed = Pick<ProviderError, 'detail' | 'requestId'>;
+const DEADLINE: Failed = { detail: 'deadline' };
+
+/** Un appel dans l'échéance du guide, ou `deadline` s'il n'aurait plus `MIN_ATTEMPT_MS` : il n'est pas tenté. */
+async function inTime(deps: ServiceDeps, turn: GuideTurn, deadline: number): Promise<Completion | Failed> {
+  const budgetMs = deadline - deps.clock();
+  return budgetMs < MIN_ATTEMPT_MS ? DEADLINE : completed(deps, turn, budgetMs);
+}
+
+/**
+ * La relance partage l'échéance du guide, comme le rejeu de `alone` (`service.ts`) : sous `MIN_ATTEMPT_MS` restants, la
  * question part sans relance, pour que le tour tienne dans le délai du client (60 s côté front).
  */
-async function settled(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, first: Completion, start: number): Promise<Settled> {
+async function settled(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, first: Completion, deadline: number): Promise<Settled> {
   const judged = judgedTurn(first, turn);
   const answers = notedAnswers(judged, turn.notes, turn.answers);
   if (!answers) return { judged, completions: [first] };
   const retried = judged.fields.code;
-  const budgetMs = remainingMs({}, start, deps.clock());
-  if (budgetMs < MIN_ATTEMPT_MS) return { judged, completions: [first], retried, retryError: { detail: 'deadline' } };
-  const second = await completed(deps, { ...turn, answers }, budgetMs);
-  if (second instanceof ProviderError) return { judged, completions: [first], retried, retryError: second };
+  const second = await inTime(deps, { ...turn, answers }, deadline);
+  if (!('usage' in second)) return { judged, completions: [first], retried, retryError: second };
   const again = judgedTurn(second, { ...turn, answers });
   const served = again.reply !== null && again.reply !== 'refuse';
   return { judged: served ? again : judged, completions: [first, second], retried };
@@ -357,18 +375,19 @@ function costFields(deps: ServiceDeps, { completions, retried, retryError }: Set
 /**
  * Le guide appelé : sa réponse, `refuse` s'il dit hors sujet, `null` si elle ne part pas, `unavailable` si le fournisseur n'a
  * pas répondu. Une relance par le carnet reste un seul tour au journal (fil Slack, pouces, statistiques), ses deux appels
- * additionnés.
+ * additionnés. `turnStart` : l'instant de la demande, pour l'échéance du tour (`TURN_DEADLINE_MS`) ; à défaut, le début du guide.
  */
 const guideEntry = (deps: ServiceDeps, base: Base, start: number) => ({ ...base, capability: 'score.guide' as const, promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', at: deps.now(), latencyMs: Math.round(deps.clock() - start) });
 
-export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
+export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base, turnStart?: number): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
   const start = deps.clock();
-  const first = await completed(deps, turn);
-  if (first instanceof ProviderError) {
+  const deadline = guideDeadline(turnStart ?? start, start);
+  const first = await inTime(deps, turn, deadline);
+  if (!('usage' in first)) {
     await deps.journal.record({ ...guideEntry(deps, base, start), usage: null, costUsd: 0, result: 'provider_error', code: first.detail, ...(first.requestId ? { providerRequestId: first.requestId } : {}) });
     return 'unavailable';
   }
-  const done = await settled(deps, turn, first, start);
+  const done = await settled(deps, turn, first, deadline);
   const entry = guideEntry(deps, base, start);
   const { reply, fields, need } = done.judged;
   const costs = costFields(deps, done);

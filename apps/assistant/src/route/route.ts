@@ -188,6 +188,8 @@ interface Step {
   quota: Quota;
   turnId: string;
   cookie: string | undefined;
+  /** L'instant de la demande (`deps.clock`), pour l'échéance du tour que le guide respecte (`TURN_DEADLINE_MS`). */
+  started: number;
 }
 
 /** La réponse du guide : une question décomptée d'abord (atomique), puis le modèle ; le front d'avant le guide reçoit le refus d'avant, sans rien décompter. */
@@ -200,7 +202,7 @@ async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step): Pro
   const { request, app, lang, link, history } = turn.body;
   const [block, notes] = await Promise.all([guideBlockOf(deps, turn, cookie), notesOf(deps, turn)]);
   const input = { plan, request, app: appOf(turn) ?? app, lang, page: turn.body.page, link, history, answers: answersOf(turn), ...block, notes, questionsLeft: questions.limit - questions.used, forms: formsServed(turn) };
-  const reply = await guide(deps, input, entryOf(deps, turn, turnId));
+  const reply = await guide(deps, input, entryOf(deps, turn, turnId), step.started);
   if (reply === 'unavailable') {
     await giveBack(deps, turn);
     return fail(503, 'assistant_unavailable');
@@ -239,7 +241,7 @@ async function decided(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step, rou
   return { status: 200, body: { turnId, profile: route, quota } };
 }
 
-async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, cookie: string | undefined): Promise<RouteOutcome> {
+async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, step: Omit<Step, 'turnId'>): Promise<RouteOutcome> {
   const start = deps.clock();
   const turnId = randomUUID();
   const completion = await called(deps, turn.body);
@@ -253,7 +255,7 @@ async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota, co
   const cost = costUsd(deps.modelName, completion.usage);
   await deps.journal.record({ ...base, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) });
   await spend(deps, cost, base.at);
-  return decided(deps, turn, { quota, turnId, cookie }, route);
+  return decided(deps, turn, { ...step, turnId }, route);
 }
 
 function parse(raw: unknown): Failure | RouteBody {
@@ -262,6 +264,7 @@ function parse(raw: unknown): Failure | RouteBody {
 }
 
 export async function scoreRoute(deps: ServiceDeps, raw: unknown, cookie: string | undefined): Promise<RouteOutcome> {
+  const started = deps.clock();
   const body = parse(raw);
   if ('status' in body) return body;
   const hub = body.surface === 'hub';
@@ -273,8 +276,8 @@ export async function scoreRoute(deps: ServiceDeps, raw: unknown, cookie: string
   const quota = await closedFor(deps, turn);
   if (!('status' in quota)) {
     // Aiguilleur sauté : le HUB n'a pas d'édition à désigner, et une réponse à une question du guide reste au guide.
-    if (hub || body.answer) return guided(deps, turn, { quota, turnId: randomUUID(), cookie });
-    return routed(deps, turn, quota, cookie);
+    if (hub || body.answer) return guided(deps, turn, { quota, turnId: randomUUID(), cookie, started });
+    return routed(deps, turn, { quota, cookie, started });
   }
   const entry: JournalEntry = { ...entryOf(deps, turn, randomUUID()), usage: null, costUsd: 0, latencyMs: 0, result: 'blocked', code: blockedCode(quota) };
   await traced(deps, 'tour non journalisé', identity.userId, deps.journal.recordBlocked(entry));

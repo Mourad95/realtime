@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, ProviderError, type Completion } from '../anthropic';
 import { deps, NOW, usage } from '../../test/service-deps';
 import { guideInstructions, guideTurnText } from './guide-prompt';
-import { guide, judgeGuide, notedAnswers, noteOf, type GuideReply, type JudgeContext } from './guide';
+import { guide, judgeGuide, notedAnswers, noteOf, TURN_DEADLINE_MS, type GuideReply, type JudgeContext } from './guide';
 
 /** Le carnet du guide (spec front 2026-11-18-chopy-guide-hub §5.6, D9) : lu en tête de tour, écrit après jugement. */
 
@@ -199,17 +199,28 @@ describe('relance par le carnet', () => {
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'say', notesRetry: 'ask:format=pdf,midi', costUsd: costUsd('claude-haiku-5-5', usage, usage) }));
   });
 
-  it('la relance partage le délai du tour : budget restant transmis, pas de relance sous MIN_ATTEMPT_MS', async () => {
+  it('la relance partage l’échéance du guide : budget restant transmis, pas de relance sous MIN_ATTEMPT_MS', async () => {
     const { all, complete } = deps();
     complete.mockResolvedValueOnce(output(ASK, SAME)).mockResolvedValueOnce(output(ROUTE, SAME));
     await guide(all, turn, base);
-    expect(complete.mock.calls[0]?.[0].budgetMs).toBeUndefined();
-    expect(complete.mock.calls[1]?.[0].budgetMs).toBe(DEADLINE_MS - 250);
-    const late = deps({ clock: vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValue(DEADLINE_MS - MIN_ATTEMPT_MS + 1) });
+    expect(complete.mock.calls[0]?.[0].budgetMs).toBe(DEADLINE_MS - 250);
+    expect(complete.mock.calls[1]?.[0].budgetMs).toBe(DEADLINE_MS - 500);
+    const late = deps({ clock: vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(DEADLINE_MS - MIN_ATTEMPT_MS + 1) });
     late.complete.mockResolvedValueOnce(output(ASK, SAME));
     expect(await guide(late.all, turn, base)).toEqual(asked);
     expect(late.complete).toHaveBeenCalledTimes(1);
     expect(late.journal.record).toHaveBeenCalledWith(expect.objectContaining({ notesRetry: 'ask:format=pdf,midi', notesRetryError: 'deadline', costUsd: costUsd('claude-haiku-5-5', usage) }));
+  });
+
+  it('l’échéance du tour borne le guide : le temps de l’aiguilleur et de l’identité est déduit', async () => {
+    const { all, complete } = deps();
+    complete.mockResolvedValueOnce(output(ROUTE, SAME));
+    await guide(all, turn, base, 250 - (TURN_DEADLINE_MS - 15_000));
+    expect(complete.mock.calls[0]?.[0].budgetMs).toBe(15_000 - 250);
+    const spent = deps();
+    expect(await guide(spent.all, turn, base, 250 - TURN_DEADLINE_MS)).toBe('unavailable');
+    expect(spent.complete).not.toHaveBeenCalled();
+    expect(spent.journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'provider_error', code: 'deadline', usage: null, costUsd: 0 }));
   });
 
   it('le carnet s’écrit pour la réponse gardée', async () => {

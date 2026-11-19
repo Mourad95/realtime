@@ -157,6 +157,15 @@ describe('aiguilleur : une question sur le service va au guide', () => {
     expect(journal.record).toHaveBeenNthCalledWith(2, expect.objectContaining({ capability: 'score.guide', result: 'provider_error', code: 'overloaded', providerRequestId: 'req_2', costUsd: 0 }));
   });
 
+  it('le temps de l’aiguilleur compte dans l’échéance du tour : le guide n’est pas tenté sans MIN_ATTEMPT_MS', async () => {
+    const made = deps({ clock: vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValue(53_000) });
+    made.complete.mockResolvedValueOnce(answering('product'));
+    expect(await scoreRoute(made.all, ask({ guide: true }), 'c')).toEqual({ status: 503, body: { error: 'assistant_unavailable' } });
+    expect(made.complete).toHaveBeenCalledTimes(1);
+    expect(made.journal.record).toHaveBeenNthCalledWith(2, expect.objectContaining({ capability: 'score.guide', result: 'provider_error', code: 'deadline', costUsd: 0 }));
+    expect(made.store.releaseQuestion).toHaveBeenCalledTimes(1);
+  });
+
   it('sans flag guide, le front d’avant ne décompte aucune question', async () => {
     const { all, store } = guiding(sayReply());
     await scoreRoute(all, ask(), 'c');
