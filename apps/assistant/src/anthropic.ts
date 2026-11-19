@@ -369,10 +369,10 @@ const promptOf = (usage: Usage) => usage.input + usage.cacheRead + usage.cacheWr
 const priced = (usage: Usage, price: Usage) =>
   (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1_000_000;
 
-/** Le coût de requêtes au fournisseur, chacune au palier de son propre prompt : jamais celui de leur somme. */
 /** L'usage de deux appels d'un même tour, additionné pour le journal. */
 export const addedUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
 
+/** Le coût de requêtes au fournisseur, chacune au palier de son propre prompt : jamais celui de leur somme. */
 export function costUsd(model: string, ...requests: readonly Usage[]): number {
   const price = PRICES[model];
   if (!price) throw new Error(`prix inconnu pour ${model}`);

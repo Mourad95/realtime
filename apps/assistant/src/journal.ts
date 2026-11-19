@@ -91,7 +91,7 @@ export interface JournalEntry {
   notAloneError?: string;
   /** Le guide : le code de la question qu'il a posée alors que le carnet y répondait ; le tour a été relancé une fois avec la réponse du carnet (`guide.ts`, `notedAnswers`). */
   notesRetry?: string;
-  /** L'échec du fournisseur sur cette relance (`request_id` dans `providerRequestId`) : la réponse reste la question. */
+  /** L'échec de cette relance : celui du fournisseur (`request_id` dans `providerRequestId`), ou `deadline` quand le tour n'avait plus le temps d'un essai. La réponse reste la question. */
   notesRetryError?: string;
   /** La part de `costUsd` servie par la clé de secours, toute ou partie d'une demande à deux tours : à rapprocher de l'organisation Console de cette clé. */
   fallbackCostUsd?: number;
