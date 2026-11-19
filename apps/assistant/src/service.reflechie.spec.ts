@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { body, deps, QUOTA, usage } from '../test/service-deps';
 import { costUsd, ProviderError } from './anthropic';
-import { INSTRUCTIONS, PLAIN_INSTRUCTIONS } from './prompt';
+import { INSTRUCTIONS, MISSING_PART_CLARIFY, MISSING_PART_RULE, PLAIN_INSTRUCTIONS } from './prompt';
 import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
 
@@ -46,11 +46,12 @@ describe('scoreEdit réfléchi', () => {
     expect(request.tools.some(({ name }) => name === TELL)).toBe(false);
   });
 
-  it('73dd9d34, figé à la livraison de b0d9c181 avec les mêmes consignes, garde la réflexion et la phrase', async () => {
+  it('73dd9d34, figé à la livraison de b0d9c181, garde la réflexion et la phrase, sans la règle de la portée absente', async () => {
     const { all, complete } = deps();
     await scoreEdit(all, body({ catalogVersion: '73dd9d34' }), 'c');
     const request = complete.mock.calls[0]![0];
-    expect(request).toMatchObject({ reasoning: true, effort: 'low', instructions: INSTRUCTIONS });
+    expect(request).toMatchObject({ reasoning: true, effort: 'low' });
+    expect(request.instructions).toBe(INSTRUCTIONS.replace(MISSING_PART_RULE, '').replace(MISSING_PART_CLARIFY, ''));
     expect(request.forcedTool).toBeUndefined();
     expect(request.tools.at(-1)!.name).toBe(TELL);
   });
