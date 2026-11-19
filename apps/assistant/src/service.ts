@@ -90,7 +90,7 @@ export type EditBody = ({ surface: 'score' } & ScoreEditBody) | ({ surface: 'rol
 const SLICES_ONLY: ReadonlySet<string> = new Set<ErrorCode>([SLICED, TOLD]);
 
 /**
- * La phrase des tranches n'a que `tell` à rendre : sans réflexion, le catalogue n'a pas cet outil, l'appel serait payé
+ * La phrase réfléchie finale n'a que `tell` à rendre : sans réflexion, le catalogue n'a pas cet outil, l'appel serait payé
  * pour rien (revue de la PR 3006, fil 20910).
  */
 const toldPlain = ({ retry, catalogVersion }: ScoreEditBody): boolean => retry?.error === TOLD && !reasonsFor(catalogVersion);
@@ -437,7 +437,7 @@ async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number
   const request = requestOf(body, catalog, turn);
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
-    // La phrase des tranches (`TOLD`) : un seul tour. Ses commandes sont déjà appliquées, seul `tell` compte ; ni la
+    // La phrase réfléchie finale (`TOLD`) : un seul tour. Ses commandes sont déjà appliquées, seul `tell` compte ; ni la
     // relance sans `tell` de `firstOf` ni celle d'`alone` n'y apporteraient rien.
     if (isTold(body)) {
       const first = await deps.model.complete(request);
@@ -472,18 +472,18 @@ const codeOf = ({ reply, result, refusal }: ReturnType<typeof judge>) => {
   return 'clarify' in reply ? { code: reply.clarify } : {};
 };
 
-/** La relance de la phrase des tranches (front `chopyTold.ts`) : la partition seule l'envoie. */
+/** La relance de la phrase réfléchie finale (front `chopyTold.ts`) : la partition seule l'envoie. */
 const isTold = (body: EditBody): body is EditBody & { surface: 'score'; retry: Retry } => body.surface === 'score' && body.retry?.error === TOLD;
 
 /**
- * La phrase des tranches rend les commandes reçues, déjà appliquées par le front, quoi que le modèle ait appelé : ce
+ * La phrase réfléchie finale rend les commandes reçues, déjà appliquées par le front, quoi que le modèle ait appelé : ce
  * tour ne modifie jamais la partition. Sa phrase, celle de `tell` seul (`tellSaid`), passe ensuite par `toldOf`, comme
  * toute phrase d'une modification. Le tour reste `commands` au journal : l'application et l'annulation se marquent sur
- * la dernière ligne `commands` de la demande (`journal.ts`, `findOneAndUpdate`), qui porte alors toute la composition.
+ * la dernière ligne `commands` de la demande (`journal.ts`, `findOneAndUpdate`), qui porte alors toute la modification.
  */
 const toldJudged = (body: EditBody): Judged | null => (isTold(body) ? { reply: { commands: body.retry.commands }, result: 'commands' } : null);
 
-/** Le verdict et sa phrase ; pour la phrase des tranches, ce que le modèle a appelé d'autre que `tell`. */
+/** Le verdict et sa phrase ; pour la phrase réfléchie finale, ce que le modèle a appelé d'autre que `tell`. */
 function spokenTurn(result: Completion, tools: readonly Tool[], body: EditBody): { judged: Judged; spoken: ReturnType<typeof spokenOf>; calls?: string } {
   const { completion, said } = unsaid(result);
   const told = toldJudged(body);

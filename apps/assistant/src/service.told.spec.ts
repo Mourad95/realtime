@@ -20,7 +20,7 @@ const told = (over: Record<string, unknown> = {}) => body({ catalogVersion: REFL
 const SAY = 'J’ai ajouté un 2e piano qui joue les accords de la mélodie, mesures 1 à 48.';
 const tell = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
 
-describe('scoreEdit, la phrase des tranches (recette préprod du 2026-11-19 : « C’est fait » après 1-48)', () => {
+describe('scoreEdit, la phrase réfléchie finale (recette préprod du 2026-11-19 : « C’est fait » après 1-48)', () => {
   it('part en réflexion, au même effort et avec les mêmes outils que le premier tour, la consigne de la phrase dans le tour', async () => {
     const { all, complete } = deps({ calls: [tell(SAY)] });
     await scoreEdit(all, told(), 'c');
@@ -31,6 +31,23 @@ describe('scoreEdit, la phrase des tranches (recette préprod du 2026-11-19 : «
     expect(request.tools.at(-1)!.name).toBe(TELL);
     expect(request.turn).toContain(`=> ${TOLD}`);
     expect(request.turn).toContain('Never send an edit command again');
+  });
+
+  it('redit la langue de la demande et ne fait dire que ce qui a été écrit (recette du 2026-11-19, requestId 0c507075 et 2931fea9)', async () => {
+    const { all, complete } = deps({ calls: [tell(SAY)] });
+    await scoreEdit(all, told(), 'c');
+    const { turn } = complete.mock.calls[0]![0];
+    expect(turn).toContain('one sentence, in the language of the words in <request>,');
+    expect(turn).toContain('never a part, a bar or music they did not write, even when the request asked for it');
+    expect(turn).not.toContain('written in several calls');
+  });
+
+  it('vaut pour toute modification appliquée, pas seulement des tranches : une partie ajoutée sans notes', async () => {
+    const added = [{ command: 'add_part', params: { instrument: 'piano' } }];
+    const { all } = deps({ calls: [tell('J’ai ajouté une partie de piano, encore vide.')] });
+    const answered = await scoreEdit(all, told({ retry: { commands: added, error: TOLD } }), 'c');
+    expect(answered.status).toBe(200);
+    expect(answered.body).toMatchObject({ commands: added, say: 'J’ai ajouté une partie de piano, encore vide.' });
   });
 
   it('rend les commandes reçues avec la phrase du modèle : aucune nouvelle modification', async () => {

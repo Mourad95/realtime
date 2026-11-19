@@ -380,7 +380,7 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
   all_bars_written_now_tell_what_was_done:
-    'These commands are applied: they are the whole edit for this request, written in several calls, and the score now holds it. Never send an edit command again. Call tell alone: one sentence that answers the request with what these commands did, as done: the part, the bars and the music written (chords, a melody, a bass line, its style), in plain musical words.',
+    'These commands are applied: they are the whole edit for this request, and the score now holds it. Never send an edit command again. Call tell alone: one sentence, in the language of the words in <request>, that says what these commands did, as done: the part, the bars and the music written (chords, a melody, a bass line, its style), in plain musical words. Say only what they did: never a part, a bar or music they did not write, even when the request asked for it.',
   new_bars_need_notes_on_every_staff_except_drums:
     'The bars this request adds are in the score (they show rest in notes): never add them again. They are music, not silence: an intro leads into the bars after it, an ending closes the bars before it, a fill links its neighbours. Call write_notes once per staff except drums, on every added bar, each filled with real pitched notes in the key and style of the piece, never rests only.',
 };
@@ -415,9 +415,12 @@ export const ANSWER_HINT =
   'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
 
 /**
- * La phrase d'une composition écrite par tranches : chaque tranche part sans `tell` (`plainRetryOf`, `service.ts`), et
- * sans ce dernier appel l'écran disait « C'est fait » tout fait (recette préprod du 2026-11-19, 2e piano en accords sur
- * 1-48 de The Scientist). Le front le relance une fois, toutes les tranches écrites (le roll n'envoie pas ce code).
+ * La phrase réfléchie finale d'une modification appliquée sans phrase fraîche (spec front
+ * `docs/specs/2026-11-15-chopy-edition-reflechie.md` §2.2 ter) : composition par tranches, dont chaque tranche part
+ * sans `tell` (`plainRetryOf`, `service.ts`), place gardée, relance réunie. Sans elle l'écran disait « C'est fait » tout
+ * fait (recette préprod du 2026-11-19, 2e piano en accords sur 1-48 de The Scientist). Le front l'envoie une fois, la
+ * modification appliquée (le roll n'envoie pas ce code). La consigne redit la langue : sans ce rappel, la phrase d'une
+ * demande en français est sortie en anglais (recette du 2026-11-19, requestId 0c507075).
  */
 export const TOLD: ErrorCode = 'all_bars_written_now_tell_what_was_done';
 
