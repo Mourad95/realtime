@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerSchema, answersSchema, ASK_VOCAB, linkSchema, modesOf, pageSchema, ROUTE_APPS, STEP_IDS } from './context';
+import { linkSchema, pageSchema, ROUTE_APPS, STEP_IDS } from './context';
 
 describe('pageSchema', () => {
   it('une page valide passe telle quelle', () => {
@@ -30,32 +30,5 @@ describe('linkSchema', () => {
     expect(linkSchema.parse(42)).toBeUndefined();
     expect(linkSchema.parse({})).toBeUndefined();
     expect(linkSchema.parse({ title: '  ' })).toBeUndefined();
-  });
-});
-
-describe('answers', () => {
-  it('answer : question et choix du vocabulaire fermé, sinon absente', () => {
-    expect(answerSchema.parse({ question: 'format', choice: 'midi' })).toEqual({ question: 'format', choice: 'midi' });
-    expect(answerSchema.parse({ question: 'format', choice: 'band' })).toBeUndefined();
-    expect(answerSchema.parse({ question: 'x', choice: 'midi' })).toBeUndefined();
-  });
-
-  it('answers : seuls les choix valides restent', () => {
-    expect(answersSchema.parse({ format: 'pdf', content: 'nope', level: 'complete', extra: 1 })).toEqual({ format: 'pdf', level: 'complete' });
-    expect(answersSchema.parse(7)).toBeUndefined();
-  });
-
-  it('vocabulaire fermé : trois questions', () => {
-    expect(Object.keys(ASK_VOCAB)).toEqual(['format', 'content', 'level']);
-  });
-});
-
-describe('modesOf', () => {
-  it('bandconvert : transcription seule ; drumconvert : transcription et extraction ; scoreconvert : transcription (neutre) ; les autres : trois', () => {
-    expect(modesOf('bandconvert')).toEqual(['transcription']);
-    expect(modesOf('drumconvert')).toEqual(['transcription', 'extraction']);
-    expect(modesOf('scoreconvert')).toEqual(['transcription']);
-    expect(modesOf('pianoconvert')).toEqual(['transcription', 'extraction', 'arrangement']);
-    expect(modesOf('singconvert')).toEqual(['transcription', 'extraction', 'arrangement']);
   });
 });

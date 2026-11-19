@@ -37,14 +37,13 @@ describe('AssistantNotes', () => {
 
   it('écrit le besoin en champs pointés (une valeur tue garde la précédente), la route et l’offre datées', async () => {
     const { notes, collection } = setup();
-    await notes.record('u1', { need: { app: 'guitarconvert', format: 'guitarpro' }, route: { app: 'guitarconvert', mode: 'arrangement', difficulty: 'simplified' }, offer: 'galaxy' }, NOW);
+    await notes.record('u1', { need: { app: 'guitarconvert' }, route: { app: 'guitarconvert', mode: 'arrangement' }, offer: 'galaxy' }, NOW);
     expect(collection.updateOne).toHaveBeenCalledWith(
       { _id: 'u1' },
       {
         $set: {
           'need.app': 'guitarconvert',
-          'need.format': 'guitarpro',
-          lastRoute: { app: 'guitarconvert', mode: 'arrangement', difficulty: 'simplified', at: NOW },
+          lastRoute: { app: 'guitarconvert', mode: 'arrangement', at: NOW },
           lastOffer: { plan: 'galaxy', at: NOW },
           updatedAt: NOW,
         },
@@ -72,24 +71,24 @@ describe('digestOf', () => {
     expect(digestOf({ need: {}, updatedAt: NOW }, NOW)).toBeNull();
   });
 
-  it('les dates deviennent un âge en jours entiers, jamais négatif', () => {
-    const notes: Notes = {
-      need: { content: 'band' },
+  it('les dates deviennent un âge en jours entiers, jamais négatif ; un ancien carnet ne livre que l’instrument', () => {
+    const notes = {
+      need: { app: 'pianoconvert', content: 'band', format: 'pdf' },
       lastRoute: { app: 'pianoconvert', mode: 'transcription', at: daysAgo(3.5) },
       lastOffer: { plan: 'solo', at: new Date(NOW.getTime() + 1000) },
       updatedAt: NOW,
-    };
+    } as Notes;
     expect(digestOf(notes, NOW)).toEqual({
-      need: { content: 'band' },
+      need: { app: 'pianoconvert' },
       lastRoute: { app: 'pianoconvert', mode: 'transcription', daysAgo: 3 },
       lastOffer: { plan: 'solo', daysAgo: 0 },
     });
   });
 
-  it('une route seule suffit à donner un bloc', () => {
+  it('une route seule suffit à donner un bloc ; la difficulté d’un ancien carnet ne passe plus', () => {
     expect(digestOf({ lastRoute: { app: 'drumconvert', mode: 'transcription', difficulty: 'complete', at: daysAgo(1) }, updatedAt: NOW }, NOW)).toEqual({
       need: {},
-      lastRoute: { app: 'drumconvert', mode: 'transcription', difficulty: 'complete', daysAgo: 1 },
+      lastRoute: { app: 'drumconvert', mode: 'transcription', daysAgo: 1 },
     });
   });
 });

@@ -1,4 +1,5 @@
-import type { AskChoice, AskQuestion, Answers, Link, Page } from './guide/context';
+import type { Link, Page } from './guide/context';
+import type { SlotAnswer, Slots } from './guide/questionnaire';
 import type { GuideReply } from './guide/guide';
 import type { Questions, Quota } from './store';
 
@@ -62,7 +63,8 @@ export type ScoreEditReply =
  * Le contrat du guide (`POST /v1/assistant/route`, `route/route.ts`), pour `hub/front` : ce que le front envoie et ce que
  * le service rend. Les valeurs des listes fermées viennent du code (`guide/context.ts`), jamais du modèle ni d'une URL.
  */
-export type { AskChoice, AskQuestion, Answers, Difficulty, Link, Page, PageKind, RouteApp, RouteMode, RouteSource, StepId } from './guide/context';
+export type { Link, Page, PageKind, RouteApp, RouteMode, RouteSource, StepId } from './guide/context';
+export type { Choice, Question, SlotAnswer, Slots } from './guide/questionnaire';
 export type { GuideApp, Offer } from './guide/guide-prompt';
 export type { GuideReply, GuideRoute } from './guide/guide';
 export type { Questions } from './store';
@@ -71,8 +73,8 @@ export type { Questions } from './store';
 export interface GuideRequest {
   surface: 'hub' | 'editor' | 'score' | 'roll';
   request: string;
-  /** Dans l'éditeur seulement : `true` sait la réponse simple, `2` sait aussi `ask`, `route`, `cancel` et `human`. */
-  guide?: true | 2;
+  /** `true` sait la réponse simple, `2` sait aussi `cancel` et `human`, `3` conduit aussi le questionnaire (`ask`, `route`). */
+  guide?: true | 2 | 3;
   app?: string;
   lang?: string;
   /** Une valeur inconnue devient absente côté service. */
@@ -81,10 +83,10 @@ export interface GuideRequest {
   link?: Link;
   /** La mémoire commune de la conversation ; la réponse du guide s'y ajoute comme `{ question, say }`. */
   history?: unknown[];
-  /** Cette demande répond à une question du guide : le choix reste dans son vocabulaire fermé. */
-  answer?: { question: AskQuestion; choice: AskChoice };
-  /** Les réponses déjà données à la conversation. */
-  answers?: Answers;
+  /** La puce cliquée du questionnaire (guide 3) : le code seul répond, sans modèle ni question décomptée. */
+  answer?: SlotAnswer;
+  /** Les réponses déjà données au questionnaire, celles du dernier `ask` ou `route` reçu (`slots`). */
+  answers?: Slots;
 }
 
 /**

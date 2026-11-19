@@ -1,12 +1,12 @@
 import type { Collection, Db } from 'mongodb';
 import { CONVERSATION_TTL_S } from './conversations';
-import { ASK_VOCAB, ROUTE_APPS, type Difficulty, type RouteApp, type RouteMode } from './guide/context';
+import { ROUTE_APPS, type Difficulty, type RouteApp, type RouteMode } from './guide/context';
 import { ensureTtlIndex } from './ttl-index';
 
 /**
  * Le carnet de Chopy (spec front 2026-11-18-chopy-guide-hub §5.6, décision D9) : un document par compte, sous son id,
- * qui garde d'une page ou d'une visite à l'autre ce qui sert à aiguiller. Le besoin déclaré (app de l'instrument joué,
- * contenu habituel de l'audio, format voulu), la dernière route conseillée et la dernière offre proposée, avec leur date.
+ * qui garde d'une page ou d'une visite à l'autre ce qui sert à aiguiller. Le besoin déclaré (app de l'instrument joué
+ * ou voulu), la dernière route conseillée et la dernière offre proposée, avec leur date.
  * Aucun texte libre : ni question, ni réponse, ni titre. Le code seul l'écrit, depuis des valeurs fermées qu'il a
  * validées ; le modèle n'écrit jamais dans le stockage.
  *
@@ -17,21 +17,18 @@ import { ensureTtlIndex } from './ttl-index';
 export const NOTES_TTL_S = CONVERSATION_TTL_S;
 const DAY_MS = 24 * 3600 * 1000;
 
-export const NEED_FORMATS = ASK_VOCAB.format;
-export const NEED_CONTENTS = ASK_VOCAB.content;
 export const NOTED_OFFERS = ['solo', 'galaxy', 'universe'] as const;
 export type NotedOffer = (typeof NOTED_OFFERS)[number];
 
 /** Le besoin déclaré, en valeurs fermées ; une valeur absente n'a pas été dite. */
 export interface Need {
   app?: RouteApp;
-  content?: (typeof NEED_CONTENTS)[number];
-  format?: (typeof NEED_FORMATS)[number];
 }
 
 export interface NotedRoute {
   app: RouteApp;
   mode: RouteMode;
+  /** Écrite par le guide d'avant le questionnaire : lue dans un ancien carnet, plus écrite ni montrée au modèle. */
   difficulty?: Difficulty;
 }
 
@@ -64,9 +61,10 @@ const daysBetween = (at: Date, now: Date) => Math.max(0, Math.floor((now.getTime
 export function digestOf(notes: Notes | null, now: Date): NotesDigest | null {
   if (!notes) return null;
   const { need = {}, lastRoute, lastOffer } = notes;
+  // Un ancien carnet garde aussi le contenu et le format dits : seul l'instrument passe encore.
   const digest: NotesDigest = {
-    need,
-    ...(lastRoute ? { lastRoute: { app: lastRoute.app, mode: lastRoute.mode, ...(lastRoute.difficulty ? { difficulty: lastRoute.difficulty } : {}), daysAgo: daysBetween(lastRoute.at, now) } } : {}),
+    need: need.app ? { app: need.app } : {},
+    ...(lastRoute ? { lastRoute: { app: lastRoute.app, mode: lastRoute.mode, daysAgo: daysBetween(lastRoute.at, now) } } : {}),
     ...(lastOffer ? { lastOffer: { plan: lastOffer.plan, daysAgo: daysBetween(lastOffer.at, now) } } : {}),
   };
   return Object.keys(digest.need).length || digest.lastRoute || digest.lastOffer ? digest : null;

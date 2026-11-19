@@ -33,16 +33,17 @@ function entry(overrides: Partial<JournalEntry> = {}): JournalEntry {
 const textOf = (message: SlackMessage) => JSON.stringify(message);
 
 describe('fil du guide', () => {
-  it('les autres formes du guide : leur titre, leurs choix ou leur route, jamais des guillemets vides', () => {
+  it('les autres formes du guide : leur titre, leur question ou leur route, jamais des guillemets vides', () => {
     const guided = (code: string, answer?: string) => textOf(turnMessage(entry({ capability: 'score.guide', result: 'say', code, commands: undefined, ...(answer ? { answer } : {}) }), 'PROD'));
-    const ask = guided('ask:format=pdf,midi');
+    const ask = guided('ask:mode@pianoconvert/youtube/mixed');
     expect(ask).toContain('🧭 Chopy guide : question à choix');
-    expect(ask).toContain('Question posée, choix : pdf,midi');
+    expect(ask).toContain('Question posée : mode (déjà connu : pianoconvert/youtube/mixed)');
     expect(ask).not.toContain('« »');
-    const route = guided('route:pianoconvert/arrangement/youtube/simplified', 'Je vous ouvre PianoConvert.');
+    expect(guided('ask:target')).toContain('Question posée : target');
+    expect(guided('ask:target')).not.toContain('déjà connu');
+    const route = guided('route:pianoconvert/arrangement/youtube');
     expect(route).toContain('🧭 Chopy guide : route vers une app');
-    expect(route).toContain('Chopy : « Je vous ouvre PianoConvert. »\\nRoute : pianoconvert/arrangement/youtube/simplified');
-    expect(guided('route_refused:mode', 'Pas de mode ici.')).toContain('Motif : mode');
+    expect(route).toContain('Route : pianoconvert/arrangement/youtube');
     expect(guided('cancel')).toContain('🧭 Chopy guide : résiliation (code fixe)');
     const human = guided('human:no_account');
     expect(human).toContain('🧭 Chopy guide : escalade vers l’équipe (code fixe)');
