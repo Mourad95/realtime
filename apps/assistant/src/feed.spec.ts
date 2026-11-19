@@ -142,7 +142,7 @@ describe('turnMessage', () => {
     expect(textOf(turnMessage(entry({ result: 'refuse', code: 'unsupported', commands: undefined, answer: undefined }), 'PROD'))).toContain('pas encore possible');
     expect(textOf(turnMessage(entry({ result: 'invalid', commands: undefined, answer: undefined }), 'PROD'))).toContain('⚠️');
     expect(textOf(turnMessage(entry({ result: 'refusal', code: 'cyber', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🛑.*`cyber`/s);
-    expect(textOf(turnMessage(entry({ result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0, commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🔥.*HTTP 529/s);
+    expect(['HTTP 529', 'deadline'].map((code) => textOf(turnMessage(entry({ result: 'provider_error', code, usage: null, costUsd: 0, commands: undefined, answer: undefined }), 'PROD')))).toEqual([expect.stringMatching(/🔥.*HTTP 529/s), expect.stringMatching(/^(?![\s\S]*🔥)[\s\S]*⏱️ Tour hors délai/)]);
   });
 
   it('un nouvel essai le dit, un tour sans contexte facultatif reste lisible', () => {
