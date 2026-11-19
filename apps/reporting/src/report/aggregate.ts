@@ -15,6 +15,11 @@ export interface AmountCounter {
   amount: number;
 }
 
+/** `refunds` n'apparaît qu'avec un remboursement : le solde se lit alors net. */
+export interface UnconvertedCounter extends AmountCounter {
+  refunds?: number;
+}
+
 export interface TrialCounter {
   started: number;
   converted: number;
@@ -72,7 +77,7 @@ export interface Aggregate {
   hub: HubAggregate;
   transcription: TranscriptionAggregate;
   learning: LearningAggregate;
-  unconverted: Record<string, AmountCounter>;
+  unconverted: Record<string, UnconvertedCounter>;
   unrecognized: UnrecognizedEntry[];
   /** Notifications store sans compte rattaché, déjà comptées dans l'apprentissage. */
   orphans: Record<OrphanStore, number>;
@@ -202,10 +207,11 @@ function addRisk(agg: Working, event: EventOf<'risk'>) {
   else agg.learning.risks[event.risk] += 1;
 }
 
-/** Montants hors CA faute de taux, cumulés par devise (montant d'origine). */
+/** Montants hors CA faute de taux, cumulés par devise (montant d'origine, remboursements déduits). */
 function addUnconverted(agg: Working, event: EventOf<'unconverted'>) {
-  agg.unconverted[event.currency] ??= amountCounter();
-  addAmount(agg.unconverted[event.currency], event.amount);
+  const counter: UnconvertedCounter = (agg.unconverted[event.currency] ??= amountCounter());
+  addAmount(counter, event.amount);
+  if (event.amount < 0) counter.refunds = (counter.refunds ?? 0) + 1;
 }
 
 /** Regroupe les non reconnus par (bot, extrait). */

@@ -138,6 +138,7 @@ describe('faits store', () => {
     ['DID_RENEW', priced, [{ type: 'revenue', family: 'learning', kind: 'renewal', amount: 9.99 }]],
     ['DID_RENEW', usd, [{ type: 'unconverted', family: 'learning', currency: 'USD', amount: 9.99 }]],
     ['REFUND', priced, [{ type: 'refund', family: 'learning', amount: 9.99 }]],
+    ['REFUND', usd, [{ type: 'unconverted', family: 'learning', currency: 'USD', amount: -9.99 }]],
     // Le prix d'une demande n'est pas de l'argent rendu : seul REFUND le compte.
     ['REFUND_REQUESTED', priced, []],
     // Un refus ne rend rien : le prix n'est pas compté.
