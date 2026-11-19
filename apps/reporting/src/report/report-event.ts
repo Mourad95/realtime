@@ -30,6 +30,7 @@ export type ReportEvent =
   | (Of<'gift_card'> & { product: string; amount?: number })
   | (Of<'signal'> & { signal: string })
   | (Of<'risk'> & { risk: Risk | 'intention' })
+  /** Montant dans sa devise, négatif pour un remboursement. */
   | (Of<'unconverted'> & { currency: string; amount: number })
   | (Of<'orphan', 'learning'> & { store: OrphanStore })
   | (Of<'unrecognized'> & { bot: string; excerpt: string })

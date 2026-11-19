@@ -16,7 +16,12 @@
  * fonds sont crédités sur votre solde PayPal, sans passer par votre solde
  * Stripe » (docs.stripe.com/payments/paypal/choose-settlement-preference). Le
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
- * `py_…` ou remboursement `pyr_…`), dans la devise du client.
+ * `py_…` ou remboursement `pyr_…`), dans la devise du client. Hors euro, la
+ * balance transaction porte quand même son `exchange_rate` (« montant de
+ * l'opération × taux = montant », doc de l'API), appliqué aux unités mineures,
+ * devises sans décimales comprises : la vente est convertie à ce taux, comme
+ * le fait `hub/api` (`services/stripeSettlement.ts`, `montantEurDuReglement`).
+ * Une seule source de taux, Stripe ; la BCE ne sert plus qu'aux stores.
  */
 import type Stripe from 'stripe';
 
@@ -29,10 +34,12 @@ export interface BalanceLine {
   side: LineSide;
   /** Unités majeures ; négatif pour un paiement ou un remboursement échoué. */
   amount: number;
-  /** Code ISO en minuscules : devise du solde Stripe, ou du client pour une vente réglée sur PayPal. */
+  /** Code ISO en minuscules : devise du solde Stripe, ou du client pour une vente PayPal sans taux Stripe. */
   currency: string;
   /** `payment_details.order_reference` de la PaymentIntent : facture `in_…` ou session `cs_…`. */
   orderReference?: string;
+  /** La PaymentIntent (`pi_…`) : rattachement de repli par sa session Checkout (`stripe-day.ts`). */
+  paymentIntent?: string;
   /** Titre de la carte GiftUp, pour une vente GiftUp. */
   giftCard?: string;
 }
@@ -76,11 +83,24 @@ function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']
   return null;
 }
 
+/**
+ * Une vente réglée sur PayPal hors de la devise du solde, convertie au taux que Stripe porte sur sa
+ * balance transaction ; sans taux, elle reste dans la devise du client.
+ */
+function atStripeRate(money: Money, transaction: Stripe.BalanceTransaction): Money {
+  const rate = transaction.exchange_rate;
+  if (money.currency.toLowerCase() === transaction.currency.toLowerCase() || !rate || rate <= 0) return money;
+  // Arrondi sur la valeur absolue, comme hub/api (`services/stripeSettlement.ts`) : `Math.round`
+  // arrondit les demi-centimes vers +∞, un remboursement signé perdrait un centime.
+  const minor = Math.sign(money.minor) * Math.round(Math.abs(money.minor) * rate);
+  return { minor, currency: transaction.currency };
+}
+
 /** Ce que la vente a encaissé : le solde Stripe, ou PayPal quand il l'a réglée. */
 function settledMoney(transaction: Stripe.BalanceTransaction): Money | null {
   if (transaction.amount !== 0) return { minor: transaction.amount, currency: transaction.currency };
   const payPal = payPalSettled(transaction.type, transaction.source);
-  return payPal && payPal.minor !== 0 ? payPal : null;
+  return payPal && payPal.minor !== 0 ? atStripeRate(payPal, transaction) : null;
 }
 
 /** Unités mineures → majeures, d'après la norme ISO 4217 de la devise (0 pour le yen). */
@@ -89,13 +109,13 @@ function toMajor(minor: number, currency: string): number {
   return minor / 10 ** (maximumFractionDigits ?? 2);
 }
 
-function saleOf(intent: Stripe.PaymentIntent | null): Pick<BalanceLine, 'orderReference' | 'giftCard'> {
+const giftCardTitle = (intent: Stripe.PaymentIntent) => GIFT_UP_TITLE.exec(intent.description ?? '')?.[1]?.trim() || 'GiftUp';
+
+function saleOf(intent: Stripe.PaymentIntent | null): Pick<BalanceLine, 'orderReference' | 'paymentIntent' | 'giftCard'> {
   if (!intent) return {};
-  if (intent.metadata?.[GIFT_UP_ORDER]) {
-    return { giftCard: GIFT_UP_TITLE.exec(intent.description ?? '')?.[1]?.trim() || 'GiftUp' };
-  }
+  if (intent.metadata?.[GIFT_UP_ORDER]) return { giftCard: giftCardTitle(intent) };
   const reference = intent.payment_details?.order_reference;
-  return reference ? { orderReference: reference } : {};
+  return { ...(reference ? { orderReference: reference } : {}), ...(intent.id ? { paymentIntent: intent.id } : {}) };
 }
 
 /** La ligne d'une balance transaction, ou `null` si elle n'est pas une vente (ou vaut 0, PayPal compris). */
