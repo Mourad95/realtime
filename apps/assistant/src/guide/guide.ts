@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, ProviderError, type Completion, type ModelRequest } from '../anthropic';
+import { addedUsage, costUsd, DEADLINE_MS, MIN_ATTEMPT_MS, ProviderError, WRITE_DEADLINE_MS, type Completion, type ModelRequest } from '../anthropic';
 import { CANARY } from '../analysis/prompt';
 import { guardCode, guardFault, maskCanary } from '../analysis/guard';
 import { ANSWER_MAX, type JournalEntry } from '../journal';
@@ -7,7 +7,7 @@ import { isEmptyNote, type Need, type NoteWrite, type NotesDigest } from '../not
 import { spend, traced, type ServiceDeps } from '../pipeline';
 import { codedSayFault, sayCode } from '../say';
 import type { Plan } from '../store';
-import type { ConversionDigest, GuideAccount } from '../identity';
+import { IDENTITY_TIMEOUT_MS, type ConversionDigest, type GuideAccount } from '../identity';
 import { ASK_QUESTIONS, ASK_VOCAB, DIFFICULTIES, isChoice, LEVEL_APPS, modesOf, REQUIRED_QUALIFICATIONS, ROUTE_APPS, ROUTE_MODES, ROUTE_SOURCES, type Answers, type AskChoice, type AskQuestion, type Difficulty, type RouteApp, type RouteMode, type RouteSource } from './context';
 import { GUIDE_APPS, GUIDE_PROMPT_VERSION, GUIDE_SCHEMA, guideInstructions, guideTurnText, OFFERS, type GuideApp, type GuideTurn, type Offer } from './guide-prompt';
 
@@ -277,29 +277,121 @@ function judgeForm(output: Exclude<Output, { kind: 'out_of_scope' }>, context: J
 /** Le journal de l'aiguillage, repris pour le guide : même tour, même message, autre capacité et autre prompt. */
 type Base = Omit<JournalEntry, 'usage' | 'costUsd' | 'latencyMs' | 'result' | 'at'>;
 
-/** Le guide appelé : sa réponse, `refuse` s'il dit hors sujet, `null` si elle ne part pas, `unavailable` si le fournisseur n'a pas répondu. */
-export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
-  const start = deps.clock();
-  let completion: Completion | ProviderError;
+/** Un appel du modèle : sa réponse brute, ou l'échec du fournisseur. `budgetMs` : ce qui reste du délai du tour. */
+async function completed(deps: ServiceDeps, turn: GuideTurn, budgetMs?: number): Promise<Completion | ProviderError> {
   try {
-    completion = await deps.model.complete(guideRequest(turn, deps.guideThinking));
+    return await deps.model.complete({ ...guideRequest(turn, deps.guideThinking), ...(budgetMs === undefined ? {} : { budgetMs }) });
   } catch (error) {
     if (!(error instanceof ProviderError)) throw error;
-    completion = error;
+    return error;
   }
-  const entry = { ...base, capability: 'score.guide' as const, promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', at: deps.now(), latencyMs: Math.round(deps.clock() - start) };
-  if (completion instanceof ProviderError) {
-    await deps.journal.record({ ...entry, usage: null, costUsd: 0, result: 'provider_error', code: completion.detail, ...(completion.requestId ? { providerRequestId: completion.requestId } : {}) });
-    return 'unavailable';
-  }
+}
+
+function judgedTurn(completion: Completion, turn: GuideTurn & { plan: Plan }): Judged {
   const account = turn.account;
   const offerPlan = account && account !== 'unknown' ? account.plan : turn.plan;
-  const { reply, fields, need } = judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
-  const cost = costUsd(deps.modelName, completion.usage);
-  await Promise.all([
-    deps.journal.record({ ...entry, usage: completion.usage, costUsd: cost, ...fields, ...(completion.fallbackKey ? { fallbackCostUsd: cost } : {}) }),
-    noted(deps, { userId: base.userId, reply, need, notes: turn.notes, at: entry.at }),
-  ]);
-  await spend(deps, cost, entry.at);
+  return judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, answers: turn.answers, account, lastConversion: turn.lastConversion });
+}
+
+/**
+ * Les réponses du carnet à relancer : le modèle pose une question (`format` ou `content`) à laquelle le carnet répond,
+ * et rien de ce qu'il a compris du tour ne contredit le carnet (consigne 7). Haiku 5.5 pose la question quand même, en
+ * marquant souvent la qualification demandée `unknown` et en recopiant l'autre du carnet. Sondes du 2026-11-19, carnet
+ * pianoconvert/solo/pdf sans dernière route, « Je veux refaire comme la dernière fois avec un nouveau lien YouTube » :
+ * question 6 fois sur 6 (besoins rendus `content: unknown, format: pdf` ou `content: solo, format: unknown`) ; relancé
+ * avec les réponses du carnet, route 6 fois sur 6, pour un coût de tour doublé (~0,0015 $). Une demande qui change de
+ * besoin (« cette fois avec tout le groupe ») se lit dans le besoin du modèle (`content: band`) : pas de relance, 3 fois
+ * sur 3. Rend les réponses du tour complétées du carnet, `null` sans relance.
+ */
+export function notedAnswers({ reply, need = {} }: Pick<Judged, 'reply' | 'need'>, notes: NotesDigest | null | undefined, given: Answers = {}): Answers | null {
+  if (!notes || !reply || reply === 'refuse' || reply.kind !== 'ask') return null;
+  const said: Record<string, string | undefined> = { ...need, ...given };
+  const contradicted = (['app', ...REQUIRED_QUALIFICATIONS] as const).some((key) => said[key] !== undefined && notes.need[key] !== undefined && said[key] !== notes.need[key]);
+  if (contradicted) return null;
+  const noted = REQUIRED_QUALIFICATIONS.filter((question) => !given[question] && notes.need[question] !== undefined);
+  if (!noted.some((question) => question === reply.question)) return null;
+  return { ...given, ...Object.fromEntries(noted.map((question) => [question, notes.need[question]])) };
+}
+
+/** Le tour jugé, relancé une fois avec les réponses du carnet s'il le faut ; sans réponse servie au second appel, le premier reste. */
+interface Settled {
+  judged: Judged;
+  completions: Completion[];
+  /** Le code de la question que le carnet tranchait, posée au premier appel. */
+  retried?: string;
+  /** L'échec de la relance : celui du fournisseur, ou `deadline` quand le tour n'a plus le temps d'un essai. */
+  retryError?: Failed;
+}
+
+/**
+ * Le tour entier, compté depuis la demande (`scoreRoute`) : identité, aiguilleur de l'éditeur, seconde identité et guide
+ * tiennent en 55 s, comme une relance d'écriture avec l'identité (`WRITE_DEADLINE_MS`) ; les 5 s sous les 60 s du front
+ * (`hub/front` `CHOPY_TIMEOUT_MS`) couvrent les écritures Mongo du tour.
+ */
+export const TURN_DEADLINE_MS = WRITE_DEADLINE_MS + IDENTITY_TIMEOUT_MS;
+
+/** L'échéance du guide : `DEADLINE_MS` après son début, sans dépasser celle du tour. Ses deux appels la partagent. */
+export const guideDeadline = (turnStart: number, guideStart: number): number => Math.min(guideStart + DEADLINE_MS, turnStart + TURN_DEADLINE_MS);
+
+/** Un échec d'appel : celui du fournisseur, ou `deadline` quand l'appel n'est pas tenté faute de temps. */
+type Failed = Pick<ProviderError, 'detail' | 'requestId'>;
+const DEADLINE: Failed = { detail: 'deadline' };
+
+/** Un appel dans l'échéance du guide, ou `deadline` s'il n'aurait plus `MIN_ATTEMPT_MS` : il n'est pas tenté. */
+async function inTime(deps: ServiceDeps, turn: GuideTurn, deadline: number): Promise<Completion | Failed> {
+  const budgetMs = deadline - deps.clock();
+  return budgetMs < MIN_ATTEMPT_MS ? DEADLINE : completed(deps, turn, budgetMs);
+}
+
+/**
+ * La relance partage l'échéance du guide, comme le rejeu de `alone` (`service.ts`) : sous `MIN_ATTEMPT_MS` restants, la
+ * question part sans relance, pour que le tour tienne dans le délai du client (60 s côté front).
+ */
+async function settled(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, first: Completion, deadline: number): Promise<Settled> {
+  const judged = judgedTurn(first, turn);
+  const answers = notedAnswers(judged, turn.notes, turn.answers);
+  if (!answers) return { judged, completions: [first] };
+  const retried = judged.fields.code;
+  const second = await inTime(deps, { ...turn, answers }, deadline);
+  if (!('usage' in second)) return { judged, completions: [first], retried, retryError: second };
+  const again = judgedTurn(second, { ...turn, answers });
+  const served = again.reply !== null && again.reply !== 'refuse';
+  return { judged: served ? again : judged, completions: [first, second], retried };
+}
+
+/** Ce que le journal garde des appels du tour : l'usage additionné, le coût, la part de la clé de secours, la relance. */
+function costFields(deps: ServiceDeps, { completions, retried, retryError }: Settled) {
+  const usages = completions.map(({ usage }) => usage);
+  const fallback = completions.filter(({ fallbackKey }) => fallbackKey).map(({ usage }) => usage);
+  return {
+    usage: usages.reduce(addedUsage),
+    costUsd: costUsd(deps.modelName, ...usages),
+    ...(fallback.length ? { fallbackCostUsd: costUsd(deps.modelName, ...fallback) } : {}),
+    ...(retried ? { notesRetry: retried } : {}),
+    ...(retryError ? { notesRetryError: retryError.detail, ...(retryError.requestId ? { providerRequestId: retryError.requestId } : {}) } : {}),
+  };
+}
+
+/**
+ * Le guide appelé : sa réponse, `refuse` s'il dit hors sujet, `null` si elle ne part pas, `unavailable` si le fournisseur n'a
+ * pas répondu. Une relance par le carnet reste un seul tour au journal (fil Slack, pouces, statistiques), ses deux appels
+ * additionnés. `turnStart` : l'instant de la demande (`scoreRoute`), pour l'échéance du tour (`TURN_DEADLINE_MS`).
+ */
+const guideEntry = (deps: ServiceDeps, base: Base, start: number) => ({ ...base, capability: 'score.guide' as const, promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', at: deps.now(), latencyMs: Math.round(deps.clock() - start) });
+
+export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base, turnStart: number): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
+  const start = deps.clock();
+  const deadline = guideDeadline(turnStart, start);
+  const first = await inTime(deps, turn, deadline);
+  if (!('usage' in first)) {
+    await deps.journal.record({ ...guideEntry(deps, base, start), usage: null, costUsd: 0, result: 'provider_error', code: first.detail, ...(first.requestId ? { providerRequestId: first.requestId } : {}) });
+    return 'unavailable';
+  }
+  const done = await settled(deps, turn, first, deadline);
+  const entry = guideEntry(deps, base, start);
+  const { reply, fields, need } = done.judged;
+  const costs = costFields(deps, done);
+  await Promise.all([deps.journal.record({ ...entry, ...costs, ...fields }), noted(deps, { userId: base.userId, reply, need, notes: turn.notes, at: entry.at })]);
+  await spend(deps, costs.costUsd, entry.at);
   return reply;
 }
