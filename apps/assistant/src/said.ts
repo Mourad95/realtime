@@ -68,3 +68,10 @@ export function unsaid(completion: Completion): { completion: Completion; said?:
   const said = parts.find((part) => part.said !== undefined)?.said ?? (asked ? undefined : toldOf(completion.calls.find(({ name }) => name === TELL)));
   return { completion: { ...completion, calls: parts.map(({ call }) => call) }, ...(said !== undefined ? { said } : {}) };
 }
+
+/**
+ * La phrase du seul `tell` : celle du tour de la phrase des tranches (`TOLD`, `service.ts`). Ses commandes sont déjà
+ * appliquées : la phrase d'un `refuse` ou d'un `clarify` y dirait un refus après une composition réussie (revue de la
+ * PR 3006, fil 20909).
+ */
+export const tellSaid = (completion: Completion): unknown => toldOf(completion.calls.find(({ name }) => name === TELL));

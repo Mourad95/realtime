@@ -64,6 +64,34 @@ describe('scoreEdit, la phrase des tranches (recette préprod du 2026-11-19 : «
     expect(answered.body).not.toHaveProperty('say');
   });
 
+  it('la phrase d’un refuse ou d’un clarify n’est jamais celle des commandes : seule celle de tell compte (fil 20909)', async () => {
+    const refusal = { name: 'refuse', input: { params: { reason: 'unsupported', [SAID]: 'Je ne peux pas modifier davantage la partition.' } } };
+    const question = { name: 'clarify', input: { params: { missing: 'which_part', [SAID]: 'Quelle partie veux-tu modifier ?' } } };
+    for (const calls of [[refusal], [question]]) {
+      const { all, journal } = deps({ calls });
+      const answered = await scoreEdit(all, told(), 'c');
+      expect(answered.body).toMatchObject({ commands: WRITTEN });
+      expect(answered.body).not.toHaveProperty('say');
+      // Le journal garde ce que le modèle a appelé, que rien n'a rendu (fil 20911).
+      expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'commands', calls: expect.stringContaining(calls[0]!.name) }));
+    }
+    const { all } = deps({ calls: [question, tell(SAY)] });
+    expect((await scoreEdit(all, told(), 'c')).body).toMatchObject({ commands: WRITTEN, say: SAY });
+  });
+
+  it('tell seul : rien d’autre au journal que le tour', async () => {
+    const { all, journal } = deps({ calls: [tell(SAY)] });
+    await scoreEdit(all, told(), 'c');
+    expect(journal.record).toHaveBeenCalledWith(expect.not.objectContaining({ calls: expect.anything() }));
+  });
+
+  it('un catalogue sans réflexion, sans outil tell, refuse ce code avant tout appel payé (fil 20910)', async () => {
+    const { all, complete } = deps();
+    const refused = await scoreEdit(all, told({ catalogVersion: '8b3343ec' }), 'c');
+    expect(refused.status).toBe(400);
+    expect(complete).not.toHaveBeenCalled();
+  });
+
   it('le piano roll refuse ce code, qu’il n’envoie pas', async () => {
     const { all, complete } = deps();
     const refused = await scoreEdit(all, body({ catalogVersion: '27867157', partKinds: [], context: rollGolden[0]!.data, request: 'écris la suite', retry: { commands: [{ command: 'write_notes' }], error: TOLD } }), 'c');
