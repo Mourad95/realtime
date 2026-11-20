@@ -62,7 +62,8 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('also when they say "cancel my account"');
     expect(prompt).toContain('A request about their account, plan, subscription or payment is never out_of_scope.');
     expect(prompt).not.toContain('5-character');
-    expect(prompt).not.toContain('has a print button;');
+    expect(prompt).not.toMatch(/editor has a print button/);
+    expect(prompt).not.toMatch(/(?<!nor )the score view has a print button/);
   });
 
   /**
