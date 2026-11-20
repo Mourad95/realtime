@@ -317,7 +317,7 @@ describe('consignes', () => {
     expect(PLAIN_INSTRUCTIONS.includes(UNDO_RULE)).toBe(false);
   });
 
-  it('shift_time n\'est refusé d\'emblée qu\'avant 5ae9b9e3 : b0d9c181, figé, garde « shifting notes in time »', () => {
+  it('shift_time n\'est refusé d\'emblée qu\'avant 5ae9b9e3 (5ae9b9e3 et 9eb808af l\'acceptent) : b0d9c181, figé, garde « shifting notes in time »', () => {
     const served = (version: string) => instructionsFor(version, surfaceOf(CATALOGS.get(version)!));
     expect(served('5ae9b9e3')).not.toContain('shifting notes in time');
     expect(served('9eb808af')).not.toContain('shifting notes in time');
