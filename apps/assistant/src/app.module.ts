@@ -13,6 +13,7 @@ import { type FeedJournal, withFeed } from './feed';
 import { feedback } from './feedback';
 import { identityClient } from './identity';
 import { AssistantJournal } from './journal';
+import { AssistantNotes } from './notes';
 import { scoreRoute } from './route/route';
 import { applied, readQuota, scoreEdit, undone } from './service';
 import { postToSlack, type SlackMessage } from './slack/slack-webhook';
@@ -120,13 +121,16 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
   const store = new AssistantStore(db);
   const journal = new AssistantJournal(db);
   const conversations = new AssistantConversations(db);
+  const notes = new AssistantNotes(db);
   await store.ensureIndexes();
   await journal.ensureIndexes();
   await conversations.ensureIndexes();
+  await notes.ensureIndexes();
   const deps = {
     identify: identityClient(config.hubApiUrl),
     store,
     journal: feedJournal(config, journal),
+    notes,
     model: createModel(config, new Logger('model')),
     modelName: config.model,
     monthlyBudgetUsd: config.monthlyBudgetUsd,
@@ -134,6 +138,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     logFailure: createFailureLog(new Logger('quota')),
     now: () => new Date(),
     clock: () => performance.now(),
+    guideThinking: config.guideThinking,
   };
   return {
     scoreEdit: (raw, cookie) => scoreEdit(deps, raw, cookie),
@@ -144,7 +149,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     route: (raw, cookie) => scoreRoute(deps, raw, cookie),
     feedback: (raw, cookie) => feedback({ identify: deps.identify, journal, logFailure: deps.logFailure, now: deps.now }, raw, cookie),
     ...conversationHandlers({ identify: deps.identify, conversations, journal, store, logFailure: deps.logFailure, now: deps.now }),
-    erase: (raw, secret) => eraseAccount({ secret: config.eraseSecret, conversations, journal, store, logFailure: createFailureLog(new Logger('purge')) }, raw, secret),
+    erase: (raw, secret) => eraseAccount({ secret: config.eraseSecret, conversations, journal, store, notes, logFailure: createFailureLog(new Logger('purge')) }, raw, secret),
   };
 }
 

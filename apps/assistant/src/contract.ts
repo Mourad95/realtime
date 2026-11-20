@@ -1,3 +1,8 @@
+import type { Link, Page } from './guide/context';
+import type { SlotAnswer, Slots } from './guide/questionnaire';
+import type { GuideReply } from './guide/guide';
+import type { Questions, Quota } from './store';
+
 /**
  * Le contrat de la route, recopié de `hub/front`
  * `src/containers/score-editor/model/commands/types.ts` (spec Chopy §5).
@@ -53,3 +58,47 @@ export type ScoreEditReply =
   | { clarify: ClarifyCode }
   | { refuse: RefuseReason; say: string }
   | { clarify: ClarifyCode; say: string };
+
+/**
+ * Le contrat du guide (`POST /v1/assistant/route`, `route/route.ts`), pour `hub/front` : ce que le front envoie et ce que
+ * le service rend. Les valeurs des listes fermées viennent du code (`guide/context.ts`), jamais du modèle ni d'une URL.
+ */
+export type { Link, Page, PageKind, RouteApp, RouteMode, RouteSource, StepId } from './guide/context';
+export type { Choice, Question, SlotAnswer, Slots } from './guide/questionnaire';
+export type { GuideApp, Offer } from './guide/guide-prompt';
+export type { GuideReply, GuideRoute } from './guide/guide';
+export type { Questions } from './store';
+
+/** Le corps du guide. `surface: 'hub'` : hors de l'éditeur, toutes les formes servies, aiguilleur sauté. */
+export interface GuideRequest {
+  surface: 'hub' | 'editor' | 'score' | 'roll';
+  request: string;
+  /** `true` sait la réponse simple, `2` sait aussi `cancel` et `human`, `3` conduit aussi le questionnaire (`ask`, `route`). */
+  guide?: true | 2 | 3;
+  app?: string;
+  lang?: string;
+  /** Une valeur inconnue devient absente côté service. */
+  page?: Page;
+  /** Titre et auteur d'un lien collé : texte non fiable, borné à 120 caractères. */
+  link?: Link;
+  /** La mémoire commune de la conversation ; la réponse du guide s'y ajoute comme `{ question, say }`. */
+  history?: unknown[];
+  /** La puce cliquée du questionnaire (guide 3) : le code seul répond, sans modèle ni question décomptée. */
+  answer?: SlotAnswer;
+  /** Les réponses déjà données au questionnaire, celles du dernier `ask` ou `route` reçu (`slots`). */
+  answers?: Slots;
+}
+
+/**
+ * Les refus typés du guide : `quota_exceeded` (forfait d'édition, seulement pour l'Édition et l'Analyse) et
+ * `questions_exceeded` (compteur mensuel des questions, distinct), tous deux en `402`.
+ */
+export type GuideRefusal = { error: 'questions_exceeded'; questions: Questions } | { error: 'quota_exceeded'; quota: Quota };
+
+/** La réponse `200` du guide : la forme choisie, le forfait d'édition et les questions restantes. */
+export interface GuideResponse {
+  turnId: string;
+  guide: GuideReply;
+  quota: Quota;
+  questions: Questions;
+}

@@ -91,6 +91,8 @@ export interface TextMode {
   effort: 'low' | 'medium' | 'high';
   maxTokens: number;
   schema: Readonly<Record<string, unknown>>;
+  /** Un point de cache sur les consignes : seulement pour des consignes constantes d'un appel à l'autre (le guide). */
+  cacheInstructions?: boolean;
 }
 
 /** Un résultat d'outil en erreur (doc « Handle tool calls ») : le modèle corrige son appel au tour suivant. */
@@ -201,7 +203,7 @@ function textBody(model: string, request: ModelRequest, mode: TextMode) {
     max_tokens: mode.maxTokens,
     thinking: mode.thinking,
     output_config: { effort: mode.effort, format: { type: 'json_schema', schema: mode.schema } },
-    system: [{ type: 'text', text: request.instructions }],
+    system: [{ type: 'text', text: request.instructions, ...(mode.cacheInstructions ? { cache_control: { type: 'ephemeral' } } : {}) }],
     messages: [{ role: 'user', content: [...cached, { type: 'text', text: request.turn }] }],
   };
 }
@@ -368,6 +370,9 @@ const promptOf = (usage: Usage) => usage.input + usage.cacheRead + usage.cacheWr
 
 const priced = (usage: Usage, price: Usage) =>
   (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1_000_000;
+
+/** L'usage de deux appels d'un même tour, additionné pour le journal. */
+export const addedUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
 
 /** Le coût de requêtes au fournisseur, chacune au palier de son propre prompt : jamais celui de leur somme. */
 export function costUsd(model: string, ...requests: readonly Usage[]): number {

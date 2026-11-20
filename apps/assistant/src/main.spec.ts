@@ -220,11 +220,11 @@ describe('application', () => {
   });
 
   it('POST internal/erase relaie le corps et l’en-tête x-internal-secret, et rend le statut du service', async () => {
-    erase.mockResolvedValueOnce({ status: 200, body: { removed: { conversations: 2, journal: 5, quota: 3 } } });
+    erase.mockResolvedValueOnce({ status: 200, body: { removed: { conversations: 2, journal: 5, quota: 3, notes: 1 } } });
     const app = await buildApp(TestModule);
     const res = await app.inject({ method: 'POST', url: '/api/assistant/internal/erase', headers: { 'x-internal-secret': 'clef' }, payload: { userId: 'u1' } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ removed: { conversations: 2, journal: 5, quota: 3 } });
+    expect(res.json()).toEqual({ removed: { conversations: 2, journal: 5, quota: 3, notes: 1 } });
     expect(erase).toHaveBeenCalledWith({ userId: 'u1' }, 'clef');
     erase.mockResolvedValueOnce({ status: 401, body: { error: 'unauthenticated' } });
     const refused = await app.inject({ method: 'POST', url: '/api/assistant/internal/erase', payload: { userId: 'u1' } });

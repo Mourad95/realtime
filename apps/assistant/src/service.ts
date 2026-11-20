@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { costUsd, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, remainingMs, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
+import { addedUsage, costUsd, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, remainingMs, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
 import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface, type Tool } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
@@ -336,8 +336,6 @@ interface Completed {
 
 const outOfScope = (reply: ReturnType<typeof judge>['reply']) => 'refuse' in reply && reply.refuse === 'out_of_scope';
 
-const added = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite, output: a.output + b.output });
-
 /** L'usage des tours, et celui des seuls tours servis par la clé de secours, absent si aucun ne l'a été. */
 const requestsOf = (...turns: Completion[]): Pick<Completed, 'requests' | 'fallbackRequests'> => {
   const fallback = turns.filter(({ fallbackKey }) => fallbackKey).map(({ usage }) => usage);
@@ -358,7 +356,7 @@ async function alone(deps: ServiceDeps, request: ModelRequest, first: Completion
   if (budgetMs < MIN_ATTEMPT_MS) return { result: first, firstOutOfScope, ...once };
   try {
     const second = await deps.model.complete({ ...request, followUp: { content: first.content!, results }, budgetMs });
-    return { result: { ...second, usage: added(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope, ...requestsOf(first, second) };
+    return { result: { ...second, usage: addedUsage(first.usage, second.usage) }, notAlone: first.calls, firstOutOfScope, ...requestsOf(first, second) };
   } catch (error) {
     if (error instanceof ProviderError) return { result: first, notAlone: first.calls, notAloneError: error, firstOutOfScope, ...once };
     throw error;
@@ -429,7 +427,7 @@ function withExtra(extra: Completion[], answered: Alone): Alone {
   if (extra.length === 0) return answered;
   const turns = requestsOf(...extra);
   const fallback = [...(turns.fallbackRequests ?? []), ...(answered.fallbackRequests ?? [])];
-  const usage = turns.requests.reduce(added, answered.result.usage);
+  const usage = turns.requests.reduce(addedUsage, answered.result.usage);
   return { ...answered, result: { ...answered.result, usage }, requests: [...turns.requests, ...answered.requests], ...(fallback.length ? { fallbackRequests: fallback } : {}) };
 }
 

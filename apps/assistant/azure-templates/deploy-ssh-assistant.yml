@@ -19,6 +19,8 @@
 # Facultative : ASSISTANT_ERASE_SECRET, en secret (32 caractères au moins,
 # `openssl rand -hex 32`), partagé avec le groupe `ltm-hub-api-{preprod,prod}` :
 # il ouvre la purge d'un compte supprimé (`src/erase.ts`). Absente, la route rend 503.
+# Facultative : ASSISTANT_GUIDE_THINKING, en clair, `off` (défaut) ou `low` : réflexion
+# adaptative, effort bas, du guide Chopy (`src/guide/guide.ts`). Absente, `off`.
 # =============================================================================
 parameters:
   - name: sshEndpoint
@@ -76,7 +78,7 @@ steps:
       quoted=()
       # Un `?` final marque une variable facultative : absente, elle n'est pas écrite
       # (la macro `$(NOM)` laissée par Azure ne passe pas pour une valeur).
-      for entry in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG 'ANTHROPIC_API_KEY_2?' 'SLACK_WEBHOOK_URL_CHOPY_MESSAGES?' 'ASSISTANT_ERASE_SECRET?'; do
+      for entry in MONGO_URI ASSISTANT_DB HUB_API_URL ANTHROPIC_API_KEY ASSISTANT_MONTHLY_BUDGET_USD SLACK_WEBHOOK_URL_ERROR ENV_TAG 'ANTHROPIC_API_KEY_2?' 'SLACK_WEBHOOK_URL_CHOPY_MESSAGES?' 'ASSISTANT_ERASE_SECRET?' 'ASSISTANT_GUIDE_THINKING?'; do
         name="${entry%\?}"
         value="${!name-}"
         if [ -z "$value" ] || [[ "$value" == '$('* ]]; then
@@ -107,6 +109,7 @@ steps:
       SLACK_WEBHOOK_URL_CHOPY_MESSAGES: $(SLACK_WEBHOOK_URL_CHOPY_MESSAGES)
       ENV_TAG: $(ENV_TAG)
       ASSISTANT_ERASE_SECRET: $(ASSISTANT_ERASE_SECRET)
+      ASSISTANT_GUIDE_THINKING: $(ASSISTANT_GUIDE_THINKING)
     displayName: "Préparer .env, compose et script"
 
   # Le dépôt crée le dossier avec le umask de l'hôte (755) : on le crée fermé
