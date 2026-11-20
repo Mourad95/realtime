@@ -67,6 +67,13 @@ describe('catalogue', () => {
     expect(names('b0d9c181')).not.toContain('shift_time');
   });
 
+  it('9eb808af : shift_time vise aussi la sélection et des mesures (S, M), 5ae9b9e3, figé à sa livraison, seulement P et A', () => {
+    type Shift = { properties: { target: { properties: { scope: { enum: string[] } } } } };
+    const scopes = (version: string) => (CATALOGS.get(version)!.commands.find(({ name }) => name === 'shift_time')!.input_schema as unknown as Shift).properties.target.properties.scope.enum;
+    expect(scopes('9eb808af')).toEqual(['selection', 'measures', 'part', 'all']);
+    expect(scopes('5ae9b9e3')).toEqual(['part', 'all']);
+  });
+
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
     expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);
