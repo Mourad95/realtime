@@ -490,8 +490,18 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answe
  */
 export const TOLD_REMINDER = 'Write the sentence of tell in the language <request> is written in, never the language of the score, its title or its lyrics.';
 
+/**
+ * Ajouté au rappel quand les commandes appliquées ne font que de la place (partie, portée, mesures) : sans lui, Haiku
+ * disait les notes demandées comme écrites. Recette préprod du 2026-11-20, requestId 82fe21b4 : « deuxième piano en
+ * accords sur 1 à 8 », `add_part` seul gardé après un refus, phrase « les accords en blanches sont écrits sur les
+ * mesures 1 à 8 » sur une partie vide.
+ */
+export const TOLD_EMPTY = 'These commands write no note: what they add is still empty. Say only what was added, and never that notes, chords or music were written.';
+const ROOM_ONLY = new Set(['add_part', 'add_measures', 'change_part_type']);
+const emptyOf = (commands: readonly AssistantCommand[]) => commands.length > 0 && commands.every(({ command }) => ROOM_ONLY.has(command));
+
 const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
-  surface === 'score' && retry?.error === TOLD ? [block('reminder', TOLD_REMINDER)] : [];
+  surface === 'score' && retry?.error === TOLD ? [block('reminder', emptyOf(retry.commands) ? `${TOLD_REMINDER}\n${TOLD_EMPTY}` : TOLD_REMINDER)] : [];
 
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
   const { lines, answered } = historyLines(history);
