@@ -6,8 +6,8 @@ import { guideInstructions } from './guide-prompt';
 /** Racine de hub/realtime, et préfixe de ses chemins dans les `// source:` (chemins depuis `ltm/`). */
 const REPO_ROOT = join(__dirname, '../../../..');
 const REALTIME = 'hub/realtime/';
-/** Un chemin de ce dépôt cité en `// source:`, et ses lignes (`:12`, `:12-30`, `:12,40-41`). */
-const CITED_REALTIME = /hub\/realtime\/([\w./-]+\.[a-z]+)(?::(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*))?/g;
+/** Un chemin de ce dépôt cité en `// source:` (fichier avec ou sans extension, dossier ; sans point ni `/` final), et ses lignes (`:12`, `:12-30`, `:12,40-41`). */
+const CITED_REALTIME = /hub\/realtime\/([\w./-]*[\w-])(?::(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*))?/g;
 
 /** Les allégations relevées fausses en recette (2026-11-19), et ce que le code établit à leur place. */
 describe('faits du guide relevés dans le code', () => {
@@ -95,7 +95,7 @@ describe('faits du guide relevés dans le code', () => {
         for (const [, rel, ranges] of line.matchAll(CITED_REALTIME)) {
           const file = join(REPO_ROOT, rel);
           expect(existsSync(file), `source introuvable pour « ${label} » : ${REALTIME}${rel}`).toBe(true);
-          if (!ranges || !existsSync(file)) continue;
+          if (!ranges) continue;
           const count = readFileSync(file, 'utf8').replace(/\n$/, '').split('\n').length;
           for (const range of ranges.split(',')) {
             const [from, to = from] = range.split('-').map(Number);
