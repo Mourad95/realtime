@@ -12,6 +12,7 @@ import vee46c82a from './catalogs/ee46c82a.json';
 import v73dd9d34 from './catalogs/73dd9d34.json';
 import vb0d9c181 from './catalogs/b0d9c181.json';
 import v5ae9b9e3 from './catalogs/5ae9b9e3.json';
+import v9eb808af from './catalogs/9eb808af.json';
 import type { JsonSchema } from './schema';
 
 /**
@@ -77,7 +78,7 @@ export interface Catalog {
  * Les versions mesurées au banc avec la variante D (2026-11-07, 406 phrases × 3 : même justesse que le texte
  * canonique, 12 % moins chère par réussite). Une version plus ancienne garde le catalogue de son banc.
  */
-export const VARIANT_D: ReadonlySet<string> = new Set(['8b3343ec', '31ef51d7', '73dd9d34', 'b0d9c181', '5ae9b9e3']);
+export const VARIANT_D: ReadonlySet<string> = new Set(['8b3343ec', '31ef51d7', '73dd9d34', 'b0d9c181', '5ae9b9e3', '9eb808af']);
 
 const asSchema = (schema: Record<string, unknown>) => schema as JsonSchema;
 
@@ -101,7 +102,7 @@ function modelSchema(schema: Record<string, unknown>): JsonSchema {
 }
 
 export const CATALOGS: ReadonlyMap<string, CatalogExport> = new Map(
-  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec, v27867157, v31ef51d7, vee46c82a, v73dd9d34, vb0d9c181, v5ae9b9e3].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
+  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec, v27867157, v31ef51d7, vee46c82a, v73dd9d34, vb0d9c181, v5ae9b9e3, v9eb808af].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
 );
 
 /** Le haché du front (`catalog.ts`, `CATALOG_VERSION`) : FNV-1a 32 bits du catalogue canonique. */
