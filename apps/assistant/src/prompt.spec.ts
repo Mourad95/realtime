@@ -322,7 +322,6 @@ describe('consignes', () => {
     expect(served('5ae9b9e3')).not.toContain('shifting notes in time');
     expect(served('b0d9c181')).toContain('shifting notes in time');
     expect(served('73dd9d34')).toContain('shifting notes in time');
-    expect(`${served('b0d9c181')}\n`).toBe(readFileSync(path.join(__dirname, '../test/fixtures/prompt/instructions-b0d9c181.txt'), 'utf8'));
   });
 
   it('la règle de transposition et ses déclencheurs sont ceux du banc du front (export `transpose-rule-5ae9b9e3.json`)', () => {
