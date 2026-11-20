@@ -1,7 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { guideInstructions } from './guide-prompt';
+
+/** Racine de hub/realtime, et préfixe de ses chemins dans les `// source:` (chemins depuis `ltm/`). */
+const REPO_ROOT = join(__dirname, '../../../..');
+const REALTIME = 'hub/realtime/';
 
 /** Les allégations relevées fausses en recette (2026-11-19), et ce que le code établit à leur place. */
 describe('faits du guide relevés dans le code', () => {
@@ -73,7 +77,7 @@ describe('faits du guide relevés dans le code', () => {
 
     let facts = 0;
     for (let i = start + 1; i < end; i++) {
-      if (!/^\s*['`]- /.test(lines[i])) continue;
+      if (!/^\s*['"`]- /.test(lines[i])) continue;
       facts++;
       const block: string[] = [];
       for (let j = i - 1; j > start && /^\s*\/\//.test(lines[j]); j--) block.push(lines[j].trim());
@@ -82,6 +86,14 @@ describe('faits du guide relevés dans le code', () => {
       const source = block.filter((line) => /^\/\/ source: \S/.test(line));
       expect(aide.length + source.length, `aucune source pour « ${label} »`).toBeGreaterThan(0);
       expect(block.filter((line) => line.startsWith('// source: À RELEVER')), `source à relever pour « ${label} »`).toEqual([]);
+      // Les chemins de ce dépôt se vérifient ici ; ceux des autres dépôts, par `aide-a-relire.py --introuvables` de ltm-workspace.
+      for (const line of source) {
+        for (const cited of line.slice('// source: '.length).split(/,\s*(?=hub\/)/)) {
+          const path = cited.trim().replace(/:[\d,-]+$/, '');
+          if (!path.startsWith(REALTIME)) continue;
+          expect(existsSync(join(REPO_ROOT, path.slice(REALTIME.length))), `source introuvable pour « ${label} » : ${path}`).toBe(true);
+        }
+      }
       for (const line of aide) {
         for (const slug of line.slice('// aide: '.length).split(',').map((part) => part.trim())) {
           expect(slug, `slug d'aide invalide pour « ${label} »`).toMatch(/^[a-z0-9-]+$/);
