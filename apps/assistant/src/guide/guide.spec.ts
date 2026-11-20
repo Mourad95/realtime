@@ -134,7 +134,7 @@ describe('tour du guide', () => {
     expect(text).toContain('status: on_hold');
     expect(text).toContain('pause_eligible: no');
     expect(guideInstructions()).toMatch(/on_hold[^']*never suggest subscribing/);
-    // Un impayé ne coupe que les crédits de cet abonnement : le bloc crédits dit ce qui reste, la consigne ne le contredit pas.
+    // Un impayé coupe l'accès et les crédits de cet abonnement seulement : le bloc crédits dit ce qui reste, la consigne ne le contredit pas.
     expect(guideInstructions()).toContain('the subscription concerned gives no access and no credit until the payment goes through, and it ends if the payment keeps failing; other subscriptions keep theirs');
     // L'impayé n'ouvre plus rien (`isGranting` l'exclut côté API) : la consigne ne dit plus que le plan reste acquis.
     expect(guideInstructions()).not.toContain('keeps their plan');
