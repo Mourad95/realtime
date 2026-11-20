@@ -1,5 +1,5 @@
 {
-  "version": "2f1b7692",
+  "version": "5ae9b9e3",
   "header": [
     "commands: name(params); ? = optional; int a..b = bounds included; a|b = one of",
     "target: S=selection (when absent), M=measures {fromMeasure, toMeasure?, fromNote?, toNote?}, P=part {part}, A=all; staff? narrows to one staff",
@@ -1304,7 +1304,7 @@
     },
     {
       "name": "shift_time",
-      "line": "shift_time(target:P|A; direction:earlier|later; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool; count?:int 1..64) — décale dans le temps, durée et hauteur gardées ; earlier : avancer, plus tôt ; later : retarder, reculer, plus tard ; un seul appel, count pour plusieurs figures ; croche 8th, double croche 16th ; P : toute la partie (staff? : une portée), A : toute la partition, parties masquées comprises ; indications comprises, mesures ajoutées à la fin si besoin ; tout ou rien",
+      "line": "shift_time(target:P|A; direction:earlier|later; figure:32nd|16th|8th|quarter|half|whole; dotted?:bool; count?:int 1..64) — décale dans le temps, durée et hauteur gardées ; earlier : avancer, plus tôt ; later : retarder, reculer, plus tard ; un seul appel, count pour plusieurs figures ; croche 8th, double croche 16th ; deux positions nommées (sur le « et » au lieu du temps, temps 7 au lieu de 8) : l'écart entre elles, sans clarify ; P : toute la partie (staff? : une portée), A : toute la partition, parties masquées comprises ; indications comprises, mesures ajoutées à la fin si besoin ; tout ou rien",
       "appliesTo": null,
       "input_schema": {
         "type": "object",

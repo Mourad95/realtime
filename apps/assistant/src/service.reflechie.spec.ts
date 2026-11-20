@@ -6,7 +6,7 @@ import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
 
 /** L'Édition réfléchie et rédigée (spec 2026-11-15-chopy-edition-reflechie §2.2, §2.3), sur le dernier catalogue. */
-const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '2f1b7692', ...over });
+const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '5ae9b9e3', ...over });
 const asked = (message: unknown) => ({ name: 'clarify', input: { params: { missing: 'which_notes', [SAID]: message } } });
 const told = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
 const refused = (message: unknown) => ({ name: 'refuse', input: { params: { reason: 'unsupported', [SAID]: message } } });

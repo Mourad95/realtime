@@ -61,9 +61,9 @@ describe('catalogue', () => {
     expect(count('b0d9c181')).toEqual({ type: 'integer', minimum: 1 });
   });
 
-  it('2f1b7692 : shift_time décale dans le temps, et b0d9c181, figé à sa livraison, ne l\'a pas', () => {
+  it('5ae9b9e3 : shift_time décale dans le temps, et b0d9c181, figé à sa livraison, ne l\'a pas', () => {
     const names = (version: string) => CATALOGS.get(version)!.commands.map(({ name }) => name);
-    expect(names('2f1b7692')).toContain('shift_time');
+    expect(names('5ae9b9e3')).toContain('shift_time');
     expect(names('b0d9c181')).not.toContain('shift_time');
   });
 
