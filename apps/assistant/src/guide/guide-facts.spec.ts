@@ -1,5 +1,13 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { guideInstructions } from './guide-prompt';
+
+/** Racine de hub/realtime, et préfixe de ses chemins dans les `// source:` (chemins depuis `ltm/`). */
+const REPO_ROOT = join(__dirname, '../../../..');
+const REALTIME = 'hub/realtime/';
+/** Un chemin de ce dépôt cité en `// source:` (fichier avec ou sans extension, dossier ; sans point ni `/` final), et ses lignes (`:12`, `:12-30`, `:12,40-41`). */
+const CITED_REALTIME = /hub\/realtime\/([\w./-]*[\w-])(?::(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*))?/g;
 
 /** Les allégations relevées fausses en recette (2026-11-19), et ce que le code établit à leur place. */
 describe('faits du guide relevés dans le code', () => {
@@ -55,5 +63,52 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('A request about their account, plan, subscription or payment is never out_of_scope.');
     expect(prompt).not.toContain('5-character');
     expect(prompt).not.toContain('To print, download the PDF');
+  });
+
+  /**
+   * Chaque fait de `FACTS` cite ses sources en commentaire machine (`// aide: slugs`, `// source: chemins ltm/`), lues par le
+   * contrôle miroir centre d'aide ↔ guide de ltm-workspace. Les commentaires restent hors des chaînes : le prompt et
+   * `GUIDE_PROMPT_VERSION` n'en dépendent pas.
+   */
+  it('chaque fait du guide cite ses sources dans le bloc de commentaires qui le précède', () => {
+    const lines = readFileSync(join(__dirname, 'guide-prompt.ts'), 'utf8').split('\n');
+    const start = lines.findIndex((line) => line.startsWith('const FACTS = ['));
+    const end = lines.findIndex((line, i) => i > start && line.startsWith('].join'));
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+
+    let facts = 0;
+    for (let i = start + 1; i < end; i++) {
+      if (!/^\s*['"`]- /.test(lines[i])) continue;
+      facts++;
+      const block: string[] = [];
+      for (let j = i - 1; j > start && /^\s*\/\//.test(lines[j]); j--) block.push(lines[j].trim());
+      const label = lines[i].trim().slice(0, 50);
+      const aide = block.filter((line) => /^\/\/ aide: \S/.test(line));
+      const source = block.filter((line) => /^\/\/ source: \S/.test(line));
+      expect(aide.length + source.length, `aucune source pour « ${label} »`).toBeGreaterThan(0);
+      expect(block.filter((line) => line.startsWith('// source: À RELEVER')), `source à relever pour « ${label} »`).toEqual([]);
+      // Les chemins de ce dépôt, et leurs lignes, se vérifient ici ; ceux des autres dépôts, par
+      // `aide-a-relire.py --introuvables` de ltm-workspace. Chaque chemin est repéré où qu'il soit dans
+      // le commentaire : une source d'un autre dépôt ou une note entre parenthèses ne s'y colle pas.
+      for (const line of source) {
+        for (const [, rel, ranges] of line.matchAll(CITED_REALTIME)) {
+          const file = join(REPO_ROOT, rel);
+          expect(existsSync(file), `source introuvable pour « ${label} » : ${REALTIME}${rel}`).toBe(true);
+          if (!ranges) continue;
+          const count = readFileSync(file, 'utf8').replace(/\n$/, '').split('\n').length;
+          for (const range of ranges.split(',')) {
+            const [from, to = from] = range.split('-').map(Number);
+            expect(from >= 1 && from <= to && to <= count, `lignes ${range} hors de ${REALTIME}${rel} (${count} lignes) pour « ${label} »`).toBe(true);
+          }
+        }
+      }
+      for (const line of aide) {
+        for (const slug of line.slice('// aide: '.length).split(',').map((part) => part.trim())) {
+          expect(slug, `slug d'aide invalide pour « ${label} »`).toMatch(/^[a-z0-9-]+$/);
+        }
+      }
+    }
+    expect(facts).toBeGreaterThan(0);
   });
 });
