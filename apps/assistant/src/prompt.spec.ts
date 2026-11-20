@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, TOLD, TOLD_REMINDER, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -64,6 +64,14 @@ describe('composeTurn', () => {
       const roll = composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', retry: { commands: [read({ fromMeasure: 1, toMeasure: 4 })], error: SLICED } });
       expect(roll).not.toContain('this call writes');
     });
+  });
+
+  it('la phrase réfléchie finale finit par le rappel de langue, après <request> ; une autre relance et le roll, non', () => {
+    const turn = composeTurn({ context: 'c', history: [], request: 'add a cello part', retry: { commands: [tempo], error: TOLD } });
+    expect(turn.endsWith(`<request>\nadd a cello part\n</request>\n<reminder>\n${TOLD_REMINDER}\n</reminder>`)).toBe(true);
+    expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands: [tempo], error: 'notes_added_for_these_bars_only_write_them' } })).not.toContain('<reminder>');
+    expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', retry: { commands: [tempo], error: TOLD } })).not.toContain('<reminder>');
+    expect(composeTurn({ context: 'c', history: [], request: 'y' })).not.toContain('<reminder>');
   });
 
   it('une relance « notes lues » ou « place faite » porte sa consigne dans <retry>, hors des consignes fixes', () => {
