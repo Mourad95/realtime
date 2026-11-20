@@ -30,6 +30,14 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('it gives no conversion credit');
   });
 
+  it('les crédits offerts ne viennent pas d’un abonnement impayé, et un impayé n’est pas actif (recette du 2026-11-20)', () => {
+    expect(prompt).toContain('offered and bought credits, plus the monthly credits of a subscription that gives access');
+    expect(prompt).toContain('A paused or on_hold subscription adds none: never say credits come from it');
+    expect(prompt).toContain('this subscription gives no access and no monthly credit until the payment goes through (never that it is active or still covers anything)');
+    expect(prompt).toContain('other credits may still be spendable and <credits> decides (here above 0: they can convert with them now in this app; otherwise wallet above 0: some credits can still be spent on at least one app, never promise which one); never call the subscription or the credits suspended');
+    expect(prompt).toContain('When <account> status is on_hold and its plan covers this app (galaxy, universe, or solo with solo_app equal to <app>), the failed payment is the cause whatever the refusal: say so, never that the plan does not cover the app nor to buy a refill');
+  });
+
   it('aucun bouton ni réglage hors des faits, et le remboursement passe par un humain', () => {
     expect(prompt).toContain('Never describe a button, link, menu, setting or limit that the facts do not name');
     expect(prompt).toContain('Refunds, withdrawal, Pass Culture');
