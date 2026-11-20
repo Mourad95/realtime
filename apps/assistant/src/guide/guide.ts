@@ -294,9 +294,16 @@ function repeats(said: Said | undefined, answers: Slots | undefined): boolean {
   const current = answers && routeOf(answers);
   if (!current) return false;
   const merged = mergeSlots(answers, said);
-  const kept = QUESTIONS.every((question) => answers[question] === undefined || merged[question] === answers[question]);
-  const next = kept ? routeOf(merged) : undefined;
+  if (!QUESTIONS.every((question) => merged[question] === answers[question] || !reads(answers, question))) return false;
+  const next = routeOf(merged);
   return next !== undefined && sameRoute(next, current);
+}
+
+/** La route des réponses lit cette question : sans sa réponse, le questionnaire la reposerait. */
+function reads(answers: Slots, question: Question): boolean {
+  const rest: Slots = { ...answers };
+  delete rest[question];
+  return routeOf(rest) === undefined;
 }
 
 const sameRoute = (a: QuestionnaireRoute, b: QuestionnaireRoute): boolean => a.app === b.app && a.source === b.source && a.mode === b.mode;
@@ -307,9 +314,9 @@ export const ROUTE_REPEATED = 'route_repeated';
 /** Le questionnaire servi : la question suivante ou la route, une route redonnée refusée ; `undefined` laisse la forme dite. */
 function questionnaireOf(kind: Output['kind'], said: Said | undefined, context: JudgeContext): Judged | undefined {
   const { answers } = context;
-  const repeated = repeats(said, answers);
-  if (kind === 'guide' && repeated) return invalid(ROUTE_REPEATED);
-  const leads = kind === 'guide' || contests(said, answers) || (describes(said, context.account) && !repeated);
+  // `repeats` ne se calcule que là où il décide, une seule fois : `guide` court-circuite la seconde lecture.
+  if (kind === 'guide' && repeats(said, answers)) return invalid(ROUTE_REPEATED);
+  const leads = kind === 'guide' || contests(said, answers) || (describes(said, context.account) && !repeats(said, answers));
   return kind !== 'cancel' && kind !== 'human' && leads ? judgedReply(stepReply(mergeSlots(answers, said))) : undefined;
 }
 

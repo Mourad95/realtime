@@ -5,7 +5,9 @@ import { QUESTIONS_LEFT, usage, USER } from './service-deps';
 /** Les réponses du guide que rejouent les tests de la route. */
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const GUIDED = { say: 'Le PDF est toujours gratuit : ouvrez le menu Télécharger de la partition.', offer: 'galaxy', app: 'guitarconvert' };
-export const guideReply = (value: Record<string, unknown>): Completion => ({ calls: [], usage, text: JSON.stringify({ reply: value }) });
+/** La langue de la demande se nomme en tête de la sortie, hors de la forme, comme le modèle la rend. */
+export const guideReply = (value: Record<string, unknown>, language?: string): Completion =>
+  ({ calls: [], usage, text: JSON.stringify({ ...(language === undefined ? {} : { language }), reply: value }) });
 /** La forme `guide` du questionnaire, avec ce que la demande dit des questions. */
 export const questionnaireReply = (said: Record<string, string> = {}): Completion =>
   ({ calls: [], usage, text: JSON.stringify({ said: { target: 'unknown', source: 'unknown', content: 'unknown', mode: 'unknown', ...said }, reply: { kind: 'guide' } }) });

@@ -67,12 +67,24 @@ describe('après la route : la conversation continue', () => {
     expect(judgeGuide(guiding({ source: 'file' }), score).fields.code).toBe('route_repeated');
   });
 
+  it('une réponse gardée que la route ne lit plus, remplacée, ne la redonne pas non plus', () => {
+    const score: JudgeContext = { ...routed, answers: { target: 'scoreconvert', source: 'youtube' } };
+    expect(judgeGuide(guiding({ source: 'file' }), score).fields.code).toBe('route_repeated');
+    const band: JudgeContext = { ...routed, answers: { target: 'bandconvert', source: 'youtube', content: 'mixed' } };
+    expect(judgeGuide(guiding({ content: 'alone' }), band).fields.code).toBe('route_repeated');
+  });
+
   it('une réponse remplacée reste guidée même à route égale : les réponses suivent ce que dit l’utilisateur', () => {
     expect(judgeGuide(guiding({ source: 'tiktok' }), routed).reply).toMatchObject({ kind: 'route', slots: { source: 'tiktok' } });
     const arranged: JudgeContext = { ...routed, answers: { ...ROUTED, mode: 'arrangement' } };
     const absent = judgeGuide(guiding({ content: 'absent' }), arranged).reply;
     expect(absent).toMatchObject({ kind: 'route', slots: { content: 'absent' } });
     expect(absent).not.toHaveProperty('slots.mode');
+  });
+
+  it('une réponse simple qui remplace une réponse à route égale passe au questionnaire', () => {
+    const tiktok: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, ...ROUTED, source: 'tiktok' }, reply: { kind: 'say', say: SAY, offer: 'none', app: 'none' } }) };
+    expect(judgeGuide(tiktok, routed).reply).toMatchObject({ kind: 'route', slots: { source: 'tiktok' } });
   });
 
   it('une réponse simple reste une réponse simple quand la demande ne dit rien de neuf', () => {
