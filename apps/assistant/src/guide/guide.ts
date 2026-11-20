@@ -277,15 +277,23 @@ function describes(said: Said | undefined, account: JudgeContext['account']): bo
   return !(account && account !== 'unknown' && account.plan === 'solo' && account.soloApp !== said?.target);
 }
 
-/** La demande dit une réponse neuve : une valeur dite qui n'est pas déjà celle des réponses données. */
-const adds = (said: Said | undefined, answers: Slots | undefined): boolean => QUESTIONS.some((question) => told(said?.[question]) && said?.[question] !== answers?.[question]);
+/** La route des réponses, ou `undefined` quand une question reste à poser. */
+const routeOf = (slots: Slots): QuestionnaireRoute | undefined => {
+  const step = nextStep(slots);
+  return step.kind === 'route' ? step.route : undefined;
+};
 
 /**
- * Le questionnaire est déjà au bout (la route est rendue) et la demande n'y change rien : la redonner bouclerait, la carte
- * revenant à chaque question posée après elle (recette préprod du 2026-11-19, « comment faire le reste ? j'ai payé »).
+ * Le questionnaire est déjà au bout (la route est rendue) et la demande mène à la même route : la redonner bouclerait, la
+ * carte revenant à chaque question posée après elle (recette préprod du 2026-11-19, « comment faire le reste ? j'ai payé »).
+ * La route se compare, pas les valeurs dites : une valeur pour une question que la route ne pose pas (le mode qu'impose le
+ * contenu, le contenu sur BandConvert, la source sur ScoreConvert) n'y change rien.
  */
-const repeats = (said: Said | undefined, answers: Slots | undefined): boolean =>
-  answers !== undefined && !contests(said, answers) && !adds(said, answers) && nextStep(answers).kind === 'route';
+function repeats(said: Said | undefined, answers: Slots | undefined): boolean {
+  const current = answers && !contests(said, answers) ? routeOf(answers) : undefined;
+  const next = current && routeOf(mergeSlots(answers, said));
+  return next !== undefined && next.app === current?.app && next.source === current.source && next.mode === current.mode;
+}
 
 /** Le code du journal d'une route redonnée telle quelle : `guide` redemande alors une réponse simple. */
 export const ROUTE_REPEATED = 'route_repeated';

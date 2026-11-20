@@ -60,6 +60,13 @@ describe('après la route : la conversation continue', () => {
     expect(judgeGuide(guiding(), routed).fields.code).toBe('route_repeated');
   });
 
+  it('une valeur dite pour une question que la route ne pose pas ne la redonne pas non plus', () => {
+    const band: JudgeContext = { ...routed, answers: { target: 'bandconvert', source: 'youtube' } };
+    expect(judgeGuide(guiding({ target: 'bandconvert', content: 'mixed' }), band).fields.code).toBe('route_repeated');
+    const score: JudgeContext = { ...routed, answers: { target: 'scoreconvert' } };
+    expect(judgeGuide(guiding({ source: 'file' }), score).fields.code).toBe('route_repeated');
+  });
+
   it('une réponse simple reste une réponse simple quand la demande ne dit rien de neuf', () => {
     const repeat: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, ...ROUTED }, reply: { kind: 'say', say: SAY, offer: 'none', app: 'none' } }) };
     expect(judgeGuide(repeat, routed).reply).toMatchObject({ kind: 'say', say: SAY });
