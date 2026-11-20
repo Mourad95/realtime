@@ -7,7 +7,7 @@ import { guide, judgeGuide, noteOf, TURN_DEADLINE_MS, type GuideReply, type Judg
 /** Le carnet du guide (spec front 2026-11-18-chopy-guide-hub §5.6, D9) : lu en tête de tour, écrit après jugement. */
 
 const output = (reply: Record<string, unknown>, need?: Record<string, unknown>): Completion => ({ calls: [], usage, text: JSON.stringify({ reply, ...(need ? { need } : {}) }) });
-const SAY = { kind: 'say', language: 'French', say: 'Le PDF est dans le menu Télécharger de la partition.', offer: 'none', app: 'none' };
+const SAY = { kind: 'say', say: 'Le PDF est dans le menu Télécharger de la partition.', offer: 'none', app: 'none' };
 const GUIDE = { kind: 'guide' };
 const NEED = { instrument_app: 'guitarconvert' };
 /** La forme `guide` avec ce que la demande dit des questions. */

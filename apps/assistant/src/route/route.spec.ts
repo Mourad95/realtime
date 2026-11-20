@@ -78,9 +78,9 @@ describe('aiguilleur : une question sur le service va au guide', () => {
   }
 
   it('avec guide : la réponse et l’offre, une question décomptée, sans infraction ni tour gardé ni place du forfait ; deux lignes au journal', async () => {
-    const { all, store, journal, complete } = guiding(sayReply());
+    const { all, store, journal, complete } = guiding(guideReply({ kind: 'say', ...GUIDED }, 'Spanish'));
     const outcome = await scoreRoute(all, ask({ request: 'como descargo la partitura', guide: true, app: 'pianoconvert', lang: 'es' }), 'c');
-    expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: { kind: 'say', ...GUIDED }, quota: QUOTA, questions: USED } });
+    expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: { kind: 'say', ...GUIDED, lang: 'es' }, quota: QUOTA, questions: USED } });
     const { turnId } = outcome.body as { turnId: string };
     expect(store.askQuestion).toHaveBeenCalledWith('u1', 'free', null, NOW);
     expect(store.offend).not.toHaveBeenCalled();

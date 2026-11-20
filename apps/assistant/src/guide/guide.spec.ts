@@ -9,8 +9,8 @@ import type { ConversionDigest, GuideAccount } from '../identity';
 import { GUIDE_APPS, GUIDE_PROMPT_VERSION, OFFERS, GUIDE_SCHEMA, guideInstructions, guideTurnText } from './guide-prompt';
 import { appFor, codeOf, guide, GUIDE_MAX_TOKENS, GUIDE_SAY_MAX, GUIDE_THINKING_MAX_TOKENS, guideCode, guideRequest, judgeGuide, offerFor, type JudgeContext } from './guide';
 
-const reply = (value: Record<string, unknown>): Completion => ({ calls: [], usage, text: JSON.stringify({ reply: value }) });
-const saying = (say: string, offer = 'galaxy', app = 'none'): Completion => reply({ kind: 'say', language: 'French', say, offer, app });
+const reply = (value: Record<string, unknown>, language?: unknown): Completion => ({ calls: [], usage, text: JSON.stringify({ ...(language === undefined ? {} : { language }), reply: value }) });
+const saying = (say: string, offer = 'galaxy', app = 'none'): Completion => reply({ kind: 'say', say, offer, app }, 'French');
 const UNSAID = { target: 'unknown', source: 'unknown', content: 'unknown', mode: 'unknown' };
 /** La forme `guide`, avec ce que la demande dit des questions (`said`) ; le reste vaut `unknown`. */
 const guiding = (said: Record<string, string> = {}, need = 'unknown'): Completion =>
@@ -64,7 +64,7 @@ describe('consignes du guide', () => {
     const request = guideRequest({ plan: 'free', request: 'prix ?' });
     expect(request.text).toEqual({ thinking: { type: 'disabled' }, effort: 'low', maxTokens: GUIDE_MAX_TOKENS, schema: GUIDE_SCHEMA, cacheInstructions: true });
     expect(request.tools).toEqual([]);
-    expect(GUIDE_SCHEMA.required).toEqual(['said', 'reply', 'need']);
+    expect(GUIDE_SCHEMA.required).toEqual(['language', 'said', 'reply', 'need']);
     const said = GUIDE_SCHEMA.properties.said as Form;
     expect(said.required).toEqual(['target', 'source', 'content', 'mode']);
     expect(said.additionalProperties).toBe(false);
@@ -192,19 +192,19 @@ describe('app conseillée', () => {
 
 describe('réponse simple jugée', () => {
   it('une phrase qui passe : say au journal, l’offre en code', () => {
-    expect(judgeGuide(saying(SAY), free)).toEqual({ reply: { kind: 'say', say: SAY, offer: 'galaxy', app: 'none' }, fields: { result: 'say', code: 'galaxy', answer: SAY } });
+    expect(judgeGuide(saying(SAY), free)).toEqual({ reply: { kind: 'say', say: SAY, offer: 'galaxy', app: 'none', lang: 'fr' }, fields: { result: 'say', code: 'galaxy', answer: SAY } });
   });
 
   it('l’offre déjà couverte devient none, d’après le plan réel du compte', () => {
-    expect(judgeGuide(saying(SAY, 'solo'), { offerPlan: 'galaxy' }).reply).toEqual({ kind: 'say', say: SAY, offer: 'none', app: 'none' });
+    expect(judgeGuide(saying(SAY, 'solo'), { offerPlan: 'galaxy' }).reply).toEqual({ kind: 'say', say: SAY, offer: 'none', app: 'none', lang: 'fr' });
   });
 
   it('l’app conseillée part au front et au journal, sauf celle où l’on se trouve', () => {
     expect(judgeGuide(saying(SAY, 'galaxy', 'bandconvert'), { ...free, current: 'pianoconvert' })).toEqual({
-      reply: { kind: 'say', say: SAY, offer: 'galaxy', app: 'bandconvert' },
+      reply: { kind: 'say', say: SAY, offer: 'galaxy', app: 'bandconvert', lang: 'fr' },
       fields: { result: 'say', code: 'galaxy+bandconvert', answer: SAY },
     });
-    expect(judgeGuide(saying(SAY, 'none', 'pianoconvert'), { ...free, current: 'pianoconvert' }).reply).toEqual({ kind: 'say', say: SAY, offer: 'none', app: 'none' });
+    expect(judgeGuide(saying(SAY, 'none', 'pianoconvert'), { ...free, current: 'pianoconvert' }).reply).toEqual({ kind: 'say', say: SAY, offer: 'none', app: 'none', lang: 'fr' });
   });
 
   it.each([
@@ -226,10 +226,10 @@ describe('réponse simple jugée', () => {
 
   it('une sortie illisible ou un refus du modèle : rien ne part', () => {
     expect(judgeGuide({ calls: [], usage, text: '{"say":"x"}' }, free)).toEqual({ reply: null, fields: { result: 'invalid', answer: '{"say":"x"}' } });
-    expect(judgeGuide(reply({ kind: 'say', language: 'French', say: SAY, offer: 'pro', app: 'none' }), free).reply).toBeNull();
-    expect(judgeGuide(reply({ kind: 'say', language: 'French', say: SAY, offer: 'none', app: 'ukuleleconvert' }), free).reply).toBeNull();
-    expect(judgeGuide(reply({ kind: 'say', language: 'French', say: SAY, offer: 'none' }), free).reply).toBeNull();
-    expect(judgeGuide(reply({ kind: 'say', language: 'French', say: SAY, offer: 'none', app: 'none', extra: 1 }), free).reply).toBeNull();
+    expect(judgeGuide(reply({ kind: 'say', say: SAY, offer: 'pro', app: 'none' }), free).reply).toBeNull();
+    expect(judgeGuide(reply({ kind: 'say', say: SAY, offer: 'none', app: 'ukuleleconvert' }), free).reply).toBeNull();
+    expect(judgeGuide(reply({ kind: 'say', say: SAY, offer: 'none' }), free).reply).toBeNull();
+    expect(judgeGuide(reply({ kind: 'say', say: SAY, offer: 'none', app: 'none', extra: 1 }), free).reply).toBeNull();
     expect(judgeGuide(reply({ kind: 'teleport' }), free).reply).toBeNull();
     expect(judgeGuide({ calls: [], usage, refusal: 'cyber' }, free)).toEqual({ reply: null, fields: { result: 'refusal', code: 'cyber' } });
     expect(judgeGuide({ calls: [], usage }, free)).toEqual({ reply: null, fields: { result: 'invalid' } });
@@ -267,7 +267,7 @@ describe('questionnaire conduit par le code', () => {
   });
 
   it('« comment sais-tu que c’est la guitare ? » : un reset d’une réponse donnée relance le questionnaire, même sous une réponse simple', () => {
-    const contested: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'reset' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'none', app: 'none' } }) };
+    const contested: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'reset' }, reply: { kind: 'say', say: SAY, offer: 'none', app: 'none' } }) };
     const answers = { target: 'guitarconvert', source: 'youtube' } as const;
     expect(judgeGuide(contested, { ...asked, answers }).reply).toMatchObject({ kind: 'ask', question: 'target', slots: { source: 'youtube' } });
     expect(judgeGuide(contested, asked).reply).toMatchObject({ kind: 'say' });
@@ -275,16 +275,16 @@ describe('questionnaire conduit par le code', () => {
   });
 
   it('une demande qui dit l’instrument et l’import part au questionnaire, même sous une réponse simple qui nomme l’app', () => {
-    const said = (target: string): Completion => ({ calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target, source: 'file', content: 'alone' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'galaxy', app: target } }) });
+    const said = (target: string): Completion => ({ calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target, source: 'file', content: 'alone' }, reply: { kind: 'say', say: SAY, offer: 'galaxy', app: target } }) });
     expect(judgeGuide(said('pianoconvert'), asked).reply).toEqual({ kind: 'route', route: { app: 'pianoconvert', source: 'file', mode: 'transcription' }, slots: { target: 'pianoconvert', source: 'file', content: 'alone' } });
     expect(judgeGuide(said('pianoconvert'), free).reply).toMatchObject({ kind: 'say' });
   });
 
   it('Solo sur une autre app : l’offre Galaxy reste, son forfait n’ouvre pas cette app', () => {
     const solo = { ...asked, account: { ...ACCOUNT, plan: 'solo' as const, soloApp: 'pianoconvert' } };
-    const wish: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'guitarconvert', source: 'youtube' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'galaxy', app: 'guitarconvert' } }) };
+    const wish: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'guitarconvert', source: 'youtube' }, reply: { kind: 'say', say: SAY, offer: 'galaxy', app: 'guitarconvert' } }) };
     expect(judgeGuide(wish, solo).reply).toMatchObject({ kind: 'say', offer: 'galaxy' });
-    const own: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'pianoconvert', source: 'youtube' }, reply: { kind: 'say', language: 'French', say: SAY, offer: 'none', app: 'pianoconvert' } }) };
+    const own: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, target: 'pianoconvert', source: 'youtube' }, reply: { kind: 'say', say: SAY, offer: 'none', app: 'pianoconvert' } }) };
     expect(judgeGuide(own, solo).reply).toMatchObject({ kind: 'ask', question: 'content' });
   });
 
@@ -357,7 +357,7 @@ describe('guide appelé', () => {
   it('rend la réponse, journalise sous score.guide et décompte le coût', async () => {
     const { all, journal, store, complete } = deps();
     complete.mockResolvedValue(saying(SAY));
-    expect(await guide(all, { plan: 'free', request: 'prix ?' }, base, 0)).toEqual({ kind: 'say', say: SAY, offer: 'galaxy', app: 'none' });
+    expect(await guide(all, { plan: 'free', request: 'prix ?' }, base, 0)).toEqual({ kind: 'say', say: SAY, offer: 'galaxy', app: 'none', lang: 'fr' });
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ capability: 'score.guide', promptVersion: GUIDE_PROMPT_VERSION, catalogVersion: 'guide', result: 'say', code: 'galaxy' }));
     expect(store.spend).toHaveBeenCalledTimes(1);
   });

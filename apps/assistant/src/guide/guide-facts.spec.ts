@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { guideInstructions } from './guide-prompt';
+
+/** Les allégations relevées fausses en recette (2026-11-19), et ce que le code établit à leur place. */
+describe('faits du guide relevés dans le code', () => {
+  const prompt = guideInstructions();
+
+  it('un extrait n’est pas ralenti : la vitesse est la même sur l’extrait et sur le morceau entier', () => {
+    expect(prompt).toContain('an excerpt is never slowed down on purpose');
+  });
+
+  it('le lien « Transcribe in full » ouvre la section abonnement et ne relance rien : le morceau entier est une nouvelle conversion', () => {
+    expect(prompt).toContain('it only opens the subscription section of the account, it does not run anything again');
+    expect(prompt).toContain('never give it as a way to get the rest of the piece');
+    expect(prompt).toContain('the whole piece is a new conversion');
+  });
+
+  it('pas de basse cinq cordes ni d’accordage BEAD', () => {
+    expect(prompt).toContain('Five-string bass and BEAD tuning are not offered');
+  });
+
+  it('le menu du compte porte son nom affiché, et un abonné n’est jamais invité à s’abonner', () => {
+    expect(prompt).toContain('the menu is named Account & subscription');
+    expect(prompt).not.toContain('My account, My subscriptions');
+    expect(prompt).toContain('never invite the user to subscribe');
+  });
+
+  it('aucun bouton ni réglage hors des faits, et le remboursement passe par un humain', () => {
+    expect(prompt).toContain('Never describe a button, link, menu, setting or limit that the facts do not name');
+    expect(prompt).toContain('Refunds, withdrawal, Pass Culture');
+    expect(prompt).not.toContain('7 days');
+  });
+});
