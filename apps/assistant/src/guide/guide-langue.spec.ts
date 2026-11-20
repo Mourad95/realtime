@@ -67,6 +67,14 @@ describe('après la route : la conversation continue', () => {
     expect(judgeGuide(guiding({ source: 'file' }), score).fields.code).toBe('route_repeated');
   });
 
+  it('une réponse remplacée reste guidée même à route égale : les réponses suivent ce que dit l’utilisateur', () => {
+    expect(judgeGuide(guiding({ source: 'tiktok' }), routed).reply).toMatchObject({ kind: 'route', slots: { source: 'tiktok' } });
+    const arranged: JudgeContext = { ...routed, answers: { ...ROUTED, mode: 'arrangement' } };
+    const absent = judgeGuide(guiding({ content: 'absent' }), arranged).reply;
+    expect(absent).toMatchObject({ kind: 'route', slots: { content: 'absent' } });
+    expect(absent).not.toHaveProperty('slots.mode');
+  });
+
   it('une réponse simple reste une réponse simple quand la demande ne dit rien de neuf', () => {
     const repeat: Completion = { calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, ...ROUTED }, reply: { kind: 'say', say: SAY, offer: 'none', app: 'none' } }) };
     expect(judgeGuide(repeat, routed).reply).toMatchObject({ kind: 'say', say: SAY });

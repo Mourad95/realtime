@@ -286,14 +286,20 @@ const routeOf = (slots: Slots): QuestionnaireRoute | undefined => {
 /**
  * Le questionnaire est déjà au bout (la route est rendue) et la demande mène à la même route : la redonner bouclerait, la
  * carte revenant à chaque question posée après elle (recette préprod du 2026-11-19, « comment faire le reste ? j'ai payé »).
- * La route se compare, pas les valeurs dites : une valeur pour une question que la route ne pose pas (le mode qu'impose le
- * contenu, le contenu sur BandConvert, la source sur ScoreConvert) n'y change rien.
+ * Une valeur nouvelle pour une question que la route ne pose pas (le mode qu'impose le contenu, le contenu sur BandConvert,
+ * la source sur ScoreConvert) n'y change rien. Une réponse donnée que la demande remplace ou rejette relance le questionnaire,
+ * même à route égale (TikTok au lieu de YouTube, audio sans l'instrument au lieu d'un arrangement) : les réponses suivent.
  */
 function repeats(said: Said | undefined, answers: Slots | undefined): boolean {
-  const current = answers && !contests(said, answers) ? routeOf(answers) : undefined;
-  const next = current && routeOf(mergeSlots(answers, said));
-  return next !== undefined && next.app === current?.app && next.source === current.source && next.mode === current.mode;
+  const current = answers && routeOf(answers);
+  if (!current) return false;
+  const merged = mergeSlots(answers, said);
+  const kept = QUESTIONS.every((question) => answers[question] === undefined || merged[question] === answers[question]);
+  const next = kept ? routeOf(merged) : undefined;
+  return next !== undefined && sameRoute(next, current);
 }
+
+const sameRoute = (a: QuestionnaireRoute, b: QuestionnaireRoute): boolean => a.app === b.app && a.source === b.source && a.mode === b.mode;
 
 /** Le code du journal d'une route redonnée telle quelle : `guide` redemande alors une réponse simple. */
 export const ROUTE_REPEATED = 'route_repeated';
@@ -301,8 +307,9 @@ export const ROUTE_REPEATED = 'route_repeated';
 /** Le questionnaire servi : la question suivante ou la route, une route redonnée refusée ; `undefined` laisse la forme dite. */
 function questionnaireOf(kind: Output['kind'], said: Said | undefined, context: JudgeContext): Judged | undefined {
   const { answers } = context;
-  if (kind === 'guide' && repeats(said, answers)) return invalid(ROUTE_REPEATED);
-  const leads = kind === 'guide' || contests(said, answers) || (describes(said, context.account) && !repeats(said, answers));
+  const repeated = repeats(said, answers);
+  if (kind === 'guide' && repeated) return invalid(ROUTE_REPEATED);
+  const leads = kind === 'guide' || contests(said, answers) || (describes(said, context.account) && !repeated);
   return kind !== 'cancel' && kind !== 'human' && leads ? judgedReply(stepReply(mergeSlots(answers, said))) : undefined;
 }
 
