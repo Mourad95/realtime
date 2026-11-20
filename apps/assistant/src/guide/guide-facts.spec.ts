@@ -54,7 +54,7 @@ describe('faits du guide relevés dans le code', () => {
 
   it('les questions des anciens chats HelpCrunch : micro PianoGo, impression, langues, conversion bloquée, compte existant, « cancel my account » (banc du 2026-11-20)', () => {
     expect(prompt).toContain('or the microphone, which listens to an acoustic or digital piano');
-    expect(prompt).toContain('the score editor has a print button; the score view has none');
+    expect(prompt).toContain('To print, download the PDF (A4 or US Letter) and print it: neither the score editor nor the score view has a print button');
     expect(prompt).toContain('Polish, Turkish, Hebrew and Vietnamese');
     expect(prompt).toContain('running it again before that uses another credit');
     expect(prompt).toContain('Whoever talks to Chopy is already signed in');
@@ -62,7 +62,7 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('also when they say "cancel my account"');
     expect(prompt).toContain('A request about their account, plan, subscription or payment is never out_of_scope.');
     expect(prompt).not.toContain('5-character');
-    expect(prompt).not.toContain('To print, download the PDF');
+    expect(prompt).not.toContain('has a print button;');
   });
 
   /**
