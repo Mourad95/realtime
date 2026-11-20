@@ -9,8 +9,9 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('an excerpt is never slowed down on purpose');
   });
 
-  it('le lien « Transcribe in full » ouvre les offres et ne relance rien : le morceau entier est une nouvelle conversion', () => {
-    expect(prompt).toContain('it only opens the offers, it does not run anything again');
+  it('le lien « Transcribe in full » ouvre la section abonnement et ne relance rien : le morceau entier est une nouvelle conversion', () => {
+    expect(prompt).toContain('it only opens the subscription section of the account, it does not run anything again');
+    expect(prompt).toContain('never give it as a way to get the rest of the piece');
     expect(prompt).toContain('the whole piece is a new conversion');
   });
 

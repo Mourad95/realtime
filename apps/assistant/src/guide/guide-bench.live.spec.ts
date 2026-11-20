@@ -45,6 +45,14 @@ interface BenchCase {
   notes?: GuideTurn['notes'];
   answers?: GuideTurn['answers'];
   history?: GuideTurn['history'];
+  /** Texte attendu dans la phrase dite (forme say), insensible à la casse. */
+  says?: string;
+  /** Texte interdit dans la phrase dite : une allégation fausse (spec, « Fiabilité »). */
+  saysNot?: string;
+  /** La langue que la réponse doit porter (`lang`), quand elle diffère de l'écran. */
+  replyLang?: string;
+  /** La phrase dite part dans « Réponses à relire » : jugée par un humain, pas par une regex. */
+  review?: boolean;
 }
 
 interface Run {
@@ -57,6 +65,11 @@ interface Run {
   latencyMs: number;
   costUsd: number;
   usage: Usage | null;
+  say?: string;
+  lang?: string;
+  /** Les contrôles du texte en échec : `says`, `saysNot`, `replyLang`. */
+  textMisses: string[];
+  review: boolean;
 }
 
 const CASES = (JSON.parse(readFileSync(path.join(__dirname, 'fixtures/guide-bench.json'), 'utf8')) as { cases: BenchCase[] }).cases;
@@ -101,11 +114,30 @@ async function runOne(key: string, arm: Arm, benchCase: BenchCase, withNotes: bo
   const { all, journal } = deps({ model, modelName: MODEL, guideThinking: thinking, clock: () => performance.now(), now: () => new Date() });
   const turn = turnOf(benchCase, withNotes);
   const id = withNotes ? benchCase.id : `${benchCase.id}-sans-carnet`;
-  await guide(all, turn, { requestId: id, turnId: id, userId: 'bench', request: turn.request, history: turn.history?.length ?? 0, plan: turn.plan } as never, performance.now());
-  const entry = journal.record.mock.calls[0]![0] as JournalEntry & { code?: string };
+  const reply = await guide(all, turn, { requestId: id, turnId: id, userId: 'bench', request: turn.request, history: turn.history?.length ?? 0, plan: turn.plan } as never, performance.now());
+  // Une route redonnée journalise deux appels : le dernier porte la réponse, la somme porte le coût.
+  const calls = journal.record.mock.calls.map((call) => call[0] as JournalEntry & { code?: string });
+  const entry = calls.at(-1)!;
   const pattern = withNotes ? benchCase.expect : benchCase.expectWithoutNotes!;
   const got = entry.code ?? entry.result;
-  return { id, arm, contextual: Boolean(benchCase.contextual), expect: pattern, got, ok: new RegExp(pattern).test(got), latencyMs: entry.latencyMs, costUsd: entry.costUsd, usage: entry.usage };
+  const { say, lang } = spoken(reply);
+  const textMisses = textChecks(benchCase, say, lang);
+  const costUsd = calls.reduce((sum, call) => sum + call.costUsd, 0);
+  const latencyMs = calls.reduce((sum, call) => sum + call.latencyMs, 0);
+  return { id, arm, contextual: Boolean(benchCase.contextual), expect: pattern, got, ok: new RegExp(pattern).test(got) && !textMisses.length, latencyMs, costUsd, usage: entry.usage, ...(say ? { say } : {}), ...(lang ? { lang } : {}), textMisses, review: Boolean(benchCase.review) };
+}
+
+function spoken(reply: Awaited<ReturnType<typeof guide>>): { say?: string; lang?: string } {
+  if (!reply || typeof reply === 'string') return {};
+  return { ...(reply.kind === 'say' ? { say: reply.say } : {}), ...(reply.lang ? { lang: reply.lang } : {}) };
+}
+
+function textChecks({ says, saysNot, replyLang }: BenchCase, say: string | undefined, lang: string | undefined): string[] {
+  const misses: string[] = [];
+  if (says && !new RegExp(says, 'i').test(say ?? '')) misses.push(`says ${says}`);
+  if (saysNot && new RegExp(saysNot, 'i').test(say ?? '')) misses.push(`saysNot ${saysNot}`);
+  if (replyLang && lang !== replyLang) misses.push(`lang ${replyLang} (rendu ${lang ?? 'aucune'})`);
+  return misses;
 }
 
 async function pool<T>(tasks: (() => Promise<T>)[], size: number): Promise<T[]> {
@@ -148,8 +180,9 @@ function report(runs: Run[]): string {
   const rows = ARMS.map((arm) => [arm, summary(runs.filter((run) => run.arm === arm))] as const);
   const head = '| Bras | Justes | Contextuels | Latence médiane (s) | p90 (s) | Coût moyen ($) | Entrée | Lecture cache | Sortie p95 | Sortie max |\n|---|---|---|---|---|---|---|---|---|---|';
   const lines = rows.map(([arm, s]) => `| ${arm} | ${s.justes} | ${s.contextuels} | ${s.latenceMedianeS} | ${s.latenceP90S} | ${s.coutMoyenUsd} | ${s.entreeMoyenne} | ${s.lectureCacheMoyenne} | ${s.sortieP95} | ${s.sortieMax} |`);
-  const misses = runs.filter((run) => !run.ok).map((run) => `- ${run.arm} ${run.id} : attendu \`${run.expect}\`, rendu \`${run.got}\``);
-  return [head, ...lines, '', '### Écarts', ...(misses.length ? misses : ['aucun'])].join('\n');
+  const misses = runs.filter((run) => !run.ok).map((run) => `- ${run.arm} ${run.id} : attendu \`${run.expect}\`, rendu \`${run.got}\`${run.textMisses.length ? ` ; texte : ${run.textMisses.join(', ')}` : ''}${run.say ? ` — « ${run.say} »` : ''}`);
+  const reviews = runs.filter((run) => run.review).map((run) => `- ${run.arm} ${run.id} (\`${run.got}\`${run.lang ? `, ${run.lang}` : ''}) : « ${run.say ?? '(pas de phrase)'} »`);
+  return [head, ...lines, '', '### Écarts', ...(misses.length ? misses : ['aucun']), '', '### Réponses à relire', ...(reviews.length ? reviews : ['aucune'])].join('\n');
 }
 
 describe.skipIf(!LIVE)('banc du guide, sur le vrai modèle', () => {
