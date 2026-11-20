@@ -79,7 +79,7 @@ describe('composeTurn', () => {
     const addBars = { command: 'add_measures', params: { after: 4, count: 2 } };
     const write = { command: 'write_notes', params: { part: 2, measures: [] } };
     for (const commands of [[addPart], [addBars], [addPart, { command: 'change_part_type', params: { part: 2, type: 'piano' } }]]) {
-      expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: TOLD } })).toContain(`<reminder>\n${TOLD_REMINDER}\n${TOLD_EMPTY}\n</reminder>`);
+      expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: TOLD } })).toContain(`<reminder>\n${TOLD_EMPTY}\n${TOLD_REMINDER}\n</reminder>`);
     }
     for (const commands of [[addPart, write], [tempo], []]) {
       expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: TOLD } })).not.toContain(TOLD_EMPTY);
