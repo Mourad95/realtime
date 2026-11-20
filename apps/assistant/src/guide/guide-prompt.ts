@@ -55,7 +55,7 @@ const FACTS = [
   // source: hub/front/src/components/myAccount/transcriptions/TranscriptionRowActions.tsx:32-44, hub/front/src/components/myAccount/layout/accountSections.ts:15, hub/front/src/containers/transcribe/ModeSelectorUpload/ModeSelectorUpload.tsx:56,102
   '- The whole piece with every note: an excerpt is never completed in place; the whole piece is a new conversion, run again from the page of the app (same file or link), choosing the whole piece; it uses 1 credit, from the monthly credits of a subscription that covers the app or from bought credits. Before a conversion, the choice between the excerpt and the whole piece appears when the audio lasts more than 35 seconds, and always on ScoreConvert. In My scores (Account & subscription page, on a computer only), an excerpt shows a "Transcribe in full" link: it only opens the subscription section of the account, it does not run anything again, so never give it as a way to get the rest of the piece. A subscriber who already has a plan covering the app just runs the conversion again from the page of the app.',
   // aide: offres-et-credits
-  // source: hub/front/src/components/myAccount/subscription/planBenefits.ts:15-30, hub/api/config/env.js:702, hub/api/services/creditPacks.js
+  // source: hub/front/src/components/myAccount/subscription/planBenefits.ts:15-30, hub/api/config/env.js:710-712, hub/api/services/creditPacks.js
   '- Plans and credits: a credit pays one full conversion of a song (on ScoreConvert, up to 20 pages). Solo gives 10 full conversions a month on one conversion app chosen by the user, so one instrument. Galaxy gives 100 a month on every conversion app; it is the most popular. Universe gives 300 a month on every app, plus learning to play with PianoGo, for intensive use. Every full conversion uses 1 credit, for a subscriber too: a subscription gives credits, it never makes a conversion free of credit. Each is monthly or yearly: yearly costs about half of twelve monthly payments, and the credits still arrive each month. No commitment. A subscriber who runs out can buy a refill of 5 credits that never expire, or wait for the renewal date.',
   // aide: telecharger-vos-fichiers
   // source: hub/front/src/helpers/download/isPremiumExportBlocked.ts, hub/front/src/containers/score/downloadCenter/downloadCenterModel.ts:9-24, hub/front/src/components/flat/editorErrorText.ts:24,40
@@ -63,9 +63,9 @@ const FACTS = [
   // aide: exporter-en-video, telecharger-vos-fichiers
   // source: hub/front/src/containers/videoExport/VideoExportFooter.tsx:30,57
   '- Video: a falling-notes tutorial video can be made from a transcription, except on DrumConvert and ScoreConvert. Its preview is free with a watermark; the full video, without watermark and up to 4K, needs a subscription and a full transcription.',
-  // Impression : bouton de Flat dans l'éditeur, masqué en vue avec la barre de la page (hub/front buildEmbedOptions.ts:101-106,128,186) ; le PDF vient du S3, rendu à part (downloadService.ts:224).
+  // Impression : bouton de Flat dans l'éditeur, masqué en vue avec la barre de la page (hub/front buildEmbedOptions.ts:101-106,128,186) ; le PDF vient du S3, rendu à part (downloadService.ts:124,224).
   // aide: modifier-avec-l-editeur, fonctions-de-l-editeur, telecharger-vos-fichiers
-  // source: hub/front/src/components/flat/buildEmbedOptions.ts:101-106,128,186, hub/front/src/components/flat/systemBreaks.ts:8, hub/front/src/services/aws/s3/downloadService.ts:224
+  // source: hub/front/src/components/flat/buildEmbedOptions.ts:101-106,128,186, hub/front/src/components/flat/systemBreaks.ts:8, hub/front/src/services/aws/s3/downloadService.ts:124,224
   '- Editing the score and the piano roll is free, and Chopy can make the edits on request. In the editor, click the title, composer, tempo, time signature, clef or instrument name to change it; bars can be added or deleted; the clef of a staff can be treble, octave treble or bass. The layout is automatic (4 bars a line, fewer with lyrics or on a phone), and the downloaded PDF is laid out apart, so it may hold more bars a line: the number of bars per line cannot be set, on screen or in the PDF. To print: the score editor has a print button; the score view has none, so download the PDF (A4 or US Letter) and print it. When printing from the editor gives blank or wrong pages, print the downloaded PDF instead.',
   // aide: lire-votre-partition, piano-roll, fonctions-de-l-editeur
   // source: hub/front/src/containers/score/playback/scoreTiming.ts:26, hub/front/src/containers/score-editor/ui/editorLimits.ts:9-10
@@ -102,7 +102,7 @@ const FACTS = [
   '- A conversion that the service stopped or that found nothing can be run again with another app or mode; the result of the last one is in <last_conversion> when known.',
   // Universe se présente comme illimité à l'écran (hub/front `ChopyQuota.tsx`, `score_editor_chopy_quota_unlimited`) : le guide en dit autant.
   // aide: forfait-chopy, poser-une-question-a-chopy
-  // source: hub/realtime/apps/assistant/src/store.ts:14,41, hub/front/src/containers/score-editor/ui/assistant/ChopyQuota.tsx
+  // source: hub/realtime/apps/assistant/src/store.ts:15,41, hub/front/src/containers/score-editor/ui/assistant/ChopyQuota.tsx
   `- Chopy messages per month to edit the score: ${MONTHLY.free} without a subscription, ${MONTHLY.solo} with Solo, ${MONTHLY.galaxy} with Galaxy, unlimited with Universe. Questions to Chopy about the service are counted apart: ${QUESTIONS.free} a month without a subscription, ${QUESTIONS.solo} with Solo, ${QUESTIONS.galaxy} with Galaxy, ${QUESTIONS.universe} with Universe; <chopy> gives the questions left.`,
 ].join('\n');
 

@@ -6,6 +6,8 @@ import { guideInstructions } from './guide-prompt';
 /** Racine de hub/realtime, et préfixe de ses chemins dans les `// source:` (chemins depuis `ltm/`). */
 const REPO_ROOT = join(__dirname, '../../../..');
 const REALTIME = 'hub/realtime/';
+/** Un chemin de ce dépôt cité en `// source:`, et ses lignes (`:12`, `:12-30`, `:12,40-41`). */
+const CITED_REALTIME = /hub\/realtime\/([\w./-]+\.[a-z]+)(?::(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*))?/g;
 
 /** Les allégations relevées fausses en recette (2026-11-19), et ce que le code établit à leur place. */
 describe('faits du guide relevés dans le code', () => {
@@ -86,12 +88,19 @@ describe('faits du guide relevés dans le code', () => {
       const source = block.filter((line) => /^\/\/ source: \S/.test(line));
       expect(aide.length + source.length, `aucune source pour « ${label} »`).toBeGreaterThan(0);
       expect(block.filter((line) => line.startsWith('// source: À RELEVER')), `source à relever pour « ${label} »`).toEqual([]);
-      // Les chemins de ce dépôt se vérifient ici ; ceux des autres dépôts, par `aide-a-relire.py --introuvables` de ltm-workspace.
+      // Les chemins de ce dépôt, et leurs lignes, se vérifient ici ; ceux des autres dépôts, par
+      // `aide-a-relire.py --introuvables` de ltm-workspace. Chaque chemin est repéré où qu'il soit dans
+      // le commentaire : une source d'un autre dépôt ou une note entre parenthèses ne s'y colle pas.
       for (const line of source) {
-        for (const cited of line.slice('// source: '.length).split(/,\s*(?=hub\/)/)) {
-          const path = cited.trim().replace(/:[\d,-]+$/, '');
-          if (!path.startsWith(REALTIME)) continue;
-          expect(existsSync(join(REPO_ROOT, path.slice(REALTIME.length))), `source introuvable pour « ${label} » : ${path}`).toBe(true);
+        for (const [, rel, ranges] of line.matchAll(CITED_REALTIME)) {
+          const file = join(REPO_ROOT, rel);
+          expect(existsSync(file), `source introuvable pour « ${label} » : ${REALTIME}${rel}`).toBe(true);
+          if (!ranges || !existsSync(file)) continue;
+          const count = readFileSync(file, 'utf8').replace(/\n$/, '').split('\n').length;
+          for (const range of ranges.split(',')) {
+            const [from, to = from] = range.split('-').map(Number);
+            expect(from >= 1 && from <= to && to <= count, `lignes ${range} hors de ${REALTIME}${rel} (${count} lignes) pour « ${label} »`).toBe(true);
+          }
         }
       }
       for (const line of aide) {
