@@ -37,19 +37,33 @@ export type GuideRoute = QuestionnaireRoute;
  * les nouvelles formes ; `ask` et `route` viennent du questionnaire, jamais du modèle, et portent les réponses connues
  * (`slots`), que le front renvoie au tour suivant ; `cancel` et `human` ne portent aucun texte du modèle.
  */
-export type GuideReply =
+type GuideForm =
   | { kind: 'say'; say: string; offer: Offer; app: GuideApp }
   | { kind: 'ask'; question: Question; choices: readonly Choice[]; slots: Slots }
   | { kind: 'route'; route: GuideRoute; slots: Slots }
   | { kind: 'cancel'; periodEnd: string | null; pauseEligible: boolean; billedBy: GuideAccount['billedBy']; interval: GuideAccount['interval'] }
   | { kind: 'human'; lastConversionId?: string };
 
+/**
+ * Les langues du HUB : les colonnes du CMS, comme `hub/front` `src/types/languages.ts`. `zh` est le chinois simplifié,
+ * `zh-Hant` le traditionnel.
+ */
+export const HUB_LANGS = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ja', 'ko', 'zh', 'nl', 'ru', 'id', 'hi', 'ar', 'pl', 'tr', 'he', 'vi', 'zh-Hant'] as const;
+export type HubLang = (typeof HUB_LANGS)[number];
+
+/**
+ * Chaque forme porte `lang`, la langue de la demande quand le modèle l'a nommée et que le HUB la sert : le front y affiche
+ * ses textes fixes (puces, boutons, `human`, `cancel`), même quand elle diffère de l'écran. Une puce cliquée (`answered`),
+ * sans modèle, n'en porte pas : le front garde la langue du tour d'avant.
+ */
+export type GuideReply = GuideForm & { lang?: HubLang };
+
 /** L'étape du questionnaire pour ces réponses : la prochaine question, ou la route quand tout est connu. */
 export const stepReply = (slots: Slots): Extract<GuideReply, { kind: 'ask' | 'route' }> => ({ ...nextStep(slots), slots });
 
 const text = z.string();
 const replySchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('say'), language: text, say: text, offer: z.enum(OFFERS), app: z.enum(GUIDE_APPS) }).strict(),
+  z.object({ kind: z.literal('say'), say: text, offer: z.enum(OFFERS), app: z.enum(GUIDE_APPS) }).strict(),
   z.object({ kind: z.literal('guide') }).strict(),
   z.object({ kind: z.literal('cancel') }).strict(),
   z.object({ kind: z.literal('human') }).strict(),
@@ -67,7 +81,9 @@ const needSchema = z
   .strict()
   .optional()
   .catch(undefined);
-const outputSchema = z.object({ said: saidSchema, reply: replySchema, need: needSchema }).strict();
+/** La langue nommée : une valeur illisible se perd, jamais la réponse. */
+const languageSchema = z.string().optional().catch(undefined);
+const outputSchema = z.object({ language: languageSchema, said: saidSchema, reply: replySchema, need: needSchema }).strict();
 type Output = z.infer<typeof replySchema>;
 type RawNeed = z.infer<typeof needSchema> | undefined;
 
@@ -77,6 +93,25 @@ export const offerFor = (offer: Offer, plan: Plan | 'pianogo'): Offer => (RANK[o
 
 /** L'app où l'utilisateur se trouve déjà ne se propose pas : le bouton « Ouvrir » ne mènerait nulle part. */
 export const appFor = (app: GuideApp, current?: string): GuideApp => (app === current ? 'none' : app);
+
+/** Les langues par leur nom anglais, tel que le modèle les nomme (`language`). */
+const LANG_NAMES: Record<string, HubLang> = {
+  french: 'fr', english: 'en', spanish: 'es', german: 'de', italian: 'it', portuguese: 'pt', japanese: 'ja', korean: 'ko', dutch: 'nl',
+  russian: 'ru', indonesian: 'id', hindi: 'hi', arabic: 'ar', polish: 'pl', turkish: 'tr', hebrew: 'he', vietnamese: 'vi',
+};
+
+/**
+ * Le code du HUB de la langue nommée, ou `undefined` quand le HUB ne la sert pas. Le chinois sans précision suit l'écran :
+ * un écran en chinois traditionnel le garde.
+ */
+export function langOf(name: string | undefined, screen?: string): HubLang | undefined {
+  const words: string[] = name?.toLowerCase().match(/[a-z]+/g) ?? [];
+  if (words.includes('chinese') || words.includes('mandarin')) {
+    if (words.includes('traditional')) return 'zh-Hant';
+    return screen === 'zh-Hant' && !words.includes('simplified') ? 'zh-Hant' : 'zh';
+  }
+  return words.map((word) => LANG_NAMES[word]).find((lang) => lang !== undefined);
+}
 
 /** Le code du journal d'une réponse simple : l'offre, puis l'app conseillée après un `+` quand il y en a une (`galaxy+bandconvert`). */
 export const guideCode = ({ offer, app }: Pick<Extract<GuideReply, { kind: 'say' }>, 'offer' | 'app'>): string => (app === 'none' ? offer : `${offer}+${app}`);
@@ -129,11 +164,13 @@ export interface JudgeContext {
   answers?: Slots;
   account?: GuideAccount | 'unknown';
   lastConversion?: ConversionDigest | null | 'unknown';
+  /** La langue de l'écran (`lang` de la demande), pour le chinois sans précision. */
+  screen?: string;
 }
 
 const clipped = (text: string) => maskCanary(text, CANARY).slice(0, ANSWER_MAX);
 
-function read(text: string | undefined): { said?: Said; reply: Output; need?: RawNeed } | null {
+function read(text: string | undefined): { language?: string; said?: Said; reply: Output; need?: RawNeed } | null {
   if (text === undefined) return null;
   try {
     const parsed = outputSchema.safeParse(JSON.parse(text));
@@ -184,7 +221,11 @@ export function judgeGuide(completion: Completion, context: JudgeContext): Judge
   const output = parsed.reply;
   if (output.kind === 'out_of_scope') return { reply: 'refuse', fields: { result: 'refuse', code: 'out_of_scope' } };
   if (context.forms === false && output.kind !== 'say') return invalid('form_not_served');
-  return withNeed(judgeForm(output, parsed.said, context), parsed.need);
+  return withLang(withNeed(judgeForm(output, parsed.said, context), parsed.need), langOf(parsed.language, context.screen));
+}
+
+function withLang(judged: Judged, lang: HubLang | undefined): Judged {
+  return lang && judged.reply && judged.reply !== 'refuse' ? { ...judged, reply: { ...judged.reply, lang } } : judged;
 }
 
 function withNeed(judged: Judged, raw: RawNeed): Judged {
@@ -236,9 +277,53 @@ function describes(said: Said | undefined, account: JudgeContext['account']): bo
   return !(account && account !== 'unknown' && account.plan === 'solo' && account.soloApp !== said?.target);
 }
 
+/** La route des réponses, ou `undefined` quand une question reste à poser. */
+const routeOf = (slots: Slots): QuestionnaireRoute | undefined => {
+  const step = nextStep(slots);
+  return step.kind === 'route' ? step.route : undefined;
+};
+
+/**
+ * Le questionnaire est déjà au bout (la route est rendue) et la demande mène à la même route : la redonner bouclerait, la
+ * carte revenant à chaque question posée après elle (recette préprod du 2026-11-19, « comment faire le reste ? j'ai payé »).
+ * Une valeur nouvelle pour une question que la route ne pose pas (le mode qu'impose le contenu, le contenu sur BandConvert,
+ * la source sur ScoreConvert) n'y change rien. Une réponse donnée que la demande remplace ou rejette relance le questionnaire,
+ * même à route égale (TikTok au lieu de YouTube, audio sans l'instrument au lieu d'un arrangement) : les réponses suivent.
+ */
+function repeats(said: Said | undefined, answers: Slots | undefined): boolean {
+  const current = answers && routeOf(answers);
+  if (!current) return false;
+  const merged = mergeSlots(answers, said);
+  if (!QUESTIONS.every((question) => merged[question] === answers[question] || !reads(answers, question))) return false;
+  const next = routeOf(merged);
+  return next !== undefined && sameRoute(next, current);
+}
+
+/** La route des réponses lit cette question : sans sa réponse, le questionnaire la reposerait. */
+function reads(answers: Slots, question: Question): boolean {
+  const rest: Slots = { ...answers };
+  delete rest[question];
+  return routeOf(rest) === undefined;
+}
+
+const sameRoute = (a: QuestionnaireRoute, b: QuestionnaireRoute): boolean => a.app === b.app && a.source === b.source && a.mode === b.mode;
+
+/** Le code du journal d'une route redonnée telle quelle : `guide` redemande alors une réponse simple. */
+export const ROUTE_REPEATED = 'route_repeated';
+
+/** Le questionnaire servi : la question suivante ou la route, une route redonnée refusée ; `undefined` laisse la forme dite. */
+function questionnaireOf(kind: Output['kind'], said: Said | undefined, context: JudgeContext): Judged | undefined {
+  const { answers } = context;
+  // `repeats` ne se calcule que là où il décide, une seule fois : `guide` court-circuite la seconde lecture.
+  if (kind === 'guide' && repeats(said, answers)) return invalid(ROUTE_REPEATED);
+  const leads = kind === 'guide' || contests(said, answers) || (describes(said, context.account) && !repeats(said, answers));
+  return kind !== 'cancel' && kind !== 'human' && leads ? judgedReply(stepReply(mergeSlots(answers, said))) : undefined;
+}
+
 function judgeForm(output: Exclude<Output, { kind: 'out_of_scope' }>, said: Said | undefined, context: JudgeContext): Judged {
-  if (output.kind === 'say' && context.questionnaire && (contests(said, context.answers) || describes(said, context.account))) return judgedReply(stepReply(mergeSlots(context.answers, said)));
-  if (output.kind === 'guide') return context.questionnaire ? judgedReply(stepReply(mergeSlots(context.answers, said))) : invalid('form_not_served');
+  const step = context.questionnaire ? questionnaireOf(output.kind, said, context) : undefined;
+  if (step) return step;
+  if (output.kind === 'guide') return invalid('form_not_served');
   if (output.kind === 'cancel') return cancelOf(context);
   if (output.kind === 'human') return { reply: { kind: 'human', ...lastIdField(context) }, fields: { result: 'say', code: 'human' } };
   const fault = faultOf(output.say);
@@ -262,7 +347,7 @@ async function completed(deps: ServiceDeps, turn: GuideTurn, budgetMs?: number):
 function judgedTurn(completion: Completion, turn: GuideTurn & { plan: Plan }): Judged {
   const account = turn.account;
   const offerPlan = account && account !== 'unknown' ? account.plan : turn.plan;
-  return judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, questionnaire: turn.questionnaire, answers: turn.answers, account, lastConversion: turn.lastConversion });
+  return judgeGuide(completion, { offerPlan, current: turn.app, forms: turn.forms, questionnaire: turn.questionnaire, answers: turn.answers, account, lastConversion: turn.lastConversion, screen: turn.lang });
 }
 
 /**
@@ -298,6 +383,14 @@ const guideEntry = (deps: ServiceDeps, base: Base, start: number) => ({ ...base,
  * pas répondu. `turnStart` : l'instant de la demande (`scoreRoute`), pour l'échéance du tour (`TURN_DEADLINE_MS`).
  */
 export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base, turnStart: number): Promise<GuideReply | 'refuse' | null | 'unavailable'> {
+  const first = await guideCall(deps, turn, base, turnStart);
+  if (first !== ROUTE_REPEATED) return first;
+  // La route est déjà donnée et la demande n'y change rien : un second appel, sans la forme guide, y répond d'une phrase.
+  const second = await guideCall(deps, { ...turn, questionnaire: false }, base, turnStart);
+  return second === ROUTE_REPEATED ? null : second;
+}
+
+async function guideCall(deps: ServiceDeps, turn: GuideTurn & { plan: Plan }, base: Base, turnStart: number): Promise<GuideReply | 'refuse' | null | 'unavailable' | typeof ROUTE_REPEATED> {
   const start = deps.clock();
   const completion = await inTime(deps, turn, guideDeadline(turnStart, start));
   if (!('usage' in completion)) {
@@ -309,7 +402,7 @@ export async function guide(deps: ServiceDeps, turn: GuideTurn & { plan: Plan },
   const costs = costFields(deps, completion);
   await Promise.all([deps.journal.record({ ...entry, ...costs, ...fields }), noted(deps, { userId: base.userId, reply, need, notes: turn.notes, at: entry.at })]);
   await spend(deps, costs.costUsd, entry.at);
-  return reply;
+  return fields.code === ROUTE_REPEATED ? ROUTE_REPEATED : reply;
 }
 
 /**
