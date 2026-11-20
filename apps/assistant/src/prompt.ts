@@ -380,7 +380,7 @@ export const RETRY_HINTS: Readonly<Partial<Record<ErrorCode, string>>> = {
   drum_bars_added_last_turn_still_silent_insert_drum_on_them:
     'These commands leave the drum part silent on the bars the last turn of the history added, and the bar before them has no hit to copy. Call insert_drum for each hit of the first added bar (part, measure, beat, piece, figure: a groove in the style of the piece, kick, snare and hi-hat), then repeat_measure from that bar with count the number of added bars after it.',
   all_bars_written_now_tell_what_was_done:
-    'These commands are applied: they are the whole edit for this request, written in several calls, and the score now holds it. Never send an edit command again. Call tell alone: one sentence that answers the request with what these commands did, as done: the part, the bars and the music written (chords, a melody, a bass line, its style), in plain musical words.',
+    'These commands are applied, and the score now holds them. Never send an edit command again. Call tell alone: one sentence, in the language of the words in <request> (an English request gets an English sentence), never the language of the score, its title or its lyrics, that says what these commands did, as done, in plain musical words: the part and the bars they changed, and what changed there (the music written and its style, a drum beat, a transposition, a part added). Say only what they did: never a part, a bar or music they did not change, even when the request asked for it, and never that the whole request is done when they cover only part of it.',
   new_bars_need_notes_on_every_staff_except_drums:
     'The bars this request adds are in the score (they show rest in notes): never add them again. They are music, not silence: an intro leads into the bars after it, an ending closes the bars before it, a fill links its neighbours. Call write_notes once per staff except drums, on every added bar, each filled with real pitched notes in the key and style of the piece, never rests only.',
 };
@@ -415,9 +415,15 @@ export const ANSWER_HINT =
   'Lines "=> you answered:" in <history> are your own earlier answers. A short go-ahead (do it, ok, go ahead, vas-y, hazlo; the first or the second idea) asks for the edit the latest answer proposed: carry it out with the commands it implies. A request that names another change is a new edit.';
 
 /**
- * La phrase d'une composition écrite par tranches : chaque tranche part sans `tell` (`plainRetryOf`, `service.ts`), et
- * sans ce dernier appel l'écran disait « C'est fait » tout fait (recette préprod du 2026-11-19, 2e piano en accords sur
- * 1-48 de The Scientist). Le front le relance une fois, toutes les tranches écrites (le roll n'envoie pas ce code).
+ * La phrase réfléchie finale d'une modification appliquée sans phrase fraîche (spec front
+ * `docs/specs/2026-11-15-chopy-edition-reflechie.md` §2.2 ter) : composition par tranches, dont chaque tranche part
+ * sans `tell` (`plainRetryOf`, `service.ts`), place gardée, relance réunie, relances et suite de batterie (front
+ * `chopyDrumRetry.ts`, `chopyDrumFollow.ts`), commandes recomposées par le front : toute modification, pas seulement une
+ * composition. La consigne ne dit donc pas « toute la demande » : une composition arrêtée ou une place restée vide
+ * reçoit sa suite du front (`chopyReply.ts`, `stoppedAt`, `unwritten`), que la phrase ne doit pas contredire. Sans elle l'écran disait « C'est fait » tout
+ * fait (recette préprod du 2026-11-19, 2e piano en accords sur 1-48 de The Scientist). Le front l'envoie une fois, la
+ * modification appliquée (le roll n'envoie pas ce code). La consigne redit la langue : sans ce rappel, la phrase d'une
+ * demande en français est sortie en anglais (recette du 2026-11-19, requestId 0c507075).
  */
 export const TOLD: ErrorCode = 'all_bars_written_now_tell_what_was_done';
 
@@ -476,6 +482,36 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answe
   return { lines, answered: latest >= 0 };
 }
 
+/**
+ * Le rappel qui clôt le tour de la phrase réfléchie finale, comme `LANGUAGE_REMINDER` de l'Analyse : la consigne de TOLD
+ * nomme déjà la langue, mais dans <retry>, avant la demande. Banc front du 2026-11-19, demande anglaise sur une partition
+ * au titre et aux paroles français : phrase française 3 fois sur 3 avant la consigne, 1 sur 6 avec la consigne seule
+ * (0,065 $), 0 sur 5 avec ce rappel (0,072 $) ; la demande française reste française 6 sur 6.
+ */
+export const TOLD_REMINDER = 'Write the sentence of tell in the language <request> is written in, never the language of the score, its title or its lyrics.';
+
+/**
+ * Ajouté au rappel quand les commandes appliquées ne font que de la place (partie, portée, mesures) : sans lui, Haiku
+ * disait les notes demandées comme écrites. Recette préprod du 2026-11-20, requestId 82fe21b4 : « deuxième piano en
+ * accords sur 1 à 8 », `add_part` seul gardé après un refus, phrase « les accords en blanches sont écrits sur les
+ * mesures 1 à 8 » sur une partie vide. Placé avant `TOLD_REMINDER`, la langue restant la dernière consigne. Banc du
+ * 2026-11-20 (chemin 82fe21b4 rejoué par le front, Haiku 5.5 variante R, 0,061 $) : phrase qui dit les accords écrits
+ * 10 fois sur 10 en français et 6 sur 10 en anglais sans lui ; avec lui, 1 sur 10 dans chaque langue. « or set » ajouté
+ * après ce banc, pour les réglages de partie admis à côté de la place (revue PR 3078, fil 21618).
+ */
+export const TOLD_EMPTY = 'These commands write no note: what they add is still empty. Say only what was added or set, and never that notes, chords or music were written.';
+/** Ce qui crée une place vide : sans l'une d'elles, rien n'est « ajouté » (un `change_part_type` seul change une partie existante, revue PR 3078, fil 21598). */
+const GROWS = new Set(['add_part', 'add_measures']);
+/**
+ * Ce qui règle une partie (revue PR 3078, fil 21599) ou la partition (revue PR 3079, fil 21630 : « ajoute un piano en
+ * accords et mets le tempo à 90 » rendu [add_part, set_tempo]) sans écrire de note, à côté de la place.
+ */
+const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition', 'set_tempo', 'set_title', 'set_composer', 'set_time_signature']);
+const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ command }) => GROWS.has(command)) && commands.every(({ command }) => NO_NOTE.has(command));
+
+const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
+  surface === 'score' && retry?.error === TOLD ? [block('reminder', emptyOf(retry.commands) ? `${TOLD_EMPTY}\n${TOLD_REMINDER}` : TOLD_REMINDER)] : [];
+
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
   const { lines, answered } = historyLines(history);
   return [
@@ -486,5 +522,6 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
+    ...toldReminder(surface, retry),
   ].join('\n');
 }

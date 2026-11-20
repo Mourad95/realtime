@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, TOLD, TOLD_EMPTY, TOLD_REMINDER, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -64,6 +64,28 @@ describe('composeTurn', () => {
       const roll = composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', retry: { commands: [read({ fromMeasure: 1, toMeasure: 4 })], error: SLICED } });
       expect(roll).not.toContain('this call writes');
     });
+  });
+
+  it('la phrase réfléchie finale finit par le rappel de langue, après <request> ; une autre relance et le roll, non', () => {
+    const turn = composeTurn({ context: 'c', history: [], request: 'add a cello part', retry: { commands: [tempo], error: TOLD } });
+    expect(turn.endsWith(`<request>\nadd a cello part\n</request>\n<reminder>\n${TOLD_REMINDER}\n</reminder>`)).toBe(true);
+    expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands: [tempo], error: 'notes_added_for_these_bars_only_write_them' } })).not.toContain('<reminder>');
+    expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', retry: { commands: [tempo], error: TOLD } })).not.toContain('<reminder>');
+    expect(composeTurn({ context: 'c', history: [], request: 'y' })).not.toContain('<reminder>');
+  });
+
+  it('la phrase réfléchie finale d\'une place seule (partie, mesures) dit qu\'aucune note n\'est écrite ; une écriture, non', () => {
+    const addPart = { command: 'add_part', params: { instrument: 'piano' } };
+    const addBars = { command: 'add_measures', params: { after: 4, count: 2 } };
+    const write = { command: 'write_notes', params: { part: 2, measures: [] } };
+    const toPiano = { command: 'change_part_type', params: { part: 2, type: 'piano' } };
+    const settings = ['rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition', 'set_tempo', 'set_title', 'set_composer', 'set_time_signature'].map((command) => [addPart, { command, params: { part: 2 } }]);
+    for (const commands of [[addPart], [addBars], [addPart, toPiano], ...settings]) {
+      expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: TOLD } })).toContain(`<reminder>\n${TOLD_EMPTY}\n${TOLD_REMINDER}\n</reminder>`);
+    }
+    for (const commands of [[addPart, write], [tempo], [toPiano], [addPart, tempo, write], []]) {
+      expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: TOLD } })).not.toContain(TOLD_EMPTY);
+    }
   });
 
   it('une relance « notes lues » ou « place faite » porte sa consigne dans <retry>, hors des consignes fixes', () => {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { body, deps } from '../test/service-deps';
 import { REASONING_EFFORT } from './anthropic';
-import { TOLD } from './prompt';
+import { RETRY_HINTS, TOLD } from './prompt';
 import { SAID, TELL } from './said';
 import type { RollContextData } from './context/roll-context';
 import { scoreEdit } from './service';
@@ -20,7 +20,7 @@ const told = (over: Record<string, unknown> = {}) => body({ catalogVersion: REFL
 const SAY = 'J’ai ajouté un 2e piano qui joue les accords de la mélodie, mesures 1 à 48.';
 const tell = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
 
-describe('scoreEdit, la phrase des tranches (recette préprod du 2026-11-19 : « C’est fait » après 1-48)', () => {
+describe('scoreEdit, la phrase réfléchie finale (recette préprod du 2026-11-19 : « C’est fait » après 1-48)', () => {
   it('part en réflexion, au même effort et avec les mêmes outils que le premier tour, la consigne de la phrase dans le tour', async () => {
     const { all, complete } = deps({ calls: [tell(SAY)] });
     await scoreEdit(all, told(), 'c');
@@ -31,6 +31,34 @@ describe('scoreEdit, la phrase des tranches (recette préprod du 2026-11-19 : «
     expect(request.tools.at(-1)!.name).toBe(TELL);
     expect(request.turn).toContain(`=> ${TOLD}`);
     expect(request.turn).toContain('Never send an edit command again');
+  });
+
+  it('redit la langue de la demande et ne fait dire que ce qui a été écrit (recette du 2026-11-19, requestId 0c507075 et 2931fea9)', async () => {
+    const { all, complete } = deps({ calls: [tell(SAY)] });
+    await scoreEdit(all, told(), 'c');
+    const { turn } = complete.mock.calls[0]![0];
+    expect(turn).toContain('one sentence, in the language of the words in <request> (an English request gets an English sentence), never the language of the score, its title or its lyrics,');
+    expect(turn).toContain('never a part, a bar or music they did not change, even when the request asked for it');
+    expect(turn).not.toContain('written in several calls');
+  });
+
+  it('dit la consigne de toute modification, pas celle d’une composition entière (revue PR 3060, fils 21468, 21469, 21470)', async () => {
+    const moved = [{ command: 'transpose', target: { scope: 'measures', fromMeasure: 1 }, params: { semitones: 2 } }];
+    const { all, complete } = deps({ calls: [tell('J’ai monté toute la partition d’un ton.')] });
+    await scoreEdit(all, told({ request: 'monte tout d’un ton', retry: { commands: moved, error: TOLD } }), 'c');
+    const { turn } = complete.mock.calls[0]![0];
+    expect(turn).toContain(RETRY_HINTS[TOLD]!);
+    expect(turn).toContain('a transposition');
+    expect(turn).toContain('never that the whole request is done when they cover only part of it');
+    expect(turn).not.toContain('the whole edit for this request');
+  });
+
+  it('vaut pour toute modification appliquée, pas seulement des tranches : une partie ajoutée sans notes', async () => {
+    const added = [{ command: 'add_part', params: { instrument: 'piano' } }];
+    const { all } = deps({ calls: [tell('J’ai ajouté une partie de piano, encore vide.')] });
+    const answered = await scoreEdit(all, told({ retry: { commands: added, error: TOLD } }), 'c');
+    expect(answered.status).toBe(200);
+    expect(answered.body).toMatchObject({ commands: added, say: 'J’ai ajouté une partie de piano, encore vide.' });
   });
 
   it('rend les commandes reçues avec la phrase du modèle : aucune nouvelle modification', async () => {
