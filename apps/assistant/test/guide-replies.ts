@@ -9,7 +9,7 @@ export const guideReply = (value: Record<string, unknown>): Completion => ({ cal
 /** La forme `guide` du questionnaire, avec ce que la demande dit des questions. */
 export const questionnaireReply = (said: Record<string, string> = {}): Completion =>
   ({ calls: [], usage, text: JSON.stringify({ said: { target: 'unknown', source: 'unknown', content: 'unknown', mode: 'unknown', ...said }, reply: { kind: 'guide' } }) });
-export const sayReply = (say = GUIDED.say, offer = GUIDED.offer, app = GUIDED.app): Completion => guideReply({ kind: 'say', language: 'French', say, offer, app });
+export const sayReply = (say = GUIDED.say, offer = GUIDED.offer, app = GUIDED.app): Completion => guideReply({ kind: 'say', say, offer, app });
 export const USED = { ...QUESTIONS_LEFT, used: 4 };
 /** Un morceau du guide que le HUB n'a pas rendu : `unknown` hors du type du schéma (le `catch` le fabrique). */
 export const UNK = 'unknown' as never;
