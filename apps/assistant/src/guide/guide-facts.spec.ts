@@ -34,7 +34,7 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('offered and bought credits, plus the monthly credits of a subscription that gives access');
     expect(prompt).toContain('A paused or on_hold subscription adds none: never say credits come from it');
     expect(prompt).toContain('this subscription gives no access and no monthly credit until the payment goes through (never that it is active or still covers anything)');
-    expect(prompt).toContain('the credits in <credits> stay spendable: when here or wallet is above 0, say they can still convert with them now, never that they are suspended');
+    expect(prompt).toContain('other credits may still be spendable and <credits> decides (here above 0, or wallet above 0 when there is no <app>: they can convert with them now; refusal set: rule 3 applies), never call credits suspended');
   });
 
   it('aucun bouton ni réglage hors des faits, et le remboursement passe par un humain', () => {
