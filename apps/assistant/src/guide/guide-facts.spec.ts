@@ -33,7 +33,8 @@ describe('faits du guide relevés dans le code', () => {
   it('les crédits offerts ne viennent pas d’un abonnement impayé, et un impayé n’est pas actif (recette du 2026-11-20)', () => {
     expect(prompt).toContain('offered and bought credits, plus the monthly credits of a subscription that gives access');
     expect(prompt).toContain('A paused or on_hold subscription adds none: never say credits come from it');
-    expect(prompt).toContain('this subscription gives no access and no credit until the payment goes through (never that it is active or still covers anything)');
+    expect(prompt).toContain('this subscription gives no access and no monthly credit until the payment goes through (never that it is active or still covers anything)');
+    expect(prompt).toContain('the credits in <credits> stay spendable: when here or wallet is above 0, say they can still convert with them now, never that they are suspended');
   });
 
   it('aucun bouton ni réglage hors des faits, et le remboursement passe par un humain', () => {
