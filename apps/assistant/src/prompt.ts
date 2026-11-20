@@ -502,8 +502,11 @@ export const TOLD_REMINDER = 'Write the sentence of tell in the language <reques
 export const TOLD_EMPTY = 'These commands write no note: what they add is still empty. Say only what was added or set, and never that notes, chords or music were written.';
 /** Ce qui crée une place vide : sans l'une d'elles, rien n'est « ajouté » (un `change_part_type` seul change une partie existante, revue PR 3078, fil 21598). */
 const GROWS = new Set(['add_part', 'add_measures']);
-/** Ce qui règle une partie sans écrire de note, à côté de la place (revue PR 3078, fil 21599). */
-const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition']);
+/**
+ * Ce qui règle une partie (revue PR 3078, fil 21599) ou la partition (revue PR 3079, fil 21630 : « ajoute un piano en
+ * accords et mets le tempo à 90 » rendu [add_part, set_tempo]) sans écrire de note, à côté de la place.
+ */
+const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition', 'set_tempo', 'set_title', 'set_composer', 'set_time_signature']);
 const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ command }) => GROWS.has(command)) && commands.every(({ command }) => NO_NOTE.has(command));
 
 const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
