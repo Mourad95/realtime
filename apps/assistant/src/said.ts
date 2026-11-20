@@ -58,9 +58,9 @@ function toldOf(call: Call | undefined): unknown {
 }
 
 /**
- * La phrase du seul `tell` : celle du tour de la phrase des tranches (`TOLD`, `service.ts`). Ses commandes sont déjà
- * appliquées : la phrase d'un `refuse` ou d'un `clarify` y dirait un refus après une composition réussie (revue de la
- * PR 3006, fil 20909).
+ * La phrase du seul `tell` : celle du tour de la phrase réfléchie finale (`TOLD`, `service.ts`). Ses commandes sont
+ * déjà appliquées : la phrase d'un `refuse` ou d'un `clarify` y dirait un refus après une modification réussie (revue
+ * de la PR 3006, fil 20909).
  */
 export const tellSaid = (completion: Completion): unknown => toldOf(completion.calls.find(({ name }) => name === TELL));
 
