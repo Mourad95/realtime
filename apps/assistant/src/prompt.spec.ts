@@ -78,10 +78,12 @@ describe('composeTurn', () => {
     const addPart = { command: 'add_part', params: { instrument: 'piano' } };
     const addBars = { command: 'add_measures', params: { after: 4, count: 2 } };
     const write = { command: 'write_notes', params: { part: 2, measures: [] } };
-    for (const commands of [[addPart], [addBars], [addPart, { command: 'change_part_type', params: { part: 2, type: 'piano' } }]]) {
+    const toPiano = { command: 'change_part_type', params: { part: 2, type: 'piano' } };
+    const renamed = { command: 'rename_part', params: { part: 2, name: 'Cello 2' } };
+    for (const commands of [[addPart], [addBars], [addPart, toPiano], [addPart, renamed]]) {
       expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: TOLD } })).toContain(`<reminder>\n${TOLD_EMPTY}\n${TOLD_REMINDER}\n</reminder>`);
     }
-    for (const commands of [[addPart, write], [tempo], []]) {
+    for (const commands of [[addPart, write], [tempo], [toPiano], [addPart, tempo], []]) {
       expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands, error: TOLD } })).not.toContain(TOLD_EMPTY);
     }
   });

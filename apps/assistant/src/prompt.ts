@@ -499,8 +499,11 @@ export const TOLD_REMINDER = 'Write the sentence of tell in the language <reques
  * 10 fois sur 10 en français et 6 sur 10 en anglais sans lui ; avec lui, 1 sur 10 dans chaque langue.
  */
 export const TOLD_EMPTY = 'These commands write no note: what they add is still empty. Say only what was added, and never that notes, chords or music were written.';
-const ROOM_ONLY = new Set(['add_part', 'add_measures', 'change_part_type']);
-const emptyOf = (commands: readonly AssistantCommand[]) => commands.length > 0 && commands.every(({ command }) => ROOM_ONLY.has(command));
+/** Ce qui crée une place vide : sans l'une d'elles, rien n'est « ajouté » (un `change_part_type` seul change une partie existante, revue PR 3078, fil 21598). */
+const GROWS = new Set(['add_part', 'add_measures']);
+/** Ce qui règle une partie sans écrire de note, à côté de la place (revue PR 3078, fil 21599). */
+const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition']);
+const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ command }) => GROWS.has(command)) && commands.every(({ command }) => NO_NOTE.has(command));
 
 const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
   surface === 'score' && retry?.error === TOLD ? [block('reminder', emptyOf(retry.commands) ? `${TOLD_EMPTY}\n${TOLD_REMINDER}` : TOLD_REMINDER)] : [];
