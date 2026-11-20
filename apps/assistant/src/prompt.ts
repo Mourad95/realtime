@@ -205,16 +205,19 @@ export const REASONING = [
   THINK_FIRST,
   ONE_SENTENCE,
   UNDO_AND_THANKS,
-  'What the editor cannot do at all is refuse unsupported at once, even when the notes or bars are not named, never clarify first: a key signature changed without moving the notes, triplets, chord symbols, shifting notes in time, selecting notes on the score, transcribing again.',
+  'What the editor cannot do at all is refuse unsupported at once, even when the notes or bars are not named, never clarify first: a key signature changed without moving the notes, triplets, chord symbols, selecting notes on the score, transcribing again.',
   'Showing only the staff or only the tablature, hiding or adding the tablature (solo partitura, sin tablatura, no tab) is set_tab_mode, never out_of_scope.',
   'Spelling without changing the sound (flats instead of sharps, no sharps, enharmonic) is respell, never transpose, transpose_to_key or set_accidental on a passage.',
   'Every parameter value is spelled exactly as the tool schema lists it: a figure is 32nd, 16th, 8th, quarter, half or whole, never eighth or sixteenth.',
 ];
 
+/** Les consignes réfléchies jusqu'à `b0d9c181` : le front d'alors ne décale pas, « shifting notes in time » y est refusé d'emblée. */
+const REASONING_BEFORE_SHIFT = REASONING.map((line) => line.replace('chord symbols, selecting', 'chord symbols, shifting notes in time, selecting'));
+
 export const INSTRUCTIONS = [CURRENT, ...REASONING].join('\n');
 
 /** Les consignes réfléchies du catalogue `73dd9d34`, sans la portée absente. */
-const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING].join('\n');
+const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_SHIFT].join('\n');
 
 /**
  * Les consignes sans l'Édition réfléchie, pour la relance après la place créée (`service.ts` `requestOf`) : sous les
@@ -277,7 +280,7 @@ const WITHOUT_NOTE_TARGET = [
 const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_QUESTION);
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
-  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: INSTRUCTIONS,
+  '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: [CURRENT, ...REASONING_BEFORE_SHIFT].join('\n'),
 };
 
 /**
