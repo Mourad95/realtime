@@ -490,8 +490,27 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answe
  */
 export const TOLD_REMINDER = 'Write the sentence of tell in the language <request> is written in, never the language of the score, its title or its lyrics.';
 
+/**
+ * Ajouté au rappel quand les commandes appliquées ne font que de la place (partie, portée, mesures) : sans lui, Haiku
+ * disait les notes demandées comme écrites. Recette préprod du 2026-11-20, requestId 82fe21b4 : « deuxième piano en
+ * accords sur 1 à 8 », `add_part` seul gardé après un refus, phrase « les accords en blanches sont écrits sur les
+ * mesures 1 à 8 » sur une partie vide. Placé avant `TOLD_REMINDER`, la langue restant la dernière consigne. Banc du
+ * 2026-11-20 (chemin 82fe21b4 rejoué par le front, Haiku 5.5 variante R, 0,061 $) : phrase qui dit les accords écrits
+ * 10 fois sur 10 en français et 6 sur 10 en anglais sans lui ; avec lui, 1 sur 10 dans chaque langue. « or set » ajouté
+ * après ce banc, pour les réglages de partie admis à côté de la place (revue PR 3078, fil 21618).
+ */
+export const TOLD_EMPTY = 'These commands write no note: what they add is still empty. Say only what was added or set, and never that notes, chords or music were written.';
+/** Ce qui crée une place vide : sans l'une d'elles, rien n'est « ajouté » (un `change_part_type` seul change une partie existante, revue PR 3078, fil 21598). */
+const GROWS = new Set(['add_part', 'add_measures']);
+/**
+ * Ce qui règle une partie (revue PR 3078, fil 21599) ou la partition (revue PR 3079, fil 21630 : « ajoute un piano en
+ * accords et mets le tempo à 90 » rendu [add_part, set_tempo]) sans écrire de note, à côté de la place.
+ */
+const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition', 'set_tempo', 'set_title', 'set_composer', 'set_time_signature']);
+const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ command }) => GROWS.has(command)) && commands.every(({ command }) => NO_NOTE.has(command));
+
 const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
-  surface === 'score' && retry?.error === TOLD ? [block('reminder', TOLD_REMINDER)] : [];
+  surface === 'score' && retry?.error === TOLD ? [block('reminder', emptyOf(retry.commands) ? `${TOLD_EMPTY}\n${TOLD_REMINDER}` : TOLD_REMINDER)] : [];
 
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
   const { lines, answered } = historyLines(history);
