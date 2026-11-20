@@ -6,7 +6,7 @@ import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
 
 /** L'Édition réfléchie et rédigée (spec 2026-11-15-chopy-edition-reflechie §2.2, §2.3), sur le dernier catalogue. */
-const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: 'b0d9c181', ...over });
+const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '5ae9b9e3', ...over });
 const asked = (message: unknown) => ({ name: 'clarify', input: { params: { missing: 'which_notes', [SAID]: message } } });
 const told = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
 const refused = (message: unknown) => ({ name: 'refuse', input: { params: { reason: 'unsupported', [SAID]: message } } });
@@ -51,7 +51,7 @@ describe('scoreEdit réfléchi', () => {
     await scoreEdit(all, body({ catalogVersion: '73dd9d34' }), 'c');
     const request = complete.mock.calls[0]![0];
     expect(request).toMatchObject({ reasoning: true, effort: 'low' });
-    expect(request.instructions).toBe(INSTRUCTIONS.replace(MISSING_PART_RULE, '').replace(MISSING_PART_CLARIFY, ''));
+    expect(request.instructions).toBe(INSTRUCTIONS.replace(MISSING_PART_RULE, '').replace(MISSING_PART_CLARIFY, '').replace('chord symbols, selecting', 'chord symbols, shifting notes in time, selecting'));
     expect(request.forcedTool).toBeUndefined();
     expect(request.tools.at(-1)!.name).toBe(TELL);
   });

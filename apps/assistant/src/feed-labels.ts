@@ -27,6 +27,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   auto_fingering: 'Doigté automatique',
   set_technique: 'Poser une indication de jeu',
   move_notes: 'Déplacer des notes',
+  shift_time: 'Décaler dans le temps',
   insert_note: 'Insérer une note',
   write_notes: 'Écrire des notes',
   set_string: 'Changer de corde',
