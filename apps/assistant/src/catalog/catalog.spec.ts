@@ -61,6 +61,12 @@ describe('catalogue', () => {
     expect(count('b0d9c181')).toEqual({ type: 'integer', minimum: 1 });
   });
 
+  it('2f59afd8 : shift_time décale dans le temps, et b0d9c181, figé à sa livraison, ne l\'a pas', () => {
+    const names = (version: string) => CATALOGS.get(version)!.commands.map(({ name }) => name);
+    expect(names('2f59afd8')).toContain('shift_time');
+    expect(names('b0d9c181')).not.toContain('shift_time');
+  });
+
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
     expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);

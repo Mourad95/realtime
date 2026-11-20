@@ -317,23 +317,23 @@ describe('consignes', () => {
     expect(PLAIN_INSTRUCTIONS.includes(UNDO_RULE)).toBe(false);
   });
 
-  it('la règle de transposition et ses déclencheurs sont ceux du banc du front (export `transpose-rule-b0d9c181.json`)', () => {
-    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/transpose-rule-b0d9c181.json'), 'utf8');
+  it('la règle de transposition et ses déclencheurs sont ceux du banc du front (export `transpose-rule-2f59afd8.json`)', () => {
+    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/transpose-rule-2f59afd8.json'), 'utf8');
     expect(`${JSON.stringify({ rule: TRANSPOSE_RULE, ruleNoSelection: TRANSPOSE_RULE_NO_SELECTION, noSelection: NO_SELECTION.source, pattern: TRANSPOSING.source, flags: TRANSPOSING.flags, keyPattern: KEY_TARGET.source, keyFlags: KEY_TARGET.flags }, null, 2)}\n`).toBe(fixture);
   });
 
-  it('les consignes de relance sont celles du banc du front (export `retry-hints-b0d9c181.json`)', () => {
-    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/retry-hints-b0d9c181.json'), 'utf8');
+  it('les consignes de relance sont celles du banc du front (export `retry-hints-2f59afd8.json`)', () => {
+    const fixture = readFileSync(path.join(__dirname, '../test/fixtures/prompt/retry-hints-2f59afd8.json'), 'utf8');
     expect(`${JSON.stringify(RETRY_HINTS, null, 2)}\n`).toBe(fixture);
   });
 });
 
 describe('reasonsFor', () => {
-  it('fige le mode de chaque catalogue livré : seuls ee46c82a (roll), 73dd9d34 et b0d9c181 réfléchissent', () => {
+  it('fige le mode de chaque catalogue livré : seuls ee46c82a (roll), 73dd9d34, b0d9c181 et 2f59afd8 réfléchissent', () => {
     const modes = Object.fromEntries([...CATALOGS.keys()].map((version) => [version, reasonsFor(version)]));
     expect(modes).toEqual({
       '2e3be3ac': false, '31778462': false, '089ae4a7': false, e9654071: false, '85c8d3b3': false, '0199ed58': false,
-      '8b3343ec': false, '27867157': false, '31ef51d7': false, ee46c82a: true, '73dd9d34': true, b0d9c181: true,
+      '8b3343ec': false, '27867157': false, '31ef51d7': false, ee46c82a: true, '73dd9d34': true, b0d9c181: true, '2f59afd8': true,
     });
   });
 
