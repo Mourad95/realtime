@@ -134,6 +134,9 @@ describe('tour du guide', () => {
     expect(text).toContain('status: on_hold');
     expect(text).toContain('pause_eligible: no');
     expect(guideInstructions()).toMatch(/on_hold[^']*never suggest subscribing/);
+    // Un impayé ne coupe que les crédits de cet abonnement : le bloc crédits dit ce qui reste, la consigne ne le contredit pas.
+    expect(guideInstructions()).toContain('the subscription concerned gives no credit until the payment goes through; other subscriptions keep theirs');
+    expect(guideInstructions()).not.toContain('credits are paused until');
   });
 
   it('la consigne du Solo nomme le champ que le bloc compte écrit', () => {
