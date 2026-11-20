@@ -25,6 +25,11 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('never invite the user to subscribe');
   });
 
+  it('le forfait pianogo du compte se nomme PianoGo Premium, sans crédit de conversion (recette du 2026-11-20)', () => {
+    expect(prompt).toContain('plan pianogo is a PianoGo Premium subscription alone: call it PianoGo Premium, never pianogo');
+    expect(prompt).toContain('it gives no conversion credit');
+  });
+
   it('aucun bouton ni réglage hors des faits, et le remboursement passe par un humain', () => {
     expect(prompt).toContain('Never describe a button, link, menu, setting or limit that the facts do not name');
     expect(prompt).toContain('Refunds, withdrawal, Pass Culture');
