@@ -6,7 +6,7 @@ import { type EditEntry, isEdit, MEMORY_MAX, OLD_MAX, SUMMARY_MAX, summarize, TE
 import { fingerprint } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX } from '../say';
-import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, EDITED_HINT, UNDONE_HINT, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, ANALYSIS_HISTORY_MAX, CANARY, LANGUAGE_REMINDER, VERSION_BOUNDS_TURN, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, EDIT_OFFER, EDITED_HINT, UNDONE_HINT, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, ANALYSIS_HISTORY_MAX, CANARY, LANGUAGE_REMINDER, VERSION_BOUNDS_TURN, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -112,7 +112,7 @@ describe('analysisTurn', () => {
   it('garde les échanges, la langue de repli, puis la question', () => {
     const history = [1, 2, 3].map((n) => ({ question: `q${n}`, say: `r${n}` }));
     const turn = analysisTurn({ question: 'Et la main gauche ?', history, lang: 'fr' });
-    expect(turn).toBe('<history>\nq1 => r1\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>\n' + languageReminder('fr'));
+    expect(turn).toBe('<history>\nq1 => r1\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>\n' + EDIT_OFFER + '\n' + languageReminder('fr'));
     expect(languageReminder('fr')).toContain('which is fr unless');
   });
 
@@ -169,7 +169,7 @@ describe('analysisTurn', () => {
 
   it('coupe la question à 300 points de code, sans casser un emoji', () => {
     const turn = analysisTurn({ question: '🎹'.repeat(400) });
-    expect(Array.from(turn.replace(LANGUAGE_REMINDER, '').replace(/<\/?question>|\n/g, ''))).toHaveLength(300);
+    expect(Array.from(turn.replace(LANGUAGE_REMINDER, '').replace(EDIT_OFFER, '').replace(/<\/?question>|\n/g, ''))).toHaveLength(300);
   });
 
   it('après une modification : la consigne suit la question, avant le rappel de la langue', () => {
@@ -177,8 +177,14 @@ describe('analysisTurn', () => {
     expect(AFTER_EDIT).toContain('say nothing about the change');
   });
 
+  it('une réponse qui trouve des notes à changer propose de les changer dans le fil, sauf modification déjà faite (prod du 12 au 21/11)', () => {
+    expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).not.toContain(EDIT_OFFER);
+    expect(EDIT_OFFER).toContain('never say that you cannot change them or that it is done elsewhere');
+    expect(EDIT_OFFER).toContain('the user can ask you, Chopy, to make that change in this conversation');
+  });
+
   it('sans historique ni langue : la question seule', () => {
-    expect(analysisTurn({ question: 'Quelle tonalité ?' })).toBe('<question>\nQuelle tonalité ?\n</question>\n' + LANGUAGE_REMINDER);
+    expect(analysisTurn({ question: 'Quelle tonalité ?' })).toBe('<question>\nQuelle tonalité ?\n</question>\n' + EDIT_OFFER + '\n' + LANGUAGE_REMINDER);
   });
 });
 
