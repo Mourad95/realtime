@@ -139,7 +139,7 @@ export const UNDONE_HINT =
  * transposer ces passages » (question de tessiture de baryton, rapport de Joris) ; c'est Chopy qui modifie, il le dit.
  */
 export const EDIT_OFFER =
-  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never speak of yourself in the third person, and write the name Chopy only for the label of a button or a screen.';
+  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never write your own name, never speak of yourself in the third person.';
 
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {
