@@ -152,6 +152,7 @@ describe('analysisTurn', () => {
     expect(turn).toContain(`<edited>\n${EDITED_HINT} ${UNDONE_HINT}\n</edited>`);
     expect(UNDONE_HINT).toContain('never take them back');
     expect(UNDONE_HINT).toContain('never in other software');
+    expect(UNDONE_HINT).not.toContain('Chopy');
     // Sans annulation dans le fil, <edited> reste celui d'avant à l'octet près.
     expect(analysisTurn({ question: 'q', history: [proposed, tempo] })).toContain(`<edited>\n${EDITED_HINT}\n</edited>`);
     // Une modification annulée seule pose aussi <edited> : c'est elle qui fait dire « je l'ai faite, puis annulée ».
@@ -175,12 +176,16 @@ describe('analysisTurn', () => {
   it('après une modification : la consigne suit la question, avant le rappel de la langue', () => {
     expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).toBe(`<question>\nMonte-la et dis-moi l accord\n</question>\n${AFTER_EDIT}\n${LANGUAGE_REMINDER}`);
     expect(AFTER_EDIT).toContain('say nothing about the change');
+    expect(AFTER_EDIT).not.toContain('Chopy');
+    expect(AFTER_EDIT).toContain('never speak of yourself in the third person');
   });
 
   it('une réponse qui trouve des notes à changer propose de les changer dans le fil, sauf modification déjà faite (prod du 12 au 21/11)', () => {
     expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).not.toContain(EDIT_OFFER);
     expect(EDIT_OFFER).toContain('never say that you cannot change them or that it is done elsewhere');
-    expect(EDIT_OFFER).toContain('the user can ask you, Chopy, to make that change in this conversation');
+    expect(EDIT_OFFER).toContain('end by offering, in the first person, to make that change yourself in this conversation');
+    expect(EDIT_OFFER).toContain('never speak of yourself in the third person');
+    expect(EDIT_OFFER).not.toContain('ask you, Chopy');
   });
 
   it('sans historique ni langue : la question seule', () => {
