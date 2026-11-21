@@ -61,7 +61,7 @@ const template = (surface: Surface) => [ROLE[surface], NOTATION[surface], FACTS,
  * éditeur » (banc du front, 15:56Z), faux à l'écran puisque l'Édition vient de l'écrire.
  */
 export const AFTER_EDIT =
-  'Chopy has already made, in a separate step, the change this message asks for, so reroute edit does not apply to this message. Answer only the question the message also asks, about the notes above, and say nothing about the change: neither that it was made, nor that it was not, nor that you cannot make it.';
+  'You have already made, in a separate step, the change this message asks for, so reroute edit does not apply to this message. Answer only the question the message also asks, about the notes above, and say nothing about the change: neither that it was made, nor that it was not, nor that you cannot make it.';
 
 export const analysisInstructions = (surface: Surface, canary: string = CANARY): string => template(surface).replace(CANARY_SLOT, () => canary);
 
@@ -135,9 +135,11 @@ export const UNDONE_HINT =
  * Posé au tour, hors modification déjà faite : prod du 12 au 21/11, l'Analyse concluait « modifier, je ne le fais pas
  * ici » en lisant « nothing is edited here » de la consigne fixe, et l'utilisateur ne savait pas que Chopy modifie dans
  * le même fil. La consigne fixe ne change pas, pour la même raison que `EDITED_HINT`.
+ * Première personne : « the user can ask you, Chopy » donnait en prod le 21/11 « Vous pouvez demander à Chopy de
+ * transposer ces passages » (question de tessiture de baryton, rapport de Joris) ; c'est Chopy qui modifie, il le dit.
  */
 export const EDIT_OFFER =
-  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by saying that the user can ask you, Chopy, to make that change in this conversation, naming it in a few words.';
+  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never write your own name, never speak of yourself in the third person.';
 
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {

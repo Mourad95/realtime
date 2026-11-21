@@ -180,7 +180,9 @@ describe('analysisTurn', () => {
   it('une réponse qui trouve des notes à changer propose de les changer dans le fil, sauf modification déjà faite (prod du 12 au 21/11)', () => {
     expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).not.toContain(EDIT_OFFER);
     expect(EDIT_OFFER).toContain('never say that you cannot change them or that it is done elsewhere');
-    expect(EDIT_OFFER).toContain('the user can ask you, Chopy, to make that change in this conversation');
+    expect(EDIT_OFFER).toContain('end by offering, in the first person, to make that change yourself in this conversation');
+    expect(EDIT_OFFER).toContain('never speak of yourself in the third person');
+    expect(EDIT_OFFER).not.toContain('ask you, Chopy');
   });
 
   it('sans historique ni langue : la question seule', () => {
