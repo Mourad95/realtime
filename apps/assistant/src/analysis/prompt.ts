@@ -131,6 +131,14 @@ export const EDITED_HINT =
 export const UNDONE_HINT =
   'Lines "=> you edited, since undone:" are edits you made that were then undone: the notes above no longer show them. Asked about one, say you made it and it was undone; your earlier answers in <history> still stand, never take them back. Edits are made by you, Chopy, in a separate step of this conversation, never in other software.';
 
+/**
+ * Posé au tour, hors modification déjà faite : prod du 12 au 21/11, l'Analyse concluait « modifier, je ne le fais pas
+ * ici » en lisant « nothing is edited here » de la consigne fixe, et l'utilisateur ne savait pas que Chopy modifie dans
+ * le même fil. La consigne fixe ne change pas, pour la même raison que `EDITED_HINT`.
+ */
+export const EDIT_OFFER =
+  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by saying that the user can ask you, Chopy, to make that change in this conversation, naming it in a few words.';
+
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {
   const { lines, edited, undone } = historyLines(history);
@@ -139,7 +147,7 @@ export function analysisTurn({ question, history = [], lang, afterEdit = false }
     ...(edited ? [block('edited', undone ? `${EDITED_HINT} ${UNDONE_HINT}` : EDITED_HINT)] : []),
     ...(lang ? [block('lang', lang)] : []),
     block('question', head(question, REQUEST_MAX)),
-    ...(afterEdit ? [AFTER_EDIT] : []),
+    afterEdit ? AFTER_EDIT : EDIT_OFFER,
     languageReminder(lang),
   ].join('\n');
 }
