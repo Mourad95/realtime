@@ -187,6 +187,7 @@ describe('analysisTurn', () => {
     expect(EDIT_OFFER).toContain('never speak of yourself in the third person');
     expect(EDIT_OFFER).not.toContain('ask you, Chopy');
     expect(EDIT_OFFER).toContain('a passage to transpose or move by an octave so it fits a voice or an instrument');
+    expect(EDIT_OFFER).toContain('never say that you cannot change them or that it is done elsewhere or by someone else');
   });
 
   it('sans historique ni langue : la question seule', () => {
