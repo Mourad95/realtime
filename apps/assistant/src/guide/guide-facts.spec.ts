@@ -46,6 +46,17 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('When <account> status is on_hold and its plan covers this app (galaxy, universe, or solo with solo_app equal to <app>), the failed payment is the cause whatever the refusal: say so, never that the plan does not cover the app nor to buy a refill');
   });
 
+  it('sans abonnement, 1 crédit ou un pack de 3 ; la recharge de 5 reste aux abonnés (prod du 12 au 21/11)', () => {
+    expect(prompt).toContain('Without a subscription, credits can be bought too, by a one-time payment and with no subscription: 1 credit for this score, or a pack of 3');
+    expect(prompt).toContain('the refill of 5 is for subscribers only');
+    expect(prompt).toContain('anyone else picks a plan or buys 1 or 3 credits without a subscription');
+    expect(prompt).not.toContain('a subscriber buys a refill and anyone else picks a plan;');
+  });
+
+  it('pas de « bien sûr » repris ensuite : sans fait, le dire d’abord (prod du 12 au 21/11, question en turc)', () => {
+    expect(prompt).toContain('never open with a yes ("of course", "sure") you then take back');
+  });
+
   it('aucun bouton ni réglage hors des faits, et le remboursement passe par un humain', () => {
     expect(prompt).toContain('Never describe a button, link, menu, setting or limit that the facts do not name');
     expect(prompt).toContain('Refunds, withdrawal, Pass Culture');
