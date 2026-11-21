@@ -69,7 +69,7 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('the score editor has a print button; the score view has none');
     expect(prompt).toContain('Polish, Turkish, Hebrew and Vietnamese');
     expect(prompt).toContain('running it again before that uses another credit');
-    expect(prompt).toContain('Whoever talks to Chopy is already signed in');
+    expect(prompt).toContain('Whoever talks to you is already signed in');
     expect(prompt).toContain('Never guess the cause of a problem the user reports');
     expect(prompt).toContain('also when they say "cancel my account"');
     expect(prompt).toContain('A request about their account, plan, subscription or payment is never out_of_scope.');

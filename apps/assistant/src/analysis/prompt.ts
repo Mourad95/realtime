@@ -129,7 +129,7 @@ export const EDITED_HINT =
  * pas : y toucher déplaçait la garde (voir `EDITED_HINT`).
  */
 export const UNDONE_HINT =
-  'Lines "=> you edited, since undone:" are edits you made that were then undone: the notes above no longer show them. Asked about one, say you made it and it was undone; your earlier answers in <history> still stand, never take them back. Edits are made by you, Chopy, in a separate step of this conversation, never in other software.';
+  'Lines "=> you edited, since undone:" are edits you made that were then undone: the notes above no longer show them. Asked about one, say you made it and it was undone; your earlier answers in <history> still stand, never take them back. Edits are made by you, in a separate step of this conversation, never in other software.';
 
 /**
  * Posé au tour, hors modification déjà faite : prod du 12 au 21/11, l'Analyse concluait « modifier, je ne le fais pas
@@ -139,7 +139,7 @@ export const UNDONE_HINT =
  * transposer ces passages » (question de tessiture de baryton, rapport de Joris) ; c'est Chopy qui modifie, il le dit.
  */
 export const EDIT_OFFER =
-  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never write your own name, never speak of yourself in the third person.';
+  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never speak of yourself in the third person, and write the name Chopy only for the label of a button or a screen.';
 
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {

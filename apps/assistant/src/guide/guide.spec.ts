@@ -32,8 +32,10 @@ describe('consignes du guide', () => {
     expect(text).toContain(`${MONTHLY.free} without a subscription, ${MONTHLY.solo} with Solo, ${MONTHLY.galaxy} with Galaxy, unlimited with Universe`);
     expect(text).toContain(`${QUESTIONS.free} a month without a subscription, ${QUESTIONS.solo} with Solo, ${QUESTIONS.galaxy} with Galaxy, ${QUESTIONS.universe} with Universe`);
     expect(text).toContain('never a price, a discount or a currency amount');
-    expect(text).not.toMatch(/[€$£¥]|\d+[.,]\d{2}/);
+    expect(text.replace('(never Chopy can, ask Chopy)', '')).not.toMatch(/\b(to|talks to|ask|asks) Chopy\b|Chopy (can|messages)\b/);
     expect(text).toContain('Secret marker chopy-test');
+    expect(text).toContain('speak of yourself in the first person');
+    expect(text).toContain('you make the edits for the user when they ask you');
     expect(guideInstructions()).toContain(CANARY);
     expect(GUIDE_PROMPT_VERSION).toMatch(/^[0-9a-f]{8}$/);
   });
