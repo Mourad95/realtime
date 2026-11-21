@@ -137,9 +137,12 @@ export const UNDONE_HINT =
  * le même fil. La consigne fixe ne change pas, pour la même raison que `EDITED_HINT`.
  * Première personne : « the user can ask you, Chopy » donnait en prod le 21/11 « Vous pouvez demander à Chopy de
  * transposer ces passages » (question de tessiture de baryton, rapport de Joris) ; c'est Chopy qui modifie, il le dit.
+ * Tessiture : la transposition d'un passage pour une voix ou un instrument est une modification comme une autre ; sans
+ * elle dans la liste, l'Analyse conseillait de transposer sans le proposer, ou renvoyait à un professeur de chant (banc
+ * `editOffer`, 21/11).
  */
 export const EDIT_OFFER =
-  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never write your own name, never speak of yourself in the third person.';
+  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a passage to transpose or move by an octave so it fits a voice or an instrument, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere or by someone else: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never write your own name, never speak of yourself in the third person.';
 
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {
