@@ -61,7 +61,7 @@ const template = (surface: Surface) => [ROLE[surface], NOTATION[surface], FACTS,
  * éditeur » (banc du front, 15:56Z), faux à l'écran puisque l'Édition vient de l'écrire.
  */
 export const AFTER_EDIT =
-  'You have already made, in a separate step, the change this message asks for, so reroute edit does not apply to this message. Answer only the question the message also asks, about the notes above, and say nothing about the change: neither that it was made, nor that it was not, nor that you cannot make it.';
+  'You have already made, in a separate step, the change this message asks for, so reroute edit does not apply to this message. Answer only the question the message also asks, about the notes above, and say nothing about the change: neither that it was made, nor that it was not, nor that you cannot make it. Never write your own name, never speak of yourself in the third person.';
 
 export const analysisInstructions = (surface: Surface, canary: string = CANARY): string => template(surface).replace(CANARY_SLOT, () => canary);
 

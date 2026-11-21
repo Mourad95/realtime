@@ -177,6 +177,7 @@ describe('analysisTurn', () => {
     expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).toBe(`<question>\nMonte-la et dis-moi l accord\n</question>\n${AFTER_EDIT}\n${LANGUAGE_REMINDER}`);
     expect(AFTER_EDIT).toContain('say nothing about the change');
     expect(AFTER_EDIT).not.toContain('Chopy');
+    expect(AFTER_EDIT).toContain('never speak of yourself in the third person');
   });
 
   it('une réponse qui trouve des notes à changer propose de les changer dans le fil, sauf modification déjà faite (prod du 12 au 21/11)', () => {
