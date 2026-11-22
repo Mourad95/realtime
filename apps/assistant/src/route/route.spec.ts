@@ -68,6 +68,38 @@ describe('aiguilleur : un profil', () => {
 });
 
 
+describe('aiguilleur : une réponse à une précision de l’Analyse', () => {
+  it.each(['edit', 'both', 'out_of_scope'])('%s : analyze gardé sous un tour neuf, sans infraction', async (route) => {
+    const { all, store } = routing(answering(route));
+    const outcome = await scoreRoute(all, ask({ request: 'la 2', answering: true, guide: true }), 'c');
+    expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), profile: 'analyze', quota: QUOTA } });
+    expect(store.routeTurn).toHaveBeenCalledWith('u1', (outcome.body as { turnId: string }).turnId, 'analyze', NOW);
+    expect([store.offend.mock.calls.length, store.throttle.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it('une question sur le service va au guide ; le guide qui dit hors sujet rend analyze, sans infraction', async () => {
+    const served = deps();
+    served.complete.mockResolvedValueOnce(answering('product')).mockResolvedValueOnce(sayReply());
+    expect(await scoreRoute(served.all, ask({ answering: true, guide: true }), 'c')).toMatchObject({ status: 200, body: { guide: { kind: 'say' } } });
+    const refused = deps();
+    refused.complete.mockResolvedValueOnce(answering('product')).mockResolvedValueOnce(guideReply({ kind: 'out_of_scope' }));
+    expect(await scoreRoute(refused.all, ask({ answering: true, guide: true }), 'c')).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), profile: 'analyze', quota: QUOTA } });
+    expect([refused.store.offend.mock.calls.length, refused.store.releaseQuestion.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it('forfait d’édition épuisé : le 402, comme l’Analyse', async () => {
+    const { all, store } = routing(answering('out_of_scope'));
+    store.quota.mockResolvedValue({ ...QUOTA, used: 10 });
+    expect(await scoreRoute(all, ask({ answering: true }), 'c')).toEqual({ status: 402, body: { error: 'quota_exceeded', quota: { ...QUOTA, used: 10 } } });
+    expect(store.offend).not.toHaveBeenCalled();
+  });
+
+  it('answering vaut true ou rien', async () => {
+    const { all } = routing(answering('edit'));
+    expect(await scoreRoute(all, ask({ answering: false }), 'c')).toEqual({ status: 400, body: { error: 'invalid_body' } });
+  });
+});
+
 describe('aiguilleur : une question sur le service va au guide', () => {
   function guiding(guide: Completion | Error) {
     const made = deps();
