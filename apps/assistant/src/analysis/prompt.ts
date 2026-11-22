@@ -140,9 +140,11 @@ export const UNDONE_HINT =
  * Tessiture : la transposition d'un passage pour une voix ou un instrument est une modification comme une autre ; sans
  * elle dans la liste, l'Analyse conseillait de transposer sans le proposer, ou renvoyait à un professeur de chant (banc
  * `editOffer`, 21/11).
+ * Audit prod du 22/11 : « jouer sans le chœur » répondu par une icône muet et un « 再生画面 » inventés, et un renvoi vers
+ * un autre logiciel (57fd6154) ; masquer une partie la rend muette (front `listen.ts`), Chopy le propose.
  */
 export const EDIT_OFFER =
-  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a passage to transpose or move by an octave so it fits a voice or an instrument, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere or by someone else: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. You are Chopy: never write your own name, never speak of yourself in the third person.';
+  'When your answer finds notes to change (a wrong, missing or extra note, notes to move earlier or later, a passage to transpose or move by an octave so it fits a voice or an instrument, a bar to delete or rewrite), never say that you cannot change them or that it is done elsewhere or by someone else: end by offering, in the first person, to make that change yourself in this conversation if the user asks, naming it in a few words. A part to hear without (sans le chœur, without the drums) is a change too: you can hide that part of the score or mute that track of the piano roll, and it is then silent. Never name a button, icon, menu or screen of the app, never send the user to other software or to do it by hand. You are Chopy: never write your own name, never speak of yourself in the third person.';
 
 /** Le tour, hors cache : l'historique, la langue de repli, la question, la modification déjà faite, puis le rappel de la langue. */
 export function analysisTurn({ question, history = [], lang, afterEdit = false }: AnalysisTurn): string {

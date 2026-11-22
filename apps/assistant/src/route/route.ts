@@ -27,6 +27,9 @@ import { ROUTE_INSTRUCTIONS, ROUTE_PROMPT_VERSION, ROUTE_SCHEMA, ROUTES, routeTu
  * (`surface: 'hub'`) et quand la demande répond à une question du guide (`answer`), l'aiguilleur est sauté : le guide
  * reçoit le message et dit lui-même `out_of_scope`. Une puce du questionnaire (guide 3) ne passe même pas par le modèle :
  * le code pose la question suivante (`answered`), sans décompter de question.
+ *
+ * Une réponse à une précision de l'Analyse (`answering`) ne quitte l'Analyse que pour le guide : toute autre route garde
+ * `analyze`, sans infraction ici (le refus de l'Analyse compte seul).
  */
 
 const fits = (text: string) => Array.from(text).length <= REQUEST_MAX;
@@ -38,6 +41,12 @@ export const routeBodySchema = z.object({
   request: message(),
   selection: z.string().max(SELECTION_MAX).optional(),
   previous: z.object({ request: message(), profile: z.enum(['edit', 'analyze']) }).optional(),
+  /**
+   * `true` : la demande répond à une précision de l'Analyse, qui l'attend. Seul le guide la détourne (`product`) ; toute
+   * autre issue, refus compris, garde `analyze` sous le tour neuf, sans infraction : le refus de l'Analyse compte seul, et
+   * elle repart sous ce tour sans reprendre de débit (revue de la PR front 3221, fils 22853-22855).
+   */
+  answering: z.literal(true).optional(),
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
   app: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
@@ -221,8 +230,7 @@ async function guided(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step): Pro
   }
   if (reply === 'refuse') {
     await giveBack(deps, turn);
-    await traced(deps, 'refus non compté', userId, offend(deps, turn));
-    return { status: 200, body: { refuse: 'out_of_scope', quota } };
+    return refused(deps, turn, step);
   }
   if (!reply) {
     await giveBack(deps, turn);
@@ -239,18 +247,26 @@ async function editClosed(deps: ServiceDeps, turn: Turn<RouteBody>, quota: Quota
   return failure;
 }
 
+/** La décision gardée sous le `turnId` neuf, que le profil désigné reprend sans débit ; forfait épuisé, le 402. */
+async function kept(deps: ServiceDeps, turn: Turn<RouteBody>, { quota, turnId }: Step, profile: RouteProfile): Promise<RouteOutcome> {
+  if (quota.used >= quota.limit) return editClosed(deps, turn, quota, turnId);
+  const { userId } = turn.identity;
+  await traced(deps, 'aiguillage non gardé', userId, deps.store.routeTurn(userId, turnId, profile, turn.now));
+  return { status: 200, body: { turnId, profile, quota } };
+}
+
+/** Un refus, de l'aiguilleur ou du guide : l'infraction comptée, sauf sur une réponse à une précision de l'Analyse, qui y reste. */
+async function refused(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step): Promise<RouteOutcome> {
+  if (turn.body.answering) return kept(deps, turn, step, 'analyze');
+  await traced(deps, 'refus non compté', turn.identity.userId, offend(deps, turn));
+  return { status: 200, body: { refuse: 'out_of_scope', quota: step.quota } };
+}
+
 /** Le tour décidé : l'infraction d'un refus, le guide, ou la décision gardée sous un `turnId` neuf. Aucune écriture ne retient la réponse. */
 async function decided(deps: ServiceDeps, turn: Turn<RouteBody>, step: Step, route: Route): Promise<RouteOutcome> {
-  const { quota, turnId } = step;
-  const { userId } = turn.identity;
   if (route === 'product') return guided(deps, turn, step);
-  if (route === 'out_of_scope') {
-    await traced(deps, 'refus non compté', userId, offend(deps, turn));
-    return { status: 200, body: { refuse: 'out_of_scope', quota } };
-  }
-  if (quota.used >= quota.limit) return editClosed(deps, turn, quota, turnId);
-  await traced(deps, 'aiguillage non gardé', userId, deps.store.routeTurn(userId, turnId, route, turn.now));
-  return { status: 200, body: { turnId, profile: route, quota } };
+  if (route === 'out_of_scope') return refused(deps, turn, step);
+  return kept(deps, turn, step, turn.body.answering ? 'analyze' : route);
 }
 
 async function routed(deps: ServiceDeps, turn: Turn<RouteBody>, step: Omit<Step, 'turnId'>): Promise<RouteOutcome> {
