@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { body, deps, QUOTA, usage } from '../test/service-deps';
 import { costUsd, ProviderError } from './anthropic';
-import { INSTRUCTIONS, MISSING_PART_CLARIFY, MISSING_PART_RULE, PLAIN_INSTRUCTIONS } from './prompt';
+import { INSTRUCTIONS, instructionsFor, MISSING_PART_CLARIFY, MISSING_PART_RULE, PLAIN_INSTRUCTIONS } from './prompt';
 import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
 
@@ -51,7 +51,12 @@ describe('scoreEdit réfléchi', () => {
     await scoreEdit(all, body({ catalogVersion: '73dd9d34' }), 'c');
     const request = complete.mock.calls[0]![0];
     expect(request).toMatchObject({ reasoning: true, effort: 'low' });
-    expect(request.instructions).toBe(INSTRUCTIONS.replace(MISSING_PART_RULE, '').replace(MISSING_PART_CLARIFY, '').replace('chord symbols, selecting', 'chord symbols, shifting notes in time, selecting'));
+    // Le texte figé lui-même est tenu par sa fixture (`prompt.spec.ts`) ; l'audit du 2026-11-22 ne s'y applique pas.
+    expect(request.instructions).toBe(instructionsFor('73dd9d34', 'score'));
+    expect(request.instructions).not.toContain(MISSING_PART_RULE);
+    expect(request.instructions).not.toContain(MISSING_PART_CLARIFY);
+    expect(request.instructions).toContain('chord symbols, shifting notes in time, selecting');
+    expect(request.instructions).toContain('playing or listening');
     expect(request.forcedTool).toBeUndefined();
     expect(request.tools.at(-1)!.name).toBe(TELL);
   });
