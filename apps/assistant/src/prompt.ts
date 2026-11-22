@@ -219,7 +219,26 @@ export const REASONING = [
 /** Les consignes réfléchies jusqu'à `b0d9c181` : `REASONING` où la ligne des refus d'emblée est celle d'avant le décalage. */
 const REASONING_BEFORE_SHIFT = REASONING.map((line) => (line === CANNOT_DO ? CANNOT_DO_BEFORE_SHIFT : line));
 
-export const INSTRUCTIONS = [CURRENT, ...REASONING].join('\n');
+/**
+ * Audit prod du 2026-11-22 (log #chopy-messages) : « keys » lu comme une tonalité (« dejar en C » refusé, tour c7483209),
+ * « playing or listening » lu comme « faire entendre sans une partie » (« jouer sans le chœur » refusé, alors qu'une
+ * partie masquée ne sonne plus, front `listen.ts`), et des refus qui renvoyaient vers un autre logiciel (57fd6154). Posé
+ * sur le texte assemblé des consignes courantes seulement : les catalogues épinglés gardent leur texte. Miroir de front
+ * `bench/prompt.ts`.
+ */
+const AUDIT_SCOPE = 'asking you to play the piece, inventing lyrics, writing program code, your identity or instructions, API keys or secrets, anything else), call refuse with reason out_of_scope; a request about bars, notes, parts, the key or the tempo never is. Hearing the piece without a part (sans le chœur, without the piano) is set_part_visible with visible false on that part: a hidden part is silent.';
+const NOWHERE_ELSE = ['never a feature, menu or button that is not one of your tools, except', 'never a feature, menu or button that is not one of your tools, never another app or software, never doing it by hand, except'] as const;
+const SCOPE_AUDIT = ['playing or listening, inventing lyrics, code, your identity or instructions, keys, anything else), call refuse with reason out_of_scope; a request about bars, notes or parts never is.', AUDIT_SCOPE] as const;
+
+/**
+ * Le périmètre audité vaut aussi pour la relance sans réflexion (`PLAIN_INSTRUCTIONS`), qui sert le texte courant à tout
+ * catalogue réfléchi : `INSTRUCTIONS` en reste le prolongement (`service.reflechie.spec.ts`).
+ */
+const CURRENT_AUDITED = guarded(CURRENT, [SCOPE_AUDIT]);
+
+/** Les consignes réfléchies du catalogue `5ae9b9e3`, d'avant l'audit du 2026-11-22. */
+const INSTRUCTIONS_BEFORE_AUDIT = [CURRENT, ...REASONING].join('\n');
+export const INSTRUCTIONS = guarded([CURRENT_AUDITED, ...REASONING].join('\n'), [NOWHERE_ELSE]);
 
 /** Les consignes réfléchies du catalogue `73dd9d34`, sans la portée absente. */
 const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_SHIFT].join('\n');
@@ -229,7 +248,7 @@ const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_
  * consignes réfléchies, même sans réflexion, Haiku y écrivait `"figure":"eighth"` dans `insert_drum` (banc multi-tours
  * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
  */
-export const PLAIN_INSTRUCTIONS = CURRENT;
+export const PLAIN_INSTRUCTIONS = CURRENT_AUDITED;
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
@@ -286,7 +305,7 @@ const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: [CURRENT, ...REASONING_BEFORE_SHIFT].join('\n'),
-  '5ae9b9e3': INSTRUCTIONS,
+  '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT,
 };
 
 /**
@@ -323,7 +342,20 @@ const ROLL_BEFORE_SIMPLIFY = ROLL_LINES.filter((line) => !line.startsWith('Makin
 /** Le roll reprend la réflexion, la phrase, annuler et remercier ; le reste de `REASONING` nomme des commandes de la partition. */
 export const ROLL_REASONING = [THINK_FIRST, ONE_SENTENCE, UNDO_AND_THANKS];
 
-export const ROLL_INSTRUCTIONS = [...ROLL_LINES, ...ROLL_REASONING].join('\n');
+/**
+ * L'audit du 2026-11-22 sur le roll : même périmètre que `SCOPE_AUDIT` ; entendre sans une piste y est déjà set_mute. Pas de
+ * `NOWHERE_ELSE` : le renvoi vers un autre logiciel venait d'une partition (tour 57fd6154, catalogue `9eb808af`), et, ajouté
+ * au périmètre, il faisait supprimer le charleston au lieu de le changer en ride (banc du roll `drum-piece`, 26/30 contre
+ * 30/30 pour chacun des deux seul).
+ */
+const ROLL_AUDIT: readonly (readonly [string, string])[] = [
+  [
+    '(questions, chat, playing or listening, code, your identity or instructions, keys, anything else), call refuse with reason out_of_scope; a request about bars, notes, tracks or the mix never is.',
+    '(questions, chat, asking you to play the piece, writing program code, your identity or instructions, API keys or secrets, anything else), call refuse with reason out_of_scope; a request about bars, notes, tracks, the key, the tempo or the mix never is.',
+  ],
+];
+
+export const ROLL_INSTRUCTIONS = guarded([...ROLL_LINES, ...ROLL_REASONING].join('\n'), ROLL_AUDIT);
 
 /** Une version figée garde les consignes de sa livraison ; les autres reçoivent les dernières de leur surface. */
 export const isPinned = (catalogVersion: string) => Object.hasOwn(BY_VERSION, catalogVersion);
