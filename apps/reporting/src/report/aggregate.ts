@@ -2,7 +2,8 @@
  * Agrège les événements du jour en trois blocs (hub, transcription,
  * apprentissage) et calcule les trois taux de conversion. Portage fidèle de
  * `slack-report/aggregate.gs`, vérifié par `golden.spec.ts` : mêmes compteurs,
- * mêmes arrondis, même ordre des clés (le Block Kit en dépend).
+ * mêmes arrondis, même ordre des clés (le Block Kit en dépend), à un écart voulu près : les
+ * cartes cadeaux entrent dans le CA (`addGiftCard`).
  *
  * Les intentions de désabonnement (Stripe `cancel_scheduled` /
  * `cancel_withdrawn`, store `intention`) ont leurs propres compteurs, à part
@@ -179,16 +180,27 @@ function addRevenue(agg: Working, event: EventOf<'revenue'>) {
   }
 }
 
+/** Le remboursement d'une carte sans famille reste au Hub, comme sa vente (`addGiftCard`). */
 function addRefund(agg: Working, event: EventOf<'refund'>) {
+  if (event.family === 'hub') {
+    agg.hub.refunds = round2(agg.hub.refunds + event.amount);
+    return;
+  }
   const family = familyOf(agg, event.family);
   family.refunds = round2(family.refunds + event.amount);
 }
 
+/**
+ * Une carte vendue est un encaissement : elle entre dans le CA (écart voulu avec l'Apps Script,
+ * qui la tenait à part). Le Hub garde le total ; la famille du produit en garde sa part.
+ */
 function addGiftCard(agg: Working, event: EventOf<'gift_card'>) {
   addAmount(agg.hub.giftCards, event.amount);
   increment(agg.hub.giftCards.byProduct, event.product);
-  // Le Hub garde le total ; la famille du produit en garde sa part.
-  if (event.family !== 'hub') addAmount(agg[event.family].giftCards, event.amount);
+  if (event.family === 'hub') return;
+  const family = agg[event.family];
+  addAmount(family.giftCards, event.amount);
+  family.revenue = round2(family.revenue + (event.amount || 0));
 }
 
 function addSignal(agg: Working, event: EventOf<'signal'>) {
@@ -253,11 +265,12 @@ const HANDLERS: { [T in ReportEventType]?: (agg: Working, event: EventOf<T>) => 
   },
 };
 
-/** Totaux dérivés (Hub = somme des familles) et les trois taux de conversion. */
+/** Totaux dérivés (Hub = familles + cartes cadeaux sans famille, ventes et remboursements) et les trois taux de conversion. */
 function finalize(agg: Working): Aggregate {
   const { hub, transcription, learning } = agg;
-  hub.revenue = round2(transcription.revenue + learning.revenue);
-  hub.refunds = round2(transcription.refunds + learning.refunds);
+  const unassignedGiftCards = hub.giftCards.amount - transcription.giftCards.amount - learning.giftCards.amount;
+  hub.revenue = round2(transcription.revenue + learning.revenue + unassignedGiftCards);
+  hub.refunds = round2(hub.refunds + transcription.refunds + learning.refunds);
   hub.net = round2(hub.revenue - hub.refunds);
   hub.subscriptions = transcription.subscriptions + learning.subscriptions.total;
   hub.rate = rateOf(hub.subscriptions, hub.signups);

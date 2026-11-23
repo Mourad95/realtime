@@ -4,8 +4,8 @@
  * Famille d'une ligne :
  *  - carte GiftUp : compte legacy → apprentissage (ses cartes sont celles de
  *    PianoGo, hub/api `services/reporting/revenueMetricsV2.ts` § achat hors
- *    facture) ; compte HUB → d'après le titre, comme `slack-report`
- *    (`rules.gs` § `giftCardFamily`) ;
+ *    facture) ; compte HUB → d'après l'offre nommée dans le titre
+ *    (`giftCardFamily`) ;
  *  - compte legacy : tout entier d'apprentissage (hub/api
  *    `services/facts/stripeBillingFacts.ts` § `familyOf`) ;
  *  - compte HUB : celle du fait `payment.succeeded` de la vente, retrouvé par
@@ -27,12 +27,14 @@ export interface StripeDay {
   unattributed: BalanceLine[];
 }
 
-/** Portage de `slack-report/rules.gs` § `giftCardFamily`. */
-export function giftCardFamily(product: string): Family {
-  const name = product.trim();
-  if (/^(PianoGo|La Touche Musicale)$/i.test(name)) return 'learning';
-  if (/Convert$/i.test(name) && !/^GalaxyConvert$/i.test(name)) return 'transcription';
-  return 'hub';
+/**
+ * Une carte de transcription nomme son offre (SOLO, GALAXY, UNIVERSE), jamais traduite ; toute autre
+ * carte est PianoGo. Le titre Stripe est celui de l'article Gift Up (« Carta Pianista - 3 mesi ») :
+ * la règle rend son groupe Gift Up (« XX - PianoGo » ou « XX ») pour les 42 articles du compte
+ * Galaxy (relevé `GET /items` du 2026-11-23). Majuscules exigées : « solo » est un mot courant.
+ */
+export function giftCardFamily(title: string): 'learning' | 'transcription' {
+  return /\b(SOLO|GALAXY|UNIVERSE)\b/.test(title) ? 'transcription' : 'learning';
 }
 
 type Attribution = { family: Family; kind?: string };
