@@ -230,10 +230,9 @@ définitions, écart assumé.
     GALAXY, UNIVERSE, en majuscules), apprentissage sinon (décision du
     2026-11-23) ; titre illisible → `hub`, vente comme remboursement, au Hub
     seul (voir les écarts voulus). Le titre est celui de l'article Gift Up,
-    jamais le nom de l'app : l'ancienne règle
-    de `slack-report/rules.gs`, faite pour le libellé Zapier, mettait toutes
-    les cartes HUB en `hub`. La vente compte dans le CA (voir les écarts
-    voulus) ;
+    jamais le nom de l'app : l'ancienne règle de `slack-report/rules.gs`,
+    faite pour le libellé Zapier, mettait toutes les cartes HUB en `hub`. La
+    vente compte dans le CA (voir les écarts voulus) ;
   - compte **legacy** : apprentissage, sans lire les faits (comme `familyOf`,
     `hub/api` `services/facts/stripeBillingFacts.ts`) ;
   - compte **HUB** : famille et `kind` du fait `payment.succeeded` dont

@@ -67,11 +67,11 @@ describe('balanceLineOf', () => {
   });
 
   it.each([
-    ['refund', null, 'GiftUp'],
-    ['payment_refund', null, 'GiftUp'],
-    ['refund', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
-    ['payment_refund', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
-  ])('lit la carte d’un remboursement %s sur la PaymentIntent de sa source (%s)', (type, description, giftCard) => {
+    ['refund', 'illisible', null, 'GiftUp'],
+    ['payment_refund', 'illisible', null, 'GiftUp'],
+    ['refund', 'lisible', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
+    ['payment_refund', 'lisible', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
+  ])('lit la carte d’un remboursement %s sur la PaymentIntent de sa source, titre %s', (type, _label, description, giftCard) => {
     const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description };
     const refund = { id: 'txn_2', type, amount: -5000, currency: 'eur', source: { object: 'refund', payment_intent: intent } };
     expect(balanceLineOf('hub', refund as unknown as Stripe.BalanceTransaction)).toMatchObject({ side: 'refund', amount: 50, giftCard });
@@ -106,14 +106,14 @@ describe('balanceLineOf', () => {
   });
 
   describe('PayPal réglé sur PayPal : balance transaction à 0, montant sur la source', () => {
-    const payPal = (type: string, source: Record<string, unknown>, exchangeRate: number | null = null) =>
+    const payPal = (type: string, source: Record<string, unknown>, exchangeRate: number | null = null, intent: Intent = invoiceIntent) =>
       ({
         id: 'txn_pp',
         type,
         amount: 0,
         currency: 'eur',
         exchange_rate: exchangeRate,
-        source: { ...source, payment_intent: invoiceIntent },
+        source: { ...source, payment_intent: intent },
       }) as unknown as Stripe.BalanceTransaction;
     const charge = (amount: number, currency = 'eur', method = 'paypal') => ({
       object: 'charge',
@@ -157,6 +157,16 @@ describe('balanceLineOf', () => {
         side: 'refund',
         amount: 12.49,
         currency: 'eur',
+      });
+    });
+
+    it('lit la carte d’un remboursement PayPal à 0 sur la PaymentIntent de sa source', () => {
+      const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: 'Gift Up: 1 x Carte Pianiste - 3 mois' };
+      expect(balanceLineOf('legacy', payPal('payment_refund', refund(3599), null, intent))).toMatchObject({
+        account: 'legacy',
+        side: 'refund',
+        amount: 35.99,
+        giftCard: 'Carte Pianiste - 3 mois',
       });
     });
 

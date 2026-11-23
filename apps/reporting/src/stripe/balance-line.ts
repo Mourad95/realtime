@@ -40,7 +40,7 @@ export interface BalanceLine {
   orderReference?: string;
   /** La PaymentIntent (`pi_…`) : rattachement de repli par sa session Checkout (`stripe-day.ts`). */
   paymentIntent?: string;
-  /** Titre de la carte GiftUp, pour une vente GiftUp. */
+  /** Titre de la carte GiftUp, pour une vente ou un remboursement GiftUp. */
   giftCard?: string;
 }
 
