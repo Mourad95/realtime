@@ -78,6 +78,7 @@ describe('attributeLines', () => {
       line({ side: 'refund', giftCard: 'Carte UNIVERSE - 12 mois', amount: 30, currency: 'usd' }),
       line({ side: 'refund', giftCard: 'GiftUp', amount: 12 }),
       line({ side: 'refund', giftCard: 'GiftUp', amount: 8, currency: 'usd' }),
+      line({ account: 'legacy', side: 'refund', giftCard: 'GiftUp', amount: 7 }),
     ];
     expect(attributeLines(lines, facts).events).toEqual([
       { type: 'refund', family: 'learning', amount: 35.99 },
@@ -86,6 +87,7 @@ describe('attributeLines', () => {
       { type: 'unconverted', family: 'transcription', currency: 'USD', amount: -30 },
       { type: 'refund', family: 'hub', amount: 12 },
       { type: 'unconverted', family: 'hub', currency: 'USD', amount: -8 },
+      { type: 'refund', family: 'learning', amount: 7 },
     ]);
   });
 
