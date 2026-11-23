@@ -67,6 +67,10 @@ describe('faits du guide relevés dans le code', () => {
   it('les questions des anciens chats HelpCrunch : micro PianoGo, impression, langues, conversion bloquée, compte existant, « cancel my account » (banc du 2026-11-20)', () => {
     expect(prompt).toContain('or the microphone, which listens to an acoustic or digital piano');
     expect(prompt).toContain('the score editor has a print button; the score view has none');
+    expect(prompt).toContain('the eye button on an instrument card hides that instrument');
+    expect(prompt).toContain('the downloaded files keep every instrument');
+    expect(prompt).toContain('No app rewrites a song for another ensemble');
+    expect(prompt).toContain('the Note names tool shows or hides the note names afterwards');
     expect(prompt).toContain('Polish, Turkish, Hebrew and Vietnamese');
     expect(prompt).toContain('running it again before that uses another credit');
     expect(prompt).toContain('Whoever talks to you is already signed in');
