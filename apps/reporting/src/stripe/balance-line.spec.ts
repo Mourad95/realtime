@@ -161,18 +161,22 @@ describe('balanceLineOf', () => {
     });
 
     it('lit la carte d’un remboursement PayPal à 0 sur la PaymentIntent de sa source', () => {
-      const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: 'Gift Up: 1 x Carte Pianiste - 3 mois' };
-      expect(balanceLineOf('legacy', payPal('payment_refund', refund(3599), null, intent))).toMatchObject({
+      const intent = { id: 'pi_gu', metadata: { 'Gift Up Order Id': 'o1' }, description: 'Gift Up: 1 x Carte Pianiste - 3 mois' };
+      expect(balanceLineOf('legacy', payPal('payment_refund', refund(3599), null, intent))).toEqual({
+        id: 'txn_pp',
         account: 'legacy',
         side: 'refund',
         amount: 35.99,
+        currency: 'eur',
         giftCard: 'Carte Pianiste - 3 mois',
       });
     });
 
     it('garde la carte illisible d’un remboursement PayPal converti au taux Stripe', () => {
-      const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: null };
-      expect(balanceLineOf('hub', payPal('payment_refund', refund(1000, 'paypal', 'usd'), 0.5, intent))).toMatchObject({
+      const intent = { id: 'pi_gu', metadata: { 'Gift Up Order Id': 'o1' }, description: null };
+      expect(balanceLineOf('hub', payPal('payment_refund', refund(1000, 'paypal', 'usd'), 0.5, intent))).toEqual({
+        id: 'txn_pp',
+        account: 'hub',
         side: 'refund',
         amount: 5,
         currency: 'eur',
