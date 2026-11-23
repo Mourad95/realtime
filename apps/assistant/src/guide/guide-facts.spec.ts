@@ -53,8 +53,9 @@ describe('faits du guide relevés dans le code', () => {
   });
 
   it('les questions des anciens chats HelpCrunch : micro PianoGo, impression, langues, conversion bloquée, compte existant, « cancel my account » (banc du 2026-11-20)', () => {
+    const printing = 'To print, download the PDF (A4 or US Letter) and print it: neither the score editor nor the score view has a print button';
     expect(prompt).toContain('or the microphone, which listens to an acoustic or digital piano');
-    expect(prompt).toContain('To print, download the PDF (A4 or US Letter) and print it: neither the score editor nor the score view has a print button');
+    expect(prompt).toContain(printing);
     expect(prompt).toContain('Polish, Turkish, Hebrew and Vietnamese');
     expect(prompt).toContain('running it again before that uses another credit');
     expect(prompt).toContain('Whoever talks to Chopy is already signed in');
@@ -62,9 +63,8 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('also when they say "cancel my account"');
     expect(prompt).toContain('A request about their account, plan, subscription or payment is never out_of_scope.');
     expect(prompt).not.toContain('5-character');
-    // Hors de la seule phrase qui le nie, aucun bouton, icône, option ou commande d'impression, casse ignorée.
-    const denial = 'neither the score editor nor the score view has a print button';
-    expect(prompt.split(denial).join('')).not.toMatch(/print (button|icon|option|control|menu)|print directly/i);
+    // Une liste de tournures en oublie toujours une : seule la phrase du PDF peut parler d'impression, qu'elle nie elle-même.
+    expect(prompt.split(printing).join('')).not.toMatch(/\bprint|ctrl\s*\+\s*p\b/i);
   });
 
   /**
