@@ -170,6 +170,16 @@ describe('balanceLineOf', () => {
       });
     });
 
+    it('garde la carte illisible d’un remboursement PayPal converti au taux Stripe', () => {
+      const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: null };
+      expect(balanceLineOf('hub', payPal('payment_refund', refund(1000, 'paypal', 'usd'), 0.5, intent))).toMatchObject({
+        side: 'refund',
+        amount: 5,
+        currency: 'eur',
+        giftCard: 'GiftUp',
+      });
+    });
+
     it('arrondit un remboursement sur sa valeur absolue, comme hub/api', () => {
       // 1001 × 0,5 = 500,5 tout juste : `Math.round(-500,5)` donne -500, hub/api compte 501.
       expect(balanceLineOf('hub', payPal('payment_refund', refund(1001, 'paypal', 'usd'), 0.5))).toMatchObject({ amount: 5.01 });
