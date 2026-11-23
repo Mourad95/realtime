@@ -66,6 +66,12 @@ describe('balanceLineOf', () => {
     expect(balanceLineOf('hub', transaction('charge', 5000, intent))).toMatchObject({ giftCard: 'GiftUp' });
   });
 
+  it('lit la carte d’un remboursement sur la PaymentIntent de sa source', () => {
+    const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: null };
+    const refund = { id: 'txn_2', type: 'refund', amount: -5000, currency: 'eur', source: { object: 'refund', payment_intent: intent } };
+    expect(balanceLineOf('hub', refund as unknown as Stripe.BalanceTransaction)).toMatchObject({ side: 'refund', amount: 50, giftCard: 'GiftUp' });
+  });
+
   it.each([
     ['sans source', undefined],
     ['PaymentIntent non dépliée', 'pi_1'],
