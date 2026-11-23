@@ -177,10 +177,10 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   le bloc Hub. Écart voulu du Block Kit : `golden.spec.ts` l'applique aux
   sorties de l'Apps Script (`withNetInSummary`), qui restent régénérables.
 - une carte cadeau vendue entre dans le CA (décision du 2026-11-23 : tout ce
-  qui est encaissé compte) : dans celui de la famille de son produit, et dans
-  celui du Hub seul pour une carte sans famille (titres réels « Carte
-  Pianiste… »), le Hub restant le total (`aggregate.ts` § `addGiftCard`,
-  `finalize`) ; son remboursement suit sa vente (`addRefund`). L'Apps Script
+  qui est encaissé compte) : dans celui de sa famille, le Hub restant le total
+  (`aggregate.ts` § `addGiftCard`, `finalize`) ; son remboursement suit sa
+  vente (`addRefund`). Seuls les jours de l'Apps Script ont des cartes sans
+  famille (`hub`), comptées au Hub seul. L'Apps Script
   la tenait à part. Pas de double compte : à la vente, Gift Up crée un coupon
   Stripe portant la valeur faciale, et la carte utilisée est déduite de la
   facture par ce coupon (`wiki/04-integrations/giftup.md:28-52`, relevé
@@ -225,9 +225,12 @@ définitions, écart assumé.
 - `attribute.ts` (pur) donne la famille :
   - carte **GiftUp** (métadonnée `Gift Up Order Id`, titre lu dans
     « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
-    `giftCardFamily(titre)`, portage de `slack-report/rules.gs`. Les titres
-    réels (« Carte Pianiste - 3 mois »…) y tombent en `hub`. La vente compte
-    dans le CA (voir les écarts voulus) ;
+    `giftCardFamily(titre)` : transcription si le titre nomme l'offre (SOLO,
+    GALAXY, UNIVERSE, en majuscules), apprentissage sinon (décision du
+    2026-11-23). Le titre est celui de l'article Gift Up, jamais le nom de
+    l'app : l'ancienne règle de `slack-report/rules.gs`, faite pour le libellé
+    Zapier, mettait toutes les cartes HUB en `hub`. La vente compte dans le CA
+    (voir les écarts voulus) ;
   - compte **legacy** : apprentissage, sans lire les faits (comme `familyOf`,
     `hub/api` `services/facts/stripeBillingFacts.ts`) ;
   - compte **HUB** : famille et `kind` du fait `payment.succeeded` dont

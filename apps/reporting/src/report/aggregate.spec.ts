@@ -7,7 +7,8 @@ describe('CA : tout ce qui est encaissé', () => {
     { type: 'revenue', family: 'transcription', amount: 335.86 },
     { type: 'revenue', family: 'learning', amount: 109.4 },
     { type: 'refund', family: 'learning', amount: 162.78 },
-    { type: 'gift_card', family: 'hub', product: 'Carta Pianista - 3 mesi', amount: 35.99 },
+    // Carte sans famille : seuls les jours de l'Apps Script en ont (Zapier « GalaxyConvert »).
+    { type: 'gift_card', family: 'hub', product: 'GalaxyConvert', amount: 35.99 },
     { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: 20 },
   ];
   const { hub, transcription, learning } = aggregate(events);
