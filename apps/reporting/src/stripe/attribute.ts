@@ -4,8 +4,8 @@
  * Famille d'une ligne :
  *  - carte GiftUp : compte legacy → apprentissage (ses cartes sont celles de
  *    PianoGo, hub/api `services/reporting/revenueMetricsV2.ts` § achat hors
- *    facture) ; compte HUB → d'après le titre, comme `slack-report`
- *    (`rules.gs` § `giftCardFamily`) ;
+ *    facture) ; compte HUB → d'après l'offre nommée dans le titre
+ *    (`giftCardFamily`), au Hub seul si le titre est illisible ;
  *  - compte legacy : tout entier d'apprentissage (hub/api
  *    `services/facts/stripeBillingFacts.ts` § `familyOf`) ;
  *  - compte HUB : celle du fait `payment.succeeded` de la vente, retrouvé par
@@ -14,7 +14,7 @@
  * et part en alerte.
  */
 import { unrecognized, type Family, type ReportEvent } from '../report/report-event';
-import type { BalanceLine } from './balance-line';
+import { type BalanceLine, UNREADABLE_GIFT_CARD } from './balance-line';
 
 export interface SaleFact {
   family: 'learning' | 'transcription';
@@ -27,19 +27,23 @@ export interface StripeDay {
   unattributed: BalanceLine[];
 }
 
-/** Portage de `slack-report/rules.gs` § `giftCardFamily`. */
-export function giftCardFamily(product: string): Family {
-  const name = product.trim();
-  if (/^(PianoGo|La Touche Musicale)$/i.test(name)) return 'learning';
-  if (/Convert$/i.test(name) && !/^GalaxyConvert$/i.test(name)) return 'transcription';
-  return 'hub';
+/**
+ * Une carte de transcription nomme son offre (SOLO, GALAXY, UNIVERSE), jamais traduite ; toute autre
+ * carte est PianoGo. Le titre Stripe est celui de l'article Gift Up (« Carta Pianista - 3 mesi ») :
+ * la règle rend son groupe Gift Up (« XX - PianoGo » ou « XX ») pour les 42 articles du compte
+ * Galaxy (relevé `GET /items` du 2026-11-23). Majuscules exigées : « solo » est un mot courant.
+ */
+export function giftCardFamily(title: string): 'learning' | 'transcription' {
+  return /\b(SOLO|GALAXY|UNIVERSE)\b/.test(title) ? 'transcription' : 'learning';
 }
 
 type Attribution = { family: Family; kind?: string };
 
 function attributionOf(line: BalanceLine, references: ReadonlyMap<string, SaleFact>): Attribution | null {
   if (line.giftCard !== undefined) {
-    return { family: line.account === 'legacy' ? 'learning' : giftCardFamily(line.giftCard) };
+    if (line.account === 'legacy') return { family: 'learning' };
+    // Titre illisible : l'offre ne se lit pas, la carte reste au Hub seul plutôt qu'en apprentissage.
+    return { family: line.giftCard === UNREADABLE_GIFT_CARD ? 'hub' : giftCardFamily(line.giftCard) };
   }
   if (line.account === 'legacy') return { family: 'learning' };
   return (line.orderReference && references.get(line.orderReference)) || null;

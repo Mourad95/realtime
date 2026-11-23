@@ -109,7 +109,11 @@ function toMajor(minor: number, currency: string): number {
   return minor / 10 ** (maximumFractionDigits ?? 2);
 }
 
-const giftCardTitle = (intent: Stripe.PaymentIntent) => GIFT_UP_TITLE.exec(intent.description ?? '')?.[1]?.trim() || 'GiftUp';
+/** Titre d'une carte dont la description ne suit pas « Gift Up: N x <titre> » : sans famille. */
+export const UNREADABLE_GIFT_CARD = 'GiftUp';
+
+const giftCardTitle = (intent: Stripe.PaymentIntent) =>
+  GIFT_UP_TITLE.exec(intent.description ?? '')?.[1]?.trim() || UNREADABLE_GIFT_CARD;
 
 function saleOf(intent: Stripe.PaymentIntent | null): Pick<BalanceLine, 'orderReference' | 'paymentIntent' | 'giftCard'> {
   if (!intent) return {};
