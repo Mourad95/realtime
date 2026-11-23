@@ -53,16 +53,20 @@ describe('attributeLines', () => {
     ]);
   });
 
-  it('compte une carte GiftUp à part, apprentissage sur legacy, par offre sur HUB', () => {
+  it('compte une carte GiftUp à part, apprentissage sur legacy, par offre sur HUB, au Hub seul si illisible', () => {
     const lines = [
       line({ account: 'legacy', giftCard: 'Carte SOLO - 12 mois' }),
       line({ giftCard: 'Carte SOLO - 12 mois', amount: 48 }),
       line({ giftCard: 'Carta Pianista - 3 mesi', amount: 35.99 }),
+      line({ giftCard: 'GiftUp', amount: 20 }),
+      line({ account: 'legacy', giftCard: 'GiftUp', amount: 15 }),
     ];
     expect(attributeLines(lines, facts).events).toEqual([
       { type: 'gift_card', family: 'learning', product: 'Carte SOLO - 12 mois', amount: 9.99 },
       { type: 'gift_card', family: 'transcription', product: 'Carte SOLO - 12 mois', amount: 48 },
       { type: 'gift_card', family: 'learning', product: 'Carta Pianista - 3 mesi', amount: 35.99 },
+      { type: 'gift_card', family: 'hub', product: 'GiftUp', amount: 20 },
+      { type: 'gift_card', family: 'learning', product: 'GiftUp', amount: 15 },
     ]);
   });
 
