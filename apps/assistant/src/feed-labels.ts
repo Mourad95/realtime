@@ -57,6 +57,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_part_visible: 'Afficher ou masquer une partie',
   change_part_type: 'Changer d’instrument',
   set_tab_mode: 'Changer l’affichage tablature',
+  set_note_names: 'Afficher ou masquer les noms des notes',
   set_tuning: 'Changer l’accordage',
   set_sax_transposition: 'Changer la transposition du saxophone',
   split_hands: 'Répartir entre les deux mains',

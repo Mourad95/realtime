@@ -74,6 +74,12 @@ describe('catalogue', () => {
     expect(scopes('5ae9b9e3')).toEqual(['part', 'all']);
   });
 
+  it('00b4b084 : set_note_names affiche ou retire les noms des notes, 9eb808af, figé à sa livraison, ne l\'a pas', () => {
+    const names = (version: string) => CATALOGS.get(version)!.commands.map(({ name }) => name);
+    expect(names('00b4b084')).toContain('set_note_names');
+    expect(names('9eb808af')).not.toContain('set_note_names');
+  });
+
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
     expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);

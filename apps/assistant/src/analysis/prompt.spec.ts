@@ -75,6 +75,7 @@ describe('analysisInstructions', () => {
     expect(analysisInstructions('score')).toContain('sounding pitches');
     expect(analysisInstructions('roll')).toContain('no key signature');
     expect(analysisInstructions('roll')).not.toContain('<score>');
+    for (const surface of ['score', 'roll'] as const) expect(analysisInstructions(surface)).toContain('In every answer, speak of yourself in the first person');
   });
 
   it('renvoie toute modification vers l Édition et cadre le périmètre (D9)', () => {
@@ -87,7 +88,7 @@ describe('analysisInstructions', () => {
     const text = analysisInstructions(surface);
     expect(text).toContain('rewrite notes): nothing is edited here.');
     expect(text).not.toContain('you edited');
-    expect(text).not.toContain('first person');
+    expect(text).not.toContain('speak of them in the first person');
   });
 });
 
