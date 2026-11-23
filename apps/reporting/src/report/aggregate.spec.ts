@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { aggregate } from './aggregate';
+import type { ReportEvent } from './report-event';
+
+describe('CA : tout ce qui est encaissé', () => {
+  const events: ReportEvent[] = [
+    { type: 'revenue', family: 'transcription', amount: 335.86 },
+    { type: 'revenue', family: 'learning', amount: 109.4 },
+    { type: 'refund', family: 'learning', amount: 162.78 },
+    { type: 'gift_card', family: 'hub', product: 'Carta Pianista - 3 mesi', amount: 35.99 },
+    { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: 20 },
+  ];
+  const { hub, transcription, learning } = aggregate(events);
+
+  it("compte une carte cadeau dans le CA de la famille de son produit", () => {
+    expect(learning.revenue).toBe(129.4);
+    expect(learning.giftCards).toStrictEqual({ count: 1, amount: 20 });
+    expect(transcription.revenue).toBe(335.86);
+  });
+
+  it('compte au Hub, et seulement au Hub, une carte sans famille', () => {
+    expect(hub.giftCards).toMatchObject({ count: 2, amount: 55.99 });
+    expect(hub.revenue).toBe(501.25);
+    expect(hub.net).toBe(338.47);
+  });
+});

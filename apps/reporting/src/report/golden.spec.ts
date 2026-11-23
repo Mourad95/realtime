@@ -27,6 +27,46 @@ interface Golden {
   payload: unknown;
 }
 
+const round2 = (x: number) => Math.round(x * 100) / 100;
+const caLine = (amount: number) => `💶${NBSP}CA${NBSP}${fmtAmount(amount)}`;
+
+/** Remplace chaque texte après le précédent : les blocs Hub, Transcription, Apprentissage, Résumé se suivent. */
+function replaceInOrder(text: string, pairs: readonly (readonly [string, string])[]): string {
+  let cursor = 0;
+  for (const [from, to] of pairs) {
+    const at = text.indexOf(from, cursor);
+    expect(text.slice(cursor)).toContain(from);
+    text = text.slice(0, at) + to + text.slice(at + from.length);
+    cursor = at + to.length;
+  }
+  return text;
+}
+
+/**
+ * Écart voulu de l'agrégat et du Block Kit : l'Apps Script tenait les cartes cadeaux hors
+ * du CA, le portage les y compte (`aggregate.ts`, `addGiftCard`).
+ */
+function withGiftCardsInRevenue(golden: Golden): Pick<Golden, 'agg' | 'payload'> {
+  const agg = structuredClone(golden.agg) as Omit<Aggregate, 'orphans'>;
+  const { hub, transcription: t, learning: l } = agg;
+  if (hub.giftCards.amount === 0) return golden;
+  const before = { hub: hub.revenue, net: hub.net, t: t.revenue, l: l.revenue };
+  t.revenue = round2(t.revenue + t.giftCards.amount);
+  l.revenue = round2(l.revenue + l.giftCards.amount);
+  hub.revenue = round2(hub.revenue + hub.giftCards.amount);
+  hub.net = round2(hub.revenue - hub.refunds);
+  const net = (amount: number) => `CA${NBSP}net${NBSP}${fmtAmount(amount)}`;
+  const total = (amount: number) => `CA total${NBSP}${fmtAmount(amount)}`;
+  const payload = replaceInOrder(JSON.stringify(golden.payload), [
+    [caLine(before.hub), caLine(hub.revenue)],
+    [net(before.net), net(hub.net)],
+    [caLine(before.t), caLine(t.revenue)],
+    [caLine(before.l), caLine(l.revenue)],
+    [total(before.hub), total(hub.revenue)],
+  ]);
+  return { agg, payload: JSON.parse(payload) };
+}
+
 const DIR = join(__dirname, '../../test/fixtures/golden');
 const CASES = readdirSync(DIR)
   .filter((file) => file.endsWith('.json'))
@@ -47,27 +87,29 @@ describe('portage de slack-report (tests dorés)', () => {
   describe.each(CASES)('%s', (_file, golden) => {
     const agg = aggregate(golden.events);
 
-    it("donne le même agrégat que l'Apps Script", () => {
+    it("donne le même agrégat que l'Apps Script, hors l'écart voulu des cartes cadeaux", () => {
       // Les orphelins n'ont pas de message dans le fil : l'Apps Script ne les compte pas.
       const { orphans, ...ported } = agg;
       expect(orphans).toStrictEqual({ apple: 0, google: 0 });
-      expect(ported).toStrictEqual(golden.agg);
+      expect(ported).toStrictEqual(withGiftCardsInRevenue(golden).agg);
     });
 
-    it("donne le même Block Kit au caractère près, hors l'écart voulu du Résumé", () => {
+    it('donne le même Block Kit au caractère près, hors les écarts voulus', () => {
       const options = { dateLabel: golden.dateLabel, dashboardUrl: golden.dashboardUrl };
-      expect(renderReport(agg, options)).toStrictEqual(withNetInSummary(golden.payload, agg));
+      const expected = withNetInSummary(withGiftCardsInRevenue(golden).payload, agg);
+      expect(renderReport(agg, options)).toStrictEqual(expected);
     });
   });
 });
 
-// L'écart du Résumé se dérive de l'agrégat : ses valeurs sont tenues ici en dur, relevées sur
-// le bloc Hub des sorties de l'Apps Script (« → CA net »).
+// Les écarts se dérivent de l'agrégat : leurs valeurs sont tenues ici en dur. 2026-09-02 : bloc
+// Hub de l'Apps Script (« → CA net »). Synthétique : 14,79 € + 65 € de cartes cadeaux, moins
+// 10,99 € de remboursements.
 describe('CA net du Résumé', () => {
   const golden: Record<string, Golden> = Object.fromEntries(CASES);
   it.each([
     ['2026-09-02.json', '386,69€', '338,69€'],
-    ['synthetic.json', '14,79€', '3,80€'],
+    ['synthetic.json', '79,79€', '68,80€'],
   ])('%s : CA total %s → CA net %s', (file, total, net) => {
     const { events, dateLabel } = golden[file];
     const text = JSON.stringify(renderReport(aggregate(events), { dateLabel }));
