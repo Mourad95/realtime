@@ -80,6 +80,12 @@ describe('catalogue', () => {
     expect(names('9eb808af')).not.toContain('set_note_names');
   });
 
+  it('8eadd9f8 : scale_durations double ou réduit de moitié les durées, 00b4b084, figé à sa livraison, ne l\'a pas', () => {
+    const names = (version: string) => CATALOGS.get(version)!.commands.map(({ name }) => name);
+    expect(names('8eadd9f8')).toContain('scale_durations');
+    expect(names('00b4b084')).not.toContain('scale_durations');
+  });
+
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
     expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);
