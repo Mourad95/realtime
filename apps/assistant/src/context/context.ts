@@ -68,6 +68,8 @@ export const contextSchema = z.object({
     .max(NOTES_ENTRIES)
     .refine((notes) => notes.reduce((total, { text }) => total + text.length, 0) <= NOTES_MAX)
     .optional(),
+  /** Les noms des notes que l'éditeur écrit au-dessus de la portée (front `noteNames.ts`) ; absents s'il n'en écrit pas. */
+  noteNames: z.enum(['letters', 'solfege']).optional(),
 });
 
 export type AssistantContextData = z.infer<typeof contextSchema>;
@@ -135,7 +137,7 @@ export function renderAssistantContext(data: AssistantContextData): string {
   const head = [
     `title: ${quoted(data.title)}`,
     `composer: ${quoted(data.composer)}`,
-    `time ${time.beats}/${time.beatType}; tempo ${tempo.bpm} ${tempo.beatUnit}${tempo.dotted ? ' dotted' : ''}; key ${data.keyFifths}; measures ${data.measureCount}`,
+    `time ${time.beats}/${time.beatType}; tempo ${tempo.bpm} ${tempo.beatUnit}${tempo.dotted ? ' dotted' : ''}; key ${data.keyFifths}; measures ${data.measureCount}${data.noteNames ? `; note names ${data.noteNames}` : ''}`,
     'parts:',
   ];
   const tail = [selectionLine(data)];
