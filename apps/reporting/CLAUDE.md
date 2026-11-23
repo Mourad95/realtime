@@ -228,8 +228,9 @@ définitions, écart assumé.
     « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
     `giftCardFamily(titre)` : transcription si le titre nomme l'offre (SOLO,
     GALAXY, UNIVERSE, en majuscules), apprentissage sinon (décision du
-    2026-11-23) ; titre illisible → `hub` (voir les écarts voulus). Le titre
-    est celui de l'article Gift Up, jamais le nom de l'app : l'ancienne règle
+    2026-11-23) ; titre illisible → `hub`, vente comme remboursement, au Hub
+    seul (voir les écarts voulus). Le titre est celui de l'article Gift Up,
+    jamais le nom de l'app : l'ancienne règle
     de `slack-report/rules.gs`, faite pour le libellé Zapier, mettait toutes
     les cartes HUB en `hub`. La vente compte dans le CA (voir les écarts
     voulus) ;
