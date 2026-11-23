@@ -62,8 +62,9 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('also when they say "cancel my account"');
     expect(prompt).toContain('A request about their account, plan, subscription or payment is never out_of_scope.');
     expect(prompt).not.toContain('5-character');
-    expect(prompt).not.toMatch(/editor has a print button/);
-    expect(prompt).not.toMatch(/(?<!nor )the score view has a print button/);
+    // Hors de la seule phrase qui le nie, aucun bouton, icône, option ou commande d'impression, casse ignorée.
+    const denial = 'neither the score editor nor the score view has a print button';
+    expect(prompt.split(denial).join('')).not.toMatch(/print (button|icon|option|control|menu)|print directly/i);
   });
 
   /**
