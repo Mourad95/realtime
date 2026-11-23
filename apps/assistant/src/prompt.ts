@@ -238,7 +238,29 @@ const CURRENT_AUDITED = guarded(CURRENT, [SCOPE_AUDIT]);
 
 /** Les consignes réfléchies du catalogue `5ae9b9e3`, d'avant l'audit du 2026-11-22. */
 const INSTRUCTIONS_BEFORE_AUDIT = [CURRENT, ...REASONING].join('\n');
-export const INSTRUCTIONS = guarded([CURRENT_AUDITED, ...REASONING].join('\n'), [NOWHERE_ELSE]);
+/** Les consignes réfléchies du catalogue `9eb808af`, d'avant les questions à choix. */
+const INSTRUCTIONS_BEFORE_CHOICES = guarded([CURRENT_AUDITED, ...REASONING].join('\n'), [NOWHERE_ELSE]);
+
+/**
+ * Une question propose des réponses à choisir : « let it more slow » (tour prod 2e06baa6, 23/11) demandait un nombre de
+ * battements par minute, sans proposition, et l'utilisateur n'a pas répondu. Catalogue `00b4b084` ; miroir de front
+ * `bench/prompt.ts`.
+ */
+const CHOICES = [
+  'With clarify, it goes in message: the question that names what is missing.',
+  'With clarify, it goes in message: the question that names what is missing, with two or three concrete answers taken from the score that the user can simply pick (slower: 100 or 90, the tempo being 120; which part: the piano or the voice).',
+] as const;
+
+/**
+ * Les paroles de la chanson, sans texte donné : trois demandes de suite (tours prod 18584287, bcba743d, 94a91716, 22/11,
+ * BassConvert, coréen) ont reçu « donnez le texte » sans que je dise ne pas connaître les paroles ni que SingConvert et
+ * BandConvert les écrivent (langues : `hub/api/api/utils/conversionConfig.js:60-75`). Catalogue `00b4b084`.
+ */
+const SONG_LYRICS = [
+  'Showing only the staff or only the tablature, hiding or adding the tablature (solo partitura, sin tablatura, no tab) is set_tab_mode, never out_of_scope.',
+  'Showing only the staff or only the tablature, hiding or adding the tablature (solo partitura, sin tablatura, no tab) is set_tab_mode, never out_of_scope. Adding the lyrics of the song when the user gives no text: you cannot hear the song nor know its words, so call refuse with reason out_of_scope and say it, then that they can paste the words and you place them under the notes, and that SingConvert and BandConvert write the lyrics under the notes when converting (English, French, German, Spanish, Chinese, Portuguese or Japanese).',
+] as const;
+export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_CHOICES, [CHOICES, SONG_LYRICS]);
 
 /** Les consignes réfléchies du catalogue `73dd9d34`, sans la portée absente. */
 const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_SHIFT].join('\n');
@@ -305,7 +327,7 @@ const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: [CURRENT, ...REASONING_BEFORE_SHIFT].join('\n'),
-  '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS,
+  '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS_BEFORE_CHOICES,
 };
 
 /**
