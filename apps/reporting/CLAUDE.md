@@ -157,7 +157,8 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription.
   Règle générale : Universe et Galaxy comptent dans la famille de l'app d'où ils
   sont pris (`service`, ou `app` du fait de paiement), en Transcription par
-  défaut ; le bloc Hub est le total des deux familles (`aggregate.ts`). Pas de
+  défaut ; le bloc Hub est le total des deux familles et des cartes cadeaux
+  sans famille (`aggregate.ts` § `finalize`). Pas de
   famille propre aux offres multi-apps : relevé du 19/11, Universe = 14 des 674
   paiements HUB et 10 des 315 débuts depuis le 20/10. Début, paiement et fin
   lisent la même app (fin : hub/api `webhook.js` § `noteSubscriptionEnded`,
@@ -171,6 +172,17 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
 - le Résumé ajoute « → CA net » au CA total les jours de remboursement, comme
   le bloc Hub. Écart voulu du Block Kit : `golden.spec.ts` l'applique aux
   sorties de l'Apps Script (`withNetInSummary`), qui restent régénérables.
+- une carte cadeau vendue entre dans le CA (décision du 2026-11-23 : tout ce
+  qui est encaissé compte) : dans celui de sa famille, le Hub restant le total
+  (`aggregate.ts` § `addGiftCard`, `finalize`) ; son remboursement suit sa
+  vente (`addRefund`). Seuls les jours de l'Apps Script ont des cartes sans
+  famille (`hub`), comptées au Hub seul. L'Apps Script
+  la tenait à part. Pas de double compte : à la vente, Gift Up crée un coupon
+  Stripe portant la valeur faciale, et la carte utilisée est déduite de la
+  facture par ce coupon (`wiki/04-integrations/giftup.md:28-52`, relevé
+  « 48,00 € redeemed - Coupon used in Stripe Invoice »). Écart de
+  l'agrégat et du Block Kit : `golden.spec.ts` l'applique aux sorties de
+  l'Apps Script (`withGiftCardsInRevenue`).
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
@@ -208,8 +220,12 @@ définitions, écart assumé.
 - `attribute.ts` (pur) donne la famille :
   - carte **GiftUp** (métadonnée `Gift Up Order Id`, titre lu dans
     « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
-    `giftCardFamily(titre)`, portage de `slack-report/rules.gs`. Les titres
-    réels (« Carte Pianiste - 3 mois »…) y tombent en `hub` ;
+    `giftCardFamily(titre)` : transcription si le titre nomme l'offre (SOLO,
+    GALAXY, UNIVERSE, en majuscules), apprentissage sinon (décision du
+    2026-11-23). Le titre est celui de l'article Gift Up, jamais le nom de
+    l'app : l'ancienne règle de `slack-report/rules.gs`, faite pour le libellé
+    Zapier, mettait toutes les cartes HUB en `hub`. La vente compte dans le CA
+    (voir les écarts voulus) ;
   - compte **legacy** : apprentissage, sans lire les faits (comme `familyOf`,
     `hub/api` `services/facts/stripeBillingFacts.ts`) ;
   - compte **HUB** : famille et `kind` du fait `payment.succeeded` dont

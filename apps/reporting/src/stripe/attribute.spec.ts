@@ -18,13 +18,15 @@ const facts = new Map<string, SaleFact>([
 
 describe('giftCardFamily', () => {
   it.each([
-    ['PianoGo', 'learning'],
-    [' la touche musicale ', 'learning'],
-    ['PianoConvert', 'transcription'],
-    ['GalaxyConvert', 'hub'],
-    ['Carte Pianiste - 3 mois', 'hub'],
-  ])('%s → %s', (product, family) => {
-    expect(giftCardFamily(product)).toBe(family);
+    ['Carta Pianista - 3 mesi', 'learning'],
+    ['Carte Légende - À vie ∞', 'learning'],
+    ['Carte SOLO - 12 mois | 10 Transcriptions par mois', 'transcription'],
+    ['Carta GALAXY - 12 mesi | 100 trascrizioni al mese', 'transcription'],
+    ['Carte UNIVERSE - 12 mois | 300 Transcriptions par mois + PianoGo', 'transcription'],
+    ['GalaxyConvert', 'learning'],
+    ['Tarjeta solo para pianistas', 'learning'],
+  ])('%s → %s', (title, family) => {
+    expect(giftCardFamily(title)).toBe(family);
   });
 });
 
@@ -51,11 +53,31 @@ describe('attributeLines', () => {
     ]);
   });
 
-  it('compte une carte GiftUp à part, apprentissage sur legacy, par titre sur HUB', () => {
-    const lines = [line({ account: 'legacy', giftCard: 'Carte Pianiste' }), line({ giftCard: 'PianoConvert', amount: 20 })];
+  it('compte une carte GiftUp à part, apprentissage sur legacy, par offre sur HUB', () => {
+    const lines = [
+      line({ account: 'legacy', giftCard: 'Carte SOLO - 12 mois' }),
+      line({ giftCard: 'Carte SOLO - 12 mois', amount: 48 }),
+      line({ giftCard: 'Carta Pianista - 3 mesi', amount: 35.99 }),
+    ];
     expect(attributeLines(lines, facts).events).toEqual([
-      { type: 'gift_card', family: 'learning', product: 'Carte Pianiste', amount: 9.99 },
-      { type: 'gift_card', family: 'transcription', product: 'PianoConvert', amount: 20 },
+      { type: 'gift_card', family: 'learning', product: 'Carte SOLO - 12 mois', amount: 9.99 },
+      { type: 'gift_card', family: 'transcription', product: 'Carte SOLO - 12 mois', amount: 48 },
+      { type: 'gift_card', family: 'learning', product: 'Carta Pianista - 3 mesi', amount: 35.99 },
+    ]);
+  });
+
+  it('rembourse une carte GiftUp dans la famille de sa vente', () => {
+    const lines = [
+      line({ side: 'refund', giftCard: 'Carte Pianiste - 3 mois', amount: 35.99 }),
+      line({ side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: 20 }),
+      line({ account: 'legacy', side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: 15 }),
+      line({ side: 'refund', giftCard: 'Carte UNIVERSE - 12 mois', amount: 30, currency: 'usd' }),
+    ];
+    expect(attributeLines(lines, facts).events).toEqual([
+      { type: 'refund', family: 'learning', amount: 35.99 },
+      { type: 'refund', family: 'transcription', amount: 20 },
+      { type: 'refund', family: 'learning', amount: 15 },
+      { type: 'unconverted', family: 'transcription', currency: 'USD', amount: -30 },
     ]);
   });
 
