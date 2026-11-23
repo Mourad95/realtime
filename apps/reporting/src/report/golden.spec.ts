@@ -57,7 +57,8 @@ function withGiftCardsInRevenue(golden: Golden): Pick<Golden, 'agg' | 'payload'>
   hub.net = round2(hub.revenue - hub.refunds);
   const net = (amount: number) => `CA${NBSP}net${NBSP}${fmtAmount(amount)}`;
   const total = (amount: number) => `CA total${NBSP}${fmtAmount(amount)}`;
-  // `render.ts` tait un CA nul (la ligne serait à insérer, non géré) et le CA net sans remboursement.
+  // `render.ts` omet la ligne CA quand elle vaut 0 (il faudrait l'insérer : non géré) et la
+  // ligne CA net quand il n'y a pas de remboursement.
   const caPair = (from: number, to: number) => {
     if (from === to) return [];
     if (from <= 0) throw new Error(`jour doré sans ligne CA avant les cartes cadeaux : ${caLine(to)} à insérer`);

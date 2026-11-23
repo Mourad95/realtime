@@ -59,6 +59,17 @@ describe('attributeLines', () => {
     ]);
   });
 
+  it("rembourse une carte GiftUp HUB dans la famille de son titre, au Hub sans famille", () => {
+    const lines = [
+      line({ side: 'refund', giftCard: 'Carte Pianiste - 3 mois', amount: 35.99 }),
+      line({ side: 'refund', giftCard: 'PianoConvert', amount: 20 }),
+    ];
+    expect(attributeLines(lines, facts).events).toEqual([
+      { type: 'refund', family: 'hub', amount: 35.99 },
+      { type: 'refund', family: 'transcription', amount: 20 },
+    ]);
+  });
+
   it('sort une ligne HUB sans fait du CA et la signale', () => {
     const orphan = line({ orderReference: 'in_absente' });
     const refund = line({ side: 'refund' });
