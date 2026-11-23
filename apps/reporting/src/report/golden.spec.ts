@@ -57,11 +57,17 @@ function withGiftCardsInRevenue(golden: Golden): Pick<Golden, 'agg' | 'payload'>
   hub.net = round2(hub.revenue - hub.refunds);
   const net = (amount: number) => `CA${NBSP}net${NBSP}${fmtAmount(amount)}`;
   const total = (amount: number) => `CA total${NBSP}${fmtAmount(amount)}`;
+  // `render.ts` tait un CA nul (la ligne serait à insérer, non géré) et le CA net sans remboursement.
+  const caPair = (from: number, to: number) => {
+    if (from === to) return [];
+    if (from <= 0) throw new Error(`jour doré sans ligne CA avant les cartes cadeaux : ${caLine(to)} à insérer`);
+    return [[caLine(from), caLine(to)] as const];
+  };
   const payload = replaceInOrder(JSON.stringify(golden.payload), [
-    [caLine(before.hub), caLine(hub.revenue)],
-    [net(before.net), net(hub.net)],
-    [caLine(before.t), caLine(t.revenue)],
-    [caLine(before.l), caLine(l.revenue)],
+    ...caPair(before.hub, hub.revenue),
+    ...(hub.refunds > 0 ? [[net(before.net), net(hub.net)] as const] : []),
+    ...caPair(before.t, t.revenue),
+    ...caPair(before.l, l.revenue),
     [total(before.hub), total(hub.revenue)],
   ]);
   return { agg, payload: JSON.parse(payload) };

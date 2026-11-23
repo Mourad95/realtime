@@ -23,4 +23,12 @@ describe('CA : tout ce qui est encaissé', () => {
     expect(hub.revenue).toBe(501.25);
     expect(hub.net).toBe(338.47);
   });
+
+  it('garde au Hub seul le remboursement d’une carte sans famille', () => {
+    const refunded = aggregate([...events, { type: 'refund', family: 'hub', amount: 35.99 }]);
+    expect(refunded.transcription.refunds).toBe(0);
+    expect(refunded.learning.refunds).toBe(162.78);
+    expect(refunded.hub.refunds).toBe(198.77);
+    expect(refunded.hub.net).toBe(302.48);
+  });
 });

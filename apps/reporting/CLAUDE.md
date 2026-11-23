@@ -161,7 +161,8 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription.
   Règle générale : Universe et Galaxy comptent dans la famille de l'app d'où ils
   sont pris (`service`, ou `app` du fait de paiement), en Transcription par
-  défaut ; le bloc Hub est le total des deux familles (`aggregate.ts`). Pas de
+  défaut ; le bloc Hub est le total des deux familles et des cartes cadeaux
+  sans famille (`aggregate.ts` § `finalize`). Pas de
   famille propre aux offres multi-apps : relevé du 19/11, Universe = 14 des 674
   paiements HUB et 10 des 315 débuts depuis le 20/10. Début, paiement et fin
   lisent la même app (fin : hub/api `webhook.js` § `noteSubscriptionEnded`,
@@ -179,8 +180,11 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   qui est encaissé compte) : dans celui de la famille de son produit, et dans
   celui du Hub seul pour une carte sans famille (titres réels « Carte
   Pianiste… »), le Hub restant le total (`aggregate.ts` § `addGiftCard`,
-  `finalize`). L'Apps Script la tenait à part. Pas de double compte : une
-  carte utilisée devient un coupon Stripe, sans nouvel encaissement. Écart de
+  `finalize`) ; son remboursement suit sa vente (`addRefund`). L'Apps Script
+  la tenait à part. Pas de double compte : à la vente, Gift Up crée un coupon
+  Stripe portant la valeur faciale, et la carte utilisée est déduite de la
+  facture par ce coupon (`wiki/04-integrations/giftup.md:28-52`, relevé
+  « 48,00 € redeemed - Coupon used in Stripe Invoice »). Écart de
   l'agrégat et du Block Kit : `golden.spec.ts` l'applique aux sorties de
   l'Apps Script (`withGiftCardsInRevenue`).
 

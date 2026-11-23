@@ -180,7 +180,12 @@ function addRevenue(agg: Working, event: EventOf<'revenue'>) {
   }
 }
 
+/** Le remboursement d'une carte sans famille reste au Hub, comme sa vente (`addGiftCard`). */
 function addRefund(agg: Working, event: EventOf<'refund'>) {
+  if (event.family === 'hub') {
+    agg.hub.refunds = round2(agg.hub.refunds + event.amount);
+    return;
+  }
   const family = familyOf(agg, event.family);
   family.refunds = round2(family.refunds + event.amount);
 }
@@ -260,12 +265,12 @@ const HANDLERS: { [T in ReportEventType]?: (agg: Working, event: EventOf<T>) => 
   },
 };
 
-/** Totaux dérivés (Hub = familles + cartes cadeaux sans famille) et les trois taux de conversion. */
+/** Totaux dérivés (Hub = familles + cartes cadeaux sans famille, ventes et remboursements) et les trois taux de conversion. */
 function finalize(agg: Working): Aggregate {
   const { hub, transcription, learning } = agg;
   const unassignedGiftCards = hub.giftCards.amount - transcription.giftCards.amount - learning.giftCards.amount;
   hub.revenue = round2(transcription.revenue + learning.revenue + unassignedGiftCards);
-  hub.refunds = round2(transcription.refunds + learning.refunds);
+  hub.refunds = round2(hub.refunds + transcription.refunds + learning.refunds);
   hub.net = round2(hub.revenue - hub.refunds);
   hub.subscriptions = transcription.subscriptions + learning.subscriptions.total;
   hub.rate = rateOf(hub.subscriptions, hub.signups);
