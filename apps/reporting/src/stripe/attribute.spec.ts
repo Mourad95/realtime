@@ -53,16 +53,20 @@ describe('attributeLines', () => {
     ]);
   });
 
-  it('compte une carte GiftUp à part, apprentissage sur legacy, par offre sur HUB', () => {
+  it('compte une carte GiftUp à part, apprentissage sur legacy, par offre sur HUB, au Hub seul si illisible', () => {
     const lines = [
       line({ account: 'legacy', giftCard: 'Carte SOLO - 12 mois' }),
       line({ giftCard: 'Carte SOLO - 12 mois', amount: 48 }),
       line({ giftCard: 'Carta Pianista - 3 mesi', amount: 35.99 }),
+      line({ giftCard: 'GiftUp', amount: 20 }),
+      line({ account: 'legacy', giftCard: 'GiftUp', amount: 15 }),
     ];
     expect(attributeLines(lines, facts).events).toEqual([
       { type: 'gift_card', family: 'learning', product: 'Carte SOLO - 12 mois', amount: 9.99 },
       { type: 'gift_card', family: 'transcription', product: 'Carte SOLO - 12 mois', amount: 48 },
       { type: 'gift_card', family: 'learning', product: 'Carta Pianista - 3 mesi', amount: 35.99 },
+      { type: 'gift_card', family: 'hub', product: 'GiftUp', amount: 20 },
+      { type: 'gift_card', family: 'learning', product: 'GiftUp', amount: 15 },
     ]);
   });
 
@@ -72,12 +76,18 @@ describe('attributeLines', () => {
       line({ side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: 20 }),
       line({ account: 'legacy', side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: 15 }),
       line({ side: 'refund', giftCard: 'Carte UNIVERSE - 12 mois', amount: 30, currency: 'usd' }),
+      line({ side: 'refund', giftCard: 'GiftUp', amount: 12 }),
+      line({ side: 'refund', giftCard: 'GiftUp', amount: 8, currency: 'usd' }),
+      line({ account: 'legacy', side: 'refund', giftCard: 'GiftUp', amount: 7 }),
     ];
     expect(attributeLines(lines, facts).events).toEqual([
       { type: 'refund', family: 'learning', amount: 35.99 },
       { type: 'refund', family: 'transcription', amount: 20 },
       { type: 'refund', family: 'learning', amount: 15 },
       { type: 'unconverted', family: 'transcription', currency: 'USD', amount: -30 },
+      { type: 'refund', family: 'hub', amount: 12 },
+      { type: 'unconverted', family: 'hub', currency: 'USD', amount: -8 },
+      { type: 'refund', family: 'learning', amount: 7 },
     ]);
   });
 
