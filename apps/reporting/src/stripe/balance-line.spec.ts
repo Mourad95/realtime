@@ -223,6 +223,10 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('hub', payPal('payment', charge(1299, 'usd'), 0))).toMatchObject({ amount: 12.99, currency: 'usd' });
     });
 
+    it('retire du CA une vente PayPal annulée par payment_failure_refund', () => {
+      expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(900)))).toMatchObject({ side: 'revenue', amount: -9, currency: 'eur' });
+    });
+
     it("n'applique pas de taux à une vente déjà en euro", () => {
       expect(balanceLineOf('hub', payPal('payment', charge(900), 1))).toMatchObject({ amount: 9, currency: 'eur' });
     });
@@ -231,7 +235,7 @@ describe('balanceLineOf', () => {
       ['un autre moyen de paiement', 'payment', charge(900, 'eur', 'klarna')],
       ['un remboursement hors PayPal', 'payment_refund', refund(900, 'card')],
       ['un remboursement échoué hors PayPal', 'refund_failure', refund(900, 'card')],
-      ['un paiement échoué PayPal (notification immédiate, jamais émis)', 'payment_failure_refund', charge(900)],
+      ['un paiement échoué hors PayPal', 'payment_failure_refund', charge(900, 'eur', 'sepa_debit')],
       ['une source qui ne correspond pas au type', 'payment', refund(900)],
       ['une charge PayPal à 0', 'payment', charge(0)],
     ])('ignore %s à 0', (_name, type, source) => {

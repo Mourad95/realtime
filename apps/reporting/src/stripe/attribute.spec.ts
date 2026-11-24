@@ -93,7 +93,8 @@ describe('attributeLines', () => {
     ]);
   });
 
-  it("rend au CA de la carte un remboursement échoué (refund_failure, montant négatif)", () => {
+  it("annule dans la famille de la carte le remboursement d'une carte GiftUp quand il échoue (refund_failure)", () => {
+    // Hors euro, un remboursement se déduit au signe inverse (`eventOf`) : l'échec de -12,49 rend +12,49.
     const lines = [
       line({ side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: -62.99 }),
       line({ side: 'refund', giftCard: 'Carta Pianista - 3 mesi', amount: -35.99 }),
