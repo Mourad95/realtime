@@ -10,6 +10,7 @@
  * des signaux et des risques (décision du 18/09).
  */
 import type { Cohort, Family, OrphanStore, ReportEvent, ReportEventType, Risk } from './report-event';
+import { own, setOwn } from '../own';
 
 export interface AmountCounter {
   count: number;
@@ -134,7 +135,7 @@ const familyOf = (agg: Working, family: Family): FamilyCommon =>
   family === 'learning' ? agg.learning : agg.transcription;
 
 const increment = (counts: Record<string, number>, key: string) => {
-  counts[key] = (counts[key] ?? 0) + 1;
+  setOwn(counts, key, (own(counts, key) ?? 0) + 1);
 };
 
 function addAmount(counter: AmountCounter, amount: number | undefined) {
@@ -147,7 +148,7 @@ const LANG_ALIASES: Readonly<Record<string, string>> = { CH: 'ZH' };
 
 function addSignup(agg: Working, event: EventOf<'signup'>) {
   agg.hub.signups += 1;
-  increment(agg.hub.signupsByLang, LANG_ALIASES[event.lang] ?? event.lang);
+  increment(agg.hub.signupsByLang, own(LANG_ALIASES, event.lang) ?? event.lang);
 }
 
 function addFirstUse(agg: Working, event: EventOf<'first_use'>) {
@@ -221,7 +222,7 @@ function addRisk(agg: Working, event: EventOf<'risk'>) {
 
 /** Montants hors CA faute de taux, cumulés par devise (montant d'origine, remboursements déduits). */
 function addUnconverted(agg: Working, event: EventOf<'unconverted'>) {
-  const counter: UnconvertedCounter = (agg.unconverted[event.currency] ??= amountCounter());
+  const counter: UnconvertedCounter = own(agg.unconverted, event.currency) ?? setOwn<UnconvertedCounter>(agg.unconverted, event.currency, amountCounter());
   addAmount(counter, event.amount);
   if (event.amount < 0) counter.refunds = (counter.refunds ?? 0) + 1;
 }
@@ -283,7 +284,7 @@ function finalize(agg: Working): Aggregate {
 export function aggregate(events: readonly ReportEvent[]): Aggregate {
   const agg = emptyAggregate();
   for (const event of events) {
-    const handler = HANDLERS[event.type] as ((agg: Working, event: ReportEvent) => void) | undefined;
+    const handler = own(HANDLERS as Readonly<Record<string, (agg: Working, event: ReportEvent) => void>>, event.type);
     handler?.(agg, event);
   }
   return finalize(agg);

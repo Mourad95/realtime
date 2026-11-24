@@ -14,6 +14,7 @@
  * (`hub/mailing/src/catalog/account-event-catalog.ts`), dont l'effet Slack
  * disparaît (PR P4-S) : le texte change de maison, il n'est pas dupliqué.
  */
+import { own } from '../own';
 import type { FeedFact, SubscriptionFact } from './feed-fact';
 
 const APP_EMOJIS: Readonly<Record<string, string>> = {
@@ -37,8 +38,8 @@ const APP_DISPLAY_NAMES: Readonly<Record<string, string>> = Object.fromEntries(
 
 /** Nom affiché et emoji d'une app ; une app inconnue s'affiche « GalaxyConvert » 🎵, comme v57. */
 export function appOf(service: string | undefined) {
-  const displayName = APP_DISPLAY_NAMES[(service ?? '').trim().toLowerCase()] ?? '';
-  return { displayName, emoji: APP_EMOJIS[displayName] ?? '🎵', name: displayName || 'GalaxyConvert' };
+  const displayName = own(APP_DISPLAY_NAMES, (service ?? '').trim().toLowerCase()) ?? '';
+  return { displayName, emoji: own(APP_EMOJIS, displayName) ?? '🎵', name: displayName || 'GalaxyConvert' };
 }
 
 function platformSuffix(platform: 'mobile' | 'web' | undefined): string {

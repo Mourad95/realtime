@@ -3,6 +3,7 @@
  * (vérifiés par `golden.spec.ts`).
  */
 import type { AmountCounter, TrialCounter } from './aggregate';
+import { own } from '../own';
 
 export type Block =
   | { type: 'header'; text: { type: 'plain_text'; text: string; emoji: true } }
@@ -69,7 +70,7 @@ const SIGNAL_LABELS: Readonly<Record<string, readonly [string, string]>> = {
 export const signalsList = (signals: Readonly<Record<string, number>>) =>
   positiveKeys(signals)
     .map((k) => {
-      const [singular, pluralForm] = SIGNAL_LABELS[k] ?? [k, k];
+      const [singular, pluralForm] = own(SIGNAL_LABELS, k) ?? [k, k];
       return `${signals[k]}${NBSP}${plural(signals[k], singular, pluralForm)}`;
     })
     .join(' · ');

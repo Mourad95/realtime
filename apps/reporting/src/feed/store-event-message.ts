@@ -15,6 +15,7 @@
  * message : hub/api ne l'annonçait pas. Son en-tête le dit.
  */
 import { envPrefix } from '../config';
+import { own } from '../own';
 import type { SlackMessage } from '../slack/slack-webhook';
 import { escapeMrkdwn, formatDate, formatLanguage, formatPrice, formatRelativeAge, productLabel, providerLabel, shortId } from './store-event-format';
 import type { StoreEventFact } from './store-event-fact';
@@ -98,7 +99,7 @@ export const REFUND_REASON_LABELS: Readonly<Record<string, string>> = {
 
 function refundReasonField({ refundReason }: Payload): Field[] {
   if (!refundReason) return [];
-  const label = Object.hasOwn(REFUND_REASON_LABELS, refundReason) ? REFUND_REASON_LABELS[refundReason] : refundReason;
+  const label = own(REFUND_REASON_LABELS, refundReason) ?? refundReason;
   return [field(`*🙋 Motif*\n${escapeMrkdwn(label)}`)];
 }
 
@@ -157,7 +158,7 @@ function footer(fact: StoreEventFact, envTag: StoreMessageContext['envTag']): ob
 
 export function storeEventMessage(fact: StoreEventFact, ctx: StoreMessageContext): SlackMessage & { attachments: object[] } {
   const { payload } = fact;
-  const meta = EVENT_META[payload.kind] ?? { emoji: 'ℹ️', title: payload.kind, color: COLORS.YELLOW };
+  const meta = own(EVENT_META, payload.kind) ?? { emoji: 'ℹ️', title: payload.kind, color: COLORS.YELLOW };
   const envTag = envTagOf(payload, ctx);
   const { suffix, color, field: cohortField } = cohort(payload);
   const orphan = payload.orphan ? ' · 🔗 sans compte rattaché' : '';

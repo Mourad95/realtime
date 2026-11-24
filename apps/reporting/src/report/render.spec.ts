@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aggregate } from './aggregate';
 import { renderReport } from './render';
-import { NBSP } from './render-format';
+import { NBSP, signalsList } from './render-format';
 import type { ReportEvent } from './report-event';
 
 const contexts = (events: ReportEvent[]) =>
@@ -36,5 +36,11 @@ describe('rendu, hors portage de slack-report', () => {
     expect(contexts([usd(-9.99)])).toEqual([
       expect.stringContaining(`: -9,99${NBSP}USD (dont 1 remboursement déduit)`),
     ]);
+  });
+});
+
+describe('signalsList', () => {
+  it('un signal homonyme du prototype garde sa clé', () => {
+    expect(signalsList({ constructor: 2, toString: 1 })).toBe(`2${NBSP}constructor · 1${NBSP}toString`);
   });
 });

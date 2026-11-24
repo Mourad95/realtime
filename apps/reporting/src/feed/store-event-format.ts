@@ -5,6 +5,8 @@
  * (`test/fixtures/store-event/generate.cjs`).
  */
 
+import { own } from '../own';
+
 export const escapeMrkdwn = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** `abcdef12…wxyz` (8 + 4) ; une chaîne de 14 caractères ou moins reste telle quelle. */
@@ -28,7 +30,7 @@ const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = {
 function formatCurrency(amount: number, currency: string | undefined): string {
   const fixed = amount.toFixed(2).replace('.', ',');
   const code = (currency || 'EUR').toUpperCase();
-  return `${fixed} ${CURRENCY_SYMBOLS[code] ?? code}`;
+  return `${fixed} ${own(CURRENCY_SYMBOLS, code) ?? code}`;
 }
 
 /** Le montant du store tel quel ; le tarif de repli en euros, précédé de « ~ ». */
