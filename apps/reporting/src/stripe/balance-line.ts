@@ -22,10 +22,10 @@
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
  * `py_…`, ou remboursement `pyr_…` d'un `payment_refund` comme d'un
  * `refund_failure`), dans la devise du client. `payment_failure_refund` PayPal
- * (charge `py_…`, signe négatif) n'est qu'une garde (`PAYPAL_SOURCES`). Hors euro, la balance
- * transaction porte quand même son `exchange_rate` (« montant de l'opération ×
- * taux = montant », doc de l'API), appliqué aux unités mineures, devises sans
- * décimales comprises : la vente est convertie à ce taux, comme le fait
+ * (charge `py_…`, signe négatif) n'est qu'une garde (`PAYPAL_SOURCES`). Hors
+ * euro, la balance transaction porte quand même son `exchange_rate` (« montant
+ * de l'opération × taux = montant », doc de l'API), appliqué aux unités
+ * mineures, devises sans décimales comprises : la vente est convertie à ce taux, comme le fait
  * `hub/api` (`services/stripeSettlement.ts`, `montantEurDuReglement`).
  * Une seule source de taux, Stripe ; la BCE ne sert plus qu'aux stores.
  */
@@ -84,7 +84,9 @@ const isPayPalRefund = (source: Source): source is Stripe.Refund =>
   source.object === 'refund' && source.destination_details?.type === 'paypal';
 
 /** Source PayPal attendue par type, et signe de son montant sur la balance transaction. */
-const PAYPAL_SOURCES: Readonly<Partial<Record<string, { matches: (source: Source) => boolean; sign: 1 | -1 }>>> = {
+type PayPalRule = { matches: (source: Source) => source is Stripe.Charge | Stripe.Refund; sign: 1 | -1 };
+
+const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
   payment: { matches: isPayPalCharge, sign: 1 },
   payment_refund: { matches: isPayPalRefund, sign: -1 },
   // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
@@ -93,15 +95,17 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, { matches: (source: Source
   // « Immédiat » (docs.stripe.com, lus le 2026-11-24) : garde, pour qu'une vente PayPal annulée
   // sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un. Source supposée charge
   // `py_…` : jamais observée, 0 `payment_failure_refund` sur tout l'historique HUB et legacy
-  // (`stripe_list balance_transactions`, 2026-11-24) ; une autre source rend `null`.
+  // (`stripe_list balance_transactions` filtré par type, `hasMore: false`, 2026-11-24) ; une autre
+  // source rend `null`.
   payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
 };
 
 /** La vente réglée sur PayPal portée par la source, montant signé comme sa balance transaction. */
 function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']): Money | null {
-  const rule = PAYPAL_SOURCES[type];
+  // `hasOwn` : un type hérité d'`Object.prototype` (`constructor`…) ne doit pas passer pour une règle.
+  const rule = Object.hasOwn(PAYPAL_SOURCES, type) ? PAYPAL_SOURCES[type] : undefined;
   if (!rule || !source || typeof source === 'string' || !rule.matches(source)) return null;
-  const { amount, currency } = source as Stripe.Charge | Stripe.Refund;
+  const { amount, currency } = source;
   return { minor: rule.sign * amount, currency };
 }
 

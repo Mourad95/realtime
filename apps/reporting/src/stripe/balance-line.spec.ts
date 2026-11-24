@@ -242,6 +242,8 @@ describe('balanceLineOf', () => {
       ['un remboursement hors PayPal', 'payment_refund', refund(900, 'card')],
       ['un remboursement échoué hors PayPal', 'refund_failure', refund(900, 'card')],
       ['un paiement échoué hors PayPal', 'payment_failure_refund', charge(900, 'eur', 'sepa_debit')],
+      ['un paiement échoué PayPal dont la source est un remboursement', 'payment_failure_refund', refund(900)],
+      ['un type hérité du prototype', 'constructor', charge(900)],
       ['une source qui ne correspond pas au type', 'payment', refund(900)],
       ['une charge PayPal à 0', 'payment', charge(0)],
     ])('ignore %s à 0', (_name, type, source) => {
