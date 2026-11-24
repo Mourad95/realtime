@@ -96,12 +96,13 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
   payment_refund: { matches: isPayPalRefund, sign: -1 },
   // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
   refund_failure: { matches: isPayPalRefund, sign: 1 },
-  // Stripe réserve `payment_failure_refund` aux moyens à notification différée, PayPal confirme en
-  // « Immédiat » (docs.stripe.com, lus le 2026-11-24) : garde, pour qu'une vente PayPal annulée
-  // sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un. Source supposée charge
-  // `py_…` : jamais observée, 0 `payment_failure_refund` sur tout l'historique HUB et legacy
-  // (`stripe_list balance_transactions` filtré par type, `hasMore: false`, 2026-11-24) ; une autre
-  // source rend `null`.
+  // Stripe réserve `payment_failure_refund` aux « ACH, direct debit, and other delayed notification
+  // payment methods » (docs.stripe.com/reports/balance-transaction-types), PayPal confirme en
+  // « Immédiat » (docs.stripe.com/payments/paypal), lus le 2026-11-24 : garde, pour qu'une vente
+  // PayPal annulée sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un. Source
+  // supposée charge `py_…` : jamais observée, 0 `payment_failure_refund`, tous moyens, sur tout
+  // l'historique HUB et legacy (`stripe_list balance_transactions` filtré par `type`, sans borne
+  // de date : une page vide, `hasMore: false`, 2026-11-24) ; une autre source rend `null`.
   payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
 };
 
