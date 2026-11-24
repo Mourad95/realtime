@@ -4,10 +4,11 @@
  * même texte au caractère près, que l'équipe lit chaque matin, hors l'écart
  * voulu du Résumé (« → CA net » les jours de remboursement).
  */
-import type { Aggregate, AmountCounter, HubAggregate, LearningAggregate, TranscriptionAggregate, UnrecognizedEntry } from './aggregate';
+import type { Aggregate, HubAggregate, LearningAggregate, TranscriptionAggregate, UnrecognizedEntry } from './aggregate';
 import {
   type Block,
   NBSP,
+  amountLine,
   breakdown,
   compact,
   context,
@@ -35,11 +36,10 @@ export interface RenderOptions {
 }
 
 const rateLine = (rate: number | null) => `📊${NBSP}Taux${NBSP}${fmtRate(rate)}`;
-const revenueLine = (revenue: number) => (revenue > 0 ? `💶${NBSP}CA${NBSP}${fmtAmount(revenue)}` : null);
+// Un CA négatif (reprises seules du jour) s'affiche : il rapproche la section du Résumé.
+const revenueLine = (revenue: number) => (revenue !== 0 ? `💶${NBSP}CA${NBSP}${fmtAmount(revenue)}` : null);
 const refundsLine = (refunds: number) =>
   refunds > 0 ? `💸${NBSP}remboursements${NBSP}${fmtAmount(refunds)}` : null;
-const amountLine = (emoji: string, { count, amount }: AmountCounter, label: string, pluralForm?: string) =>
-  count > 0 || amount !== 0 ? withDetail(metricLine(emoji, count, label, pluralForm), fmtAmount(amount)) : null;
 
 function renderHub(hub: HubAggregate): Block[] {
   const lines = compact([
@@ -52,7 +52,7 @@ function renderHub(hub: HubAggregate): Block[] {
       ? `💸${NBSP}remboursements${NBSP}${fmtAmount(hub.refunds)} → CA${NBSP}net${NBSP}${fmtAmount(hub.net)}`
       : null,
     amountLine('🪙', hub.oneShot, "achat à l'unité", "achats à l'unité"),
-    amountLine('🎁', hub.giftCards, 'carte cadeau', 'cartes cadeaux'),
+    giftCardsLine(hub.giftCards),
     hub.disputes > 0 ? metricLine('⚖️', hub.disputes, 'litige') : null,
   ]);
   return [header('🏠 Hub'), section(lines.join('\n'))];

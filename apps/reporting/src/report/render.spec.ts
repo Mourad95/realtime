@@ -28,18 +28,26 @@ describe('rendu, hors portage de slack-report', () => {
     expect(contexts([])).toEqual([]);
   });
 
-  it('une reprise seule du jour reste affichée au Hub, montant négatif à 0 vente', () => {
-    const blocks = JSON.stringify(
-      renderReport(
-        aggregate([
-          { type: 'revenue', family: 'transcription', kind: 'one_shot', amount: -20 },
-          { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: -15 },
-        ]),
-        { dateLabel: '22/10/2026' },
-      ).blocks,
+  it('une reprise seule du jour reste affichée dans chaque section, avec son CA négatif', () => {
+    const { blocks } = renderReport(
+      aggregate([
+        { type: 'revenue', family: 'transcription', kind: 'one_shot', amount: -20 },
+        { type: 'gift_card', family: 'transcription', product: 'PianoConvert', amount: -10 },
+        { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: -15 },
+      ]),
+      { dateLabel: '22/10/2026' },
     );
-    expect(blocks).toContain(`🪙${NBSP}*0* achat à l'unité (-20,00€)`);
-    expect(blocks).toContain(`🎁${NBSP}*0* carte cadeau (-15,00€)`);
+    const sectionAfter = (title: string) => JSON.stringify(blocks[blocks.findIndex((b) => JSON.stringify(b).includes(title)) + 1]);
+    const hub = sectionAfter('🏠 Hub');
+    expect(hub).toContain(`💶${NBSP}CA${NBSP}-45,00€`);
+    expect(hub).toContain(`🪙${NBSP}*0* achat à l'unité (-20,00€)`);
+    expect(hub).toContain(`🎁${NBSP}*0* carte cadeau (-25,00€)`);
+    const transcription = sectionAfter('🎼 Transcription');
+    expect(transcription).toContain(`💶${NBSP}CA${NBSP}-30,00€`);
+    expect(transcription).toContain(`🎁${NBSP}*0* carte cadeau (-10,00€)`);
+    const learning = sectionAfter('🎓 Apprentissage');
+    expect(learning).toContain(`💶${NBSP}CA${NBSP}-15,00€`);
+    expect(learning).toContain(`🎁${NBSP}*0* carte cadeau (-15,00€)`);
   });
 
   it('un remboursement non converti se déduit et se signale, même à solde nul ou négatif', () => {

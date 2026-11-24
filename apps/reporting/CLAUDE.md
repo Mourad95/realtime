@@ -221,6 +221,8 @@ définitions, écart assumé.
   remboursement négatif. Frais, virements, ajustements de litige : ignorés.
   Une reprise (CA négatif) d'un achat à l'unité ou d'une carte cadeau en déduit
   le montant sans compter une vente de plus (`addSale`, `report/aggregate.ts`).
+  Une reprise seule du jour s'affiche à 0 vente, avec la ligne de CA négative de
+  sa section (`amountLine`, `revenueLine`, `report/render*.ts`).
   Aucun `payment_reversal` sur les deux comptes au relevé du 2026-11-24
   (`stripe_list balance_transactions type=payment_reversal` : 0, `hasMore: false`).
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
