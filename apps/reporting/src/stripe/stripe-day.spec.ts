@@ -194,6 +194,28 @@ describe('stripeDay', () => {
       expect(day.unattributed.map((line) => line.id)).toEqual(['txn_1900', 'txn_500']);
     });
 
+    it('rattache une reprise payment_reversal par la session de sa PaymentIntent, en CA négatif', async () => {
+      const reversal = { ...charge(-900, undefined, 'pi_repris'), id: 'txn_repris', type: 'payment_reversal' };
+      const hub = fakeStripe([reversal], {}, { pi_repris: { id: 'cs_repris', invoice: null } });
+      const { db } = fakeFactsDb([fact('cs_repris', 'learning', 'one_shot')]);
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+
+      expect(day).toEqual({ events: [{ type: 'revenue', family: 'learning', amount: -9, kind: 'one_shot' }], unattributed: [] });
+    });
+
+    it('laisse non rattachée une reprise payment_reversal sans PaymentIntent dépliée, sans chercher de session', async () => {
+      const reversal = { ...charge(-900), id: 'txn_repris', type: 'payment_reversal', source: { object: 'charge', payment_intent: 'pi_brut' } };
+      const hub = fakeStripe([reversal]);
+      const { db } = fakeFactsDb([]);
+
+      const day = await stripeDay({ hub: hub.client, legacy: noLegacy() }, db, '2026-11-18');
+
+      expect(hub.listSessions).not.toHaveBeenCalled();
+      expect(day.unattributed.map((line) => line.id)).toEqual(['txn_repris']);
+      expect(day.events.filter((event) => event.type === 'revenue')).toEqual([]);
+    });
+
     // Un rapport parti n'est plus renvoyé (`claimSend`) : une panne doit faire échouer le calcul,
     // que `ReportService` retente toutes les 10 min, plutôt que poster un CA sous-évalué.
     it('fait échouer le jour quand la recherche de session échoue, au lieu de poster un CA incomplet', async () => {
