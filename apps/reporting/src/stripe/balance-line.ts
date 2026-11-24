@@ -86,6 +86,8 @@ function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']
   if (!source || typeof source === 'string') return null;
   if (type === 'payment' && isPayPalCharge(source)) return { minor: source.amount, currency: source.currency };
   if (type === 'payment_refund' && isPayPalRefund(source)) return { minor: -source.amount, currency: source.currency };
+  // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
+  if (type === 'refund_failure' && isPayPalRefund(source)) return { minor: source.amount, currency: source.currency };
   return null;
 }
 
@@ -116,7 +118,7 @@ function toMajor(minor: number, currency: string): number {
 }
 
 /** Libellé d'une carte au titre illisible ; l'illisibilité se lit sur `giftCardUnreadable`, pas sur ce texte. */
-export const UNREADABLE_GIFT_CARD = 'GiftUp';
+const UNREADABLE_GIFT_CARD = 'GiftUp';
 
 type Sale = Pick<BalanceLine, 'orderReference' | 'paymentIntent' | 'giftCard' | 'giftCardUnreadable'>;
 

@@ -154,6 +154,10 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('legacy', payPal('payment_refund', refund(6299)))).toMatchObject({ side: 'refund', amount: 62.99, currency: 'eur' });
     });
 
+    it('annule le remboursement PayPal échoué au montant de sa source pyr_', () => {
+      expect(balanceLineOf('legacy', payPal('refund_failure', refund(6299)))).toMatchObject({ side: 'refund', amount: -62.99, currency: 'eur' });
+    });
+
     // Taux relevés sur les balance transactions PayPal HUB du 18/11 (sondes de la PR).
     it('convertit une vente hors euro au taux Stripe de la balance transaction', () => {
       expect(balanceLineOf('hub', payPal('payment', charge(1399, 'usd'), 0.892618))).toMatchObject({ amount: 12.49, currency: 'eur' });
@@ -214,6 +218,7 @@ describe('balanceLineOf', () => {
     it.each([
       ['un autre moyen de paiement', 'payment', charge(900, 'eur', 'klarna')],
       ['un remboursement hors PayPal', 'payment_refund', refund(900, 'card')],
+      ['un remboursement échoué hors PayPal', 'refund_failure', refund(900, 'card')],
       ['une source qui ne correspond pas au type', 'payment', refund(900)],
       ['une charge PayPal à 0', 'payment', charge(0)],
     ])('ignore %s à 0', (_name, type, source) => {
