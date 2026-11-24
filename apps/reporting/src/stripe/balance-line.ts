@@ -20,7 +20,8 @@
  * fonds sont crédités sur votre solde PayPal, sans passer par votre solde
  * Stripe » (docs.stripe.com/payments/paypal/choose-settlement-preference). Le
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
- * `py_…` ou remboursement `pyr_…`), dans la devise du client. Hors euro, la
+ * `py_…`, ou remboursement `pyr_…` d'un `payment_refund` comme d'un
+ * `refund_failure`), dans la devise du client. Hors euro, la
  * balance transaction porte quand même son `exchange_rate` (« montant de
  * l'opération × taux = montant », doc de l'API), appliqué aux unités mineures,
  * devises sans décimales comprises : la vente est convertie à ce taux, comme

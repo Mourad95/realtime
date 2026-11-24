@@ -158,6 +158,14 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('legacy', payPal('refund_failure', refund(6299)))).toMatchObject({ side: 'refund', amount: -62.99, currency: 'eur' });
     });
 
+    it('convertit au taux Stripe un remboursement PayPal échoué hors euro', () => {
+      expect(balanceLineOf('hub', payPal('refund_failure', refund(1299, 'paypal', 'usd'), 0.5))).toMatchObject({
+        side: 'refund',
+        amount: -6.5,
+        currency: 'eur',
+      });
+    });
+
     // Taux relevés sur les balance transactions PayPal HUB du 18/11 (sondes de la PR).
     it('convertit une vente hors euro au taux Stripe de la balance transaction', () => {
       expect(balanceLineOf('hub', payPal('payment', charge(1399, 'usd'), 0.892618))).toMatchObject({ amount: 12.49, currency: 'eur' });

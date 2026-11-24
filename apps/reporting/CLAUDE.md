@@ -214,7 +214,8 @@ définitions, écart assumé.
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
-  remboursement `pyr_…` (`payment_refund`), dans la devise du client. Hors
+  remboursement `pyr_…` (`payment_refund`, et `refund_failure` au signe
+  inverse), dans la devise du client. Hors
   euro, la balance transaction porte quand même son `exchange_rate` : la vente
   est convertie à ce taux Stripe (unités mineures × taux, devises sans
   décimales comprises), comme `hub/api` (`services/stripeSettlement.ts`,
