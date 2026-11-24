@@ -10,6 +10,7 @@
  * des signaux et des risques (décision du 18/09).
  */
 import type { Cohort, Family, OrphanStore, ReportEvent, ReportEventType, Risk } from './report-event';
+import { own, setOwn } from '../own';
 
 export interface AmountCounter {
   count: number;
@@ -134,7 +135,7 @@ const familyOf = (agg: Working, family: Family): FamilyCommon =>
   family === 'learning' ? agg.learning : agg.transcription;
 
 const increment = (counts: Record<string, number>, key: string) => {
-  counts[key] = (counts[key] ?? 0) + 1;
+  setOwn(counts, key, (own(counts, key) ?? 0) + 1);
 };
 
 function addAmount(counter: AmountCounter, amount: number | undefined) {
@@ -142,12 +143,23 @@ function addAmount(counter: AmountCounter, amount: number | undefined) {
   counter.amount = round2(counter.amount + (amount || 0));
 }
 
+/**
+ * `count` = ventes du jour, `amount` = net. Une reprise (`payment_failure_refund`,
+ * `payment_reversal`, montant négatif) n'est pas une vente : elle se déduit du montant sans
+ * toucher au compte, même quand sa vente date d'un autre jour (le rendu montre alors un montant
+ * à 0 vente). `unconverted` garde `addAmount` : il compte ses remboursements à part (`refunds`).
+ */
+function addSale(counter: AmountCounter, amount: number) {
+  if (amount >= 0) counter.count += 1;
+  counter.amount = round2(counter.amount + amount);
+}
+
 // `CH` : code historique du chinois émis par hub/api jusqu'au 25/09.
 const LANG_ALIASES: Readonly<Record<string, string>> = { CH: 'ZH' };
 
 function addSignup(agg: Working, event: EventOf<'signup'>) {
   agg.hub.signups += 1;
-  increment(agg.hub.signupsByLang, LANG_ALIASES[event.lang] ?? event.lang);
+  increment(agg.hub.signupsByLang, own(LANG_ALIASES, event.lang) ?? event.lang);
 }
 
 function addFirstUse(agg: Working, event: EventOf<'first_use'>) {
@@ -174,10 +186,7 @@ function addSubscription(agg: Working, event: EventOf<'subscription'>) {
 function addRevenue(agg: Working, event: EventOf<'revenue'>) {
   const family = familyOf(agg, event.family);
   family.revenue = round2(family.revenue + event.amount);
-  if (event.kind === 'one_shot') {
-    agg.hub.oneShot.count += 1;
-    agg.hub.oneShot.amount = round2(agg.hub.oneShot.amount + event.amount);
-  }
+  if (event.kind === 'one_shot') addSale(agg.hub.oneShot, event.amount);
 }
 
 /** Le remboursement d'une carte sans famille reste au Hub, comme sa vente (`addGiftCard`). */
@@ -195,12 +204,14 @@ function addRefund(agg: Working, event: EventOf<'refund'>) {
  * qui la tenait à part). Le Hub garde le total ; la famille du produit en garde sa part.
  */
 function addGiftCard(agg: Working, event: EventOf<'gift_card'>) {
-  addAmount(agg.hub.giftCards, event.amount);
-  increment(agg.hub.giftCards.byProduct, event.product);
+  // Montant absent : la carte compte à 0 €, comme avec addAmount.
+  const amount = event.amount || 0;
+  addSale(agg.hub.giftCards, amount);
+  if (amount >= 0) increment(agg.hub.giftCards.byProduct, event.product);
   if (event.family === 'hub') return;
   const family = agg[event.family];
-  addAmount(family.giftCards, event.amount);
-  family.revenue = round2(family.revenue + (event.amount || 0));
+  addSale(family.giftCards, amount);
+  family.revenue = round2(family.revenue + amount);
 }
 
 function addSignal(agg: Working, event: EventOf<'signal'>) {
@@ -221,7 +232,7 @@ function addRisk(agg: Working, event: EventOf<'risk'>) {
 
 /** Montants hors CA faute de taux, cumulés par devise (montant d'origine, remboursements déduits). */
 function addUnconverted(agg: Working, event: EventOf<'unconverted'>) {
-  const counter: UnconvertedCounter = (agg.unconverted[event.currency] ??= amountCounter());
+  const counter: UnconvertedCounter = own(agg.unconverted, event.currency) ?? setOwn<UnconvertedCounter>(agg.unconverted, event.currency, amountCounter());
   addAmount(counter, event.amount);
   if (event.amount < 0) counter.refunds = (counter.refunds ?? 0) + 1;
 }
@@ -283,7 +294,7 @@ function finalize(agg: Working): Aggregate {
 export function aggregate(events: readonly ReportEvent[]): Aggregate {
   const agg = emptyAggregate();
   for (const event of events) {
-    const handler = HANDLERS[event.type] as ((agg: Working, event: ReportEvent) => void) | undefined;
+    const handler = own(HANDLERS as Readonly<Record<string, (agg: Working, event: ReportEvent) => void>>, event.type);
     handler?.(agg, event);
   }
   return finalize(agg);

@@ -20,6 +20,7 @@ describe('balanceLineOf', () => {
     ['charge', 999, 'revenue', 9.99],
     ['payment', 999, 'revenue', 9.99],
     ['payment_failure_refund', -999, 'revenue', -9.99],
+    ['payment_reversal', -999, 'revenue', -9.99],
     ['refund', -999, 'refund', 9.99],
     ['payment_refund', -999, 'refund', 9.99],
     ['refund_failure', 999, 'refund', -9.99],

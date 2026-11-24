@@ -10,6 +10,7 @@
  * l'Apps Script, qui ne les voyait pas).
  */
 import type { FactOf } from '../report/report-fact';
+import { own } from '../own';
 import { unrecognized, type ReportEvent } from '../report/report-event';
 import { storeMoney, type StoreMoney, type ToEur } from './store-money';
 
@@ -91,7 +92,7 @@ const STORE_RULES: Readonly<Record<string, Rule>> = {
 export function storeEvents({ payload, occurredAt }: FactOf<'store.event'>, toEur: ToEur): ReportEvent[] {
   // Le message d'un bac à sable portait « [PREPROD] », que le rapport ignorait.
   if (payload.sandbox) return [];
-  const rule = STORE_RULES[payload.kind];
+  const rule = own(STORE_RULES, payload.kind);
   if (!rule) return [unrecognized('facts', `store.event ${payload.kind}`)];
   const events = rule(payload, storeMoney(payload, occurredAt, toEur));
   return payload.orphan ? [...events, { type: 'orphan', family: 'learning', store: payload.store }] : events;

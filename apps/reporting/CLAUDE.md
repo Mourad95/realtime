@@ -15,6 +15,13 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
   (`apps/reporting/src/report/`, montants dans `apps/reporting/src/stripe/` et
   `apps/reporting/src/stores/`). Il remplacera l'Apps Script `slack-report`.
 
+Une table indexée par une chaîne libre (typée `string`) venue d'un fait, de
+Stripe ou d'un store se lit par `own()` et s'écrit par `setOwn()`
+(`apps/reporting/src/own.ts`) : lue directement, une clé `constructor`,
+`toString` ou `__proto__` rend une valeur d'`Object.prototype` au lieu de
+`undefined`. Une clé d'enum zod ou d'union typée s'indexe directement ; élargir
+son type à `string` fait passer la table à `own()`.
+
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
 écrit jamais. Raisons de ces choix : ADR-0037 du wiki
 (`07-decisions/0037-reporting-hub-platform.md`). Il ne parle qu'à l'équipe : les e-mails et Brevo restent au
@@ -203,9 +210,16 @@ définitions, écart assumé.
 
 - `balance-line.ts` (pur) classe chaque transaction d'après les types de
   Stripe (`docs.stripe.com/reports/balance-transaction-types`) : `charge`,
-  `payment` → CA ; `payment_failure_refund` (prélèvement différé échoué) → CA
-  négatif ; `refund`, `payment_refund` → remboursement ; `refund_failure` →
+  `payment` → CA ; `payment_failure_refund` (prélèvement différé échoué) et
+  `payment_reversal` (fonds d'un paiement repris par un partenaire bancaire) →
+  CA négatif ; `refund`, `payment_refund` → remboursement ; `refund_failure` →
   remboursement négatif. Frais, virements, ajustements de litige : ignorés.
+  Une reprise (CA négatif) d'un achat à l'unité ou d'une carte cadeau en déduit
+  le montant sans compter une vente de plus (`addSale`, `report/aggregate.ts`).
+  Une reprise seule du jour s'affiche à 0 vente, avec la ligne de CA négative de
+  sa section (`amountLine`, `revenueLine`, `report/render*.ts`).
+  Aucun `payment_reversal` sur les deux comptes au relevé du 2026-11-24
+  (`stripe_list balance_transactions type=payment_reversal` : 0, `hasMore: false`).
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou

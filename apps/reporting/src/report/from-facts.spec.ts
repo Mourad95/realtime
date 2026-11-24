@@ -187,6 +187,12 @@ describe('faits store', () => {
     );
   });
 
+  it.each(['constructor', 'toString', '__proto__'])('montre un type store hérité du prototype (%s) en non reconnu', (kind) => {
+    expect(reportEventsOf(store(kind))).toEqual([
+      { type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: `store.event ${kind}` },
+    ]);
+  });
+
   it('montre un type store inconnu en non reconnu', () => {
     expect(reportEventsOf(store('NEW_KIND'))).toEqual([
       { type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: 'store.event NEW_KIND' },
