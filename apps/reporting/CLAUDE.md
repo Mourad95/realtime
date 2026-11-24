@@ -230,10 +230,12 @@ définitions, écart assumé.
   `docs.stripe.com/api/balance_transactions/object`, lu le 2026-11-24). Compte
   HUB seul : sans `order_reference` sur `source.payment_intent`, la reprise passe
   par le repli de la session Checkout de sa PaymentIntent (`withSessionFallback`,
-  `stripe/stripe-day.ts`) ; sans PaymentIntent ni fait trouvé, elle n'est pas
-  déduite du CA et ressort en alerte « paiement HUB non rattaché ». Sur legacy,
-  elle se déduit toujours de l'apprentissage (`stripe/attribute.spec.ts`). PayPal : même garde
-  que `payment_failure_refund` (commentaire de `PAYPAL_SOURCES`).
+  `stripe/stripe-day.ts`) ; sans PaymentIntent dépliée sur la source
+  (`paymentIntentOf`) ou sans fait trouvé, elle n'est pas déduite du CA et
+  ressort en alerte « paiement HUB non rattaché » (`stripe/stripe-day.spec.ts`).
+  Sur legacy, elle se déduit toujours de l'apprentissage
+  (`stripe/attribute.spec.ts`). PayPal : même garde que `payment_failure_refund`
+  (commentaire de `PAYPAL_SOURCES`).
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
