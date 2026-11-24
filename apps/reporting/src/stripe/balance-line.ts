@@ -25,11 +25,12 @@
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
  * `py_…`, ou remboursement `pyr_…` d'un `payment_refund` comme d'un
  * `refund_failure`), dans la devise du client ; `payment_failure_refund` et
- * `payment_reversal` PayPal ne sont que des gardes (`PAYPAL_SOURCES`). Hors euro, la balance transaction
- * porte quand même son `exchange_rate` (« montant de l'opération × taux =
- * montant », doc de l'API), appliqué aux unités mineures, devises sans
- * décimales comprises : la vente est convertie à ce taux, comme le fait
- * `hub/api` (`services/stripeSettlement.ts`, `montantEurDuReglement`).
+ * `payment_reversal` PayPal ne sont que des gardes (`PAYPAL_SOURCES`). Hors
+ * euro, la balance transaction porte quand même son `exchange_rate` (« montant
+ * de l'opération × taux = montant », doc de l'API), appliqué aux unités
+ * mineures, devises sans décimales comprises : la vente est convertie à ce
+ * taux, comme le fait `hub/api` (`services/stripeSettlement.ts`,
+ * `montantEurDuReglement`).
  * Une seule source de taux, Stripe ; la BCE ne sert plus qu'aux stores.
  */
 import type Stripe from 'stripe';
@@ -104,10 +105,11 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
   // l'historique HUB et legacy (`stripe_list balance_transactions` filtré par `type`, sans borne
   // de date : une page vide, `hasMore: false`, 2026-11-24) ; une autre source rend `null`.
   payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
-  // Même garde pour `payment_reversal` (« a debit/failure related to a payment is detected from a
-  // banking partner », même page, lue le 2026-11-24) : la doc n'en exclut pas PayPal, une reprise
-  // PayPal à 0 sort du CA plutôt que d'y laisser la vente. Source supposée charge `py_…` : 0
-  // `payment_reversal` sur HUB et legacy au même relevé ; une autre source rend `null`.
+  // `payment_reversal` (« a debit/failure related to a payment is detected from a banking
+  // partner », même page, lue le 2026-11-24) : hypothèse défensive, sans source. Aucune doc lue ne
+  // dit si Stripe en émet pour PayPal ; s'il le fait, la reprise à 0 sort la vente du CA au lieu
+  // de l'y laisser. Source supposée charge `py_…`, jamais observée : 0 `payment_reversal` sur HUB
+  // et legacy au même relevé ; une autre source rend `null`, comme `payment_failure_refund`.
   payment_reversal: { matches: isPayPalCharge, sign: -1 },
 };
 

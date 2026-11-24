@@ -48,16 +48,33 @@ describe('attributeLines', () => {
     ]);
   });
 
-  it('sort du CA une reprise HUB sans payment_intent (non rattachée), déduit une reprise legacy de l\'apprentissage', () => {
-    const reversal = { id: 'txn', type: 'payment_reversal', amount: -999, currency: 'eur', source: { object: 'charge', payment_intent: null } };
-    const lineOf = (account: 'hub' | 'legacy') => balanceLineOf(account, reversal as unknown as Stripe.BalanceTransaction);
-    const hub = lineOf('hub');
-    const legacy = lineOf('legacy');
-    expect(hub?.orderReference).toBeUndefined();
-    expect(attributeLines(hub && legacy ? [hub, legacy] : [], facts).events).toEqual([
-      { type: 'unrecognized', family: 'hub', bot: 'stripe', excerpt: 'paiement HUB non rattaché' },
-      { type: 'revenue', family: 'learning', amount: -9.99 },
-    ]);
+  describe('reprise payment_reversal sans payment_intent', () => {
+    const reversal: Partial<Stripe.BalanceTransaction> = {
+      id: 'txn',
+      type: 'payment_reversal',
+      amount: -999,
+      currency: 'eur',
+      source: { object: 'charge', payment_intent: null } as Stripe.Charge,
+    };
+    const reversalLine = (account: 'hub' | 'legacy'): BalanceLine => {
+      const parsed = balanceLineOf(account, reversal as Stripe.BalanceTransaction);
+      expect(parsed).not.toBeNull();
+      return parsed as BalanceLine;
+    };
+
+    it('ne déduit pas du CA une reprise HUB non rattachée, la signale en alerte', () => {
+      const hub = reversalLine('hub');
+      expect(hub.orderReference).toBeUndefined();
+      expect(attributeLines([hub], facts).events).toEqual([
+        { type: 'unrecognized', family: 'hub', bot: 'stripe', excerpt: 'paiement HUB non rattaché' },
+      ]);
+    });
+
+    it('déduit une reprise legacy de l\'apprentissage', () => {
+      expect(attributeLines([reversalLine('legacy')], facts).events).toEqual([
+        { type: 'revenue', family: 'learning', amount: -9.99 },
+      ]);
+    });
   });
 
   it("met tout le compte legacy en apprentissage, sans lire les faits", () => {
