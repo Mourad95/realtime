@@ -3,6 +3,7 @@
  * (vérifiés par `golden.spec.ts`).
  */
 import type { AmountCounter, TrialCounter } from './aggregate';
+import { own } from '../own';
 
 export type Block =
   | { type: 'header'; text: { type: 'plain_text'; text: string; emoji: true } }
@@ -69,7 +70,7 @@ const SIGNAL_LABELS: Readonly<Record<string, readonly [string, string]>> = {
 export const signalsList = (signals: Readonly<Record<string, number>>) =>
   positiveKeys(signals)
     .map((k) => {
-      const [singular, pluralForm] = SIGNAL_LABELS[k] ?? [k, k];
+      const [singular, pluralForm] = own(SIGNAL_LABELS, k) ?? [k, k];
       return `${signals[k]}${NBSP}${plural(signals[k], singular, pluralForm)}`;
     })
     .join(' · ');
@@ -95,10 +96,11 @@ export function intentionsLine(intentions: number, withdrawn: number): string | 
 export const unsubscribesLine = (count: number) =>
   count > 0 ? metricLine('👋', count, 'désabonnement effectif', 'désabonnements effectifs') : null;
 
-export const giftCardsLine = (giftCards: AmountCounter) =>
-  giftCards.count === 0
-    ? null
-    : withDetail(metricLine('🎁', giftCards.count, 'carte cadeau', 'cartes cadeaux'), fmtAmount(giftCards.amount));
+/** Une reprise seule du jour (0 vente, montant négatif) reste affichée, à côté du CA qu'elle diminue. */
+export const amountLine = (emoji: string, { count, amount }: AmountCounter, label: string, pluralForm?: string) =>
+  count > 0 || amount !== 0 ? withDetail(metricLine(emoji, count, label, pluralForm), fmtAmount(amount)) : null;
+
+export const giftCardsLine = (giftCards: AmountCounter) => amountLine('🎁', giftCards, 'carte cadeau', 'cartes cadeaux');
 
 export function trialsLine(trials: TrialCounter): string | null {
   const parts: string[] = [];
