@@ -1,5 +1,5 @@
 {
-  "version": "db59c5dd",
+  "version": "47f05f2f",
   "header": [
     "commands: name(params); ? = optional; int a..b = bounds included; a|b = one of",
     "target: S=selection (when absent), M=measures {fromMeasure, toMeasure?, fromNote?, toNote?}, P=part {part}, A=all; staff? narrows to one staff",
@@ -2323,7 +2323,7 @@
     },
     {
       "name": "simplify_notes",
-      "line": "simplify_notes(target:S|M|P|A; level?:light|medium|strong; only?:ornaments|broken_chords|bass_on_beats|repeated_chords|passing_notes|octave_doublings|chord_fifths|inner_notes|hand_span|bass_only[] >=1) — facilite le jeu sans toucher au chant ni à la basse : simplifie le rythme de l'accompagnement (ornaments, broken_chords, bass_on_beats, repeated_chords, passing_notes) puis retire des notes ; level light|medium|strong, ou only = méthodes",
+      "line": "simplify_notes(target:S|M|P|A; level?:light|medium|strong; only?:ornaments|broken_chords|bass_on_beats|repeated_chords|passing_notes|octave_doublings|chord_fifths|inner_notes|hand_span|bass_only[] >=1) — facilite le jeu sans toucher au chant ni à la basse : simplifie le rythme de l'accompagnement (ornaments, broken_chords, bass_on_beats, repeated_chords, passing_notes) puis retire des notes ; soit level light|medium|strong, soit only = méthodes, jamais les deux (rythme seul : only sans passing_notes)",
       "appliesTo": null,
       "input_schema": {
         "type": "object",
