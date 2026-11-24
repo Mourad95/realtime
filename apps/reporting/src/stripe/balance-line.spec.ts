@@ -158,11 +158,15 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('legacy', payPal('refund_failure', refund(6299)))).toMatchObject({ side: 'refund', amount: -62.99, currency: 'eur' });
     });
 
-    it('convertit au taux Stripe un remboursement PayPal échoué hors euro', () => {
-      expect(balanceLineOf('hub', payPal('refund_failure', refund(1299, 'paypal', 'usd'), 0.5))).toMatchObject({
+    it('convertit au taux Stripe un remboursement PayPal échoué hors euro et garde sa carte', () => {
+      const intent = { id: 'pi_gu', metadata: { 'Gift Up Order Id': 'o1' }, description: 'Gift Up: 1 x Carte SOLO - 12 mois' };
+      expect(balanceLineOf('hub', payPal('refund_failure', refund(1399, 'paypal', 'usd'), 0.892618, intent))).toEqual({
+        id: 'txn_pp',
+        account: 'hub',
         side: 'refund',
-        amount: -6.5,
+        amount: -12.49,
         currency: 'eur',
+        giftCard: 'Carte SOLO - 12 mois',
       });
     });
 
