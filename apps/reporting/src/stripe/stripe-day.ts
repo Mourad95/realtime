@@ -45,6 +45,7 @@ export async function dayBalanceLines(client: Stripe, account: StripeAccount, da
   const transactions = client.balanceTransactions.list({
     created: { gte: toSeconds(start), lt: toSeconds(end) },
     limit: 100,
+    // Déplie aussi la PaymentIntent d'une source Refund : `saleOf` y lit la carte d'un remboursement.
     expand: ['data.source.payment_intent'],
   });
   try {

@@ -53,13 +53,14 @@ describe('attributeLines', () => {
     ]);
   });
 
-  it('compte une carte GiftUp à part, apprentissage sur legacy, par offre sur HUB, au Hub seul si illisible', () => {
+  it('compte une carte GiftUp à part, apprentissage sur legacy, par offre sur HUB, au Hub seul si illisible (pas si titrée « GiftUp »)', () => {
     const lines = [
       line({ account: 'legacy', giftCard: 'Carte SOLO - 12 mois' }),
       line({ giftCard: 'Carte SOLO - 12 mois', amount: 48 }),
       line({ giftCard: 'Carta Pianista - 3 mesi', amount: 35.99 }),
-      line({ giftCard: 'GiftUp', amount: 20 }),
-      line({ account: 'legacy', giftCard: 'GiftUp', amount: 15 }),
+      line({ giftCard: 'GiftUp', giftCardUnreadable: true, amount: 20 }),
+      line({ account: 'legacy', giftCard: 'GiftUp', giftCardUnreadable: true, amount: 15 }),
+      line({ giftCard: 'GiftUp', amount: 10 }),
     ];
     expect(attributeLines(lines, facts).events).toEqual([
       { type: 'gift_card', family: 'learning', product: 'Carte SOLO - 12 mois', amount: 9.99 },
@@ -67,6 +68,7 @@ describe('attributeLines', () => {
       { type: 'gift_card', family: 'learning', product: 'Carta Pianista - 3 mesi', amount: 35.99 },
       { type: 'gift_card', family: 'hub', product: 'GiftUp', amount: 20 },
       { type: 'gift_card', family: 'learning', product: 'GiftUp', amount: 15 },
+      { type: 'gift_card', family: 'learning', product: 'GiftUp', amount: 10 },
     ]);
   });
 
@@ -76,9 +78,9 @@ describe('attributeLines', () => {
       line({ side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: 20 }),
       line({ account: 'legacy', side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: 15 }),
       line({ side: 'refund', giftCard: 'Carte UNIVERSE - 12 mois', amount: 30, currency: 'usd' }),
-      line({ side: 'refund', giftCard: 'GiftUp', amount: 12 }),
-      line({ side: 'refund', giftCard: 'GiftUp', amount: 8, currency: 'usd' }),
-      line({ account: 'legacy', side: 'refund', giftCard: 'GiftUp', amount: 7 }),
+      line({ side: 'refund', giftCard: 'GiftUp', giftCardUnreadable: true, amount: 12 }),
+      line({ side: 'refund', giftCard: 'GiftUp', giftCardUnreadable: true, amount: 8, currency: 'usd' }),
+      line({ account: 'legacy', side: 'refund', giftCard: 'GiftUp', giftCardUnreadable: true, amount: 7 }),
     ];
     expect(attributeLines(lines, facts).events).toEqual([
       { type: 'refund', family: 'learning', amount: 35.99 },
