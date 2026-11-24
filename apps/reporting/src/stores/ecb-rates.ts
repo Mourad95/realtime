@@ -10,6 +10,8 @@
  *
  * Taux BCE = unités de la devise pour 1 euro, donc `euros = montant ÷ taux`.
  */
+import { own } from '../own';
+
 export const ECB_HISTORY_90_DAYS_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml';
 const MAX_DAYS_BACK = 7;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -38,7 +40,7 @@ export function rateFor(rates: EcbRates, currency: string, day: string): number 
   if (currency === 'EUR') return 1;
   for (let n = 0; n <= MAX_DAYS_BACK; n += 1) {
     const published = rates[daysBefore(day, n)];
-    if (published) return published[currency] ?? null;
+    if (published) return own(published, currency) ?? null;
   }
   return null;
 }
