@@ -4,8 +4,8 @@
  *
  * Classement d'après les types de Stripe (docs.stripe.com/reports/balance-transaction-types) :
  *  - `charge` (carte), `payment` (moyen local) : CA ;
- *  - `payment_failure_refund` : un paiement différé (SEPA…) déjà compté en
- *    `payment` a échoué, il retire du CA ;
+ *  - `payment_failure_refund` : un paiement à notification différée (prélèvement
+ *    SEPA, ACH…) déjà compté en `payment` a échoué, il retire du CA ;
  *  - `refund`, `payment_refund` : remboursement ;
  *  - `refund_failure` : un remboursement a échoué, les fonds reviennent.
  * Le reste (frais, virements, ajustements de litige…) n'est pas une vente.
