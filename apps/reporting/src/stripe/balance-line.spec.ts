@@ -231,6 +231,7 @@ describe('balanceLineOf', () => {
       ['un autre moyen de paiement', 'payment', charge(900, 'eur', 'klarna')],
       ['un remboursement hors PayPal', 'payment_refund', refund(900, 'card')],
       ['un remboursement échoué hors PayPal', 'refund_failure', refund(900, 'card')],
+      ['un paiement échoué PayPal (notification immédiate, jamais émis)', 'payment_failure_refund', charge(900)],
       ['une source qui ne correspond pas au type', 'payment', refund(900)],
       ['une charge PayPal à 0', 'payment', charge(0)],
     ])('ignore %s à 0', (_name, type, source) => {

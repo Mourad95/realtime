@@ -89,6 +89,9 @@ function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']
   if (type === 'payment_refund' && isPayPalRefund(source)) return { minor: -source.amount, currency: source.currency };
   // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
   if (type === 'refund_failure' && isPayPalRefund(source)) return { minor: source.amount, currency: source.currency };
+  // Pas de `payment_failure_refund` PayPal : Stripe le réserve aux moyens à notification différée
+  // (« ACH, direct debit, and other delayed notification payment methods »), PayPal confirme en
+  // « Immédiat » (docs.stripe.com, balance-transaction-types et payments/paypal, lus le 2026-11-24).
   return null;
 }
 
