@@ -327,7 +327,7 @@ const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: [CURRENT, ...REASONING_BEFORE_SHIFT].join('\n'),
-  '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS_BEFORE_CHOICES,
+  '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS_BEFORE_CHOICES, '00b4b084': INSTRUCTIONS,
 };
 
 /**
@@ -573,7 +573,7 @@ const GROWS = new Set(['add_part', 'add_measures']);
  * Ce qui règle une partie (revue PR 3078, fil 21599) ou la partition (revue PR 3079, fil 21630 : « ajoute un piano en
  * accords et mets le tempo à 90 » rendu [add_part, set_tempo]) sans écrire de note, à côté de la place.
  */
-const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition', 'set_tempo', 'set_title', 'set_composer', 'set_time_signature']);
+const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition', 'set_tempo', 'set_title', 'set_composer', 'set_time_signature', 'scale_durations']);
 const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ command }) => GROWS.has(command)) && commands.every(({ command }) => NO_NOTE.has(command));
 
 const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
