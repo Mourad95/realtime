@@ -260,7 +260,19 @@ const SONG_LYRICS = [
   'Showing only the staff or only the tablature, hiding or adding the tablature (solo partitura, sin tablatura, no tab) is set_tab_mode, never out_of_scope.',
   'Showing only the staff or only the tablature, hiding or adding the tablature (solo partitura, sin tablatura, no tab) is set_tab_mode, never out_of_scope. Adding the lyrics of the song when the user gives no text: you cannot hear the song nor know its words, so call refuse with reason out_of_scope and say it, then that they can paste the words and you place them under the notes, and that SingConvert and BandConvert write the lyrics under the notes when converting (English, French, German, Spanish, Chinese, Portuguese or Japanese).',
 ] as const;
-export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_CHOICES, [CHOICES, SONG_LYRICS]);
+/** Les consignes des catalogues `00b4b084` à `2f67ff4e`, avant la simplification rythmique. */
+const INSTRUCTIONS_BEFORE_RHYTHM = guarded(INSTRUCTIONS_BEFORE_CHOICES, [CHOICES, SONG_LYRICS]);
+
+/**
+ * La simplification rythmique par rôle (front, spec 2026-11-24-simplification-rythmique-par-role §5.4) : « simplifie le
+ * rythme » sans valeur nommée passe à `simplify_notes` avec `only` rythmique, `simplify_rhythm` ne sert plus qu'à une
+ * grille nommée. Catalogue `db59c5dd`. Miroir de front `bench/prompt.ts`.
+ */
+const RHYTHM_BY_ROLE = [
+  'no clarify; level: a little light, unsaid medium, beginner strong; octave doublings alone is only. Erasing notes stays delete, words stay set_lyrics or replace_lyric. Rhythm or note values is simplify_rhythm, a chord size limit_chords.',
+  'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated or broken chords) is only. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords, passing_notes. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
+] as const;
+export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_RHYTHM, [RHYTHM_BY_ROLE]);
 
 /** Les consignes réfléchies du catalogue `73dd9d34`, sans la portée absente. */
 const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_SHIFT].join('\n');
@@ -270,7 +282,7 @@ const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_
  * consignes réfléchies, même sans réflexion, Haiku y écrivait `"figure":"eighth"` dans `insert_drum` (banc multi-tours
  * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
  */
-export const PLAIN_INSTRUCTIONS = CURRENT_AUDITED;
+export const PLAIN_INSTRUCTIONS = guarded(CURRENT_AUDITED, [RHYTHM_BY_ROLE]);
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
@@ -327,7 +339,7 @@ const LEGACY_INSTRUCTIONS = WITHOUT_NOTE_TARGET.replace(ASK_WITH_CODE, ASK_WITH_
 const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: [CURRENT, ...REASONING_BEFORE_SHIFT].join('\n'),
-  '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS_BEFORE_CHOICES, '00b4b084': INSTRUCTIONS, '8eadd9f8': INSTRUCTIONS,
+  '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS_BEFORE_CHOICES, '00b4b084': INSTRUCTIONS_BEFORE_RHYTHM, '8eadd9f8': INSTRUCTIONS_BEFORE_RHYTHM, '2f67ff4e': INSTRUCTIONS_BEFORE_RHYTHM,
 };
 
 /**
