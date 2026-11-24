@@ -144,8 +144,10 @@ function addAmount(counter: AmountCounter, amount: number | undefined) {
 }
 
 /**
- * Une vente compte une fois ; sa reprise (`payment_failure_refund`, `payment_reversal`, montant
- * négatif) n'en est pas une autre : elle se déduit du montant sans toucher au compte.
+ * `count` = ventes du jour, `amount` = net. Une reprise (`payment_failure_refund`,
+ * `payment_reversal`, montant négatif) n'est pas une vente : elle se déduit du montant sans
+ * toucher au compte, même quand sa vente date d'un autre jour (le rendu montre alors un montant
+ * à 0 vente). `unconverted` garde `addAmount` : il compte ses remboursements à part (`refunds`).
  */
 function addSale(counter: AmountCounter, amount: number) {
   if (amount >= 0) counter.count += 1;
@@ -209,7 +211,7 @@ function addGiftCard(agg: Working, event: EventOf<'gift_card'>) {
   if (event.family === 'hub') return;
   const family = agg[event.family];
   addSale(family.giftCards, amount);
-  family.revenue = round2(family.revenue + (event.amount || 0));
+  family.revenue = round2(family.revenue + amount);
 }
 
 function addSignal(agg: Working, event: EventOf<'signal'>) {

@@ -96,8 +96,9 @@ export function intentionsLine(intentions: number, withdrawn: number): string | 
 export const unsubscribesLine = (count: number) =>
   count > 0 ? metricLine('👋', count, 'désabonnement effectif', 'désabonnements effectifs') : null;
 
+/** Une reprise seule du jour (0 carte, montant négatif) reste affichée : elle explique le CA. */
 export const giftCardsLine = (giftCards: AmountCounter) =>
-  giftCards.count === 0
+  giftCards.count === 0 && giftCards.amount === 0
     ? null
     : withDetail(metricLine('🎁', giftCards.count, 'carte cadeau', 'cartes cadeaux'), fmtAmount(giftCards.amount));
 

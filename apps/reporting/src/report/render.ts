@@ -39,7 +39,7 @@ const revenueLine = (revenue: number) => (revenue > 0 ? `💶${NBSP}CA${NBSP}${f
 const refundsLine = (refunds: number) =>
   refunds > 0 ? `💸${NBSP}remboursements${NBSP}${fmtAmount(refunds)}` : null;
 const amountLine = (emoji: string, { count, amount }: AmountCounter, label: string, pluralForm?: string) =>
-  count > 0 ? withDetail(metricLine(emoji, count, label, pluralForm), fmtAmount(amount)) : null;
+  count > 0 || amount !== 0 ? withDetail(metricLine(emoji, count, label, pluralForm), fmtAmount(amount)) : null;
 
 function renderHub(hub: HubAggregate): Block[] {
   const lines = compact([

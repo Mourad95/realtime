@@ -28,6 +28,20 @@ describe('rendu, hors portage de slack-report', () => {
     expect(contexts([])).toEqual([]);
   });
 
+  it('une reprise seule du jour reste affichée au Hub, montant négatif à 0 vente', () => {
+    const blocks = JSON.stringify(
+      renderReport(
+        aggregate([
+          { type: 'revenue', family: 'transcription', kind: 'one_shot', amount: -20 },
+          { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: -15 },
+        ]),
+        { dateLabel: '22/10/2026' },
+      ).blocks,
+    );
+    expect(blocks).toContain(`🪙${NBSP}*0* achat à l'unité (-20,00€)`);
+    expect(blocks).toContain(`🎁${NBSP}*0* carte cadeau (-15,00€)`);
+  });
+
   it('un remboursement non converti se déduit et se signale, même à solde nul ou négatif', () => {
     const usd = (amount: number): ReportEvent => ({ type: 'unconverted', family: 'learning', currency: 'USD', amount });
     expect(contexts([usd(9.99), usd(-9.99)])).toEqual([
