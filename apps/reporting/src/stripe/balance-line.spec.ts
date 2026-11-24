@@ -63,18 +63,29 @@ describe('balanceLineOf', () => {
 
   it('nomme « GiftUp » une carte dont la description est illisible', () => {
     const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: null };
-    expect(balanceLineOf('hub', transaction('charge', 5000, intent))).toMatchObject({ giftCard: 'GiftUp' });
+    expect(balanceLineOf('hub', transaction('charge', 5000, intent))).toMatchObject({ giftCard: 'GiftUp', giftCardUnreadable: true });
   });
 
+  it('distingue une carte titrée « GiftUp » d’une carte illisible', () => {
+    const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: 'Gift Up: 1 x GiftUp' };
+    const line = balanceLineOf('hub', transaction('charge', 5000, intent));
+    expect(line).toMatchObject({ giftCard: 'GiftUp' });
+    expect(line).not.toHaveProperty('giftCardUnreadable');
+  });
+
+  const solo = { description: 'Gift Up: 1 x Carte SOLO - 12 mois', giftCard: 'Carte SOLO - 12 mois' };
+  const unreadable = { description: null, giftCard: 'GiftUp' };
   it.each([
-    ['refund', 'illisible', null, 'GiftUp'],
-    ['payment_refund', 'illisible', null, 'GiftUp'],
-    ['refund', 'lisible', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
-    ['payment_refund', 'lisible', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
-  ])('lit la carte d’un remboursement %s sur la PaymentIntent de sa source, titre %s', (type, _label, description, giftCard) => {
+    { type: 'refund', minor: -5000, amount: 50, ...unreadable },
+    { type: 'payment_refund', minor: -5000, amount: 50, ...unreadable },
+    { type: 'refund', minor: -5000, amount: 50, ...solo },
+    { type: 'payment_refund', minor: -5000, amount: 50, ...solo },
+    // Un remboursement échoué rend les fonds : il annule le remboursement de la carte.
+    { type: 'refund_failure', minor: 5000, amount: -50, ...solo },
+  ])('lit la carte d’un remboursement $type sur la PaymentIntent de sa source : $giftCard', ({ type, minor, amount, description, giftCard }) => {
     const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description };
-    const refund = { id: 'txn_2', type, amount: -5000, currency: 'eur', source: { object: 'refund', payment_intent: intent } };
-    expect(balanceLineOf('hub', refund as unknown as Stripe.BalanceTransaction)).toMatchObject({ side: 'refund', amount: 50, giftCard });
+    const refund = { id: 'txn_2', type, amount: minor, currency: 'eur', source: { object: 'refund', payment_intent: intent } };
+    expect(balanceLineOf('hub', refund as unknown as Stripe.BalanceTransaction)).toMatchObject({ side: 'refund', amount, giftCard });
   });
 
   it.each([
@@ -181,6 +192,7 @@ describe('balanceLineOf', () => {
         amount: 5,
         currency: 'eur',
         giftCard: 'GiftUp',
+        giftCardUnreadable: true,
       });
     });
 

@@ -182,7 +182,8 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   vente (`addRefund`). L'Apps Script tenait les cartes cadeaux hors du CA.
   Une carte sans famille (`hub`) compte au Hub seul : celles des jours de
   l'Apps Script, et sur le compte HUB celle dont le titre ne se lit pas
-  (`UNREADABLE_GIFT_CARD`). Pas de double compte : à la vente, Gift Up crée un coupon
+  (`giftCardUnreadable`, libellé `UNREADABLE_GIFT_CARD` ; une carte titrée « GiftUp »
+  reste lisible). Pas de double compte : à la vente, Gift Up crée un coupon
   Stripe portant la valeur faciale, et la carte utilisée est déduite de la
   facture par ce coupon (`wiki/04-integrations/giftup.md:28-52`, relevé
   « 48,00 € redeemed - Coupon used in Stripe Invoice »). Écart de
