@@ -4,8 +4,8 @@
  *
  * Classement d'après les types de Stripe (docs.stripe.com/reports/balance-transaction-types) :
  *  - `charge` (carte), `payment` (moyen local) : CA ;
- *  - `payment_failure_refund` : un paiement différé (SEPA…) déjà compté en
- *    `payment` a échoué, il retire du CA ;
+ *  - `payment_failure_refund` : un paiement à notification différée (prélèvement
+ *    SEPA, ACH…) déjà compté en `payment` a échoué, il retire du CA ;
  *  - `refund`, `payment_refund` : remboursement ;
  *  - `refund_failure` : un remboursement a échoué, les fonds reviennent.
  * Le reste (frais, virements, ajustements de litige…) n'est pas une vente.
@@ -21,11 +21,11 @@
  * Stripe » (docs.stripe.com/payments/paypal/choose-settlement-preference). Le
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
  * `py_…`, ou remboursement `pyr_…` d'un `payment_refund` comme d'un
- * `refund_failure`), dans la devise du client. `payment_failure_refund` PayPal
- * (charge `py_…`, signe négatif) n'est qu'une garde (`PAYPAL_SOURCES`). Hors
- * euro, la balance transaction porte quand même son `exchange_rate` (« montant
- * de l'opération × taux = montant », doc de l'API), appliqué aux unités
- * mineures, devises sans décimales comprises : la vente est convertie à ce taux, comme le fait
+ * `refund_failure`), dans la devise du client ; `payment_failure_refund` PayPal
+ * n'est qu'une garde (`PAYPAL_SOURCES`). Hors euro, la balance transaction
+ * porte quand même son `exchange_rate` (« montant de l'opération × taux =
+ * montant », doc de l'API), appliqué aux unités mineures, devises sans
+ * décimales comprises : la vente est convertie à ce taux, comme le fait
  * `hub/api` (`services/stripeSettlement.ts`, `montantEurDuReglement`).
  * Une seule source de taux, Stripe ; la BCE ne sert plus qu'aux stores.
  */
@@ -61,6 +61,11 @@ const SIDES: Readonly<Partial<Record<string, { side: LineSide; sign: 1 | -1 }>>>
   refund_failure: { side: 'refund', sign: -1 },
 };
 
+/** Règle propre à la table : un type hérité d'`Object.prototype` (`constructor`…) n'en est pas une. */
+function ruleOf<T>(table: Readonly<Partial<Record<string, T>>>, type: string): T | undefined {
+  return Object.hasOwn(table, type) ? table[type] : undefined;
+}
+
 // GiftUp ne pose pas d'`order_reference` ; sa métadonnée et sa description
 // (« Gift Up: 1 x <titre> ») le désignent (relevé des PaymentIntents legacy du 19/10).
 const GIFT_UP_ORDER = 'Gift Up Order Id';
@@ -91,19 +96,19 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
   payment_refund: { matches: isPayPalRefund, sign: -1 },
   // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
   refund_failure: { matches: isPayPalRefund, sign: 1 },
-  // Stripe réserve `payment_failure_refund` aux moyens à notification différée, PayPal confirme en
-  // « Immédiat » (docs.stripe.com, lus le 2026-11-24) : garde, pour qu'une vente PayPal annulée
-  // sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un. Source supposée charge
-  // `py_…` : jamais observée, 0 `payment_failure_refund` sur tout l'historique HUB et legacy
-  // (`stripe_list balance_transactions` filtré par type, `hasMore: false`, 2026-11-24) ; une autre
-  // source rend `null`.
+  // Stripe réserve `payment_failure_refund` aux « ACH, direct debit, and other delayed notification
+  // payment methods » (docs.stripe.com/reports/balance-transaction-types), PayPal confirme en
+  // « Immédiat » (docs.stripe.com/payments/paypal), lus le 2026-11-24 : garde, pour qu'une vente
+  // PayPal annulée sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un. Source
+  // supposée charge `py_…` : jamais observée, 0 `payment_failure_refund`, tous moyens, sur tout
+  // l'historique HUB et legacy (`stripe_list balance_transactions` filtré par `type`, sans borne
+  // de date : une page vide, `hasMore: false`, 2026-11-24) ; une autre source rend `null`.
   payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
 };
 
 /** La vente réglée sur PayPal portée par la source, montant signé comme sa balance transaction. */
 function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']): Money | null {
-  // `hasOwn` : un type hérité d'`Object.prototype` (`constructor`…) ne doit pas passer pour une règle.
-  const rule = Object.hasOwn(PAYPAL_SOURCES, type) ? PAYPAL_SOURCES[type] : undefined;
+  const rule = ruleOf(PAYPAL_SOURCES, type);
   if (!rule || !source || typeof source === 'string' || !rule.matches(source)) return null;
   const { amount, currency } = source;
   return { minor: rule.sign * amount, currency };
@@ -154,7 +159,7 @@ function saleOf(intent: Stripe.PaymentIntent | null): Sale {
 
 /** La ligne d'une balance transaction, ou `null` si elle n'est pas une vente (ou vaut 0, PayPal compris). */
 export function balanceLineOf(account: StripeAccount, transaction: Stripe.BalanceTransaction): BalanceLine | null {
-  const classified = SIDES[transaction.type];
+  const classified = ruleOf(SIDES, transaction.type);
   const money = classified && settledMoney(transaction);
   if (!classified || !money) return null;
   return {
