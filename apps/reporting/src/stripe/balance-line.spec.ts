@@ -225,6 +225,12 @@ describe('balanceLineOf', () => {
 
     it('retire du CA une vente PayPal annulée par payment_failure_refund', () => {
       expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(900)))).toMatchObject({ side: 'revenue', amount: -9, currency: 'eur' });
+      expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(1399, 'usd'), 0.892618))).toMatchObject({
+        side: 'revenue',
+        amount: -12.49,
+        currency: 'eur',
+      });
+      expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(1299, 'usd')))).toMatchObject({ amount: -12.99, currency: 'usd' });
     });
 
     it("n'applique pas de taux à une vente déjà en euro", () => {

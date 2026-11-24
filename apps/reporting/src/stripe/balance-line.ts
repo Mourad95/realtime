@@ -21,7 +21,8 @@
  * Stripe » (docs.stripe.com/payments/paypal/choose-settlement-preference). Le
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
  * `py_…`, ou remboursement `pyr_…` d'un `payment_refund` comme d'un
- * `refund_failure`), dans la devise du client. Hors euro, la balance
+ * `refund_failure`), dans la devise du client. `payment_failure_refund` PayPal
+ * (charge `py_…`, signe négatif) n'est qu'une garde (`PAYPAL_SOURCES`). Hors euro, la balance
  * transaction porte quand même son `exchange_rate` (« montant de l'opération ×
  * taux = montant », doc de l'API), appliqué aux unités mineures, devises sans
  * décimales comprises : la vente est convertie à ce taux, comme le fait
@@ -90,7 +91,9 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, { matches: (source: Source
   refund_failure: { matches: isPayPalRefund, sign: 1 },
   // Stripe réserve `payment_failure_refund` aux moyens à notification différée, PayPal confirme en
   // « Immédiat » (docs.stripe.com, lus le 2026-11-24) : garde, pour qu'une vente PayPal annulée
-  // sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un.
+  // sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un. Source supposée charge
+  // `py_…` : jamais observée, 0 `payment_failure_refund` sur tout l'historique HUB et legacy
+  // (`stripe_list balance_transactions`, 2026-11-24) ; une autre source rend `null`.
   payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
 };
 
