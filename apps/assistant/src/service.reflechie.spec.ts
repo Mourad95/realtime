@@ -6,7 +6,7 @@ import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
 
 /** L'Édition réfléchie et rédigée (spec 2026-11-15-chopy-edition-reflechie §2.2, §2.3), sur le dernier catalogue. */
-const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '00b4b084', ...over });
+const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '47f05f2f', ...over });
 const asked = (message: unknown) => ({ name: 'clarify', input: { params: { missing: 'which_notes', [SAID]: message } } });
 const told = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
 const refused = (message: unknown) => ({ name: 'refuse', input: { params: { reason: 'unsupported', [SAID]: message } } });
@@ -34,6 +34,15 @@ describe('scoreEdit réfléchi', () => {
     expect(INSTRUCTIONS.startsWith(`${PLAIN_INSTRUCTIONS}\n`)).toBe(true);
     expect(request.tools.some(({ name }) => name === TELL)).toBe(false);
     expect(request.tools.some(({ input_schema }) => input_schema.properties?.params?.properties?.[SAID])).toBe(false);
+  });
+
+  it('la relance sans réflexion d’un catalogue figé avant le rythme par rôle (2f67ff4e) garde sa consigne de rythme', async () => {
+    const { all, complete } = deps();
+    await scoreEdit(all, body({ catalogVersion: '2f67ff4e', retry: { commands: [{ command: 'add_part', params: { name: 'Drums' } }], error: 'added_already_in_score_never_add_again_do_the_rest_or_refuse' } }), 'c');
+    const request = complete.mock.calls[0]![0];
+    expect(request.reasoning).toBeUndefined();
+    expect(request.instructions).toContain('Rhythm or note values is simplify_rhythm');
+    expect(request.instructions).not.toContain('broken_chords');
   });
 
   it('un catalogue figé (31ef51d7) garde l’outil forcé, sans réflexion ni phrase', async () => {

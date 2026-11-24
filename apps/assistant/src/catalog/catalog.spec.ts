@@ -80,6 +80,29 @@ describe('catalogue', () => {
     expect(names('9eb808af')).not.toContain('set_note_names');
   });
 
+  it('8eadd9f8 : scale_durations double ou réduit de moitié les durées, 00b4b084, figé à sa livraison, ne l\'a pas', () => {
+    const names = (version: string) => CATALOGS.get(version)!.commands.map(({ name }) => name);
+    expect(names('8eadd9f8')).toContain('scale_durations');
+    expect(names('00b4b084')).not.toContain('scale_durations');
+  });
+
+  it('2f67ff4e précise « en croches au lieu de noires » pour scale_durations ; 8eadd9f8, figé à sa livraison, ne le dit pas', () => {
+    const line = (version: string) => CATALOGS.get(version)!.commands.find(({ name }) => name === 'scale_durations')!.line;
+    expect(line('2f67ff4e')).toContain('au lieu de noires');
+    expect(line('8eadd9f8')).not.toContain('au lieu de noires');
+  });
+
+  it('47f05f2f : simplify_notes accepte les méthodes rythmiques dans only ; 2f67ff4e, figé à sa livraison, ne les a pas', () => {
+    const only = (version: string) => {
+      const command = CATALOGS.get(version)!.commands.find(({ name }) => name === 'simplify_notes')!;
+      return JSON.stringify(command.input_schema);
+    };
+    for (const method of ['ornaments', 'broken_chords', 'bass_on_beats', 'repeated_chords', 'passing_notes']) {
+      expect(only('47f05f2f')).toContain(`"${method}"`);
+      expect(only('2f67ff4e')).not.toContain(`"${method}"`);
+    }
+  });
+
   it('le roll a sa surface et son catalogue entier : aucune version de partition n\'est figée par sa livraison', () => {
     const roll = [...CATALOGS.values()].filter((catalog) => surfaceOf(catalog) === 'roll');
     expect(roll.map(({ version }) => version)).toEqual(['27867157', 'ee46c82a']);
