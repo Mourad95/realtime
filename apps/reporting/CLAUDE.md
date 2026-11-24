@@ -178,7 +178,8 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   vente (`addRefund`). L'Apps Script tenait les cartes cadeaux hors du CA.
   Une carte sans famille (`hub`) compte au Hub seul : celles des jours de
   l'Apps Script, et sur le compte HUB celle dont le titre ne se lit pas
-  (`UNREADABLE_GIFT_CARD`). Pas de double compte : à la vente, Gift Up crée un coupon
+  (`giftCardUnreadable`, libellé `UNREADABLE_GIFT_CARD` ; une carte titrée « GiftUp »
+  reste lisible). Pas de double compte : à la vente, Gift Up crée un coupon
   Stripe portant la valeur faciale, et la carte utilisée est déduite de la
   facture par ce coupon (`wiki/04-integrations/giftup.md:28-52`, relevé
   « 48,00 € redeemed - Coupon used in Stripe Invoice »). Écart de
@@ -208,7 +209,8 @@ définitions, écart assumé.
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
-  remboursement `pyr_…` (`payment_refund`), dans la devise du client. Hors
+  remboursement `pyr_…` (`payment_refund`, et `refund_failure` au signe
+  inverse), dans la devise du client. Hors
   euro, la balance transaction porte quand même son `exchange_rate` : la vente
   est convertie à ce taux Stripe (unités mineures × taux, devises sans
   décimales comprises), comme `hub/api` (`services/stripeSettlement.ts`,
