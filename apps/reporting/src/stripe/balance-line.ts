@@ -82,18 +82,24 @@ const isPayPalCharge = (source: Source): source is Stripe.Charge =>
 const isPayPalRefund = (source: Source): source is Stripe.Refund =>
   source.object === 'refund' && source.destination_details?.type === 'paypal';
 
+/** Source PayPal attendue par type, et signe de son montant sur la balance transaction. */
+const PAYPAL_SOURCES: Readonly<Partial<Record<string, { matches: (source: Source) => boolean; sign: 1 | -1 }>>> = {
+  payment: { matches: isPayPalCharge, sign: 1 },
+  payment_refund: { matches: isPayPalRefund, sign: -1 },
+  // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
+  refund_failure: { matches: isPayPalRefund, sign: 1 },
+  // Stripe réserve `payment_failure_refund` aux moyens à notification différée, PayPal confirme en
+  // « Immédiat » (docs.stripe.com, lus le 2026-11-24) : garde, pour qu'une vente PayPal annulée
+  // sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un.
+  payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
+};
+
 /** La vente réglée sur PayPal portée par la source, montant signé comme sa balance transaction. */
 function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']): Money | null {
-  if (!source || typeof source === 'string') return null;
-  if (type === 'payment' && isPayPalCharge(source)) return { minor: source.amount, currency: source.currency };
-  if (type === 'payment_refund' && isPayPalRefund(source)) return { minor: -source.amount, currency: source.currency };
-  // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
-  if (type === 'refund_failure' && isPayPalRefund(source)) return { minor: source.amount, currency: source.currency };
-  // Stripe réserve `payment_failure_refund` aux moyens à notification différée, PayPal confirme en
-  // « Immédiat » (docs.stripe.com, lus le 2026-11-24) : branche de garde, pour qu'une vente PayPal
-  // annulée sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un.
-  if (type === 'payment_failure_refund' && isPayPalCharge(source)) return { minor: -source.amount, currency: source.currency };
-  return null;
+  const rule = PAYPAL_SOURCES[type];
+  if (!rule || !source || typeof source === 'string' || !rule.matches(source)) return null;
+  const { amount, currency } = source as Stripe.Charge | Stripe.Refund;
+  return { minor: rule.sign * amount, currency };
 }
 
 /**
