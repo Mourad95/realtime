@@ -58,3 +58,23 @@ describe('clés venues des faits, homonymes du prototype', () => {
     expect(() => aggregate([{ type, family: 'hub' } as unknown as ReportEvent])).not.toThrow();
   });
 });
+
+describe('reprise d’une vente (montant négatif)', () => {
+  it('déduit le montant d’un achat à l’unité sans compter une vente de plus', () => {
+    const { hub } = aggregate([
+      { type: 'revenue', family: 'transcription', kind: 'one_shot', amount: 20 },
+      { type: 'revenue', family: 'transcription', kind: 'one_shot', amount: -20 },
+    ]);
+    expect(hub.oneShot).toMatchObject({ count: 1, amount: 0 });
+  });
+
+  it('déduit le montant d’une carte cadeau sans compter une carte de plus', () => {
+    const { hub, learning } = aggregate([
+      { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: 20 },
+      { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: -20 },
+    ]);
+    expect(hub.giftCards).toMatchObject({ count: 1, amount: 0, byProduct: { PianoGo: 1 } });
+    expect(learning.giftCards).toMatchObject({ count: 1, amount: 0 });
+    expect(learning.revenue).toBe(0);
+  });
+});
