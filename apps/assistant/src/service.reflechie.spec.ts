@@ -36,6 +36,15 @@ describe('scoreEdit réfléchi', () => {
     expect(request.tools.some(({ input_schema }) => input_schema.properties?.params?.properties?.[SAID])).toBe(false);
   });
 
+  it('la relance sans réflexion d’un catalogue figé avant le rythme par rôle (2f67ff4e) garde sa consigne de rythme', async () => {
+    const { all, complete } = deps();
+    await scoreEdit(all, body({ catalogVersion: '2f67ff4e', retry: { commands: [{ command: 'add_part', params: { name: 'Drums' } }], error: 'added_already_in_score_never_add_again_do_the_rest_or_refuse' } }), 'c');
+    const request = complete.mock.calls[0]![0];
+    expect(request.reasoning).toBeUndefined();
+    expect(request.instructions).toContain('Rhythm or note values is simplify_rhythm');
+    expect(request.instructions).not.toContain('broken_chords');
+  });
+
   it('un catalogue figé (31ef51d7) garde l’outil forcé, sans réflexion ni phrase', async () => {
     const { all, complete } = deps();
     await scoreEdit(all, body({ catalogVersion: '31ef51d7' }), 'c');

@@ -270,7 +270,7 @@ const INSTRUCTIONS_BEFORE_RHYTHM = guarded(INSTRUCTIONS_BEFORE_CHOICES, [CHOICES
  */
 const RHYTHM_BY_ROLE = [
   'no clarify; level: a little light, unsaid medium, beginner strong; octave doublings alone is only. Erasing notes stays delete, words stay set_lyrics or replace_lyric. Rhythm or note values is simplify_rhythm, a chord size limit_chords.',
-  'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated or broken chords) is only. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords, passing_notes. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
+  'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated or broken chords) is only. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
 ] as const;
 export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_RHYTHM, [RHYTHM_BY_ROLE]);
 
@@ -283,6 +283,11 @@ const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_
  * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
  */
 export const PLAIN_INSTRUCTIONS = guarded(CURRENT_AUDITED, [RHYTHM_BY_ROLE]);
+/**
+ * La relance sans réflexion d'un catalogue figé garde la consigne d'avant le rythme par rôle : son schéma de
+ * `simplify_notes` refuse les méthodes rythmiques.
+ */
+export const plainInstructionsFor = (catalogVersion: string) => (isPinned(catalogVersion) ? CURRENT_AUDITED : PLAIN_INSTRUCTIONS);
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
