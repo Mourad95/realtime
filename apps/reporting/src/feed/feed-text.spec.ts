@@ -21,6 +21,10 @@ describe('appOf', () => {
     expect(appOf(' scoreconvert ')).toEqual({ displayName: 'ScoreConvert', emoji: '📄', name: 'ScoreConvert' });
   });
 
+  it.each(['constructor', 'toString', '__proto__'])('une clé héritée du prototype (%s) n’est pas une app', (service) => {
+    expect(appOf(service)).toEqual({ displayName: '', emoji: '🎵', name: 'GalaxyConvert' });
+  });
+
   it('une app absente s’affiche GalaxyConvert', () => {
     expect(appOf(undefined)).toEqual({ displayName: '', emoji: '🎵', name: 'GalaxyConvert' });
   });

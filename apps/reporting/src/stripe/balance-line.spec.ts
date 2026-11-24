@@ -20,6 +20,7 @@ describe('balanceLineOf', () => {
     ['charge', 999, 'revenue', 9.99],
     ['payment', 999, 'revenue', 9.99],
     ['payment_failure_refund', -999, 'revenue', -9.99],
+    ['payment_reversal', -999, 'revenue', -9.99],
     ['refund', -999, 'refund', 9.99],
     ['payment_refund', -999, 'refund', 9.99],
     ['refund_failure', 999, 'refund', -9.99],
@@ -237,6 +238,11 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(1299, 'usd')))).toMatchObject({ amount: -12.99, currency: 'usd' });
     });
 
+    it('retire du CA une vente PayPal reprise par payment_reversal', () => {
+      expect(balanceLineOf('hub', payPal('payment_reversal', charge(900)))).toMatchObject({ side: 'revenue', amount: -9, currency: 'eur' });
+      expect(balanceLineOf('hub', payPal('payment_reversal', charge(1299, 'usd')))).toMatchObject({ amount: -12.99, currency: 'usd' });
+    });
+
     it("n'applique pas de taux à une vente déjà en euro", () => {
       expect(balanceLineOf('hub', payPal('payment', charge(900), 1))).toMatchObject({ amount: 9, currency: 'eur' });
     });
@@ -247,6 +253,7 @@ describe('balanceLineOf', () => {
       ['un remboursement échoué hors PayPal', 'refund_failure', refund(900, 'card')],
       ['un paiement échoué hors PayPal', 'payment_failure_refund', charge(900, 'eur', 'sepa_debit')],
       ['un paiement échoué PayPal dont la source est un remboursement', 'payment_failure_refund', refund(900)],
+      ['une reprise PayPal dont la source est un remboursement', 'payment_reversal', refund(900)],
       ['un type hérité du prototype', 'constructor', charge(900)],
       ['une source qui ne correspond pas au type', 'payment', refund(900)],
       ['une charge PayPal à 0', 'payment', charge(0)],

@@ -1,6 +1,7 @@
+import type Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 import { attributeLines, giftCardFamily, type SaleFact } from './attribute';
-import type { BalanceLine } from './balance-line';
+import { balanceLineOf, type BalanceLine } from './balance-line';
 
 const line = (extra: Partial<BalanceLine>): BalanceLine => ({
   id: 'txn',
@@ -45,6 +46,35 @@ describe('attributeLines', () => {
     expect(attributeLines([line({ side: 'refund', orderReference: 'in_t' })], facts).events).toEqual([
       { type: 'refund', family: 'transcription', amount: 9.99 },
     ]);
+  });
+
+  describe('reprise payment_reversal sans payment_intent', () => {
+    const reversal: Partial<Stripe.BalanceTransaction> = {
+      id: 'txn',
+      type: 'payment_reversal',
+      amount: -999,
+      currency: 'eur',
+      source: { object: 'charge', payment_intent: null } as Stripe.Charge,
+    };
+    const reversalLine = (account: 'hub' | 'legacy'): BalanceLine => {
+      const parsed = balanceLineOf(account, reversal as Stripe.BalanceTransaction);
+      expect(parsed).not.toBeNull();
+      return parsed as BalanceLine;
+    };
+
+    it('ne déduit pas du CA une reprise HUB non rattachée, la signale en alerte', () => {
+      const hub = reversalLine('hub');
+      expect(hub.orderReference).toBeUndefined();
+      expect(attributeLines([hub], facts).events).toEqual([
+        { type: 'unrecognized', family: 'hub', bot: 'stripe', excerpt: 'paiement HUB non rattaché' },
+      ]);
+    });
+
+    it('déduit une reprise legacy de l\'apprentissage', () => {
+      expect(attributeLines([reversalLine('legacy')], facts).events).toEqual([
+        { type: 'revenue', family: 'learning', amount: -9.99 },
+      ]);
+    });
   });
 
   it("met tout le compte legacy en apprentissage, sans lire les faits", () => {

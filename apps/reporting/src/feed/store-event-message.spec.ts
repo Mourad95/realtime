@@ -72,6 +72,12 @@ describe('storeEventMessage, hors fichier doré', () => {
     expect((message.attachments[0] as { color: string }).color).toBe('#f2c744');
   });
 
+  it.each(['constructor', 'toString', '__proto__'])('un kind hérité du prototype (%s) prend le repli', (kind) => {
+    const message = storeEventMessage(fact({ kind }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
+    expect(message.text).toBe(`ℹ️ ${kind} — a@b.fr`);
+    expect((message.attachments[0] as { color: string }).color).toBe('#f2c744');
+  });
+
   it.each(Object.entries(golden.storeEventMeta))('%s : même carte que hub/api', (kind, meta) => {
     const message = storeEventMessage(fact({ kind }), { email: 'a@b.fr', envTag: 'PROD', now: NOW });
     expect(message.text).toBe(`${meta?.emoji ?? 'ℹ️'} ${meta?.title ?? kind} — a@b.fr`);
