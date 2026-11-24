@@ -14,7 +14,7 @@
  * et part en alerte.
  */
 import { unrecognized, type Family, type ReportEvent } from '../report/report-event';
-import { type BalanceLine, UNREADABLE_GIFT_CARD } from './balance-line';
+import type { BalanceLine } from './balance-line';
 
 export interface SaleFact {
   family: 'learning' | 'transcription';
@@ -43,7 +43,7 @@ function attributionOf(line: BalanceLine, references: ReadonlyMap<string, SaleFa
   if (line.giftCard !== undefined) {
     if (line.account === 'legacy') return { family: 'learning' };
     // Titre illisible : l'offre ne se lit pas, la carte reste au Hub seul plutôt qu'en apprentissage.
-    return { family: line.giftCard === UNREADABLE_GIFT_CARD ? 'hub' : giftCardFamily(line.giftCard) };
+    return { family: line.giftCardUnreadable ? 'hub' : giftCardFamily(line.giftCard) };
   }
   if (line.account === 'legacy') return { family: 'learning' };
   return (line.orderReference && references.get(line.orderReference)) || null;

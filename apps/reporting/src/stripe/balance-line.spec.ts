@@ -63,18 +63,29 @@ describe('balanceLineOf', () => {
 
   it('nomme « GiftUp » une carte dont la description est illisible', () => {
     const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: null };
-    expect(balanceLineOf('hub', transaction('charge', 5000, intent))).toMatchObject({ giftCard: 'GiftUp' });
+    expect(balanceLineOf('hub', transaction('charge', 5000, intent))).toMatchObject({ giftCard: 'GiftUp', giftCardUnreadable: true });
   });
 
+  it('distingue une carte titrée « GiftUp » d’une carte illisible', () => {
+    const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description: 'Gift Up: 1 x GiftUp' };
+    const line = balanceLineOf('hub', transaction('charge', 5000, intent));
+    expect(line).toMatchObject({ giftCard: 'GiftUp' });
+    expect(line).not.toHaveProperty('giftCardUnreadable');
+  });
+
+  const solo = { description: 'Gift Up: 1 x Carte SOLO - 12 mois', giftCard: 'Carte SOLO - 12 mois' };
+  const unreadable = { description: null, giftCard: 'GiftUp' };
   it.each([
-    ['refund', 'illisible', null, 'GiftUp'],
-    ['payment_refund', 'illisible', null, 'GiftUp'],
-    ['refund', 'lisible', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
-    ['payment_refund', 'lisible', 'Gift Up: 1 x Carte SOLO - 12 mois', 'Carte SOLO - 12 mois'],
-  ])('lit la carte d’un remboursement %s sur la PaymentIntent de sa source, titre %s', (type, _label, description, giftCard) => {
+    { type: 'refund', minor: -5000, amount: 50, ...unreadable },
+    { type: 'payment_refund', minor: -5000, amount: 50, ...unreadable },
+    { type: 'refund', minor: -5000, amount: 50, ...solo },
+    { type: 'payment_refund', minor: -5000, amount: 50, ...solo },
+    // Un remboursement échoué rend les fonds : il annule le remboursement de la carte.
+    { type: 'refund_failure', minor: 5000, amount: -50, ...solo },
+  ])('lit la carte d’un remboursement $type sur la PaymentIntent de sa source : $giftCard', ({ type, minor, amount, description, giftCard }) => {
     const intent = { metadata: { 'Gift Up Order Id': 'o1' }, description };
-    const refund = { id: 'txn_2', type, amount: -5000, currency: 'eur', source: { object: 'refund', payment_intent: intent } };
-    expect(balanceLineOf('hub', refund as unknown as Stripe.BalanceTransaction)).toMatchObject({ side: 'refund', amount: 50, giftCard });
+    const refund = { id: 'txn_2', type, amount: minor, currency: 'eur', source: { object: 'refund', payment_intent: intent } };
+    expect(balanceLineOf('hub', refund as unknown as Stripe.BalanceTransaction)).toMatchObject({ side: 'refund', amount, giftCard });
   });
 
   it.each([
@@ -143,6 +154,22 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('legacy', payPal('payment_refund', refund(6299)))).toMatchObject({ side: 'refund', amount: 62.99, currency: 'eur' });
     });
 
+    it('annule le remboursement PayPal échoué au montant de sa source pyr_', () => {
+      expect(balanceLineOf('legacy', payPal('refund_failure', refund(6299)))).toMatchObject({ side: 'refund', amount: -62.99, currency: 'eur' });
+    });
+
+    it('convertit au taux Stripe un remboursement PayPal échoué hors euro et garde sa carte', () => {
+      const intent = { id: 'pi_gu', metadata: { 'Gift Up Order Id': 'o1' }, description: 'Gift Up: 1 x Carte SOLO - 12 mois' };
+      expect(balanceLineOf('hub', payPal('refund_failure', refund(1399, 'paypal', 'usd'), 0.892618, intent))).toEqual({
+        id: 'txn_pp',
+        account: 'hub',
+        side: 'refund',
+        amount: -12.49,
+        currency: 'eur',
+        giftCard: 'Carte SOLO - 12 mois',
+      });
+    });
+
     // Taux relevés sur les balance transactions PayPal HUB du 18/11 (sondes de la PR).
     it('convertit une vente hors euro au taux Stripe de la balance transaction', () => {
       expect(balanceLineOf('hub', payPal('payment', charge(1399, 'usd'), 0.892618))).toMatchObject({ amount: 12.49, currency: 'eur' });
@@ -181,6 +208,7 @@ describe('balanceLineOf', () => {
         amount: 5,
         currency: 'eur',
         giftCard: 'GiftUp',
+        giftCardUnreadable: true,
       });
     });
 
@@ -195,6 +223,16 @@ describe('balanceLineOf', () => {
       expect(balanceLineOf('hub', payPal('payment', charge(1299, 'usd'), 0))).toMatchObject({ amount: 12.99, currency: 'usd' });
     });
 
+    it('retire du CA une vente PayPal annulée par payment_failure_refund', () => {
+      expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(900)))).toMatchObject({ side: 'revenue', amount: -9, currency: 'eur' });
+      expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(1399, 'usd'), 0.892618))).toMatchObject({
+        side: 'revenue',
+        amount: -12.49,
+        currency: 'eur',
+      });
+      expect(balanceLineOf('hub', payPal('payment_failure_refund', charge(1299, 'usd')))).toMatchObject({ amount: -12.99, currency: 'usd' });
+    });
+
     it("n'applique pas de taux à une vente déjà en euro", () => {
       expect(balanceLineOf('hub', payPal('payment', charge(900), 1))).toMatchObject({ amount: 9, currency: 'eur' });
     });
@@ -202,6 +240,10 @@ describe('balanceLineOf', () => {
     it.each([
       ['un autre moyen de paiement', 'payment', charge(900, 'eur', 'klarna')],
       ['un remboursement hors PayPal', 'payment_refund', refund(900, 'card')],
+      ['un remboursement échoué hors PayPal', 'refund_failure', refund(900, 'card')],
+      ['un paiement échoué hors PayPal', 'payment_failure_refund', charge(900, 'eur', 'sepa_debit')],
+      ['un paiement échoué PayPal dont la source est un remboursement', 'payment_failure_refund', refund(900)],
+      ['un type hérité du prototype', 'constructor', charge(900)],
       ['une source qui ne correspond pas au type', 'payment', refund(900)],
       ['une charge PayPal à 0', 'payment', charge(0)],
     ])('ignore %s à 0', (_name, type, source) => {

@@ -10,17 +10,23 @@
  *  - `refund_failure` : un remboursement a échoué, les fonds reviennent.
  * Le reste (frais, virements, ajustements de litige…) n'est pas une vente.
  *
+ * Rattachement : la PaymentIntent de la source, charge comme remboursement, que
+ * la liste déplie (`stripe-day.ts`). Une carte GiftUp se lit donc aussi sur un
+ * remboursement (`refund`, `payment_refund`, `refund_failure`).
+ *
  * Montant brut (avant frais Stripe), signé du point de vue de son côté.
  *
  * PayPal réglé sur PayPal : Stripe écrit la balance transaction à 0, « car les
  * fonds sont crédités sur votre solde PayPal, sans passer par votre solde
  * Stripe » (docs.stripe.com/payments/paypal/choose-settlement-preference). Le
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
- * `py_…` ou remboursement `pyr_…`), dans la devise du client. Hors euro, la
- * balance transaction porte quand même son `exchange_rate` (« montant de
- * l'opération × taux = montant », doc de l'API), appliqué aux unités mineures,
- * devises sans décimales comprises : la vente est convertie à ce taux, comme
- * le fait `hub/api` (`services/stripeSettlement.ts`, `montantEurDuReglement`).
+ * `py_…`, ou remboursement `pyr_…` d'un `payment_refund` comme d'un
+ * `refund_failure`), dans la devise du client. `payment_failure_refund` PayPal
+ * (charge `py_…`, signe négatif) n'est qu'une garde (`PAYPAL_SOURCES`). Hors
+ * euro, la balance transaction porte quand même son `exchange_rate` (« montant
+ * de l'opération × taux = montant », doc de l'API), appliqué aux unités
+ * mineures, devises sans décimales comprises : la vente est convertie à ce taux, comme le fait
+ * `hub/api` (`services/stripeSettlement.ts`, `montantEurDuReglement`).
  * Une seule source de taux, Stripe ; la BCE ne sert plus qu'aux stores.
  */
 import type Stripe from 'stripe';
@@ -42,6 +48,8 @@ export interface BalanceLine {
   paymentIntent?: string;
   /** Titre de la carte GiftUp, pour une vente ou un remboursement GiftUp. */
   giftCard?: string;
+  /** Description hors de « Gift Up: N x <titre> » : l'offre ne se lit pas, `giftCard` vaut `UNREADABLE_GIFT_CARD`. */
+  giftCardUnreadable?: true;
 }
 
 const SIDES: Readonly<Partial<Record<string, { side: LineSide; sign: 1 | -1 }>>> = {
@@ -75,12 +83,30 @@ const isPayPalCharge = (source: Source): source is Stripe.Charge =>
 const isPayPalRefund = (source: Source): source is Stripe.Refund =>
   source.object === 'refund' && source.destination_details?.type === 'paypal';
 
+/** Source PayPal attendue par type, et signe de son montant sur la balance transaction. */
+type PayPalRule = { matches: (source: Source) => source is Stripe.Charge | Stripe.Refund; sign: 1 | -1 };
+
+const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
+  payment: { matches: isPayPalCharge, sign: 1 },
+  payment_refund: { matches: isPayPalRefund, sign: -1 },
+  // Un remboursement PayPal échoué rend les fonds : signe inverse du remboursement qu'il annule.
+  refund_failure: { matches: isPayPalRefund, sign: 1 },
+  // Stripe réserve `payment_failure_refund` aux moyens à notification différée, PayPal confirme en
+  // « Immédiat » (docs.stripe.com, lus le 2026-11-24) : garde, pour qu'une vente PayPal annulée
+  // sorte du CA plutôt que d'y rester sans trace si Stripe en émettait un. Source supposée charge
+  // `py_…` : jamais observée, 0 `payment_failure_refund` sur tout l'historique HUB et legacy
+  // (`stripe_list balance_transactions` filtré par type, `hasMore: false`, 2026-11-24) ; une autre
+  // source rend `null`.
+  payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
+};
+
 /** La vente réglée sur PayPal portée par la source, montant signé comme sa balance transaction. */
 function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']): Money | null {
-  if (!source || typeof source === 'string') return null;
-  if (type === 'payment' && isPayPalCharge(source)) return { minor: source.amount, currency: source.currency };
-  if (type === 'payment_refund' && isPayPalRefund(source)) return { minor: -source.amount, currency: source.currency };
-  return null;
+  // `hasOwn` : un type hérité d'`Object.prototype` (`constructor`…) ne doit pas passer pour une règle.
+  const rule = Object.hasOwn(PAYPAL_SOURCES, type) ? PAYPAL_SOURCES[type] : undefined;
+  if (!rule || !source || typeof source === 'string' || !rule.matches(source)) return null;
+  const { amount, currency } = source;
+  return { minor: rule.sign * amount, currency };
 }
 
 /**
@@ -109,15 +135,19 @@ function toMajor(minor: number, currency: string): number {
   return minor / 10 ** (maximumFractionDigits ?? 2);
 }
 
-/** Titre d'une carte dont la description ne suit pas « Gift Up: N x <titre> » : sans famille. */
-export const UNREADABLE_GIFT_CARD = 'GiftUp';
+/** Libellé d'une carte au titre illisible ; l'illisibilité se lit sur `giftCardUnreadable`, pas sur ce texte. */
+const UNREADABLE_GIFT_CARD = 'GiftUp';
 
-const giftCardTitle = (intent: Stripe.PaymentIntent) =>
-  GIFT_UP_TITLE.exec(intent.description ?? '')?.[1]?.trim() || UNREADABLE_GIFT_CARD;
+type Sale = Pick<BalanceLine, 'orderReference' | 'paymentIntent' | 'giftCard' | 'giftCardUnreadable'>;
 
-function saleOf(intent: Stripe.PaymentIntent | null): Pick<BalanceLine, 'orderReference' | 'paymentIntent' | 'giftCard'> {
+function giftCardOf(intent: Stripe.PaymentIntent): Sale {
+  const title = GIFT_UP_TITLE.exec(intent.description ?? '')?.[1]?.trim();
+  return title ? { giftCard: title } : { giftCard: UNREADABLE_GIFT_CARD, giftCardUnreadable: true };
+}
+
+function saleOf(intent: Stripe.PaymentIntent | null): Sale {
   if (!intent) return {};
-  if (intent.metadata?.[GIFT_UP_ORDER]) return { giftCard: giftCardTitle(intent) };
+  if (intent.metadata?.[GIFT_UP_ORDER]) return giftCardOf(intent);
   const reference = intent.payment_details?.order_reference;
   return { ...(reference ? { orderReference: reference } : {}), ...(intent.id ? { paymentIntent: intent.id } : {}) };
 }
