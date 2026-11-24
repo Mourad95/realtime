@@ -48,7 +48,9 @@ describe('attributeLines', () => {
     ]);
   });
 
-  it('déduit une reprise HUB rattachée par order_reference du CA de la famille de son fait', () => {
+  it('si la source porte une PaymentIntent dépliée avec order_reference, déduit la reprise HUB du CA de la famille de son fait', () => {
+    // Forme supposée : aucun `payment_reversal` observé (`apps/reporting/CLAUDE.md`), la source est
+    // montée comme celle d'une charge. Une autre forme passe par le repli ou l'alerte (`stripe-day.spec.ts`).
     const reversal = {
       id: 'txn',
       type: 'payment_reversal',

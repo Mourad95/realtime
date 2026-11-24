@@ -233,9 +233,13 @@ définitions, écart assumé.
   `stripe/stripe-day.ts`) ; sans PaymentIntent dépliée sur la source
   (`paymentIntentOf`) ou sans fait trouvé, elle n'est pas déduite du CA et
   ressort en alerte « paiement HUB non rattaché » (`stripe/stripe-day.spec.ts`).
+  Avec `order_reference` et un fait, elle se déduit du CA de la famille du fait
+  (`stripe/attribute.spec.ts`, forme de source supposée).
   Sur legacy, elle se déduit toujours de l'apprentissage
   (`stripe/attribute.spec.ts`). PayPal : même garde que `payment_failure_refund`
-  (commentaire de `PAYPAL_SOURCES`).
+  (commentaire de `PAYPAL_SOURCES`), à une limite près : elle suppose une reprise
+  totale et déduit le montant entier de la charge source, une reprise partielle
+  le serait donc en totalité.
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
