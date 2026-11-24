@@ -7,7 +7,7 @@ import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type 
 import { speakerOf, type Identity } from './identity';
 import { aloneErrors, judge, type Judged } from './judge';
 import { memorySchema } from './memory-schema';
-import { composeTurn, instructionsFor, PLAIN_INSTRUCTIONS, reasonsFor, REQUEST_MAX, SLICED, TOLD } from './prompt';
+import { composeTurn, instructionsFor, plainInstructionsFor, reasonsFor, REQUEST_MAX, SLICED, TOLD } from './prompt';
 import { TELL, TELL_TOOL, tellSaid, unsaid, withSaid } from './said';
 import { EDIT_SAY_MAX, editSayFault, sayCode } from './say';
 import { ANSWER_MAX, answerOf, rollShapeOf, shapeOf, type JournalEntry } from './journal';
@@ -401,7 +401,7 @@ function plainRetryOf(body: Sent): { forcedTool?: string } | undefined {
  * La réflexion, l'outil non forcé et la phrase (`message` dans `clarify` et `refuse`, `tell` après des commandes) :
  * dernières consignes seulement. `tell` vient en dernier : les coupes du cache (`toolCuts`) restent sur les mêmes têtes.
  * La relance après la place créée (`ROOM_MADE`, partition) part comme la variante D du banc : consignes sans l'Édition
- * réfléchie (`PLAIN_INSTRUCTIONS`), outils sans phrase, `any`. Sous les consignes réfléchies, Haiku s'y arrêtait après
+ * réfléchie (`plainInstructionsFor`), outils sans phrase, `any`. Sous les consignes réfléchies, Haiku s'y arrêtait après
  * une commande ou écrivait `"figure":"eighth"` (banc multi-tours R du 2026-11-15, « drum_fresh » 0/6 et 1/6 contre 4/6
  * en D). La phrase de la première réponse reste : le front la garde à la relance (`chopyRun.ts` `withTheRest`). De même
  * pour la recopie d'une batterie frappée sur une seule mesure (`DRUM_ONE_BAR`, front `drumsProlonged`) et pour les coups
@@ -416,7 +416,7 @@ function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: str
   const budget = body.surface !== 'roll' && body.retry && WRITE_ONLY.has(body.retry.error) ? { budgetMs: WRITE_DEADLINE_MS } : {};
   if (!reasonsFor(body.catalogVersion)) return { ...base, ...budget, tools: catalog.tools, forcedTool: forcedToolOf(body) };
   const plain = plainRetryOf(body);
-  if (plain) return { ...base, ...budget, ...plain, instructions: PLAIN_INSTRUCTIONS, tools: catalog.tools };
+  if (plain) return { ...base, ...budget, ...plain, instructions: plainInstructionsFor(body.catalogVersion), tools: catalog.tools };
   return { ...base, ...budget, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
