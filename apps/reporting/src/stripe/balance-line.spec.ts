@@ -38,6 +38,10 @@ describe('balanceLineOf', () => {
     expect(balanceLineOf('hub', transaction(type, -500, invoiceIntent))).toBeNull();
   });
 
+  it.each(['constructor', 'toString', '__proto__'])('ignore %s, hérité du prototype, même à montant non nul', (type) => {
+    expect(balanceLineOf('hub', transaction(type, 999, invoiceIntent))).toBeNull();
+  });
+
   it('ignore une vente à 0', () => {
     expect(balanceLineOf('hub', transaction('charge', 0, invoiceIntent))).toBeNull();
   });

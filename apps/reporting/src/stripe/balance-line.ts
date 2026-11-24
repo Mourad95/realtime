@@ -21,11 +21,11 @@
  * Stripe » (docs.stripe.com/payments/paypal/choose-settlement-preference). Le
  * montant et la devise de la vente sont alors ceux de la source PayPal (charge
  * `py_…`, ou remboursement `pyr_…` d'un `payment_refund` comme d'un
- * `refund_failure`), dans la devise du client. `payment_failure_refund` PayPal
- * (charge `py_…`, signe négatif) n'est qu'une garde (`PAYPAL_SOURCES`). Hors
- * euro, la balance transaction porte quand même son `exchange_rate` (« montant
- * de l'opération × taux = montant », doc de l'API), appliqué aux unités
- * mineures, devises sans décimales comprises : la vente est convertie à ce taux, comme le fait
+ * `refund_failure`), dans la devise du client ; `payment_failure_refund` PayPal
+ * n'est qu'une garde (`PAYPAL_SOURCES`). Hors euro, la balance transaction
+ * porte quand même son `exchange_rate` (« montant de l'opération × taux =
+ * montant », doc de l'API), appliqué aux unités mineures, devises sans
+ * décimales comprises : la vente est convertie à ce taux, comme le fait
  * `hub/api` (`services/stripeSettlement.ts`, `montantEurDuReglement`).
  * Une seule source de taux, Stripe ; la BCE ne sert plus qu'aux stores.
  */
@@ -60,6 +60,11 @@ const SIDES: Readonly<Partial<Record<string, { side: LineSide; sign: 1 | -1 }>>>
   payment_refund: { side: 'refund', sign: -1 },
   refund_failure: { side: 'refund', sign: -1 },
 };
+
+/** Règle propre à la table : un type hérité d'`Object.prototype` (`constructor`…) n'en est pas une. */
+function ruleOf<T>(table: Readonly<Partial<Record<string, T>>>, type: string): T | undefined {
+  return Object.hasOwn(table, type) ? table[type] : undefined;
+}
 
 // GiftUp ne pose pas d'`order_reference` ; sa métadonnée et sa description
 // (« Gift Up: 1 x <titre> ») le désignent (relevé des PaymentIntents legacy du 19/10).
@@ -102,8 +107,7 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
 
 /** La vente réglée sur PayPal portée par la source, montant signé comme sa balance transaction. */
 function payPalSettled(type: string, source: Stripe.BalanceTransaction['source']): Money | null {
-  // `hasOwn` : un type hérité d'`Object.prototype` (`constructor`…) ne doit pas passer pour une règle.
-  const rule = Object.hasOwn(PAYPAL_SOURCES, type) ? PAYPAL_SOURCES[type] : undefined;
+  const rule = ruleOf(PAYPAL_SOURCES, type);
   if (!rule || !source || typeof source === 'string' || !rule.matches(source)) return null;
   const { amount, currency } = source;
   return { minor: rule.sign * amount, currency };
@@ -154,7 +158,7 @@ function saleOf(intent: Stripe.PaymentIntent | null): Sale {
 
 /** La ligne d'une balance transaction, ou `null` si elle n'est pas une vente (ou vaut 0, PayPal compris). */
 export function balanceLineOf(account: StripeAccount, transaction: Stripe.BalanceTransaction): BalanceLine | null {
-  const classified = SIDES[transaction.type];
+  const classified = ruleOf(SIDES, transaction.type);
   const money = classified && settledMoney(transaction);
   if (!classified || !money) return null;
   return {
