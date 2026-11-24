@@ -215,7 +215,13 @@ définitions, écart assumé.
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
   remboursement `pyr_…` (`payment_refund`, et `refund_failure` au signe
-  inverse), dans la devise du client. Hors
+  inverse), dans la devise du client. `payment_failure_refund` PayPal (charge
+  `py_…`, au signe négatif) n'est qu'une garde : Stripe le réserve aux moyens à
+  notification différée, PayPal confirme en « Immédiat »
+  (`docs.stripe.com/payments/paypal`, lu le 2026-11-24 ; 0 `payment_failure_refund`,
+  tous moyens, sur tout l'historique HUB et legacy : `stripe_list balance_transactions`
+  filtré par `type`, sans borne de date, une page vide avec `hasMore: false`, du même
+  jour ; la forme de sa source n'est donc pas observée). Hors
   euro, la balance transaction porte quand même son `exchange_rate` : la vente
   est convertie à ce taux Stripe (unités mineures × taux, devises sans
   décimales comprises), comme `hub/api` (`services/stripeSettlement.ts`,

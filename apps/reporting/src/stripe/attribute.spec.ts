@@ -93,6 +93,24 @@ describe('attributeLines', () => {
     ]);
   });
 
+  it("annule dans la famille de la carte le remboursement d'une carte GiftUp quand il échoue (refund_failure)", () => {
+    // Hors euro, un remboursement se déduit au signe inverse (`eventOf`) : l'échec de -12,49 rend +12,49.
+    const lines = [
+      line({ side: 'refund', giftCard: 'Carte GALAXY - 12 mois', amount: -62.99 }),
+      line({ side: 'refund', giftCard: 'Carta Pianista - 3 mesi', amount: -35.99 }),
+      line({ side: 'refund', giftCard: 'GiftUp', giftCardUnreadable: true, amount: -12 }),
+      line({ account: 'legacy', side: 'refund', giftCard: 'GiftUp', giftCardUnreadable: true, amount: -7 }),
+      line({ side: 'refund', giftCard: 'Carte SOLO - 12 mois', amount: -12.49, currency: 'usd' }),
+    ];
+    expect(attributeLines(lines, facts).events).toEqual([
+      { type: 'refund', family: 'transcription', amount: -62.99 },
+      { type: 'refund', family: 'learning', amount: -35.99 },
+      { type: 'refund', family: 'hub', amount: -12 },
+      { type: 'refund', family: 'learning', amount: -7 },
+      { type: 'unconverted', family: 'transcription', currency: 'USD', amount: 12.49 },
+    ]);
+  });
+
   it('sort une ligne HUB sans fait du CA et la signale', () => {
     const orphan = line({ orderReference: 'in_absente' });
     const refund = line({ side: 'refund' });
