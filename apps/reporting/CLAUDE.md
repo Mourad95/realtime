@@ -225,8 +225,8 @@ définitions, écart assumé.
   sa section (`amountLine`, `revenueLine`, `report/render*.ts`).
   Aucun `payment_reversal` sur les deux comptes au relevé du 2026-11-24
   (`stripe_list balance_transactions type=payment_reversal` : 0, `hasMore: false`).
-  Sa source n'a donc jamais été vue, et Stripe n'en documente pas le type
-  (`source` : « This transaction relates to the Stripe object »,
+  Sa source n'a donc jamais été vue, et Stripe n'en documente pas la forme
+  pour ce type (`source` : « This transaction relates to the Stripe object »,
   `docs.stripe.com/api/balance_transactions/object`, lu le 2026-11-24). Compte
   HUB seul : sans `order_reference` sur `source.payment_intent`, la reprise passe
   par le repli de la session Checkout de sa PaymentIntent (`withSessionFallback`,

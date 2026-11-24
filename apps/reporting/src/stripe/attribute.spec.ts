@@ -48,6 +48,25 @@ describe('attributeLines', () => {
     ]);
   });
 
+  it('déduit une reprise HUB rattachée par order_reference du CA de la famille de son fait', () => {
+    const reversal = {
+      id: 'txn',
+      type: 'payment_reversal',
+      amount: -999,
+      currency: 'eur',
+      source: {
+        object: 'charge',
+        payment_intent: { id: 'pi_t', metadata: {}, payment_details: { order_reference: 'in_t' } },
+      },
+    } as unknown as Stripe.BalanceTransaction;
+    const parsed = balanceLineOf('hub', reversal);
+    expect(parsed).toMatchObject({ side: 'revenue', amount: -9.99, orderReference: 'in_t' });
+    expect(attributeLines([parsed as BalanceLine], facts)).toEqual({
+      events: [{ type: 'revenue', family: 'transcription', amount: -9.99, kind: 'renewal' }],
+      unattributed: [],
+    });
+  });
+
   describe('reprise payment_reversal sans payment_intent', () => {
     const reversal: Partial<Stripe.BalanceTransaction> = {
       id: 'txn',
