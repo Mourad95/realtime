@@ -223,23 +223,15 @@ définitions, écart assumé.
   le montant sans compter une vente de plus (`addSale`, `report/aggregate.ts`).
   Une reprise seule du jour s'affiche à 0 vente, avec la ligne de CA négative de
   sa section (`amountLine`, `revenueLine`, `report/render*.ts`).
-  Aucun `payment_reversal` sur les deux comptes au relevé du 2026-11-24
-  (`stripe_list balance_transactions type=payment_reversal` : 0, `hasMore: false`).
-  Sa source n'a donc jamais été vue, et Stripe n'en documente pas la forme
-  pour ce type (`source` : « This transaction relates to the Stripe object »,
-  `docs.stripe.com/api/balance_transactions/object`, lu le 2026-11-24). Compte
-  HUB seul : sans `order_reference` sur `source.payment_intent`, la reprise passe
-  par le repli de la session Checkout de sa PaymentIntent (`withSessionFallback`,
-  `stripe/stripe-day.ts`) ; sans PaymentIntent dépliée sur la source
-  (`paymentIntentOf`) ou sans fait trouvé, elle n'est pas déduite du CA et
-  ressort en alerte « paiement HUB non rattaché » (`stripe/stripe-day.spec.ts`).
-  Avec `order_reference` et un fait, elle se déduit du CA de la famille du fait
-  (`stripe/attribute.spec.ts`, forme de source supposée).
-  Sur legacy, elle se déduit toujours de l'apprentissage
-  (`stripe/attribute.spec.ts`). PayPal : même garde que `payment_failure_refund`
-  (commentaire de `PAYPAL_SOURCES`), à une limite près : elle suppose une reprise
-  totale et déduit le montant entier de la charge source, une reprise partielle
-  le serait donc en totalité.
+  `payment_reversal` : 0 sur les deux comptes au 2026-11-24 (`stripe_list`,
+  `hasMore: false`) ; forme de sa source non documentée (« relates to the Stripe
+  object », `docs.stripe.com/api/balance_transactions/object`). HUB : rattachée
+  par `order_reference` (`stripe/attribute.spec.ts`, forme supposée), sinon par la
+  session Checkout de sa PaymentIntent (`withSessionFallback`, `stripe/stripe-day.ts`) ;
+  sans PaymentIntent dépliée (`paymentIntentOf`) ni fait, non déduite, alerte
+  « paiement HUB non rattaché » (`stripe/stripe-day.spec.ts`). Legacy : déduite de
+  l'apprentissage. PayPal : garde de `PAYPAL_SOURCES`, qui suppose une reprise
+  totale (une reprise partielle serait déduite en entier).
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
