@@ -104,6 +104,10 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
   // l'historique HUB et legacy (`stripe_list balance_transactions` filtré par `type`, sans borne
   // de date : une page vide, `hasMore: false`, 2026-11-24) ; une autre source rend `null`.
   payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
+  // `payment_reversal` sans règle PayPal, à dessein : Stripe le crée quand « a debit/failure related
+  // to a payment is detected from a banking partner » (même page, lue le 2026-11-24) ; une vente
+  // réglée sur le solde PayPal ne passe par aucun partenaire bancaire de Stripe. Une reprise
+  // PayPal à 0 rendrait `null` : 0 `payment_reversal` sur HUB et legacy au même relevé.
 };
 
 /** La vente réglée sur PayPal portée par la source, montant signé comme sa balance transaction. */
