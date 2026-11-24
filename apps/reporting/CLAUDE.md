@@ -225,17 +225,19 @@ définitions, écart assumé.
   sa section (`amountLine`, `revenueLine`, `report/render*.ts`).
   Aucun `payment_reversal` sur les deux comptes au relevé du 2026-11-24
   (`stripe_list balance_transactions type=payment_reversal` : 0, `hasMore: false`).
-  Sa source n'a donc jamais été vue : son rattachement HUB (`order_reference` de
-  `source.payment_intent`, déplié par `stripe-day.ts`) est supposé. Sans lui, la
-  reprise ressort en « paiement HUB non rattaché » (`stripe/attribute.ts`), hors
-  CA : la première reprise réelle se vérifie dans le rapport. Pas de règle PayPal
-  (commentaire de `PAYPAL_SOURCES`).
+  Sa source n'a donc jamais été vue, et Stripe n'en documente pas le type
+  (`source` : « This transaction relates to the Stripe object »,
+  `docs.stripe.com/api/balance_transactions/object`, lu le 2026-11-24). Compte
+  HUB seul : sans `order_reference` sur `source.payment_intent`, la reprise
+  ressort en « paiement HUB non rattaché », hors CA ; sur legacy, elle se déduit
+  toujours de l'apprentissage (`stripe/attribute.spec.ts`). PayPal : même garde
+  que `payment_failure_refund` (commentaire de `PAYPAL_SOURCES`).
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
   remboursement `pyr_…` (`payment_refund`, et `refund_failure` au signe
-  inverse), dans la devise du client. `payment_failure_refund` PayPal (charge
-  `py_…`, au signe négatif) n'est qu'une garde, pour un cas jamais observé :
+  inverse), dans la devise du client. `payment_failure_refund` et `payment_reversal`
+  PayPal (charge `py_…`, au signe négatif) ne sont que des gardes, pour des cas jamais observés :
   sources et relevé dans le commentaire de `PAYPAL_SOURCES`. Hors
   euro, la balance transaction porte quand même son `exchange_rate` : la vente
   est convertie à ce taux Stripe (unités mineures × taux, devises sans
