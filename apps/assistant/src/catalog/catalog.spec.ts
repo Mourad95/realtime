@@ -92,13 +92,13 @@ describe('catalogue', () => {
     expect(line('8eadd9f8')).not.toContain('au lieu de noires');
   });
 
-  it('db59c5dd : simplify_notes accepte les méthodes rythmiques dans only ; 2f67ff4e, figé à sa livraison, ne les a pas', () => {
+  it('47f05f2f : simplify_notes accepte les méthodes rythmiques dans only ; 2f67ff4e, figé à sa livraison, ne les a pas', () => {
     const only = (version: string) => {
       const command = CATALOGS.get(version)!.commands.find(({ name }) => name === 'simplify_notes')!;
       return JSON.stringify(command.input_schema);
     };
     for (const method of ['ornaments', 'broken_chords', 'bass_on_beats', 'repeated_chords', 'passing_notes']) {
-      expect(only('db59c5dd')).toContain(`"${method}"`);
+      expect(only('47f05f2f')).toContain(`"${method}"`);
       expect(only('2f67ff4e')).not.toContain(`"${method}"`);
     }
   });
