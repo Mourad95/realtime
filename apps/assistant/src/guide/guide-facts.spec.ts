@@ -73,6 +73,9 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('the Note names tool shows or hides the note names afterwards');
     expect(prompt).toContain('Polish, Turkish, Hebrew and Vietnamese');
     expect(prompt).toContain('running it again before that uses another credit');
+    expect(prompt).toContain('if it is still not finished an hour later, it is stopped automatically within the next half hour, even if its progress still moves');
+    expect(prompt).toContain('while its file is sent or analysed, has used no credit and is closed after about six hours without activity');
+    expect(prompt).not.toMatch(/progress (no longer|stops|does not|doesn't)/i);
     expect(prompt).toContain('Whoever talks to you is already signed in');
     expect(prompt).toContain('Never guess the cause of a problem the user reports');
     expect(prompt).toContain('also when they say "cancel my account"');
