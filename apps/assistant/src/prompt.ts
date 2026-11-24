@@ -270,7 +270,7 @@ const INSTRUCTIONS_BEFORE_RHYTHM = guarded(INSTRUCTIONS_BEFORE_CHOICES, [CHOICES
  */
 const RHYTHM_BY_ROLE = [
   'no clarify; level: a little light, unsaid medium, beginner strong; octave doublings alone is only. Erasing notes stays delete, words stay set_lyrics or replace_lyric. Rhythm or note values is simplify_rhythm, a chord size limit_chords.',
-  'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated or broken chords) is only. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
+  'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated chords, arpeggios to block) is only. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
 ] as const;
 export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_RHYTHM, [RHYTHM_BY_ROLE]);
 

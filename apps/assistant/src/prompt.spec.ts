@@ -203,6 +203,7 @@ describe('composeTurn', () => {
     // La consigne « rythme » ne retire aucune note de la mélodie : passing_notes reste au niveau fort (spec §3.3, 5).
     expect(INSTRUCTIONS).toMatch(/Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords\. /);
     expect(INSTRUCTIONS).toContain('the tune never changes');
+    expect(INSTRUCTIONS).toContain('repeated chords, arpeggios to block) is only');
     expect(INSTRUCTIONS).not.toContain('Rhythm or note values is simplify_rhythm');
     expect(instructionsFor('2f67ff4e')).toContain('Rhythm or note values is simplify_rhythm');
     expect(instructionsFor('2f67ff4e')).not.toContain('the tune never changes');
