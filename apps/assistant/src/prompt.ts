@@ -266,11 +266,11 @@ const INSTRUCTIONS_BEFORE_RHYTHM = guarded(INSTRUCTIONS_BEFORE_CHOICES, [CHOICES
 /**
  * La simplification rythmique par rôle (front, spec 2026-11-24-simplification-rythmique-par-role §5.4) : « simplifie le
  * rythme » sans valeur nommée passe à `simplify_notes` avec `only` rythmique, `simplify_rhythm` ne sert plus qu'à une
- * grille nommée. Catalogue `db59c5dd`. Miroir de front `bench/prompt.ts`.
+ * grille nommée. Catalogue `47f05f2f`. Miroir de front `bench/prompt.ts`.
  */
 const RHYTHM_BY_ROLE = [
   'no clarify; level: a little light, unsaid medium, beginner strong; octave doublings alone is only. Erasing notes stays delete, words stay set_lyrics or replace_lyric. Rhythm or note values is simplify_rhythm, a chord size limit_chords.',
-  'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated chords, arpeggios to block) is only. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
+  'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated chords, arpeggios to block) is only, no level. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
 ] as const;
 export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_RHYTHM, [RHYTHM_BY_ROLE]);
 
