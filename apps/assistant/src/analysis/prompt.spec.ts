@@ -84,6 +84,7 @@ describe('analysisInstructions', () => {
       expect(text).toContain('they heard it and you only see our software\'s reading of it');
       expect(text).toContain('Never contradict them, never say they are mistaken, never ask them to check their file');
       expect(text).toContain('never against the key signature alone');
+      expect(text).toContain('a score converted for one instrument also leaves the others out on purpose');
     }
   });
 

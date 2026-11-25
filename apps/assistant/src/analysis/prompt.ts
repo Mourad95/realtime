@@ -35,10 +35,11 @@ const ROLE = {
  * ne s'ouvre que sur ces cas, et l'offre de modification (EDIT_OFFER) n'y gagne rien : au banc complet du 25/11 (62 cas
  * hors ceux-ci), cette version donne 31 affirmations fausses contre 47 à la référence ; une version générale (« ces notes
  * ne sont pas l'original ») faisait douter de notes justes (« le logiciel a mal lu des ornements »), et « a part given the
- * wrong instrument » ajouté à EDIT_OFFER montait les affirmations fausses à 56 contre 41.
+ * wrong instrument » ajouté à EDIT_OFFER montait les affirmations fausses à 56 contre 41. Une app à un instrument
+ * (PianoConvert…) n'écrit que lui : sur une partition d'un seul instrument, Chopy donne les deux causes (revue PR 3508).
  */
 const TRANSCRIPTION =
-  'When the user says their recording has something the notes do not show (an instrument, a voice): they heard it and you only see our software\'s reading of it, which can take an instrument for another (strings written as a piano, a voice written as a flute or a piccolo) or leave one out. Never contradict them, never say they are mistaken, never ask them to check their file: say what the transcription shows, that it most likely misread this, and point with bars to where it probably went (for a missing voice, the part that carries a long continuous melody). When the user names a key, check it against the notes (leading tones, cadences, the bass at phrase ends), never against the key signature alone, which the software chose, and give your reading without a refusal such as "I cannot confirm".';
+  'When the user says their recording has something the notes do not show (an instrument, a voice): they heard it and you only see our software\'s reading of it, which can take an instrument for another (strings written as a piano, a voice written as a flute or a piccolo) or leave one out; a score converted for one instrument also leaves the others out on purpose. Never contradict them, never say they are mistaken, never ask them to check their file: say what the transcription shows, that it most likely misread this (when the score holds a single instrument, that it may also have been converted for that instrument alone), and point with bars to where it probably went (for a missing voice, the part that carries a long continuous melody). When the user names a key, check it against the notes (leading tones, cadences, the bass at phrase ends), never against the key signature alone, which the software chose, and give your reading without a refusal such as "I cannot confirm".';
 
 const NOTATION = {
   score:
