@@ -32,6 +32,13 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).not.toContain('There is no button to delete or rename a score');
   });
 
+  it('un instrument mal reconnu est une erreur de lecture, jamais le choix de l’app ou du mode (prod du 25/11, conv. 4920e5d2)', () => {
+    expect(prompt).toContain('A conversion is an automatic reading of the audio and can be wrong');
+    expect(prompt).toContain('believe them: say the recognition most likely got it wrong; never blame the app, the mode or their choice');
+    expect(prompt).toContain('in the score editor the instrument and the name of a part can be changed');
+    expect(prompt).toContain('An app for one instrument and an arrangement write only that instrument, on purpose');
+  });
+
   it('pas de basse cinq cordes ni d’accordage BEAD', () => {
     expect(prompt).toContain('Five-string bass and BEAD tuning are not offered');
   });
