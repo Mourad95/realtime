@@ -28,7 +28,7 @@ describe('faits du guide relevés dans le code', () => {
   it('une partition se supprime depuis Mes partitions, sans retour ni crédit rendu (2026-11-25)', () => {
     expect(prompt).toContain('A score can be deleted from My scores: the bin button on its row asks for confirmation');
     expect(prompt).toContain('it cannot be undone and gives no credit back, and it is refused while the transcription is still running');
-    expect(prompt).toContain('removes the score from the lists at once (its files are erased from our servers within 35 days)');
+    expect(prompt).toContain('removes the score from the lists at once and erases its files from our servers');
     expect(prompt).not.toContain('There is no button to delete or rename a score');
   });
 
