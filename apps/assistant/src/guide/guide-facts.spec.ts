@@ -25,10 +25,13 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('the whole piece is a new conversion');
   });
 
-  it('une partition se supprime depuis Mes partitions, sans retour ni crédit rendu (2026-11-25)', () => {
-    expect(prompt).toContain('A score can be deleted from My scores: the bin button on its row asks for confirmation');
-    expect(prompt).toContain('it cannot be undone and gives no credit back, and it is refused while the transcription is still running');
-    expect(prompt).toContain('removes the score from the lists at once and erases its files from our servers');
+  it('une partition se supprime depuis Mes partitions (menu « … », corbeille en Liste, plusieurs à la fois), sans retour ni crédit rendu (Mes partitions v2, 2026-11-25)', () => {
+    expect(prompt).toContain('A score can be deleted from My scores: its "..." menu offers Delete (in the List view, the bin button of its row does the same)');
+    expect(prompt).toContain('several scores are deleted at once by ticking their boxes, then Delete in the bar at the bottom');
+    expect(prompt).toContain('it cannot be undone and gives no credit back, and a score whose transcription is still running is refused');
+    expect(prompt).toContain('removes the scores from the lists at once and erases their files from our servers;');
+    expect(prompt).toContain('deleting a project keeps its scores');
+    expect(prompt).not.toContain('the bin button on its row asks for confirmation');
     expect(prompt).not.toContain('There is no button to delete or rename a score');
   });
 
