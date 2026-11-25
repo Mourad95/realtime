@@ -49,7 +49,9 @@ résultats réels), ce qui reste hors périmètre.
   si le changement touche le contrat du canal (noms d'événements, forme des
   payloads) : `hub/api` et `hub/front` ne doivent pas partir avant.
 - L'image est construite et scannée par Trivy dans le stage `Package` du
-  pipeline, qui ne tourne qu'après un merge dans `develop` ou `main` (aucun
-  build de PR) : avant le merge, un changement de `Dockerfile` se vérifie par
-  `docker build --platform linux/amd64 .` en local ; un échec de `Package`
-  bloque le déploiement et garde l'ancienne image.
+  pipeline. Le stage n'a pas de condition de branche : il tourne seul après un
+  merge dans `develop` ou `main` (trigger ; aucun build de PR, `az repos policy
+  list` vide le 2026-11-25), et sur la branche par un lancement manuel du
+  pipeline, qui le rejoue avant le merge. En local, un changement de
+  `Dockerfile` se vérifie par `docker build --platform linux/amd64 .` ; un échec
+  de `Package` bloque le déploiement et garde l'ancienne image.
