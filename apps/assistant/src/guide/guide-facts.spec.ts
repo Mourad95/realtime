@@ -29,7 +29,7 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('A score can be deleted from My scores: its "..." menu offers Delete (in the List view, the bin button of its row does the same)');
     expect(prompt).toContain('several scores are deleted at once by ticking their boxes, then Delete in the bar at the bottom');
     expect(prompt).toContain('it cannot be undone and gives no credit back, and a score whose transcription is still running is refused');
-    expect(prompt).toContain('removes the scores from the lists at once and erases their files from our servers within 35 days');
+    expect(prompt).toContain('removes the scores from the lists at once and erases their files from our servers;');
     expect(prompt).toContain('deleting a project keeps its scores');
     expect(prompt).not.toContain('the bin button on its row asks for confirmation');
     expect(prompt).not.toContain('There is no button to delete or rename a score');
