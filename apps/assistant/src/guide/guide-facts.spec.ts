@@ -25,14 +25,20 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('the whole piece is a new conversion');
   });
 
-  it('une partition se supprime depuis Mes partitions (menu « … », corbeille en Liste, plusieurs à la fois), sans retour ni crédit rendu (Mes partitions v2, 2026-11-25)', () => {
-    expect(prompt).toContain('A score can be deleted from My scores: its "..." menu offers Delete (in the List view, the bin button of its row does the same)');
+  it('une partition se supprime depuis Mes partitions (menu « … », corbeille en Liste sur ordinateur, plusieurs à la fois), sans retour ni crédit rendu (Mes partitions v2, 2026-11-25)', () => {
+    expect(prompt).toContain('A score can be deleted from My scores: its "..." menu offers Delete (on a computer, in the List view, the bin button of its row does the same)');
     expect(prompt).toContain('several scores are deleted at once by ticking their boxes, then Delete in the bar at the bottom');
-    expect(prompt).toContain('it cannot be undone and gives no credit back, and a score whose transcription is still running is refused');
+    expect(prompt).toContain('it cannot be undone and gives no credit back. A score whose transcription is still running is refused');
+    expect(prompt).toContain('when several are deleted at once, the others are still deleted and a message tells how many could not be');
     expect(prompt).toContain('removes the scores from the lists at once and erases their files from our servers;');
-    expect(prompt).toContain('deleting a project keeps its scores');
-    expect(prompt).not.toContain('the bin button on its row asks for confirmation');
     expect(prompt).not.toContain('There is no button to delete or rename a score');
+  });
+
+  it('les projets se remplissent par le menu « … » ou la barre de sélection ; le glisser-déposer est réservé à l’ordinateur (Mes partitions v2, 2026-11-25)', () => {
+    expect(prompt).toContain('New project, then the "..." menu of a score, Add to a project, or tick several and Add to project in the bar at the bottom');
+    expect(prompt).toContain('on a computer, a score can also be dragged onto a project from the main list');
+    expect(prompt).toContain('deleting a project keeps its scores');
+    expect(prompt).not.toContain('then drag a score onto it or use its');
   });
 
   it('un instrument mal reconnu est une erreur de lecture, jamais le choix de l’app ou du mode (prod du 25/11, conv. 4920e5d2)', () => {
