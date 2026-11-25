@@ -17,10 +17,19 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('an excerpt is never slowed down on purpose');
   });
 
-  it('le lien « Transcribe in full » ouvre la section abonnement et ne relance rien : le morceau entier est une nouvelle conversion', () => {
-    expect(prompt).toContain('it only opens the subscription section of the account, it does not run anything again');
-    expect(prompt).toContain('never give it as a way to get the rest of the piece');
+  it('« Transcribe it all » relance l’audio complet si le compte le peut, sinon montre les offres : le morceau entier reste une nouvelle conversion (2026-11-25)', () => {
+    expect(prompt).toContain('an excerpt shows a "Transcribe it all" button');
+    expect(prompt).toContain('it runs the whole piece again from the full audio at once (1 credit, nothing to import again)');
+    expect(prompt).toContain('Without either, it shows the plans; once a plan is paid, the whole piece is run automatically');
+    expect(prompt).not.toContain('it only opens the subscription section of the account');
     expect(prompt).toContain('the whole piece is a new conversion');
+  });
+
+  it('une partition se supprime depuis Mes partitions, sans retour ni crédit rendu (2026-11-25)', () => {
+    expect(prompt).toContain('A score can be deleted from My scores: the bin button on its row asks for confirmation');
+    expect(prompt).toContain('it cannot be undone and gives no credit back, and it is refused while the transcription is still running');
+    expect(prompt).toContain('removes the score from the lists at once (its files are erased from our servers within 35 days)');
+    expect(prompt).not.toContain('There is no button to delete or rename a score');
   });
 
   it('pas de basse cinq cordes ni d’accordage BEAD', () => {
