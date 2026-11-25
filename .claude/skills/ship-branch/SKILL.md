@@ -48,5 +48,10 @@ résultats réels), ce qui reste hors périmètre.
 - ⚠️ **Ordre de déploiement : `realtime` → `api` → `front`.** Le dire dans la PR
   si le changement touche le contrat du canal (noms d'événements, forme des
   payloads) : `hub/api` et `hub/front` ne doivent pas partir avant.
-- Le Dockerfile n'est buildé qu'au déploiement, pas en CI : un changement de
-  `Dockerfile` se vérifie en préprod.
+- L'image est construite et scannée par Trivy dans le stage `Package` du
+  pipeline. Le stage n'a pas de condition de branche : il tourne seul après un
+  merge dans `develop` ou `main` (trigger ; aucun build de PR, `az repos policy
+  list` vide le 2026-11-25), et sur la branche par un lancement manuel du
+  pipeline, qui le rejoue avant le merge. En local, un changement de
+  `Dockerfile` se vérifie par `docker build --platform linux/amd64 .` ; un échec
+  de `Package` bloque le déploiement et garde l'ancienne image.
