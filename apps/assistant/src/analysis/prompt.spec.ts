@@ -78,6 +78,15 @@ describe('analysisInstructions', () => {
     for (const surface of ['score', 'roll'] as const) expect(analysisInstructions(surface)).toContain('In every answer, speak of yourself in the first person');
   });
 
+  it('tient la partition pour une lecture de l enregistrement, jamais pour l original (prod du 25/11)', () => {
+    for (const surface of ['score', 'roll'] as const) {
+      const text = analysisInstructions(surface);
+      expect(text).toContain('they heard it and you only see our software\'s reading of it');
+      expect(text).toContain('Never contradict them, never say they are mistaken, never ask them to check their file');
+      expect(text).toContain('never against the key signature alone');
+    }
+  });
+
   it('renvoie toute modification vers l Édition et cadre le périmètre (D9)', () => {
     const text = analysisInstructions('score');
     expect(text).toContain('reroute edit');
