@@ -20,33 +20,30 @@ parameters:
     type: string
   - name: branch
     type: string
+  - name: retourArriere
+    type: boolean
+    default: false
   - name: displayName
     type: string
 
 steps:
-  # Le garde ci-dessous refait un `git fetch` : sans le jeton laissé par le
-  # checkout (absent par défaut), il échoue en « could not read Password ».
   - checkout: self
     fetchDepth: 1
-    persistCredentials: true
 
-  # Les runs passent sur les Mac de l'équipe : un run resté en file peut passer
-  # après un plus récent, et son image écraserait la plus récente. Il est
-  # périmé si la branche a reçu depuis un changement qui déclenche ce pipeline
-  # (même liste que `trigger.paths`) : ce changement a son propre run.
-  - bash: |
-      set -euo pipefail
-      git fetch --quiet --depth=1 origin "${{ parameters.branch }}"
-      if ! git diff --quiet "$(Build.SourceVersion)" FETCH_HEAD -- \
-          apps/reporting package.json .nvmrc pnpm-lock.yaml pnpm-workspace.yaml .dockerignore \
-          azure-templates/trivy-scan.yml azure-templates/setup-pnpm.yml \
-          ':!apps/reporting/**/*.md'; then
-        echo "::error::Run périmé : origin/${{ parameters.branch }} porte une version plus récente de reporting. Rien n'est déployé ; le run de cette version s'en charge."
-        exit 1
-      fi
-    displayName: "Run à jour avec la branche"
+  # Les runs passent sur les Mac de l'équipe : un run resté en file peut passer après un plus
+  # récent, et son image écraserait la plus récente. Garde partagé (ltm-workspace) : un run
+  # dépassé finit orange sans rien déployer ; `chemins` et `exclusions` = `trigger.paths` du
+  # pipeline (azure-templates/garde-run-perime.test.mjs les compare). Les étapes suivantes
+  # portent la condition `gardeRunDeploie`, sauf le nettoyage de l'agent.
+  - template: azure-templates/garde-run-perime.yml@garde
+    parameters:
+      branche: ${{ parameters.branch }}
+      chemins: ["apps/reporting/**", "package.json", ".nvmrc", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".dockerignore", "azure-templates/trivy-scan.yml", "azure-templates/setup-pnpm.yml"]
+      exclusions: ["**/*.md"]
+      retourArriere: ${{ parameters.retourArriere }}
 
   - task: DownloadPipelineArtifact@2
+    condition: and(succeeded(), eq(variables['gardeRunDeploie'], 'true'))
     displayName: "Télécharger l'image"
     inputs:
       artifact: reporting-image
@@ -92,9 +89,11 @@ steps:
       STRIPE_KEY_LEGACY: $(STRIPE_KEY_LEGACY)
       REPORT_SLACK: $(REPORT_SLACK)
       FEED_STORE_EVENTS: $(FEED_STORE_EVENTS)
+    condition: and(succeeded(), eq(variables['gardeRunDeploie'], 'true'))
     displayName: "Préparer .env, compose et script"
 
   - task: CopyFilesOverSSH@0
+    condition: and(succeeded(), eq(variables['gardeRunDeploie'], 'true'))
     displayName: "Déposer sur l'hôte"
     inputs:
       sshEndpoint: ${{ parameters.sshEndpoint }}
@@ -109,6 +108,7 @@ steps:
     displayName: "Effacer les fichiers temporaires de l'agent"
 
   - task: SSH@0
+    condition: and(succeeded(), eq(variables['gardeRunDeploie'], 'true'))
     displayName: ${{ parameters.displayName }}
     inputs:
       sshEndpoint: ${{ parameters.sshEndpoint }}
