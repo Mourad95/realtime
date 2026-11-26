@@ -369,8 +369,11 @@ CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
    (capability `LTM_OWNER`) ; ce Mac éteint, relancer à la main avec
    `agent: n-importe-lequel`.
 3. **Deploy** (`azure-templates/deploy-ssh-reporting.yml`) :
-   - un run devenu périmé (la branche porte depuis une version plus récente de
-     l'app) échoue sans rien déployer ;
+   - un run devenu périmé (la branche porte depuis un changement des
+     `trigger.paths`) finit orange sans rien déployer : garde partagé de
+     `ltm-workspace`, épinglé sur le tag `garde-run-perime-v2` ; retour arrière
+     par le paramètre `retourArriere` (runbook wiki
+     `06-runbooks/retour-arriere-hub-api-front.md`) ;
    - le `.env` est généré à partir du groupe Library `ltm-reporting-{preprod,prod}` ;
      une variable obligatoire absente fait échouer le run, nommée, sans
      valeur ; une variable du rapport absente n'est pas écrite ;

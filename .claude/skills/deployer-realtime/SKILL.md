@@ -18,7 +18,9 @@ plus ancien que cette date ne se lit pas comme celui d'aujourd'hui.
    artefact `realtime-image`. Depuis le 2026-10-19, plus rien n'est buildé sur
    l'hôte : ce qui tourne est ce qui a été scanné.
 2. **Déploiement** (`azure-templates/deploy-ssh-realtime.yml`, partagé par les
-   deux environnements) : refuse un run périmé, dépose l'archive et
+   deux environnements) : le garde partagé « Run périmé » (`ltm-workspace`,
+   tag `garde-run-perime-v2`) passe orange un run dépassé sans rien déployer ;
+   sinon dépose l'archive et
    `apps/realtime/deploy/deploy.sh` dans `/home/deploy/ltm-realtime`, puis lance
    le script.
 3. **`deploy.sh`** : `docker load`, tag `ltm-hub-realtime:latest`, puis,
