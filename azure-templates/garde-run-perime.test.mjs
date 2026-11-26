@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 // son comportement y est testé). Ici, son branchement dans les trois pipelines : il surveille
 // exactement les chemins du trigger (un chemin d'un côté seulement fait déployer un commit sans
 // run, ou écarter un run dont le code n'a pas changé), et rien ne part vers l'hôte sans lui.
-// Lancé par `pnpm test:tooling`, que seule la CI de realtime exécute.
+// Lancé par `pnpm test:tooling` (CI de realtime) et par une étape de la CI d'assistant et de reporting.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const CAS = [
   ["realtime", "azure-pipelines.yml", "azure-templates/deploy-ssh-realtime.yml"],

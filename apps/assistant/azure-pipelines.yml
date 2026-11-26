@@ -121,6 +121,10 @@ stages:
           # avertissement ailleurs casserait aussi le pipeline de realtime.
           - script: pnpm run lint
             displayName: "Lint + types (oxlint)"
+          # Sans cette étape, une dérive entre trigger.paths et l'appel du garde de ce
+          # pipeline ne casserait aucune CI : seule celle de realtime lance test:tooling.
+          - script: node --test azure-templates/garde-run-perime.test.mjs
+            displayName: "Branchement du garde « Run périmé »"
           - script: pnpm --filter @ltm/assistant run build
             displayName: "Build (tsc)"
           - script: pnpm --filter @ltm/assistant run test:coverage
