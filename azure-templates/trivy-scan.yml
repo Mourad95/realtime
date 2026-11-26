@@ -3,8 +3,8 @@
 # racine, apps/reporting, apps/assistant) ; hub/mcp en garde une copie, un
 # template d'un autre dépôt demandant une ressource `repositories` et un accès
 # croisé. Les pipelines de reporting et de l'assistant listent ce fichier dans
-# leur trigger et dans leur garde « Run à jour », celui de realtime dans sa
-# garde : à garder si on le renomme.
+# leur trigger et dans les `chemins` de leur garde « Run périmé » ; celui de
+# realtime le couvre par `azure-templates/**` : à garder si on le renomme.
 #
 # Binaire : l'archive de la release, gardée sur l'agent et comparée à la somme
 # épinglée ici à CHAQUE run, puis extraite dans le dossier temporaire du job.
