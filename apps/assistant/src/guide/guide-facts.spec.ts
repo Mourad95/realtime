@@ -34,6 +34,15 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).not.toContain('There is no button to delete or rename a score');
   });
 
+  it('la durée de conservation suit l’abonnement : gardées tant qu’il est actif, 30 jours sinon, audio lourd toujours 30 jours, jamais « 35 jours » (conservation des abonnés, 2026-11-28)', () => {
+    expect(prompt).toContain('stay as long as the subscription is active; a paused subscription loses nothing');
+    expect(prompt).toContain('everything stays available 30 days after the conversion');
+    expect(prompt).toContain('always last 30 days after the conversion, even with a subscription');
+    expect(prompt).toContain('When a subscription ends, all the scores are deleted 30 days after its end');
+    expect(prompt).not.toContain('35 days');
+    expect(prompt).not.toContain('Files stay available 30 days after the conversion');
+  });
+
   it('les projets se remplissent par le menu « … » ou la barre de sélection ; le glisser-déposer est réservé à l’ordinateur (Mes partitions v2, 2026-11-25)', () => {
     expect(prompt).toContain('New project, then the "..." menu of a score, Add to a project, or tick several and Add to project in the bar at the bottom');
     expect(prompt).toContain('on a computer, a score can also be dragged onto a project from the main list');
