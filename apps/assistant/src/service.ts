@@ -71,7 +71,7 @@ const turnFields = <T extends z.ZodType>(commands: T) => ({
   turnId: z.uuid().optional(),
   /** L'aiguilleur a rendu `both` : la question part à l'Analyse ensuite, l'Édition ne fait que la modification. */
   mixed: z.literal(true).optional(),
-  /** Pour le journal seulement : la conversation du panneau, la langue de l'interface, l'app de l'éditeur. */
+  /** Pour le journal : la conversation du panneau, la langue de l'interface (aussi nommée au modèle d'Édition, `editLanguageReminder`), l'app de l'éditeur. */
   conversationId: z.uuid().optional(),
   lang: z.string().regex(/^[a-z]{2}(-[A-Za-z]{2,4})?$/).optional(),
   app: z.string().regex(/^[a-z0-9-]{1,32}$/).optional(),
@@ -433,7 +433,7 @@ function withExtra(extra: Completion[], answered: Alone): Alone {
 
 async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number): Promise<Completed> {
   const { catalog, context } = surfaced(body);
-  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed });
+  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed, lang: body.lang });
   const request = requestOf(body, catalog, turn);
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
