@@ -420,6 +420,13 @@ function requestOf(body: Sent, catalog: ReturnType<typeof catalogFor>, turn: str
   return { ...base, ...budget, tools: [...catalog.tools.map(withSaid), TELL_TOOL], reasoning: true, effort: REASONING_EFFORT };
 }
 
+/**
+ * Le tour écrit-il une phrase (`message` de `clarify` et `refuse`, `tell`) ? Seulement sous les consignes réfléchies, hors
+ * relances sans réflexion (`plainRetryOf`) : leurs outils n'ont ni `message` ni `tell`, le rappel de langue de
+ * `composeTurn` y nommerait des champs absents (revue globale du 2026-11-29).
+ */
+const saysOf = (body: Sent): boolean => reasonsFor(body.catalogVersion) && !plainRetryOf(body);
+
 type Alone = Awaited<ReturnType<typeof alone>>;
 
 /** Le tour relancé faute d'appel précède ceux d'`alone` : il garde son usage et son palier, et s'ajoute au total. */
@@ -433,7 +440,7 @@ function withExtra(extra: Completion[], answered: Alone): Alone {
 
 async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number): Promise<Completed> {
   const { catalog, context } = surfaced(body);
-  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed, lang: body.lang });
+  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed, lang: saysOf(body) ? body.lang : undefined });
   const request = requestOf(body, catalog, turn);
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
