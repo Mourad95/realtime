@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { body, deps } from '../test/service-deps';
 import { REASONING_EFFORT } from './anthropic';
-import { RETRY_HINTS, TOLD } from './prompt';
+import { editLanguageReminder, RETRY_HINTS, SLICED, TOLD, TOLD_REMINDER } from './prompt';
 import { SAID, TELL } from './said';
 import type { RollContextData } from './context/roll-context';
 import { scoreEdit } from './service';
@@ -128,5 +128,32 @@ describe('scoreEdit, la phrase réfléchie finale (recette préprod du 2026-11-1
     // Le même corps sans ce code passe : le refus vient bien du code.
     const accepted = await scoreEdit(all, body({ catalogVersion: '27867157', partKinds: [], context: rollGolden[0]!.data, request: 'écris la suite', retry: { commands: [{ command: 'write_notes' }], error: 'invalid_params' } }), 'c');
     expect(accepted.status).not.toBe(400);
+  });
+});
+
+describe('scoreEdit, la langue de l’écran au modèle d’Édition (journal prod du 2026-11-29, compte à l’interface japonaise)', () => {
+  const reminder = (lang: string) => `<reminder>\n${editLanguageReminder(lang)}\n</reminder>`;
+  const turnOf = async (over: Record<string, unknown>) => {
+    const { all, complete } = deps({ calls: [tell(SAY)] });
+    await scoreEdit(all, body({ catalogVersion: REFLECTIVE, ...over }), 'c');
+    return complete.mock.calls[0]![0].turn;
+  };
+
+  it('le premier tour réfléchi finit par la langue de l’écran', async () => {
+    expect((await turnOf({ lang: 'ja' })).endsWith(reminder('ja'))).toBe(true);
+    expect(await turnOf({})).not.toContain('<reminder>');
+  });
+
+  it('la phrase finale TOLD : la langue de l’écran remplace TOLD_REMINDER', async () => {
+    const turn = await turnOf({ lang: 'fr', request: 'add a cello part', retry: { commands: WRITTEN, error: TOLD } });
+    expect(turn.endsWith(reminder('fr'))).toBe(true);
+    expect(turn).not.toContain(TOLD_REMINDER);
+  });
+
+  it('ni les relances sans réflexion ni les catalogues figés : leurs outils n’ont ni `message` ni `tell`', async () => {
+    const sliced = { commands: [{ command: 'read_notes', params: { fromMeasure: 1, toMeasure: 4 } }], error: SLICED };
+    expect(await turnOf({ lang: 'ja', retry: sliced })).not.toContain(editLanguageReminder('ja'));
+    expect(await turnOf({ lang: 'ja', partKinds: ['piano', 'drums'], retry: { commands: [], error: 'drum_part_added_silent_insert_drum_on_bars_asked' } })).not.toContain(editLanguageReminder('ja'));
+    expect(await turnOf({ lang: 'ja', catalogVersion: '8b3343ec' })).not.toContain(editLanguageReminder('ja'));
   });
 });
