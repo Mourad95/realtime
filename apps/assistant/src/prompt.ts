@@ -429,6 +429,8 @@ export interface TurnInput {
   retry?: { commands: readonly AssistantCommand[]; error: ErrorCode };
   /** L'aiguilleur a lu une modification et une question (`both`) : la question est proposée en puce après l'Édition, l'Analyse n'y répond que si elle est posée. */
   mixed?: true;
+  /** La langue de l'interface (`service.ts`, `lang`) : nommée en fin de tour de la partition (`editLanguageReminder`). */
+  lang?: string;
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
@@ -593,10 +595,29 @@ const GROWS = new Set(['add_part', 'add_measures']);
 const NO_NOTE = new Set([...GROWS, 'change_part_type', 'rename_part', 'reorder_part', 'set_part_visible', 'set_clef', 'set_tuning', 'set_tab_mode', 'set_sax_transposition', 'set_tempo', 'set_title', 'set_composer', 'set_time_signature', 'scale_durations']);
 const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ command }) => GROWS.has(command)) && commands.every(({ command }) => NO_NOTE.has(command));
 
-const toldReminder = (surface: TurnInput['surface'], retry: TurnInput['retry']): string[] =>
-  surface === 'score' && retry?.error === TOLD ? [block('reminder', emptyOf(retry.commands) ? `${TOLD_EMPTY}\n${TOLD_REMINDER}` : TOLD_REMINDER)] : [];
+/**
+ * La langue de l'écran, nommée en fin de tour de la partition comme `languageReminder` de l'Analyse
+ * (`analysis/prompt.ts`) : sans elle, Haiku ne lit la langue que dans <request>, et une demande courte faite de chiffres et
+ * de quelques mots (« 8小節を小節ごと削除し… ») recevait sa question, son refus ou sa phrase en français ou en anglais.
+ * Journal de prod du 2026-11-29, un compte à l'interface japonaise : 5 phrases montrées sur 24 hors du japonais, dont 3
+ * sur 8 pour une précision ou un refus (requestId 5958f393, e7e4f423, ebbcb48b) et 2 sur 16 après une modification
+ * (8ea96862, 4c4fd5c1). Elle remplace `TOLD_REMINDER` à la phrase réfléchie finale, la langue restant la dernière consigne.
+ * Banc du 2026-11-29 (front `bench/`, Haiku 5.5, variante R, 2 passages) : phrases hors langue 9/79 → 0/79 sur
+ * ja, ko, zh, zh-Hant, ru, ar, he, hi ; 2/15 → 0/16 sur les demandes japonaises de prod ; une demande anglaise sur un
+ * écran français reste anglaise (1 phrase française sur 12). « La langue de l'écran, sauf si… » en tête en donnait 9/14.
+ */
+export const editLanguageReminder = (lang: string): string =>
+  `Write message and tell in the language the words of <request> are written in, even when it differs from the screen language (${lang}); only a request too short to tell its language is answered in ${lang}. Never the language of the score, its title or its lyrics.`;
 
-export function composeTurn({ surface = 'score', context, history, request, retry, mixed }: TurnInput): string {
+function reminderOf({ surface = 'score', retry, lang }: Pick<TurnInput, 'surface' | 'retry' | 'lang'>): string[] {
+  if (surface !== 'score') return [];
+  const told = retry?.error === TOLD;
+  const language = lang ? editLanguageReminder(lang) : told ? TOLD_REMINDER : undefined;
+  const lines = [...(told && emptyOf(retry.commands) ? [TOLD_EMPTY] : []), ...(language ? [language] : [])];
+  return lines.length ? [block('reminder', lines.join('\n'))] : [];
+}
+
+export function composeTurn({ surface = 'score', context, history, request, retry, mixed, lang }: TurnInput): string {
   const { lines, answered } = historyLines(history);
   return [
     block(surface, context),
@@ -606,6 +627,6 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
-    ...toldReminder(surface, retry),
+    ...reminderOf({ surface, retry, lang }),
   ].join('\n');
 }

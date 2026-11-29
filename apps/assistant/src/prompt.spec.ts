@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { ANSWER_HINT, composeTurn, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, TOLD, TOLD_EMPTY, TOLD_REMINDER, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
+import { ANSWER_HINT, composeTurn, editLanguageReminder, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, TOLD, TOLD_EMPTY, TOLD_REMINDER, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
 
@@ -72,6 +72,21 @@ describe('composeTurn', () => {
     expect(composeTurn({ context: 'c', history: [], request: 'y', retry: { commands: [tempo], error: 'notes_added_for_these_bars_only_write_them' } })).not.toContain('<reminder>');
     expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', retry: { commands: [tempo], error: TOLD } })).not.toContain('<reminder>');
     expect(composeTurn({ context: 'c', history: [], request: 'y' })).not.toContain('<reminder>');
+  });
+
+  it('la langue de l\'écran est nommée en fin de tour de la partition, après <request> ; le roll et un tour sans langue, non', () => {
+    const turn = composeTurn({ context: 'c', history: [], request: '8小節を削除', lang: 'ja' });
+    expect(turn.endsWith(`<request>\n8小節を削除\n</request>\n<reminder>\n${editLanguageReminder('ja')}\n</reminder>`)).toBe(true);
+    expect(editLanguageReminder('ja')).toContain('screen language (ja)');
+    expect(composeTurn({ surface: 'roll', context: 'c', history: [], request: 'y', lang: 'ja' })).not.toContain('<reminder>');
+    expect(composeTurn({ context: 'c', history: [], request: 'y' })).toBe(composeTurn({ context: 'c', history: [], request: 'y', lang: undefined }));
+    expect(INSTRUCTIONS).not.toContain(editLanguageReminder('ja').slice(0, 40));
+  });
+
+  it('la phrase réfléchie finale avec une langue nomme la langue à la place du rappel générique, et garde « aucune note écrite »', () => {
+    const addPart = { command: 'add_part', params: { instrument: 'piano' } };
+    expect(composeTurn({ context: 'c', history: [], request: 'y', lang: 'ru', retry: { commands: [tempo], error: TOLD } }).endsWith(`<reminder>\n${editLanguageReminder('ru')}\n</reminder>`)).toBe(true);
+    expect(composeTurn({ context: 'c', history: [], request: 'y', lang: 'ru', retry: { commands: [addPart], error: TOLD } })).toContain(`<reminder>\n${TOLD_EMPTY}\n${editLanguageReminder('ru')}\n</reminder>`);
   });
 
   it('la phrase réfléchie finale d\'une place seule (partie, mesures) dit qu\'aucune note n\'est écrite ; une écriture, non', () => {
