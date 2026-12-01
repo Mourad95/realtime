@@ -90,7 +90,7 @@ describe('Encaissé brut et net du Hub (CA et CA net de l’Apps Script)', () =>
     ['synthetic.json', '79,79', '68,80'],
   ])('%s : brut %s, net %s', (file, total, net) => {
     const rendered = renderReport(aggregate(golden[file].events), { day: isoDay(golden[file].dateLabel) });
-    expect(cellsOf(rendered, 'Encaissé brut')?.[3]).toBe(`${total}${NBSP}€`);
-    expect(cellsOf(rendered, 'Encaissé net')?.[3]).toBe(`${net}${NBSP}€`);
+    expect(cellsOf(rendered, 'Encaissé brut')?.[1]).toBe(`${total}${NBSP}€`);
+    expect(cellsOf(rendered, 'Encaissé net')?.[1]).toBe(`${net}${NBSP}€`);
   });
 });

@@ -1,8 +1,10 @@
 /**
  * Les deux tableaux du rapport, dans l'ordre du parcours client : d'abord
- * de l'inscription à l'abonnement, puis l'argent et les départs. Colonnes
- * Transcription, Apprentissage, Hub, et la moyenne du Hub sur les 7 jours
- * précédents quand `daily_reports` les a tous : un seul jour de référence est
+ * de l'inscription à l'abonnement, puis l'argent et les départs. Colonnes Hub,
+ * moyenne du Hub sur les 7 jours précédents quand `daily_reports` les a tous,
+ * puis Transcription et Apprentissage : sur mobile, la colonne des libellés ne
+ * reste pas fixe au défilement, et le premier écran montre ainsi le Hub à côté
+ * de sa moyenne (Dimitri, 2026-12-01). Un seul jour de référence est
  * bruité (désabonnements : 6 le 2026-11-23, 24 le 2026-11-30). Au plus 8
  * lignes par tableau : au-delà, Slack sur ordinateur coupe le tableau d'un
  * fondu (essai du 2026-12-01).
@@ -203,8 +205,11 @@ export const MONEY: readonly Row[] = [
 /** `previous` : les 7 jours qui précèdent le rapport, ou vide s'il en manque un. */
 function rowsTable(rows: readonly Row[], agg: PastAggregate, previous: readonly PastAggregate[]): Block {
   const withMean = previous.length > 0;
-  const head = ['Indicateur', 'Transcription', 'Apprentissage', 'Hub', ...(withMean ? [`Moy. ${previous.length} j`] : [])];
-  const body = rows.map((row) => [row.label, ...row.values(agg), ...(withMean ? [row.mean(previous)] : [])]);
+  const head = ['Indicateur', 'Hub', ...(withMean ? [`Moy. ${previous.length} j`] : []), 'Transcr.', 'Appr.'];
+  const body = rows.map((row) => {
+    const [t, l, hub] = row.values(agg);
+    return [row.label, hub, ...(withMean ? [row.mean(previous)] : []), t, l];
+  });
   return table([head, ...body]);
 }
 
@@ -215,19 +220,21 @@ const hubSignal = (agg: PastAggregate, key: string) => (own(agg.transcription.si
 const counted = (n: number, singular: string, pluralForm: string) => `${fmtCount(n)}${NBSP}${plural(n, singular, pluralForm)}`;
 
 /*
- * Sous-titres des tableaux repliés : des chiffres du Hub que ni la grille ni
- * les alertes ne montrent déjà (choix de Dimitri, essai M1 du 2026-12-01).
+ * Sous-titres des tableaux repliés : deux chiffres du Hub que la grille ne
+ * montre pas, le plus utile d'abord. Abrégés plutôt que coupés : sur Android,
+ * Slack tronque le sous-titre vers 34 caractères (« 307 premières utilisations
+ * · Acti… », capture du 2026-12-01) ; libellés choisis par Dimitri le même jour,
+ * sans changer le sens (premières utilisations, intentions de résiliation).
+ * Les impayés et les intentions sont aussi surveillés : un jour d'alerte, ils
+ * figurent dans les deux.
  */
 export const journeySummary = (agg: Aggregate) =>
-  [
-    counted(firstUses(agg), 'première utilisation', 'premières utilisations'),
-    `Activation J0 : ${fmtPct(agg.sameDayActive.hub, agg.hub.signups, 1)}`,
-    counted(hubSignal(agg, 'checkout_expired'), 'paiement abandonné', 'paiements abandonnés'),
-  ].join(' · ');
+  [`J0${NBSP}${fmtPct(agg.sameDayActive.hub, agg.hub.signups, 1)}`, counted(firstUses(agg), '1re utilisation', '1res utilisations')].join(
+    ' · ',
+  );
 
 export const moneySummary = (agg: Aggregate) =>
   [
-    `${fmtEur(agg.hub.revenue)} brut`,
-    counted(hubSignal(agg, 'dunning'), 'impayé en relance', 'impayés en relance'),
-    counted(agg.transcription.intentions + agg.learning.intentions, 'intention de résiliation', 'intentions de résiliation'),
+    counted(hubSignal(agg, 'dunning'), 'impayé', 'impayés'),
+    counted(agg.transcription.intentions + agg.learning.intentions, 'intent. de résil.', 'intent. de résil.'),
   ].join(' · ');

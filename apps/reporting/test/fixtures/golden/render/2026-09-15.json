@@ -37,7 +37,7 @@
    },
    "subtitle": {
     "type": "mrkdwn",
-    "text": "373 premières utilisations · Activation J0 : 0,0 % · 84 paiements abandonnés"
+    "text": "J0 0,0 % · 373 1res utilisations"
    },
    "is_collapsible": true,
    "default_collapsed": true,
@@ -67,15 +67,15 @@
        },
        {
         "type": "raw_text",
-        "text": "Transcription"
-       },
-       {
-        "type": "raw_text",
-        "text": "Apprentissage"
-       },
-       {
-        "type": "raw_text",
         "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
        }
       ],
       [
@@ -85,15 +85,15 @@
        },
        {
         "type": "raw_text",
-        "text": "—"
-       },
-       {
-        "type": "raw_text",
-        "text": "—"
-       },
-       {
-        "type": "raw_text",
         "text": "658"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
        }
       ],
       [
@@ -107,11 +107,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "373"
        },
        {
         "type": "raw_text",
-        "text": "373"
+        "text": "0"
        }
       ],
       [
@@ -139,11 +139,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "4"
        },
        {
         "type": "raw_text",
-        "text": "4"
+        "text": "0"
        },
        {
         "type": "raw_text",
@@ -161,11 +161,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "84"
        },
        {
         "type": "raw_text",
-        "text": "84"
+        "text": "0"
        }
       ],
       [
@@ -175,15 +175,15 @@
        },
        {
         "type": "raw_text",
+        "text": "8"
+       },
+       {
+        "type": "raw_text",
         "text": "5"
        },
        {
         "type": "raw_text",
         "text": "3"
-       },
-       {
-        "type": "raw_text",
-        "text": "8"
        }
       ],
       [
@@ -193,15 +193,15 @@
        },
        {
         "type": "raw_text",
+        "text": "2,14"
+       },
+       {
+        "type": "raw_text",
         "text": "1,34"
        },
        {
         "type": "raw_text",
         "text": "—"
-       },
-       {
-        "type": "raw_text",
-        "text": "2,14"
        }
       ]
      ]
@@ -225,7 +225,7 @@
    },
    "subtitle": {
     "type": "mrkdwn",
-    "text": "287,48 € brut · 13 impayés en relance · 2 intentions de résiliation"
+    "text": "13 impayés · 2 intent. de résil."
    },
    "is_collapsible": true,
    "default_collapsed": true,
@@ -255,15 +255,15 @@
        },
        {
         "type": "raw_text",
-        "text": "Transcription"
-       },
-       {
-        "type": "raw_text",
-        "text": "Apprentissage"
-       },
-       {
-        "type": "raw_text",
         "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
        }
       ],
       [
@@ -273,15 +273,15 @@
        },
        {
         "type": "raw_text",
+        "text": "287,48 €"
+       },
+       {
+        "type": "raw_text",
         "text": "241,99 €"
        },
        {
         "type": "raw_text",
         "text": "45,49 €"
-       },
-       {
-        "type": "raw_text",
-        "text": "287,48 €"
        }
       ],
       [
@@ -309,15 +309,15 @@
        },
        {
         "type": "raw_text",
+        "text": "287,48 €"
+       },
+       {
+        "type": "raw_text",
         "text": "241,99 €"
        },
        {
         "type": "raw_text",
         "text": "45,49 €"
-       },
-       {
-        "type": "raw_text",
-        "text": "287,48 €"
        }
       ],
       [
@@ -331,11 +331,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "13"
        },
        {
         "type": "raw_text",
-        "text": "13"
+        "text": "0"
        }
       ],
       [
@@ -345,11 +345,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "2"
        },
        {
         "type": "raw_text",
-        "text": "2"
+        "text": "0"
        },
        {
         "type": "raw_text",
@@ -363,15 +363,15 @@
        },
        {
         "type": "raw_text",
+        "text": "13"
+       },
+       {
+        "type": "raw_text",
         "text": "5"
        },
        {
         "type": "raw_text",
         "text": "8"
-       },
-       {
-        "type": "raw_text",
-        "text": "13"
        }
       ],
       [
@@ -381,11 +381,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "-5"
        },
        {
         "type": "raw_text",
-        "text": "-5"
+        "text": "0"
        },
        {
         "type": "raw_text",

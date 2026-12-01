@@ -58,15 +58,24 @@ const SLACK_MAX_CONTAINER_CHILDREN = 10;
  * sans clic, le détail au clic (essai M1, retenu le 2026-12-01). Slack n'y
  * admet pas `data_visualization`.
  */
-export const collapsed = (title: string, subtitle: string, children: readonly Block[]): Block => ({
-  type: 'container',
-  title: { type: 'plain_text', text: title.slice(0, SLACK_MAX_CONTAINER_TEXT_CHARS) },
-  subtitle: { type: 'mrkdwn', text: subtitle.slice(0, SLACK_MAX_CONTAINER_TEXT_CHARS) },
-  is_collapsible: true,
-  default_collapsed: true,
-  width: 'full',
-  child_blocks: children.slice(0, SLACK_MAX_CONTAINER_CHILDREN),
-});
+export function collapsed(title: string, subtitle: string, children: readonly Block[]): Block {
+  // Lever plutôt que couper : un bloc retiré en silence serait une ligne du rapport perdue
+  // (revue de la PR 4000, fil 30305). Les sections du quotidien en ont 2 au plus.
+  const over = (what: string) => new Error(`Section « ${title} » : ${what}`);
+  if (children.length > SLACK_MAX_CONTAINER_CHILDREN) throw over(`${children.length} blocs, ${SLACK_MAX_CONTAINER_CHILDREN} au plus`);
+  for (const { length } of [title, subtitle]) {
+    if (length > SLACK_MAX_CONTAINER_TEXT_CHARS) throw over(`texte de ${length} caractères, ${SLACK_MAX_CONTAINER_TEXT_CHARS} au plus`);
+  }
+  return {
+    type: 'container',
+    title: { type: 'plain_text', text: title },
+    subtitle: { type: 'mrkdwn', text: subtitle },
+    is_collapsible: true,
+    default_collapsed: true,
+    width: 'full',
+    child_blocks: [...children],
+  };
+}
 
 export const section = (markdown: string): Block => ({
   type: 'section',

@@ -39,6 +39,6 @@ export function alertsBlock(agg: PastAggregate, previous: readonly PastAggregate
   if (!alerts.length) return null;
   const lines = alerts.slice(0, ALERT_MAX).map(({ text }) => text);
   const rest = alerts.length - lines.length;
-  if (rest > 0) lines.push(`_et ${rest}${NBSP}autre${rest > 1 ? 's' : ''}, dans les tableaux_`);
+  if (rest > 0) lines.push(`_et ${rest}${NBSP}autre${rest > 1 ? 's' : ''}, dans les tableaux à déplier ci-dessous_`);
   return section(['⚠️ *À surveiller*', ...lines].join('\n'));
 }

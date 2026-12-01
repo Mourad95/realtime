@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aggregate, type PastDay } from './aggregate';
 import { renderReport } from './render';
-import { DASH, NBSP, NNBSP, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, signalsList, topEntries } from './render-format';
+import { DASH, NBSP, NNBSP, collapsed, context, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, signalsList, topEntries } from './render-format';
 import type { ReportEvent } from './report-event';
 
 const DAY = '2026-10-22';
@@ -18,6 +18,8 @@ const cells = (rendered: Rendered, label: string) =>
     .flat()
     .find((row) => row[0].text === label)
     ?.map((cell) => cell.text);
+/** Transcription, Apprentissage, Hub d'une ligne, quelle que soit la place des colonnes. */
+const families = (row: string[] | undefined) => row && [row.at(-2), row.at(-1), row[1]];
 
 const signup = (userId: string): ReportEvent => ({ type: 'signup', family: 'hub', lang: 'FR', userId });
 const firstUse = (userId: string, family: 'transcription' | 'learning' = 'transcription'): ReportEvent => ({
@@ -50,12 +52,12 @@ describe('rendu du rapport', () => {
       expect(rows.length).toBeLessThanOrEqual(8);
       expect(rows.flat().every((cell) => cell.text.length > 0)).toBe(true);
     }
-    expect(cells(rendered, 'Indicateur')).toEqual(['Indicateur', 'Transcription', 'Apprentissage', 'Hub']);
-    expect(cells(rendered, 'Inscriptions')).toEqual(['Inscriptions', DASH, DASH, '0']);
+    expect(cells(rendered, 'Indicateur')).toEqual(['Indicateur', 'Hub', 'Transcr.', 'Appr.']);
+    expect(cells(rendered, 'Inscriptions')).toEqual(['Inscriptions', '0', DASH, DASH]);
     expect(cells(rendered, 'Abonnements / 100 premières utilisations')).toEqual(['Abonnements / 100 premières utilisations', DASH, DASH, DASH]);
   });
 
-  it('tableaux repliés sous un résumé de ce que grille et alertes ne montrent pas, au singulier pour un', () => {
+  it('tableaux repliés sous un résumé abrégé de ce que la grille ne montre pas, au singulier pour un', () => {
     const signal = (signal: string): ReportEvent => ({ type: 'signal', family: 'transcription', signal });
     const rendered = render([
       signup('a'), signup('b'), firstUse('a'), firstUse('c', 'learning'),
@@ -67,14 +69,14 @@ describe('rendu du rapport', () => {
     expect(sections).toMatchObject([
       {
         title: { text: 'Parcours' },
-        subtitle: { text: `2${NBSP}premières utilisations · Activation J0 : 50,0${NBSP}% · 1${NBSP}paiement abandonné` },
+        subtitle: { text: `J0${NBSP}50,0${NBSP}% · 2${NBSP}1res utilisations` },
         is_collapsible: true,
         default_collapsed: true,
         width: 'full',
       },
       {
         title: { text: 'Encaissements et départs' },
-        subtitle: { text: `1${NNBSP}068,12${NBSP}€ brut · 2${NBSP}impayés en relance · 1${NBSP}intention de résiliation` },
+        subtitle: { text: `2${NBSP}impayés · 1${NBSP}intent. de résil.` },
       },
     ]);
     expect(sections.map((block) => block.type === 'container' && block.child_blocks[0].type)).toEqual(['table', 'table']);
@@ -87,8 +89,8 @@ describe('rendu du rapport', () => {
     ]);
     expect(cells(rendered, 'Activation J0')).toEqual([
       'Activation J0',
-      `1 (25,0${NBSP}%)`,
       `2 (50,0${NBSP}%)`,
+      `1 (25,0${NBSP}%)`,
       `2 (50,0${NBSP}%)`,
     ]);
   });
@@ -98,7 +100,7 @@ describe('rendu du rapport', () => {
       firstUse('a'), firstUse('b'), firstUse('c', 'learning'), firstUse('d', 'learning'),
       { type: 'subscription', family: 'transcription', store: 'web', offer: 'SOLO' },
     ]);
-    expect(cells(rendered, 'Abonnements / 100 premières utilisations')?.slice(1)).toEqual(['50,00', '0,00', '25,00']);
+    expect(families(cells(rendered, 'Abonnements / 100 premières utilisations'))).toEqual(['50,00', '0,00', '25,00']);
   });
 
   it('compare chaque chiffre clé à la moyenne des 7 jours précédents, en % au-dessus du plancher', () => {
@@ -142,18 +144,18 @@ describe('rendu du rapport', () => {
     // Du 15/10 au 21/10 : 2 inscrits par jour, un abonné un jour sur deux, 4 premières utilisations.
     const history = previousDays(7, (i) => [signup(`a${i}`), signup(`b${i}`), ...(i % 2 ? [] : [subscribe]), ...[0, 1, 2, 3].map((k) => firstUse(`f${i}${k}`))]);
     const rendered = render([signup('x')], history);
-    expect(cells(rendered, 'Indicateur')?.[4]).toBe('Moy. 7 j');
-    expect(cells(rendered, 'Inscriptions')?.[4]).toBe('2,0');
-    expect(cells(rendered, 'Nouveaux abonnements')?.[4]).toBe(fmtAverage(4 / 7));
-    expect(cells(rendered, 'Abonnements / 100 premières utilisations')?.[4]).toBe(fmtPer100(4, 28));
-    expect(cells(rendered, 'Solde d’abonnements')?.[4]).toBe('+0,6');
-    expect(cells(rendered, 'Activation J0')?.[4]).toBe(`0,0 (0,0${NBSP}%)`);
+    expect(cells(rendered, 'Indicateur')).toEqual(['Indicateur', 'Hub', 'Moy. 7 j', 'Transcr.', 'Appr.']);
+    expect(cells(rendered, 'Inscriptions')?.[2]).toBe('2,0');
+    expect(cells(rendered, 'Nouveaux abonnements')?.[2]).toBe(fmtAverage(4 / 7));
+    expect(cells(rendered, 'Abonnements / 100 premières utilisations')?.[2]).toBe(fmtPer100(4, 28));
+    expect(cells(rendered, 'Solde d’abonnements')?.[2]).toBe('+0,6');
+    expect(cells(rendered, 'Activation J0')?.[2]).toBe(`0,0 (0,0${NBSP}%)`);
     // Un jour enregistré avant le compteur des actifs : « — ».
     const older = history.map(({ day, aggregate }) => {
       const { sameDayActive: _, ...rest } = aggregate;
       return { day, aggregate: rest };
     });
-    expect(cells(render([], older), 'Activation J0')?.[4]).toBe(DASH);
+    expect(cells(render([], older), 'Activation J0')?.[2]).toBe(DASH);
     // Un trou parmi les 7 jours : pas de moyenne.
     expect(cells(render([], history.slice(1)), 'Indicateur')).toHaveLength(4);
   });
@@ -196,7 +198,7 @@ describe('rendu du rapport', () => {
     const history = previousDays(7, daily);
     const items = alertItems(render([...daily(), ...daily()], history));
     expect(items).toHaveLength(4);
-    expect(items[3]).toBe(`_et 1${NBSP}autre, dans les tableaux_`);
+    expect(items[3]).toBe(`_et 1${NBSP}autre, dans les tableaux à déplier ci-dessous_`);
   });
 
   it('solde d’abonnements : nouveaux abonnements moins désabonnements, par famille et en tête', () => {
@@ -207,7 +209,7 @@ describe('rendu du rapport', () => {
       { type: 'unsubscribe', family: 'learning' },
       { type: 'unsubscribe', family: 'learning' },
     ]);
-    expect(cells(rendered, 'Solde d’abonnements')?.slice(1)).toEqual(['+2', '-3', '-1']);
+    expect(families(cells(rendered, 'Solde d’abonnements'))).toEqual(['+2', '-3', '-1']);
     expect(figures(rendered)[2]).toBe('*Solde d’abonnements*\n🔴 *-1*');
   });
 
@@ -243,7 +245,7 @@ describe('rendu du rapport', () => {
       { type: 'gift_card', family: 'transcription', product: 'PianoConvert', amount: -10 },
       { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: -15 },
     ]);
-    expect(cells(rendered, 'Encaissé brut')?.slice(1)).toEqual([`-30,00${NBSP}€`, `-15,00${NBSP}€`, `-45,00${NBSP}€`]);
+    expect(families(cells(rendered, 'Encaissé brut'))).toEqual([`-30,00${NBSP}€`, `-15,00${NBSP}€`, `-45,00${NBSP}€`]);
     expect(contexts(rendered).join()).toContain(`🪙${NBSP}0 achat à l'unité (-20,00${NBSP}€) | 🎁${NBSP}0 carte cadeau (-25,00${NBSP}€)`);
   });
 
@@ -253,7 +255,7 @@ describe('rendu du rapport', () => {
       { type: 'gift_card', family: 'hub', product: 'Hub', amount: 48 },
       { type: 'refund', family: 'hub', amount: 5 },
     ]);
-    expect(cells(rendered, 'Encaissé brut')?.slice(1)).toEqual([`120,00${NBSP}€`, `0,00${NBSP}€`, `168,00${NBSP}€`]);
+    expect(families(cells(rendered, 'Encaissé brut'))).toEqual([`120,00${NBSP}€`, `0,00${NBSP}€`, `168,00${NBSP}€`]);
     expect(contexts(rendered).join()).toContain(`*Hub hors familles* : encaissé brut 48,00${NBSP}€ | remboursements 5,00${NBSP}€`);
     const familiesOnly = render([{ type: 'revenue', family: 'transcription', kind: 'subscription', amount: 120 }]);
     expect(contexts(familiesOnly).join()).not.toContain('Hub hors familles');
@@ -288,7 +290,7 @@ describe('rendu du rapport', () => {
   it('remboursements : montant et nombre, un échec de remboursement déduit sans compter', () => {
     const refund = (family: 'transcription' | 'learning' | 'hub', amount: number): ReportEvent => ({ type: 'refund', family, amount });
     const rendered = render([refund('transcription', 48), refund('learning', 50), refund('learning', 35.81), refund('hub', 5), refund('learning', -10)]);
-    expect(cells(rendered, 'Remboursements (€ / nb)')?.slice(1)).toEqual([
+    expect(families(cells(rendered, 'Remboursements (€ / nb)'))).toEqual([
       `48,00${NBSP}€ (1)`,
       `75,81${NBSP}€ (2)`,
       `128,81${NBSP}€ (4)`,
@@ -305,6 +307,15 @@ describe('rendu du rapport', () => {
 });
 
 describe('formats', () => {
+  it('section repliée : lève au-delà des limites de Slack plutôt que de couper en silence', () => {
+    const blocks = (n: number) => Array.from({ length: n }, () => context('x'));
+    expect(collapsed('Parcours', 'résumé', blocks(10))).toMatchObject({ type: 'container', child_blocks: blocks(10) });
+    expect(() => collapsed('Parcours', 'résumé', blocks(11))).toThrow('Section « Parcours » : 11 blocs, 10 au plus');
+    expect(collapsed('T'.repeat(150), 'S'.repeat(150), [])).toMatchObject({ title: { text: 'T'.repeat(150) } });
+    expect(() => collapsed('Parcours', 'S'.repeat(151), [])).toThrow('texte de 151 caractères, 150 au plus');
+    expect(() => collapsed('T'.repeat(151), 'résumé', [])).toThrow('texte de 151 caractères');
+  });
+
   it('montants, nombres et taux à la française', () => {
     expect(fmtEur(1068.12)).toBe(`1${NNBSP}068,12${NBSP}€`);
     expect(fmtEur(-0.001)).toBe(`0,00${NBSP}€`);

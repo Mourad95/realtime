@@ -37,7 +37,7 @@
    },
    "subtitle": {
     "type": "mrkdwn",
-    "text": "398 premières utilisations · Activation J0 : 0,0 % · 42 paiements abandonnés"
+    "text": "J0 0,0 % · 398 1res utilisations"
    },
    "is_collapsible": true,
    "default_collapsed": true,
@@ -67,15 +67,15 @@
        },
        {
         "type": "raw_text",
-        "text": "Transcription"
-       },
-       {
-        "type": "raw_text",
-        "text": "Apprentissage"
-       },
-       {
-        "type": "raw_text",
         "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
        }
       ],
       [
@@ -85,15 +85,15 @@
        },
        {
         "type": "raw_text",
-        "text": "—"
-       },
-       {
-        "type": "raw_text",
-        "text": "—"
-       },
-       {
-        "type": "raw_text",
         "text": "637"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
        }
       ],
       [
@@ -107,11 +107,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "398"
        },
        {
         "type": "raw_text",
-        "text": "398"
+        "text": "0"
        }
       ],
       [
@@ -139,11 +139,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "15"
        },
        {
         "type": "raw_text",
-        "text": "15"
+        "text": "0"
        },
        {
         "type": "raw_text",
@@ -161,11 +161,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "42"
        },
        {
         "type": "raw_text",
-        "text": "42"
+        "text": "0"
        }
       ],
       [
@@ -175,15 +175,15 @@
        },
        {
         "type": "raw_text",
+        "text": "8"
+       },
+       {
+        "type": "raw_text",
         "text": "7"
        },
        {
         "type": "raw_text",
         "text": "1"
-       },
-       {
-        "type": "raw_text",
-        "text": "8"
        }
       ],
       [
@@ -193,15 +193,15 @@
        },
        {
         "type": "raw_text",
+        "text": "2,01"
+       },
+       {
+        "type": "raw_text",
         "text": "1,76"
        },
        {
         "type": "raw_text",
         "text": "—"
-       },
-       {
-        "type": "raw_text",
-        "text": "2,01"
        }
       ]
      ]
@@ -225,7 +225,7 @@
    },
    "subtitle": {
     "type": "mrkdwn",
-    "text": "386,69 € brut · 11 impayés en relance · 4 intentions de résiliation"
+    "text": "11 impayés · 4 intent. de résil."
    },
    "is_collapsible": true,
    "default_collapsed": true,
@@ -255,15 +255,15 @@
        },
        {
         "type": "raw_text",
-        "text": "Transcription"
-       },
-       {
-        "type": "raw_text",
-        "text": "Apprentissage"
-       },
-       {
-        "type": "raw_text",
         "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
        }
       ],
       [
@@ -273,15 +273,15 @@
        },
        {
         "type": "raw_text",
+        "text": "386,69 €"
+       },
+       {
+        "type": "raw_text",
         "text": "307,99 €"
        },
        {
         "type": "raw_text",
         "text": "78,70 €"
-       },
-       {
-        "type": "raw_text",
-        "text": "386,69 €"
        }
       ],
       [
@@ -295,11 +295,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0,00 €"
+        "text": "48,00 € (1)"
        },
        {
         "type": "raw_text",
-        "text": "48,00 € (1)"
+        "text": "0,00 €"
        }
       ],
       [
@@ -309,15 +309,15 @@
        },
        {
         "type": "raw_text",
+        "text": "338,69 €"
+       },
+       {
+        "type": "raw_text",
         "text": "259,99 €"
        },
        {
         "type": "raw_text",
         "text": "78,70 €"
-       },
-       {
-        "type": "raw_text",
-        "text": "338,69 €"
        }
       ],
       [
@@ -331,11 +331,11 @@
        },
        {
         "type": "raw_text",
-        "text": "0"
+        "text": "11"
        },
        {
         "type": "raw_text",
-        "text": "11"
+        "text": "0"
        }
       ],
       [
@@ -345,15 +345,15 @@
        },
        {
         "type": "raw_text",
+        "text": "4"
+       },
+       {
+        "type": "raw_text",
         "text": "3"
        },
        {
         "type": "raw_text",
         "text": "1"
-       },
-       {
-        "type": "raw_text",
-        "text": "4"
        }
       ],
       [
@@ -363,15 +363,15 @@
        },
        {
         "type": "raw_text",
+        "text": "18"
+       },
+       {
+        "type": "raw_text",
         "text": "3"
        },
        {
         "type": "raw_text",
         "text": "15"
-       },
-       {
-        "type": "raw_text",
-        "text": "18"
        }
       ],
       [
@@ -381,15 +381,15 @@
        },
        {
         "type": "raw_text",
+        "text": "-10"
+       },
+       {
+        "type": "raw_text",
         "text": "+4"
        },
        {
         "type": "raw_text",
         "text": "-14"
-       },
-       {
-        "type": "raw_text",
-        "text": "-10"
        }
       ]
      ]

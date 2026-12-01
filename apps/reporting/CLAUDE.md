@@ -127,8 +127,8 @@ utilisations, activation J0, essais, paiements abandonnés, nouveaux
 abonnements, abonnements / 100 premières utilisations) et tableau
 **Encaissements et départs** (encaissé brut, remboursements (€ / nb),
 encaissé net, impayés en relance, intentions de résiliation,
-désabonnements, solde d'abonnements), colonnes Transcription, Apprentissage, Hub et
-moyenne du Hub sur les 7 jours précédents ; sous
+désabonnements, solde d'abonnements), colonnes Hub, moyenne du Hub sur les 7
+jours précédents, puis Transcr. et Appr. ; sous
 chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
 hors tableau, litiges, part du Hub hors familles quand la colonne Hub
 n'est pas la somme des deux autres…), 3 entrées par liste au plus, plateformes
@@ -155,16 +155,22 @@ en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphiq
   comptable ni rétention.
 - **Sections repliées** (essai M1, retenu par Dimitri le 2026-12-01) : bloc
   `container`, replié par défaut, pleine largeur ; titre et sous-titre visibles
-  sans clic, tableau et détail au clic. Le sous-titre donne des chiffres du Hub
-  que ni la grille ni les alertes ne montrent : premières utilisations,
-  activation J0, paiements abandonnés ; encaissé brut, impayés en relance,
-  intentions de résiliation (`render-tables.ts` § `journeySummary`,
-  `moneySummary`). Ouvertes (essai M2), elles prenaient toute la largeur du
+  sans clic, tableau et détail au clic. Le sous-titre donne deux chiffres du
+  Hub que la grille ne montre pas, abrégés plutôt que coupés : « J0 59,4 % ·
+  307 1res utilisations », « 15 impayés · 14 intent. de résil. »
+  (`render-tables.ts` § `journeySummary`, `moneySummary`) ; Slack sur Android
+  tronque le sous-titre vers 34 caractères (libellés choisis par Dimitri le
+  2026-12-01). Impayés et intentions sont aussi surveillés : un jour d'alerte,
+  ils figurent dans les deux. `collapsed` lève au-delà de 10 blocs ou de 150
+  caractères au lieu de couper (fil 30305). Ouvertes (essai M2), elles prenaient toute la largeur du
   canal pour des tableaux étroits. Le graphique reste hors section : Slack
   n'admet pas `data_visualization` dans un `container` (docs.slack.dev, bloc
   container, lu le 2026-12-01). Webhook entrant : accepté (essai du code,
-  réponse 200). Rendu mobile et défilement horizontal d'un tableau déplié :
-  non vérifiés.
+  réponse 200). Android, vérifié par Dimitri le 2026-12-01 : sections et
+  graphique bien rendus ; un tableau déplié défile horizontalement et sa
+  colonne de libellés ne reste pas fixe, ce que `table` ne permet pas
+  (`column_settings` : `align` et `is_wrapped` seuls). D'où le Hub et sa
+  moyenne en premières colonnes, et les en-têtes courts. iOS : non vérifié.
 - **Graphique** : barres juxtaposées par famille. Pas d'empilement : le bloc
   `data_visualization` n'en propose pas (« For multiple series, bars are
   grouped by label », docs.slack.dev, lu le 2026-12-01).
