@@ -43,6 +43,18 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).not.toContain('Files stay available 30 days after the conversion');
   });
 
+  it('le piano roll a deux vues, Horizontal et Vertical (notes qui tombent), vertical par défaut partout ; la vidéo se télécharge puis se publie à la main, gardée 7 jours (réf 2c741d73, 2026-12-01)', () => {
+    expect(prompt).toContain('the piano roll has two views, switched with Horizontal and Vertical in its toolbar or with the R key');
+    expect(prompt).toContain('Vertical shows the notes falling onto a piano keyboard at the bottom');
+    expect(prompt).toContain('the piano roll opens in Vertical, on a computer as on a phone');
+    expect(prompt).toContain('A vertical falling-notes piano roll does exist: never say it does not.');
+    expect(prompt).toContain('YouTube (horizontal), Shorts, Reels, TikTok (vertical, 9:16) or Square (Instagram, Facebook)');
+    expect(prompt).toContain('then posts it on their channel or social networks themselves');
+    expect(prompt).toContain('There is no share or publish button: never promise one.');
+    expect(prompt).toContain('Videos stay 7 days in Download › Video of the transcription.');
+    expect(prompt).not.toMatch(/videos always last 30 days/);
+  });
+
   it('les projets se remplissent par le menu « … » ou la barre de sélection ; le glisser-déposer est réservé à l’ordinateur (Mes partitions v2, 2026-11-25)', () => {
     expect(prompt).toContain('New project, then the "..." menu of a score, Add to a project, or tick several and Add to project in the bar at the bottom');
     expect(prompt).toContain('on a computer, a score can also be dragged onto a project from the main list');
@@ -95,7 +107,8 @@ describe('faits du guide relevés dans le code', () => {
   it('aucun bouton ni réglage hors des faits, et le remboursement passe par un humain', () => {
     expect(prompt).toContain('Never describe a button, link, menu, setting or limit that the facts do not name');
     expect(prompt).toContain('Refunds, withdrawal, Pass Culture');
-    expect(prompt).not.toContain('7 days');
+    // « 7 days » n'est sourcé que pour la vidéo (VideoExport, TTL 7 jours) : nulle part ailleurs.
+    expect(prompt).not.toMatch(/\b7 days\b(?! in Download › Video)/);
   });
 
   it('les questions des anciens chats HelpCrunch : micro PianoGo, impression, langues, conversion bloquée, compte existant, « cancel my account » (banc du 2026-11-20)', () => {
