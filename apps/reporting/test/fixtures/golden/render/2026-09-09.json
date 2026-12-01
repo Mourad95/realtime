@@ -10,366 +10,398 @@
   },
   {
    "type": "section",
-   "text": {
-    "type": "mrkdwn",
-    "text": "*634* inscrits · *7* abonnés · solde *-10* · CA net *415,97 €*"
-   }
-  },
-  {
-   "type": "section",
-   "text": {
-    "type": "mrkdwn",
-    "text": "*Parcours*"
-   }
-  },
-  {
-   "type": "table",
-   "column_settings": [
-    {
-     "is_wrapped": true
-    },
-    {
-     "align": "right"
-    },
-    {
-     "align": "right"
-    },
-    {
-     "align": "right"
-    }
-   ],
-   "rows": [
-    [
-     {
-      "type": "raw_text",
-      "text": "Indicateur"
-     },
-     {
-      "type": "raw_text",
-      "text": "Transcription"
-     },
-     {
-      "type": "raw_text",
-      "text": "Apprentissage"
-     },
-     {
-      "type": "raw_text",
-      "text": "Hub"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Inscrits"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     },
-     {
-      "type": "raw_text",
-      "text": "634"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Premières utilisations"
-     },
-     {
-      "type": "raw_text",
-      "text": "352"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "352"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Inscrits actifs le jour même"
-     },
-     {
-      "type": "raw_text",
-      "text": "0 (0,0 %)"
-     },
-     {
-      "type": "raw_text",
-      "text": "0 (0,0 %)"
-     },
-     {
-      "type": "raw_text",
-      "text": "0 (0,0 %)"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Essais démarrés"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "7"
-     },
-     {
-      "type": "raw_text",
-      "text": "7"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Checkouts expirés"
-     },
-     {
-      "type": "raw_text",
-      "text": "72"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "72"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Abonnés"
-     },
-     {
-      "type": "raw_text",
-      "text": "6"
-     },
-     {
-      "type": "raw_text",
-      "text": "1"
-     },
-     {
-      "type": "raw_text",
-      "text": "7"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Abonnés / 1res utilisations"
-     },
-     {
-      "type": "raw_text",
-      "text": "1,70 %"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     },
-     {
-      "type": "raw_text",
-      "text": "1,99 %"
-     }
-    ]
-   ]
-  },
-  {
-   "type": "context",
-   "elements": [
+   "fields": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits* : EN 236 · ES 138 · FR 97 · PT 84 · IT 50 · 3 autres 29\n*1res utilisations* : PianoConvert 93 · BandConvert 68 · GuitarConvert 67 · DrumConvert 38 · ScoreConvert 20 · 7 autres 66\n*Abonnés* : GALAXY 3 · SOLO ViolinConvert 1 · SOLO BassConvert 1 · SOLO PianoConvert 1 | 🍏 1\n*Cohortes isolées* : Pass Culture 7"
-    }
-   ]
-  },
-  {
-   "type": "section",
-   "text": {
-    "type": "mrkdwn",
-    "text": "*Argent et départs*"
-   }
-  },
-  {
-   "type": "table",
-   "column_settings": [
-    {
-     "is_wrapped": true
+     "text": "*Inscriptions*\n*634*"
     },
-    {
-     "align": "right"
-    },
-    {
-     "align": "right"
-    },
-    {
-     "align": "right"
-    }
-   ],
-   "rows": [
-    [
-     {
-      "type": "raw_text",
-      "text": "Indicateur"
-     },
-     {
-      "type": "raw_text",
-      "text": "Transcription"
-     },
-     {
-      "type": "raw_text",
-      "text": "Apprentissage"
-     },
-     {
-      "type": "raw_text",
-      "text": "Hub"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "CA"
-     },
-     {
-      "type": "raw_text",
-      "text": "323,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "92,97 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "415,97 €"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Remboursements"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "CA net"
-     },
-     {
-      "type": "raw_text",
-      "text": "323,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "92,97 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "415,97 €"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Impayés en relance"
-     },
-     {
-      "type": "raw_text",
-      "text": "13"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "13"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Intentions de résiliation"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "3"
-     },
-     {
-      "type": "raw_text",
-      "text": "3"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Désabonnements"
-     },
-     {
-      "type": "raw_text",
-      "text": "2"
-     },
-     {
-      "type": "raw_text",
-      "text": "15"
-     },
-     {
-      "type": "raw_text",
-      "text": "17"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Solde abonnés"
-     },
-     {
-      "type": "raw_text",
-      "text": "+4"
-     },
-     {
-      "type": "raw_text",
-      "text": "-14"
-     },
-     {
-      "type": "raw_text",
-      "text": "-10"
-     }
-    ]
-   ]
-  },
-  {
-   "type": "context",
-   "elements": [
     {
      "type": "mrkdwn",
-     "text": "*Signaux Transcription* : 2 paiements annulés"
+     "text": "*Nouveaux abonnements*\n*7*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*Solde d’abonnements*\n🔴 *-10*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*Encaissé net*\n*415,97 €*"
+    }
+   ]
+  },
+  {
+   "type": "container",
+   "title": {
+    "type": "plain_text",
+    "text": "Parcours"
+   },
+   "subtitle": {
+    "type": "mrkdwn",
+    "text": "J0 0,0 % · 352 1res utilisations"
+   },
+   "is_collapsible": true,
+   "default_collapsed": true,
+   "width": "full",
+   "child_blocks": [
+    {
+     "type": "table",
+     "column_settings": [
+      {
+       "is_wrapped": true
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      }
+     ],
+     "rows": [
+      [
+       {
+        "type": "raw_text",
+        "text": "Indicateur"
+       },
+       {
+        "type": "raw_text",
+        "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Inscriptions"
+       },
+       {
+        "type": "raw_text",
+        "text": "634"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Premières utilisations"
+       },
+       {
+        "type": "raw_text",
+        "text": "352"
+       },
+       {
+        "type": "raw_text",
+        "text": "352"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Activation J0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (0,0 %)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (0,0 %)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (0,0 %)"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Essais démarrés"
+       },
+       {
+        "type": "raw_text",
+        "text": "7"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "7"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Paiements abandonnés"
+       },
+       {
+        "type": "raw_text",
+        "text": "72"
+       },
+       {
+        "type": "raw_text",
+        "text": "72"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Nouveaux abonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "7"
+       },
+       {
+        "type": "raw_text",
+        "text": "6"
+       },
+       {
+        "type": "raw_text",
+        "text": "1"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Abonnements / 100 premières utilisations"
+       },
+       {
+        "type": "raw_text",
+        "text": "1,99"
+       },
+       {
+        "type": "raw_text",
+        "text": "1,70"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       }
+      ]
+     ]
+    },
+    {
+     "type": "context",
+     "elements": [
+      {
+       "type": "mrkdwn",
+       "text": "*Inscriptions* : EN 236 · ES 138 · FR 97 · 5 autres 163\n*Premières utilisations* : PianoConvert 93 · BandConvert 68 · GuitarConvert 67 · 9 autres 124\n*Nouveaux abonnements* : GALAXY 3 · SOLO ViolinConvert 1 · SOLO BassConvert 1 · SOLO PianoConvert 1 | Apprentissage : iOS 1\n*Cohortes isolées* : Pass Culture 7"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "container",
+   "title": {
+    "type": "plain_text",
+    "text": "Encaissements et départs"
+   },
+   "subtitle": {
+    "type": "mrkdwn",
+    "text": "13 impayés · 3 intent. de résil."
+   },
+   "is_collapsible": true,
+   "default_collapsed": true,
+   "width": "full",
+   "child_blocks": [
+    {
+     "type": "table",
+     "column_settings": [
+      {
+       "is_wrapped": true
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      }
+     ],
+     "rows": [
+      [
+       {
+        "type": "raw_text",
+        "text": "Indicateur"
+       },
+       {
+        "type": "raw_text",
+        "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Encaissé brut"
+       },
+       {
+        "type": "raw_text",
+        "text": "415,97 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "323,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "92,97 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Remboursements (€ / nb)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Encaissé net"
+       },
+       {
+        "type": "raw_text",
+        "text": "415,97 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "323,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "92,97 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Impayés en relance"
+       },
+       {
+        "type": "raw_text",
+        "text": "13"
+       },
+       {
+        "type": "raw_text",
+        "text": "13"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Intentions de résiliation"
+       },
+       {
+        "type": "raw_text",
+        "text": "3"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "3"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Désabonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "17"
+       },
+       {
+        "type": "raw_text",
+        "text": "2"
+       },
+       {
+        "type": "raw_text",
+        "text": "15"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Solde d’abonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "-10"
+       },
+       {
+        "type": "raw_text",
+        "text": "+4"
+       },
+       {
+        "type": "raw_text",
+        "text": "-14"
+       }
+      ]
+     ]
+    },
+    {
+     "type": "context",
+     "elements": [
+      {
+       "type": "mrkdwn",
+       "text": "*Signaux Transcription* : 2 paiements annulés"
+      }
+     ]
     }
    ]
   }

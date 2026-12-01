@@ -19,10 +19,20 @@ export interface BarChart {
 export type Block =
   | { type: 'header'; text: { type: 'plain_text'; text: string; emoji: true } }
   | { type: 'section'; text: { type: 'mrkdwn'; text: string } }
+  | { type: 'section'; fields: { type: 'mrkdwn'; text: string }[] }
   | { type: 'divider' }
   | { type: 'context'; elements: { type: 'mrkdwn'; text: string }[] }
   | { type: 'table'; column_settings: ColumnSetting[]; rows: RawCell[][] }
-  | { type: 'data_visualization'; title: string; chart: BarChart };
+  | { type: 'data_visualization'; title: string; chart: BarChart }
+  | {
+      type: 'container';
+      title: { type: 'plain_text'; text: string };
+      subtitle: { type: 'mrkdwn'; text: string };
+      is_collapsible: true;
+      default_collapsed: true;
+      width: 'full';
+      child_blocks: Block[];
+    };
 
 const SLACK_MAX_HEADER_TEXT_CHARS = 150;
 const SLACK_SAFE_SECTION_CHARS = 3000 - 50;
@@ -31,15 +41,54 @@ const SLACK_SAFE_SECTION_CHARS = 3000 - 50;
 export const NBSP = '\u00A0';
 export const NNBSP = '\u202F';
 export const DASH = '—';
+/** La référence de comparaison du rapport : moyenne des 7 jours précédents. */
+export const MEAN_LABEL = `moy.${NBSP}7${NBSP}j`;
 
 export const header = (text: string): Block => ({
   type: 'header',
   text: { type: 'plain_text', text: text.slice(0, SLACK_MAX_HEADER_TEXT_CHARS), emoji: true },
 });
 
+// Titre, sous-titre et enfants d'un `container` (docs.slack.dev, bloc container, lu le 2026-12-01).
+const SLACK_MAX_CONTAINER_TEXT_CHARS = 150;
+const SLACK_MAX_CONTAINER_CHILDREN = 10;
+
+/**
+ * Section repliée par défaut, pleine largeur : le titre et son résumé se lisent
+ * sans clic, le détail au clic (essai M1, retenu le 2026-12-01). Slack n'y
+ * admet pas `data_visualization`.
+ */
+export function collapsed(title: string, subtitle: string, children: readonly Block[]): Block {
+  // Lever plutôt que couper : un bloc retiré en silence serait une ligne du rapport perdue
+  // (revue de la PR 4000, fil 30305). Les sections du quotidien en ont 2 au plus.
+  const over = (what: string) => new Error(`Section « ${title} » : ${what}`);
+  if (children.length > SLACK_MAX_CONTAINER_CHILDREN) throw over(`${children.length} blocs, ${SLACK_MAX_CONTAINER_CHILDREN} au plus`);
+  for (const { length } of [title, subtitle]) {
+    if (length > SLACK_MAX_CONTAINER_TEXT_CHARS) throw over(`texte de ${length} caractères, ${SLACK_MAX_CONTAINER_TEXT_CHARS} au plus`);
+  }
+  return {
+    type: 'container',
+    title: { type: 'plain_text', text: title },
+    subtitle: { type: 'mrkdwn', text: subtitle },
+    is_collapsible: true,
+    default_collapsed: true,
+    width: 'full',
+    child_blocks: [...children],
+  };
+}
+
 export const section = (markdown: string): Block => ({
   type: 'section',
   text: { type: 'mrkdwn', text: markdown.slice(0, SLACK_SAFE_SECTION_CHARS) },
+});
+
+const SLACK_MAX_FIELDS = 10;
+const SLACK_SAFE_FIELD_CHARS = 2000 - 50;
+
+/** Section en champs : Slack les range sur deux colonnes. */
+export const fields = (texts: readonly string[]): Block => ({
+  type: 'section',
+  fields: texts.slice(0, SLACK_MAX_FIELDS).map((text) => ({ type: 'mrkdwn', text: text.slice(0, SLACK_SAFE_FIELD_CHARS) })),
 });
 
 export const context = (text: string): Block => ({
@@ -74,6 +123,35 @@ export function fmtDecimal(amount: number): string {
 /** « 1 068,12 € ». */
 export const fmtEur = (amount: number) => `${fmtDecimal(amount)}${NBSP}€`;
 
+/** « 9,4 » : une moyenne de compteurs, au dixième. */
+export function fmtAverage(x: number): string {
+  const tenths = Math.round(x * 10);
+  const [int, dec] = (Math.abs(tenths) / 10).toFixed(1).split('.');
+  return `${sign(tenths)}${groupThousands(int)},${dec}`;
+}
+
+const changePct = (current: number, base: number) => Math.round(((current - base) / base) * 100);
+
+const signedPct = (pct: number) => `${pct > 0 ? '+' : ''}${pct}${NBSP}%`;
+
+/** « +4 % » face à une base positive, `null` sinon. */
+export const fmtPctChange = (current: number, base: number): string | null =>
+  base > 0 ? signedPct(changePct(current, base)) : null;
+
+/** « ↗ +4 % » face à une base positive, `null` sinon. */
+export function fmtChange(current: number, base: number): string | null {
+  if (base <= 0) return null;
+  const pct = changePct(current, base);
+  return `${pct > 0 ? '↗' : pct < 0 ? '↘' : '→'} ${signedPct(pct)}`;
+}
+
+/** « 4,56 » pour 100 : un rapport de deux flux du jour, pas un taux de conversion ; « — » sans base. */
+export const fmtPer100 = (numerator: number, denominator: number) =>
+  denominator > 0 ? fmtDecimal((numerator / denominator) * 100) : DASH;
+
+/** « +0,4 », « -2,3 », « 0,0 » : la moyenne d'un solde. */
+export const fmtSignedAverage = (x: number) => `${Math.round(x * 10) > 0 ? '+' : ''}${fmtAverage(x)}`;
+
 /** « +9 », « -10 », « 0 ». */
 export const fmtSigned = (n: number) => (n > 0 ? `+${fmtCount(n)}` : fmtCount(n));
 
@@ -85,13 +163,17 @@ export const fmtPct = (numerator: number, denominator: number, digits = 2) =>
 export const plural = (count: number, singular: string, pluralForm = `${singular}s`) =>
   count <= 1 ? singular : pluralForm;
 
-/** Les `n` premières entrées par valeur décroissante, le reste résumé : « EN 136 · FR 79 · 13 autres 113 ». */
-export function topEntries(counts: Readonly<Record<string, number>>, n = 5): string {
+/**
+ * Les `n` premières entrées par valeur décroissante, le reste résumé : « EN 136 ·
+ * FR 79 · 13 autres 113 ». Une seule de reste s'affiche : « 1 autre 1 » ne dit rien.
+ */
+export function topEntries(counts: Readonly<Record<string, number>>, n = 3): string {
   const entries = Object.entries(counts)
     .filter(([, v]) => v > 0)
     .sort(([, a], [, b]) => b - a);
-  const shown = entries.slice(0, n).map(([k, v]) => `${k}${NBSP}${v}`);
-  const rest = entries.slice(n);
+  const kept = entries.length === n + 1 ? entries.length : n;
+  const shown = entries.slice(0, kept).map(([k, v]) => `${k}${NBSP}${v}`);
+  const rest = entries.slice(kept);
   if (rest.length) shown.push(`${rest.length}${NBSP}${plural(rest.length, 'autre')}${NBSP}${rest.reduce((sum, [, v]) => sum + v, 0)}`);
   return shown.join(' · ');
 }
@@ -118,14 +200,14 @@ export const signalsList = (signals: Readonly<Record<string, number>>) =>
     })
     .join(' · ');
 
-/** Ventilation à ordre et emoji fixes, entrées à 0 filtrées. */
+/** Ventilation à ordre et libellés fixes, entrées à 0 filtrées. */
 export const breakdown = <K extends string>(
   counts: Readonly<Record<NoInfer<K>, number>>,
-  emojis: Readonly<Record<K, string>>,
+  labels: Readonly<Record<K, string>>,
 ) =>
-  (Object.keys(emojis) as K[])
+  (Object.keys(labels) as K[])
     .filter((k) => counts[k] > 0)
-    .map((k) => `${emojis[k]}${NBSP}${counts[k]}`)
+    .map((k) => `${labels[k]}${NBSP}${counts[k]}`)
     .join(' · ');
 
 /** Échappe le texte inséré dans du mrkdwn Slack. */
@@ -143,5 +225,3 @@ export const longDay = (day: string) => `${weekdayOf(day)} ${day.split('-').reve
 /** « 23/11 ». */
 export const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
-/** « lun. 23/11 ». */
-export const shortDay = (day: string) => `${weekdayOf(day).slice(0, 3)}. ${dayMonth(day)}`;

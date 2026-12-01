@@ -6,9 +6,10 @@ import type { AmountCounter, Aggregate, LearningAggregate, TranscriptionAggregat
 import { own } from '../own';
 import { NBSP, breakdown, compact, escapeMrkdwn, fmtDecimal, fmtEur, plural, signalsList, topEntries } from './render-format';
 
-const FIRST_USE_EMOJIS = { mobile: '📱', web: '💻', unknown: '❔' } as const;
-const SUBSCRIPTION_EMOJIS = { web: '💻', apple: '🍏', google: '🤖' } as const;
-const ORPHAN_EMOJIS = { apple: '🍏', google: '🤖' } as const;
+// En mots : les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende (essai I, 2026-12-01).
+const FIRST_USE_SURFACES = { mobile: 'mobile', web: 'web', unknown: 'inconnu' } as const;
+const STORES = { web: 'web', apple: 'iOS', google: 'Android' } as const;
+const ORPHAN_STORES = { apple: 'iOS', google: 'Android' } as const;
 
 /** « *Libellé* : a | b », parties vides retirées ; `null` sans partie. */
 function line(label: string, parts: readonly string[]): string | null {
@@ -34,12 +35,15 @@ function cohorts({ cohorts: c }: LearningAggregate): string | null {
   ]);
 }
 
+/** « Apprentissage : mobile 41 · web 9 », vide sans entrée. */
+const learningPart = (parts: string) => (parts ? `Apprentissage : ${parts}` : '');
+
 /** Sous « Parcours » : d'où viennent les inscrits, les usages et les abonnés. */
 export function journeyDetails({ hub, transcription: t, learning: l }: Aggregate): string[] {
   return compact([
-    line('Inscrits', [topEntries(hub.signupsByLang)]),
-    line('1res utilisations', [topEntries(t.firstUsesByApp), breakdown(l.firstUses, FIRST_USE_EMOJIS)]),
-    line('Abonnés', [topEntries(t.subscriptionsByOffer), breakdown(l.subscriptions, SUBSCRIPTION_EMOJIS)]),
+    line('Inscriptions', [topEntries(hub.signupsByLang)]),
+    line('Premières utilisations', [topEntries(t.firstUsesByApp), learningPart(breakdown(l.firstUses, FIRST_USE_SURFACES))]),
+    line('Nouveaux abonnements', [topEntries(t.subscriptionsByOffer), learningPart(breakdown(l.subscriptions, STORES))]),
     line('Essais convertis', [byFamily(t.trials.converted, l.trials.converted)]),
     cohorts(l),
   ]);
@@ -73,12 +77,12 @@ function hubOnly({ hub, transcription: t, learning: l }: Aggregate): string | nu
   const revenue = cents(hub.revenue) - cents(t.revenue) - cents(l.revenue);
   const refunds = cents(hub.refunds) - cents(t.refunds) - cents(l.refunds);
   return line('Hub hors familles', [
-    revenue !== 0 ? `CA ${fmtEur(revenue / 100)}` : '',
+    revenue !== 0 ? `encaissé brut ${fmtEur(revenue / 100)}` : '',
     refunds !== 0 ? `remboursements ${fmtEur(refunds / 100)}` : '',
   ]);
 }
 
-/** Sous « Argent et départs » : ventes hors abonnement, part du Hub hors familles, stores, signaux, litiges. */
+/** Sous « Encaissements et départs » : ventes hors abonnement, part du Hub hors familles, stores, signaux, litiges. */
 export function moneyDetails(agg: Aggregate): string[] {
   const { hub, transcription: t, learning: l } = agg;
   return compact([
@@ -113,7 +117,7 @@ function unrecognizedLine(unrecognized: readonly UnrecognizedEntry[]): string | 
   return `⚠️ ${total} ${plural(total, 'message non reconnu', 'messages non reconnus')} : ${detail}${suffix}`;
 }
 
-/** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise, net des remboursements. */
+/** « 839,00 DKK » : devises sans taux, hors encaissé ; le montant reste dans sa devise, net des remboursements. */
 function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
   const entries = Object.keys(unconverted).flatMap((code) => {
     const counter = own(unconverted, code);
@@ -127,7 +131,7 @@ function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
       return `${fmtDecimal(value)}${NBSP}${code}${net}`;
     })
     .join(' · ');
-  return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors CA (devise sans taux) : ${detail}`;
+  return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors encaissé (devise sans taux) : ${detail}`;
 }
 
 /** Notifications store sans compte : déjà comptées, à rattacher à la main. */
@@ -135,7 +139,7 @@ function orphansLine({ orphans }: Aggregate): string | null {
   const total = orphans.apple + orphans.google;
   if (total === 0) return null;
   const label = plural(total, 'notification store sans compte rattaché', 'notifications store sans compte rattaché');
-  return `🔗 ${total} ${label} (${breakdown(orphans, ORPHAN_EMOJIS)}), comptées dans l'apprentissage`;
+  return `🔗 ${total} ${label} (${breakdown(orphans, ORPHAN_STORES)}), comptées dans l'apprentissage`;
 }
 
 /** Contrôles du jour : ce que le rapport n'a pas su compter ou convertir. */

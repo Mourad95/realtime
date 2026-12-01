@@ -59,10 +59,11 @@ describe('portage de slack-report (tests dorés)', () => {
     const agg = aggregate(golden.events);
 
     it("donne le même agrégat que l'Apps Script, hors l'écart voulu des cartes cadeaux", () => {
-      // Orphelins et actifs du jour n'existaient pas dans l'Apps Script ; ses événements n'ont pas de compte.
-      const { orphans, sameDayActive, ...ported } = agg;
+      // Orphelins, actifs du jour et nombre de remboursements n'existaient pas dans l'Apps Script ; ses événements n'ont pas de compte.
+      const { orphans, sameDayActive, refundCount, ...ported } = agg;
       expect(orphans).toStrictEqual({ apple: 0, google: 0 });
       expect(sameDayActive).toStrictEqual({ transcription: 0, learning: 0, hub: 0 });
+      expect(refundCount.hub).toBe(golden.events.filter((event) => event.type === 'refund' && event.amount > 0).length);
       expect(ported).toStrictEqual(withGiftCardsInRevenue(golden));
     });
 
@@ -75,20 +76,21 @@ describe('portage de slack-report (tests dorés)', () => {
 
 const cellsOf = (rendered: ReturnType<typeof renderReport>, label: string) =>
   rendered.blocks
+    .flatMap((block) => (block.type === 'container' ? block.child_blocks : [block]))
     .flatMap((block) => (block.type === 'table' ? block.rows : []))
     .find((row) => row[0].text === label)
     ?.map((cell) => cell.text);
 
 // Valeurs tenues en dur. 2026-09-02 : bloc Hub de l'Apps Script (« → CA net »). Synthétique :
 // 14,79 € + 65 € de cartes cadeaux, moins 10,99 € de remboursements.
-describe('CA et CA net du Hub', () => {
+describe('Encaissé brut et net du Hub (CA et CA net de l’Apps Script)', () => {
   const golden: Record<string, Golden> = Object.fromEntries(CASES);
   it.each([
     ['2026-09-02.json', '386,69', '338,69'],
     ['synthetic.json', '79,79', '68,80'],
-  ])('%s : CA %s, CA net %s', (file, total, net) => {
+  ])('%s : brut %s, net %s', (file, total, net) => {
     const rendered = renderReport(aggregate(golden[file].events), { day: isoDay(golden[file].dateLabel) });
-    expect(cellsOf(rendered, 'CA')?.[3]).toBe(`${total}${NBSP}€`);
-    expect(cellsOf(rendered, 'CA net')?.[3]).toBe(`${net}${NBSP}€`);
+    expect(cellsOf(rendered, 'Encaissé brut')?.[1]).toBe(`${total}${NBSP}€`);
+    expect(cellsOf(rendered, 'Encaissé net')?.[1]).toBe(`${net}${NBSP}€`);
   });
 });

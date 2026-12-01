@@ -1,81 +1,48 @@
 /**
- * Les chiffres clés en tête du rapport : le jour, le même jour la semaine
- * précédente, et les 7 derniers jours face aux 7 précédents. Un seul jour est
- * bruité (départs : 6 le 2026-11-23, 24 le 2026-11-30) ; la semaine glissante
- * donne la tendance.
+ * Les chiffres clés en tête du rapport, une case par chiffre (Slack les range
+ * sur deux colonnes) : la valeur du jour et son écart à la moyenne des 7 jours
+ * précédents, la référence des tableaux et des alertes. Essai J du 2026-12-01 :
+ * l'essai I comparait aussi au même jour J-7 et aux 7 jours glissants, trois
+ * références pour un message ; la tendance de la semaine va à l'hebdomadaire.
  */
-import type { HubAggregate, PastAggregate, PastDay } from './aggregate';
-import { NBSP, fmtCount, fmtEur, fmtSigned, shortDay } from './render-format';
+import type { PastAggregate } from './aggregate';
+import { MEAN_LABEL, fmtChange, fmtSigned, fmtSignedAverage } from './render-format';
+import { MIN_MEAN, avg, fmtMean, fmtValue, net, type Kind } from './render-tables';
 
-type Families = Pick<PastAggregate, 'transcription' | 'learning'>;
-
-/** Abonnés du jour moins désabonnements, toutes familles. */
-export const netSubscribers = (hub: Pick<HubAggregate, 'subscriptions'>, t: Families['transcription'], l: Families['learning']) =>
-  hub.subscriptions - t.unsubscribes - l.unsubscribes;
-
-interface KeyFigures {
-  signups: number;
-  subscriptions: number;
-  net: number;
-  revenueNet: number;
+interface Figure {
+  label: string;
+  of: (agg: PastAggregate) => number;
+  /** `signed` : un solde, comparé en valeur, pas en % : sa base change de signe. */
+  kind: Kind | 'signed';
 }
 
-const figuresOf = ({ hub, transcription, learning }: PastAggregate): KeyFigures => ({
-  signups: hub.signups,
-  subscriptions: hub.subscriptions,
-  net: netSubscribers(hub, transcription, learning),
-  revenueNet: hub.net,
-});
+const FIGURES: readonly Figure[] = [
+  { label: 'Inscriptions', of: ({ hub }) => hub.signups, kind: 'count' },
+  { label: 'Nouveaux abonnements', of: ({ hub }) => hub.subscriptions, kind: 'count' },
+  { label: 'Solde d’abonnements', of: net, kind: 'signed' },
+  { label: 'Encaissé net', of: ({ hub }) => hub.net, kind: 'eur' },
+];
 
-const sum = (days: readonly PastAggregate[]): KeyFigures =>
-  days.map(figuresOf).reduce(
-    (total, f) => ({
-      signups: total.signups + f.signups,
-      subscriptions: total.subscriptions + f.subscriptions,
-      net: total.net + f.net,
-      revenueNet: total.revenueNet + f.revenueNet,
-    }),
-    { signups: 0, subscriptions: 0, net: 0, revenueNet: 0 },
-  );
+const fmtFigure = ({ kind }: Figure, n: number) => (kind === 'signed' ? fmtSigned(n) : fmtValue(kind, n));
+const fmtFigureMean = ({ kind }: Figure, n: number) => (kind === 'signed' ? fmtSignedAverage(n) : fmtMean(kind, n));
 
-/** « (+4 %) » face à la période précédente ; rien sans base positive. */
-function delta(current: number, previous: number): string {
-  if (previous <= 0) return '';
-  const pct = Math.round(((current - previous) / previous) * 100);
-  return ` (${pct > 0 ? '+' : ''}${pct}${NBSP}%)`;
+const dot = (n: number) => (n > 0 ? '🟢 ' : n < 0 ? '🔴 ' : '');
+
+/** « ↘ -10 % vs moy. 7 j » ; « (moy. 7 j : +0,4) » pour un solde ou sous `MIN_MEAN`. */
+function versusMean(figure: Figure, value: number, previous: readonly PastAggregate[]): string | null {
+  if (!previous.length) return null;
+  const mean = avg(previous, figure.of);
+  const change = figure.kind !== 'signed' && mean >= MIN_MEAN ? fmtChange(value, mean) : null;
+  return change ? `${change} vs ${MEAN_LABEL}` : `(${MEAN_LABEL} : ${fmtFigureMean(figure, mean)})`;
 }
 
-const line = (f: KeyFigures) =>
-  `*${fmtCount(f.signups)}* inscrits · *${fmtCount(f.subscriptions)}* abonnés · solde *${fmtSigned(f.net)}* · CA net *${fmtEur(f.revenueNet)}*`;
-
-const WEEK = 7;
-
-/** Les 7 jours qui finissent au rapport face aux 7 d'avant, si les 14 sont enregistrés. */
-function weekLine(window: readonly PastAggregate[]): string | null {
-  if (window.length < 2 * WEEK) return null;
-  const previous = sum(window.slice(-2 * WEEK, -WEEK));
-  const current = sum(window.slice(-WEEK));
-  return (
-    `_7 derniers jours : ${fmtCount(current.signups)} inscrits${delta(current.signups, previous.signups)}` +
-    ` · ${fmtCount(current.subscriptions)} abonnés${delta(current.subscriptions, previous.subscriptions)}` +
-    ` · solde ${fmtSigned(current.net)} (7 j préc. ${fmtSigned(previous.net)})` +
-    ` · CA net ${fmtEur(current.revenueNet)}${delta(current.revenueNet, previous.revenueNet)}_`
-  );
+function cell(figure: Figure, agg: PastAggregate, previous: readonly PastAggregate[]): string {
+  const value = figure.of(agg);
+  const head = `${figure.kind === 'signed' ? dot(value) : ''}*${fmtFigure(figure, value)}*`;
+  const versus = versusMean(figure, value, previous);
+  return `*${figure.label}*\n${versus ? `${head}  ${versus}` : head}`;
 }
 
-/**
- * `window` : les jours consécutifs qui finissent au jour du rapport (lui
- * compris) ; un trou dans `daily_reports` le raccourcit.
- */
-export function headline(agg: PastAggregate, ref: PastDay | null, window: readonly PastAggregate[]): string {
-  const lines = [line(figuresOf(agg))];
-  if (ref) {
-    const past = figuresOf(ref.aggregate);
-    lines.push(
-      `_${shortDay(ref.day)} : ${fmtCount(past.signups)} · ${fmtCount(past.subscriptions)} · ${fmtSigned(past.net)} · ${fmtEur(past.revenueNet)}_`,
-    );
-  }
-  const week = weekLine(window);
-  if (week) lines.push(week);
-  return lines.join('\n');
-}
+/** Les quatre cases ; `previous` : les 7 jours qui précèdent le rapport, ou vide s'il en manque un. */
+export const headline = (agg: PastAggregate, previous: readonly PastAggregate[]): string[] =>
+  FIGURES.map((figure) => cell(figure, agg, previous));

@@ -117,41 +117,126 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
   `render-format.ts` : le message Slack.
 
 **Mise en forme** (choisie le 2026-12-01 sur essais dans un canal privé, Task
-601) : en-tête au jour de la semaine ; chiffres clés (inscrits, abonnés, solde
-abonnés, CA net) avec ceux du même jour la semaine précédente, puis les 7
-derniers jours face aux 7 précédents (`render-headline.ts`) ; tableau **Parcours** (inscrits,
-premières utilisations, inscrits actifs le jour même, essais, checkouts expirés,
-abonnés, abonnés / premières utilisations) et tableau **Argent et départs** (CA,
-remboursements, CA net, impayés en relance, intentions de résiliation,
-désabonnements, solde abonnés), colonnes Transcription, Apprentissage, Hub et Hub J-7 ; sous
+601, variante F, essais I à M1) : en-tête au jour de la semaine ; grille des
+chiffres clés (inscriptions, nouveaux abonnements, solde d'abonnements,
+encaissé net), une case chacun en champs de `section` : valeur et écart à la
+moyenne 7 j (`render-headline.ts`) ; bloc **À surveiller**
+(`render-alerts.ts`) ; deux sections repliées (`container`), chacune titre,
+résumé et tableau : **Parcours** (inscriptions, premières
+utilisations, activation J0, essais, paiements abandonnés, nouveaux
+abonnements, abonnements / 100 premières utilisations) et tableau
+**Encaissements et départs** (encaissé brut, remboursements (€ / nb),
+encaissé net, impayés en relance, intentions de résiliation,
+désabonnements, solde d'abonnements), colonnes Hub, moyenne du Hub sur les 7
+jours précédents, puis Transcr. et Appr. ; sous
 chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
 hors tableau, litiges, part du Hub hors familles quand la colonne Hub
-n'est pas la somme des deux autres…) ; graphique `data_visualization` du CA par famille sur 14
-jours ; contrôles (non convertis, orphelines, non reconnus).
+n'est pas la somme des deux autres…), 3 entrées par liste au plus, plateformes
+en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphique
+`data_visualization` de l'encaissé brut par famille sur 14 jours ; contrôles
+(non convertis, orphelines, non reconnus).
+
+- **Une seule référence** : la moyenne des 7 jours précédents, partout (grille,
+  alertes, tableaux). L'essai I comparait aussi au même jour J-7 et aux 7 jours
+  glissants face aux 7 précédents : trois références pour un message,
+  « fourre-tout » (Dimitri, 2026-12-01). La tendance de la semaine va au
+  rapport hebdomadaire ; une moyenne 28 j, s'il en faut une, aussi.
+- **Encaissé, pas CA** (2026-12-01) : ce que le rapport additionne n'est pas un
+  chiffre d'affaires comptable. Stripe : montant débité au client (balance
+  transaction `amount`), frais Stripe non déduits (`balance-line.ts`). Stores :
+  prix client de la notification (`priceMillis`), commission Apple / Google non
+  déduite ; TVA incluse ou non côté stores : non vérifié (Task 645).
+- **Vocabulaire** (essai L, 2026-12-01) : on compte des événements, pas des
+  personnes. « Nouveaux abonnements » et « Inscriptions » le disent ; seule
+  l'activation J0 compte des personnes distinctes. « Paiements abandonnés » :
+  session Stripe Checkout expirée sans paiement (« paniers expirés » se
+  confondait avec les relances panier du détail). « Encaissements et départs »
+  plutôt que « Revenus et rétention » : le tableau ne mesure ni revenu
+  comptable ni rétention.
+- **Sections repliées** (essai M1, retenu par Dimitri le 2026-12-01) : bloc
+  `container`, replié par défaut, pleine largeur ; titre et sous-titre visibles
+  sans clic, tableau et détail au clic. Le sous-titre donne deux chiffres du
+  Hub que la grille ne montre pas, abrégés plutôt que coupés : « J0 59,4 % ·
+  307 1res utilisations », « 15 impayés · 14 intent. de résil. »
+  (`render-tables.ts` § `journeySummary`, `moneySummary`) ; Slack sur Android
+  tronque le sous-titre vers 34 caractères (libellés choisis par Dimitri le
+  2026-12-01). Impayés et intentions sont aussi surveillés : un jour d'alerte,
+  ils figurent dans les deux. `collapsed` lève au-delà de 10 blocs ou de 150
+  caractères au lieu de couper (fil 30305). Ouvertes (essai M2), elles prenaient toute la largeur du
+  canal pour des tableaux étroits. Le graphique reste hors section : Slack
+  n'admet pas `data_visualization` dans un `container` (docs.slack.dev, bloc
+  container, lu le 2026-12-01). Webhook entrant : accepté (essai du code,
+  réponse 200). Android, vérifié par Dimitri le 2026-12-01 (essai O) :
+  sections, sous-titres, graphique, chiffres clés et alertes lisibles. Un
+  tableau déplié reste mal lu : la colonne des libellés prend presque toute la
+  largeur, même le Hub demande un défilement, et les libellés disparaissent en
+  défilant ; `table` n'a ni largeur de colonne ni colonne figée
+  (`column_settings` : `align` et `is_wrapped` seuls). Limite acceptée pour le
+  quotidien, conception figée ; un rendu sans tableau s'essaiera pour les trois
+  rapports (Task 650). Hub et Moy. 7 j adjacents, en-têtes courts : validés.
+  iOS : non vérifié.
+- **Graphique** : barres juxtaposées par famille. Pas d'empilement : le bloc
+  `data_visualization` n'en propose pas (« For multiple series, bars are
+  grouped by label », docs.slack.dev, lu le 2026-12-01).
+- **Remboursements** : montant et nombre (« 133,81 € (2) », nombre annoncé par
+  le libellé « (€ / nb) » : en toutes lettres, la cellule élargissait le tableau),
+  pour qu'un seul remboursement annuel ne passe pas pour une vague ; un échec
+  de remboursement déduit son montant sans se compter (`aggregate.ts` §
+  `refundCount`).
 
 - **Blocs `table` et `data_visualization`** : acceptés par le webhook entrant
   (essais du 2026-12-01, réponse 200). Une cellule vide est refusée
   (`invalid_blocks`) : `table` y met « — ». Au-delà d'environ 8 lignes, Slack sur
   ordinateur coupe le tableau d'un fondu : 8 lignes au plus, en-tête compris.
-- **Taux** : abonnés / premières utilisations du jour, Hub compris (Hub : sur
-  les premières utilisations des deux familles, décision du 2026-12-01). Deux
-  flux du même jour, pas une cohorte. `hub.rate` de l'agrégat (abonnés /
-  inscrits) reste enregistré, sans affichage.
-- **Inscrits actifs le jour même** (`aggregate.ts` § `sameDayActive`) : comptes
+- **Abonnements / 100 premières utilisations** : abonnements du jour pour 100
+  premières utilisations du jour, Hub compris (Hub : sur les premières
+  utilisations des deux familles, décision du 2026-12-01). Deux flux du même
+  jour, pas une cohorte : les abonnés ne sont pas forcément ceux des premières
+  utilisations, d'où l'absence de « % », qui le ferait lire comme un taux de
+  conversion. La conversion par cohorte (J0, J7, J30) : Task 646. `hub.rate` de
+  l'agrégat (abonnés / inscrits) reste enregistré, sans affichage.
+- **Activation J0** (`aggregate.ts` § `sameDayActive`) : comptes
   inscrits ce jour-là qui ont aussi une première utilisation ce jour-là, en
   personnes distinctes, par famille et au Hub (une app ou plus) ; en part des
   inscrits. Lu sur les `userId` des faits `account.signed_up` et
-  `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : sa
-  colonne J-7 affiche « — » jusqu'au rejeu du jour (CLI, écriture en prod).
-- **Solde abonnés** : abonnés du jour moins désabonnements, toutes origines
+  `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : la
+  moyenne de la ligne affiche « — » tant qu'un des 7 jours ne l'a pas (rejeu
+  par la CLI, écriture en prod, ou 7 jours après la livraison).
+- **Solde d'abonnements** : abonnements du jour moins désabonnements, toutes origines
   (web, stores, legacy). Un flux, pas l'évolution du parc : le parc n'est pas lu.
-- **7 jours glissants** : sommes des 7 jours qui finissent au jour du rapport
-  face aux 7 d'avant, écart en %. Affichés seulement si les 14 jours sont
-  consécutifs dans `daily_reports` ; un jour enregistré sous une ancienne règle
-  (cartes cadeaux hors CA avant le 2026-11-23) se compare tel quel.
+- **Moyenne 7 j** : moyenne du Hub sur les 7 jours qui précèdent le rapport,
+  au dixième pour un compteur ; un rapport de flux rapporte les sommes, pas la
+  moyenne des rapports. Absente s'il manque un des 7 jours : une ligne le dit
+  sous les chiffres clés (« Moyenne 7 j indisponible : aucun rapport enregistré
+  pour le 03/12 »), sinon le filet tombait en silence. Elle remplace la
+  colonne du même jour J-7 (essai H), trop bruitée pour un seul jour. Un jour
+  enregistré sous une ancienne règle (cartes cadeaux hors encaissé avant le
+  2026-11-23) entre tel quel dans la moyenne.
+- **À surveiller** : une ligne par indicateur du Hub qui va mal, « 🔴
+  Désabonnements : *24* contre 11,1 en moyenne (+115 %) » : à au moins 50 % de
+  sa moyenne 7 j, dans le sens défavorable de la ligne (`watch.worse`,
+  `render-tables.ts`), sur une moyenne d'au moins `MIN_MEAN` (5) ; la plus
+  forte d'abord, 3 au plus, le reste compté. Seuils choisis par Dimitri le
+  2026-12-01. Le plancher vaut aussi pour la grille : en dessous, la case
+  montre la moyenne, pas un écart en % (0,14 abonnement de moyenne donnait
+  « +2043 % »). Il vaut aussi pour les euros : pas de seuil propre aux montants
+  avant d'avoir regardé leur historique.
+  - Remboursements : alerte à partir de **2** remboursements dans la journée,
+    nombre affiché (« 133,81 € (2) ») ; un remboursement isolé, souvent un
+    geste du SAV, reste dans le tableau. Une alerte pour un remboursement isolé
+    exceptionnel, et des seuils par fournisseur (stores, que l'équipe ne
+    pilote pas), sont à étudier sur l'historique.
+  - Encaissé : le **brut** est surveillé à la baisse, pas le net : un gros
+    remboursement prenait sinon deux lignes d'alerte pour une seule cause. Le
+    brut compte aussi les renouvellements, pas seulement les nouvelles ventes.
+  - Non surveillés : encaissé net, rapport pour 100, activation J0, solde. Une
+    hausse de l'encaissé n'alerte plus : sous ⚠️, elle se lisait comme un
+    problème (essai I).
+  - Décisions du 2026-12-01, revue de la PR 4000 (fils 30250 à 30255).
 - **Historique** (`report-store.ts` § `history`) : le rapport relit dans
   `daily_reports` les 13 jours qui précèdent ; un jour absent est omis (pas de
-  colonne J-7 sans le jour J-7, pas de graphique sous deux jours).
+  moyenne ni d'alerte sans les 7 jours précédents, pas de graphique sous deux
+  jours).
 
 **Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : l'Apps Script,
 référence jusqu'à la bascule T3 (2026-10-20), a fourni les sorties

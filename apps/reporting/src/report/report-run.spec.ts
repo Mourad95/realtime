@@ -91,14 +91,15 @@ describe('runReport', () => {
     expect(alerts.raise).toHaveBeenCalledWith(key, expect.stringContaining('18/10/2026'), [outcome.detail]);
   });
 
-  it('poste avec les 13 jours précédents enregistrés : colonne J-7 et graphique', async () => {
+  it('poste avec les 13 jours précédents enregistrés : moyenne 7 j en tête et graphique', async () => {
     const { store, post, deps } = setup();
     const past = (day: string) => ({ ...report(), day });
-    for (const day of ['2026-10-04', '2026-10-05', '2026-10-11', '2026-10-17']) await store.save(past(day));
+    const week = ['2026-10-11', '2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17'];
+    for (const day of ['2026-10-04', '2026-10-05', ...week]) await store.save(past(day));
     await runReport(deps, DAY);
     const blocks = JSON.stringify(post.mock.calls[0][0].blocks);
-    expect(blocks).toContain('"dim. 11/10"');
-    expect(blocks).toContain('"categories":["05/10","11/10","17/10","18/10"]');
+    expect(blocks).toContain('(moy.\u00a07\u00a0j : 0,0)');
+    expect(blocks).toContain('"categories":["05/10","11/10","12/10","13/10","14/10","15/10","16/10","17/10","18/10"]');
   });
 
   it('alerte sur les lignes non rattachées (20 au plus) et les taux BCE absents', async () => {
