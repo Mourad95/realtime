@@ -15,7 +15,7 @@ const UNSAID = { target: 'unknown', source: 'unknown', content: 'unknown', mode:
 /** La forme `guide`, avec ce que la demande dit des questions (`said`) ; le reste vaut `unknown`. */
 const guiding = (said: Record<string, string> = {}, need = 'unknown'): Completion =>
   ({ calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, ...said }, reply: { kind: 'guide' }, need: { instrument_app: need } }) });
-const SAY = 'Sans abonnement, chaque conversion est un extrait gratuit des 30 premières secondes. Abonnez-vous puis relancez la transcription en entier pour avoir toutes les notes.';
+const SAY = 'Sans abonnement, chaque conversion est un extrait gratuit (sa durée dépend du compte). Abonnez-vous puis relancez la transcription en entier pour avoir toutes les notes.';
 
 const ACCOUNT: GuideAccount = { plan: 'galaxy', status: 'active', interval: 'year', billedBy: 'stripe', soloApp: null, cancelScheduled: false, periodEnd: '2027-03-01T00:00:00.000Z', pauseEligible: true };
 const LAST: ConversionDigest = { id: 'conv-secret-42', app: 'pianoconvert', status: 'done', createdAt: '2026-11-17T10:00:00.000Z', stopped: false, notes: 120 };
@@ -24,7 +24,7 @@ const free: JudgeContext = { offerPlan: 'free' };
 describe('consignes du guide', () => {
   it('portent les faits vérifiés, le nombre de conversions sans aucun prix, et le canari hors de l’empreinte', () => {
     const text = guideInstructions('chopy-test');
-    expect(text).toContain('only the first 30 seconds of the audio');
+    expect(text).toContain('only the beginning of the audio');
     expect(text).toContain('PDF is always free');
     expect(text).toContain('Solo gives 10 full conversions a month');
     expect(text).toContain('Galaxy gives 100 a month');
@@ -412,5 +412,18 @@ describe('listes du guide', () => {
   it('les offres et les apps sont celles du front (`chopyGuide.ts`, recopiées de son export ; revue du 2026-11-16)', () => {
     const front = JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/guide/guide-lists.json'), 'utf8'));
     expect(front).toEqual({ offers: [...OFFERS], apps: [...GUIDE_APPS] });
+  });
+});
+
+describe('durée de l’extrait gratuit', () => {
+  // La durée dépend du bras du test A/B (round7) : le guide ne la cite pas pour les apps de conversion. PianoGo a son propre extrait, fixe (hub/api, `PIANOGO_PREVIEW_SECONDS` de services/learning/pianogoPreviewExcerpt.js).
+  it('les consignes ne chiffrent la durée d’aucun extrait des apps de conversion', () => {
+    const lines = guideInstructions('chopy-test').split('\n').filter((line) => /excerpt/i.test(line) && !line.startsWith('- PianoGo teaches'));
+    const excerpts = lines.flatMap((line) => line.split(/(?<=[.;])\s/));
+    expect(excerpts.length).toBeGreaterThan(0);
+    for (const sentence of excerpts) expect(sentence).not.toMatch(/\d+(?:[ -]?(?:s|sec(?:ond)?e?s?|min(?:ute)?s?|bars?|measures?|mesures?))\b/i);
+  });
+  it('gardent la durée fixe de l’extrait PianoGo', () => {
+    expect(guideInstructions('chopy-test')).toContain('A 30-second excerpt of an imported song is free');
   });
 });
