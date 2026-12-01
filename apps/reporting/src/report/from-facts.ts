@@ -98,7 +98,7 @@ function eventsOfFact(fact: ReportFact, toEur: ToEur): ReportEvent[] {
  * Les événements d'un document du journal. Un document hors contrat n'est pas
  * jeté en silence : il ressort en « non reconnu » sous son type, comme un
  * message Slack illisible dans l'Apps Script (`events.gs` § `toEvents`). Les
- * prix store sont convertis par `toEur` (taux BCE du jour).
+ * prix store sont convertis par `toEur` (taux BCE du jour de Paris d'`occurredAt`).
  */
 export function reportEventsOf(document: unknown, toEur: ToEur = eurOnly): ReportEvent[] {
   const fact = parseReportFact(document);

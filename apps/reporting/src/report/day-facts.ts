@@ -21,7 +21,7 @@ export function readDayFacts(factsDb: Db, day: string): Promise<Document[]> {
     .toArray();
 }
 
-/** `toEur` convertit les prix store (taux BCE, `apps/reporting/src/stores/store-money.ts`). */
+/** `toEur` convertit les prix store au taux BCE du jour de Paris du fait (`stores/store-money.ts`). */
 export async function dayReportEvents(factsDb: Db, day: string, toEur: ToEur): Promise<ReportEvent[]> {
   return (await readDayFacts(factsDb, day)).flatMap((document) => reportEventsOf(document, toEur));
 }
