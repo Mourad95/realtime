@@ -416,9 +416,14 @@ describe('listes du guide', () => {
 });
 
 describe('durée de l’extrait gratuit', () => {
-  // La durée dépend du bras du test A/B (round7) : le guide ne la cite pas, la page l'affiche. PianoGo a son propre extrait.
-  it('les consignes ne citent aucune durée ni nombre de mesures d’extrait', () => {
+  // La durée dépend du bras du test A/B (round7) : le guide ne la cite pas pour les apps de conversion. PianoGo a son propre extrait, fixe.
+  it('les consignes ne chiffrent la durée d’aucun extrait des apps de conversion', () => {
     const conversions = guideInstructions('chopy-test').split('\n').filter((line) => !line.startsWith('- PianoGo teaches'));
-    expect(conversions.join('\n')).not.toMatch(/\b(?:12|24|30|35|60|65)(?:[ -]?(?:s|sec(?:ond)?s?|bars?|measures?|mesures?))\b/i);
+    const excerpts = conversions.flatMap((line) => line.split(/(?<=[.;:])\s/)).filter((sentence) => /excerpt/i.test(sentence));
+    expect(excerpts.length).toBeGreaterThan(0);
+    for (const sentence of excerpts) expect(sentence).not.toMatch(/\d+(?:[ -]?(?:s|sec(?:ond)?e?s?|bars?|measures?|mesures?))\b/i);
+  });
+  it('gardent la durée fixe de l’extrait PianoGo', () => {
+    expect(guideInstructions('chopy-test')).toContain('A 30-second excerpt of an imported song is free');
   });
 });
