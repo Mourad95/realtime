@@ -416,10 +416,10 @@ describe('listes du guide', () => {
 });
 
 describe('durée de l’extrait gratuit', () => {
-  // La durée dépend du bras du test A/B (round7) : le guide ne la cite pas pour les apps de conversion. PianoGo a son propre extrait, fixe (hub/api/services/learning/pianogoPreviewExcerpt.js:18).
+  // La durée dépend du bras du test A/B (round7) : le guide ne la cite pas pour les apps de conversion. PianoGo a son propre extrait, fixe (hub/api, `PIANOGO_PREVIEW_SECONDS` de services/learning/pianogoPreviewExcerpt.js).
   it('les consignes ne chiffrent la durée d’aucun extrait des apps de conversion', () => {
-    const sentences = guideInstructions('chopy-test').split('\n').flatMap((line) => line.split(/(?<=[.;])\s/));
-    const excerpts = sentences.filter((sentence) => /excerpt/i.test(sentence) && !/imported song|^- PianoGo teaches/.test(sentence));
+    const lines = guideInstructions('chopy-test').split('\n').filter((line) => /excerpt/i.test(line) && !line.startsWith('- PianoGo teaches'));
+    const excerpts = lines.flatMap((line) => line.split(/(?<=[.;])\s/));
     expect(excerpts.length).toBeGreaterThan(0);
     for (const sentence of excerpts) expect(sentence).not.toMatch(/\d+(?:[ -]?(?:s|sec(?:ond)?e?s?|min(?:ute)?s?|bars?|measures?|mesures?))\b/i);
   });
