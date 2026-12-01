@@ -1,0 +1,341 @@
+{
+ "blocks": [
+  {
+   "type": "header",
+   "text": {
+    "type": "plain_text",
+    "text": "🌟 Rapport du samedi 19/09/2026",
+    "emoji": true
+   }
+  },
+  {
+   "type": "section",
+   "text": {
+    "type": "mrkdwn",
+    "text": "*0* inscrits · *0* abonnés · CA net *0,00 €*"
+   }
+  },
+  {
+   "type": "section",
+   "text": {
+    "type": "mrkdwn",
+    "text": "*Parcours*"
+   }
+  },
+  {
+   "type": "table",
+   "column_settings": [
+    {
+     "is_wrapped": true
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    }
+   ],
+   "rows": [
+    [
+     {
+      "type": "raw_text",
+      "text": "Indicateur"
+     },
+     {
+      "type": "raw_text",
+      "text": "Transcription"
+     },
+     {
+      "type": "raw_text",
+      "text": "Apprentissage"
+     },
+     {
+      "type": "raw_text",
+      "text": "Hub"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Inscrits"
+     },
+     {
+      "type": "raw_text",
+      "text": "—"
+     },
+     {
+      "type": "raw_text",
+      "text": "—"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Premières utilisations"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Inscrits actifs le jour même"
+     },
+     {
+      "type": "raw_text",
+      "text": "0 (—)"
+     },
+     {
+      "type": "raw_text",
+      "text": "0 (—)"
+     },
+     {
+      "type": "raw_text",
+      "text": "0 (—)"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Essais démarrés"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Checkouts expirés"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Abonnés"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Abonnés / 1res utilisations"
+     },
+     {
+      "type": "raw_text",
+      "text": "—"
+     },
+     {
+      "type": "raw_text",
+      "text": "—"
+     },
+     {
+      "type": "raw_text",
+      "text": "—"
+     }
+    ]
+   ]
+  },
+  {
+   "type": "section",
+   "text": {
+    "type": "mrkdwn",
+    "text": "*Argent et départs*"
+   }
+  },
+  {
+   "type": "table",
+   "column_settings": [
+    {
+     "is_wrapped": true
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    }
+   ],
+   "rows": [
+    [
+     {
+      "type": "raw_text",
+      "text": "Indicateur"
+     },
+     {
+      "type": "raw_text",
+      "text": "Transcription"
+     },
+     {
+      "type": "raw_text",
+      "text": "Apprentissage"
+     },
+     {
+      "type": "raw_text",
+      "text": "Hub"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "CA"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Remboursements"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "CA net"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "0,00 €"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Impayés en relance"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Intentions de résiliation"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Désabonnements"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ]
+   ]
+  }
+ ]
+}

@@ -9,8 +9,10 @@
  */
 import type { FeedAlerts } from '../feed/feed-run';
 import type { PostOutcome, SlackMessage } from '../slack/slack-webhook';
+import type { PastDay } from './aggregate';
 import { computeDayReport, type DayReport, type ReportSources } from './day-report';
-import { renderReport } from './render';
+import { shiftDay } from './paris-day';
+import { CHART_DAYS, renderReport } from './render';
 import { context } from './render-format';
 import type { ReportStore } from './report-store';
 
@@ -32,9 +34,9 @@ const MAX_LISTED = 20;
 /** « 18/10/2026 ». */
 export const dateLabel = (day: string) => day.split('-').reverse().join('/');
 
-export function reportMessage(report: DayReport, prefix: string): SlackMessage {
+export function reportMessage(report: DayReport, prefix: string, history: readonly PastDay[] = []): SlackMessage {
   const label = dateLabel(report.day);
-  const { blocks } = renderReport(report.aggregate, { dateLabel: label });
+  const { blocks } = renderReport(report.aggregate, { day: report.day, history });
   return {
     text: `${prefix}Rapport du ${label}`,
     // Avec des blocs, Slack affiche les blocs et non `text` : la préprod s'y signale.
@@ -78,6 +80,11 @@ async function settle(day: string, outcome: PostOutcome, deps: ReportDeps): Prom
   }
 }
 
+/** Les jours enregistrés avant `day` que montre le rapport (même jour J-7, graphique). */
+function pastDays(store: ReportStore, day: string): Promise<PastDay[]> {
+  return store.history(Array.from({ length: CHART_DAYS - 1 }, (_, i) => shiftDay(day, i - (CHART_DAYS - 1))));
+}
+
 async function muteDay(day: string, store: ReportStore): Promise<RunResult> {
   if (await store.muteSend(day)) return 'muted';
   return (await store.sendStatus(day)) === 'muted' ? 'muted' : 'already_sent';
@@ -89,5 +96,6 @@ export async function runReport(deps: ReportDeps, day: string): Promise<RunResul
   await alertComponents(report, deps.alerts);
   if (!deps.post) return muteDay(day, deps.store);
   if (!(await deps.store.claimSend(day))) return 'already_sent';
-  return settle(day, await deps.post(reportMessage(report, deps.prefix)), deps);
+  const history = await pastDays(deps.store, day);
+  return settle(day, await deps.post(reportMessage(report, deps.prefix, history)), deps);
 }

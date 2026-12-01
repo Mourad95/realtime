@@ -1,204 +1,69 @@
 /**
- * Le rapport du matin en Block Kit : Hub, Transcription, Apprentissage,
- * Résumé. Portage de `slack-report/render.gs`, vérifié par `golden.spec.ts` :
- * même texte au caractère près, que l'équipe lit chaque matin, hors l'écart
- * voulu du Résumé (« → CA net » les jours de remboursement).
+ * Le rapport du matin en Block Kit : chiffres clés, tableau « Parcours »,
+ * tableau « Argent et départs », chacun suivi de son détail, puis le CA des
+ * 14 derniers jours et les contrôles. Mise en forme choisie le 2026-12-01
+ * (variante F, essais dans un canal privé) ; elle remplace le texte porté de
+ * l'Apps Script `slack-report`.
  */
-import type { Aggregate, HubAggregate, LearningAggregate, TranscriptionAggregate, UnrecognizedEntry } from './aggregate';
-import {
-  type Block,
-  NBSP,
-  amountLine,
-  breakdown,
-  compact,
-  context,
-  divider,
-  entriesList,
-  escapeMrkdwn,
-  fmtAmount,
-  fmtRate,
-  giftCardsLine,
-  header,
-  intentionsLine,
-  metricLine,
-  plural,
-  section,
-  signalsList,
-  trialsLine,
-  unsubscribesLine,
-  withDetail,
-} from './render-format';
+import type { Aggregate, PastDay } from './aggregate';
+import { controlLines, journeyDetails, moneyDetails } from './render-details';
+import { type Block, type BarChart, context, header, longDay, section } from './render-format';
+import { headline, journeyTable, moneyTable } from './render-tables';
+import { shiftDay } from './paris-day';
 
 export interface RenderOptions {
-  /** « 18/09/2026 ». */
-  dateLabel: string;
+  /** Jour du rapport, AAAA-MM-JJ. */
+  day: string;
   dashboardUrl?: string;
+  /** Jours enregistrés avant `day` dans `daily_reports` : le même jour la semaine précédente, et le graphique. */
+  history?: readonly PastDay[];
 }
 
-const rateLine = (rate: number | null) => `📊${NBSP}Taux${NBSP}${fmtRate(rate)}`;
-// Un CA négatif (reprises seules du jour) s'affiche : il rapproche la section du Résumé.
-const revenueLine = (revenue: number) => (revenue !== 0 ? `💶${NBSP}CA${NBSP}${fmtAmount(revenue)}` : null);
-const refundsLine = (refunds: number) =>
-  refunds > 0 ? `💸${NBSP}remboursements${NBSP}${fmtAmount(refunds)}` : null;
+const REF_OFFSET_DAYS = 7;
+export const CHART_DAYS = 14;
 
-function renderHub(hub: HubAggregate): Block[] {
-  const lines = compact([
-    hub.signups > 0 ? withDetail(metricLine('😄', hub.signups, 'inscrit'), entriesList(hub.signupsByLang)) : null,
-    hub.subscriptions > 0 ? metricLine('🎉', hub.subscriptions, 'abonné') : null,
-    rateLine(hub.rate),
-    revenueLine(hub.revenue),
-    // Le CA net n'apporte rien sans remboursement : il ne s'affiche qu'avec eux.
-    hub.refunds > 0
-      ? `💸${NBSP}remboursements${NBSP}${fmtAmount(hub.refunds)} → CA${NBSP}net${NBSP}${fmtAmount(hub.net)}`
-      : null,
-    amountLine('🪙', hub.oneShot, "achat à l'unité", "achats à l'unité"),
-    giftCardsLine(hub.giftCards),
-    hub.disputes > 0 ? metricLine('⚖️', hub.disputes, 'litige') : null,
-  ]);
-  return [header('🏠 Hub'), section(lines.join('\n'))];
+/** Le même jour de la semaine précédente, s'il est enregistré. */
+function refDay(day: string, history: readonly PastDay[]): PastDay | null {
+  const target = shiftDay(day, -REF_OFFSET_DAYS);
+  return history.find((past) => past.day === target) ?? null;
 }
 
-function renderTranscription(t: TranscriptionAggregate): Block[] {
-  const signals = signalsList(t.signals);
-  const lines = compact([
-    t.firstUses > 0
-      ? withDetail(
-          metricLine('🎵', t.firstUses, 'première utilisation', 'premières utilisations'),
-          entriesList(t.firstUsesByApp),
-        )
-      : null,
-    // Toujours affichée, même à 0 : le taux qui suit se lit avec son numérateur.
-    withDetail(metricLine('🎉', t.subscriptions, 'abonné'), entriesList(t.subscriptionsByOffer)),
-    rateLine(t.rate),
-    revenueLine(t.revenue),
-    refundsLine(t.refunds),
-    giftCardsLine(t.giftCards),
-    intentionsLine(t.intentions, t.intentionsWithdrawn),
-    unsubscribesLine(t.unsubscribes),
-    trialsLine(t.trials),
-    signals ? `🔔${NBSP}signaux${NBSP}:${NBSP}${signals}` : null,
-  ]);
-  return [header('🎼 Transcription'), section(lines.join('\n'))];
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** CA encaissé par famille, jour par jour ; rien sous deux jours. */
+function revenueChart(days: readonly PastDay[]): Block[] {
+  if (days.length < 2) return [];
+  const categories = days.map(({ day }) => `${day.slice(8, 10)}/${day.slice(5, 7)}`);
+  const series = (name: string, family: 'transcription' | 'learning') => ({
+    name,
+    data: days.map(({ aggregate }, i) => ({ label: categories[i], value: round2(aggregate[family].revenue) })),
+  });
+  const chart: BarChart = {
+    type: 'bar',
+    series: [series('Transcription', 'transcription'), series('Apprentissage', 'learning')],
+    axis_config: { categories, x_label: 'Jour', y_label: 'CA (€)' },
+  };
+  return [{ type: 'data_visualization', title: `CA par famille, ${days.length} derniers jours (€)`, chart }];
 }
 
-const FIRST_USE_EMOJIS = { mobile: '📱', web: '💻', unknown: '❔' } as const;
-const SUBSCRIPTION_EMOJIS = { web: '💻', apple: '🍏', google: '🤖' } as const;
+const contextOf = (lines: readonly string[]) => (lines.length ? [context(lines.join('\n'))] : []);
 
-function learningRisksLine({ risks }: LearningAggregate): string | null {
-  const parts = compact([
-    risks.failed_rebill > 0 ? `échecs rebill${NBSP}${risks.failed_rebill}` : null,
-    risks.on_hold > 0 ? `on hold${NBSP}${risks.on_hold}` : null,
-    risks.grace_expired > 0 ? `grace expirée${NBSP}${risks.grace_expired}` : null,
-  ]);
-  if (!parts.length) return null;
-  const total = risks.failed_rebill + risks.on_hold + risks.grace_expired;
-  return `⚠️${NBSP}*${total}* ${plural(total, 'risque')} (${parts.join(' · ')})`;
-}
-
-function learningLines(l: LearningAggregate): string[] {
-  return compact([
-    l.firstUses.total > 0
-      ? withDetail(
-          metricLine('🎓', l.firstUses.total, 'première utilisation', 'premières utilisations'),
-          breakdown(l.firstUses, FIRST_USE_EMOJIS),
-        )
-      : null,
-    withDetail(metricLine('🎉', l.subscriptions.total, 'abonné'), breakdown(l.subscriptions, SUBSCRIPTION_EMOJIS)),
-    rateLine(l.rate),
-    trialsLine(l.trials),
-    amountLine('🔄', l.resubscribes, 'réabonnement'),
-    amountLine('✅', l.recovered, 'récupération'),
-    giftCardsLine(l.giftCards),
-    revenueLine(l.revenue),
-    refundsLine(l.refunds),
-    amountLine('↩️', l.refundsReversed, 'remboursement annulé'),
-    intentionsLine(l.intentions, l.intentionsWithdrawn),
-    unsubscribesLine(l.unsubscribes),
-    learningRisksLine(l),
-  ]);
-}
-
-function cohortsContext({ cohorts }: LearningAggregate): Block | null {
-  const parts = compact([
-    cohorts.pass_culture_signup > 0 ? `Pass Culture${NBSP}${cohorts.pass_culture_signup}` : null,
-    cohorts.b2b_subscription > 0 ? `B2B abonnements${NBSP}${cohorts.b2b_subscription}` : null,
-    cohorts.b2b_trial > 0 ? `B2B essais${NBSP}${cohorts.b2b_trial}` : null,
-  ]);
-  return parts.length ? context(`🏷️ Cohortes isolées : ${parts.join(' · ')}`) : null;
-}
-
-function renderLearning(l: LearningAggregate): Block[] {
-  const cohorts = cohortsContext(l);
-  return [header('🎓 Apprentissage'), section(learningLines(l).join('\n')), ...(cohorts ? [cohorts] : [])];
-}
-
-const UNRECOGNIZED_MAX = 10;
-
-/** Non reconnus avec leur extrait, pour lire le message sans ouvrir Slack ; 10 au plus. */
-function unrecognizedLine(unrecognized: readonly UnrecognizedEntry[]): string | null {
-  if (!unrecognized.length) return null;
-  const total = unrecognized.reduce((sum, u) => sum + u.count, 0);
-  const shown = unrecognized.slice(0, UNRECOGNIZED_MAX);
-  const rest = unrecognized.length - shown.length;
-  const detail = shown.map((u) => `${u.bot} « ${escapeMrkdwn(u.excerpt)} » ×${u.count}`).join(', ');
-  const suffix = rest > 0 ? `, … et ${rest} autres` : '';
-  return `⚠️ ${total} ${plural(total, 'message non reconnu', 'messages non reconnus')} : ${detail}${suffix}`;
-}
-
-/** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise, net des remboursements. */
-function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
-  const codes = Object.keys(unconverted);
-  if (!codes.length) return null;
-  const total = codes.reduce((sum, code) => sum + unconverted[code].count, 0);
-  const detail = codes
-    .map((code) => {
-      const { amount, refunds } = unconverted[code];
-      const net = refunds ? ` (dont ${refunds} ${plural(refunds, 'remboursement déduit', 'remboursements déduits')})` : '';
-      return `${amount.toFixed(2).replace('.', ',')}${NBSP}${code}${net}`;
-    })
-    .join(' · ');
-  return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors CA (devise sans taux) : ${detail}`;
-}
-
-const ORPHAN_EMOJIS = { apple: '🍏', google: '🤖' } as const;
-
-/** Notifications store sans compte : déjà comptées, à rattacher à la main. */
-function orphansLine({ orphans }: Aggregate): string | null {
-  const total = orphans.apple + orphans.google;
-  if (total === 0) return null;
-  const label = plural(total, 'notification store sans compte rattaché', 'notifications store sans compte rattaché');
-  return `🔗 ${withDetail(`${total} ${label}`, breakdown(orphans, ORPHAN_EMOJIS))}, comptées dans l'apprentissage`;
-}
-
-function renderSummary(agg: Aggregate, { dashboardUrl }: RenderOptions): Block[] {
-  const rates = [
-    `Hub${NBSP}${fmtRate(agg.hub.rate)}`,
-    `Transcription${NBSP}${fmtRate(agg.transcription.rate)}`,
-    `Apprentissage${NBSP}${fmtRate(agg.learning.rate)}`,
-  ];
-  const total = `💶${NBSP}CA total${NBSP}${fmtAmount(agg.hub.revenue)}`;
-  const revenue = agg.hub.refunds > 0 ? `${total} → CA${NBSP}net${NBSP}${fmtAmount(agg.hub.net)}` : total;
-  const lines = [`📊${NBSP}${rates.join(' · ')}`, revenue];
-  const contexts = compact([
-    dashboardUrl ? `📈 <${dashboardUrl}|Tableau de bord>` : null,
-    unconvertedLine(agg.unconverted),
-    orphansLine(agg),
-    unrecognizedLine(agg.unrecognized),
-  ]);
-  return [header('📊 Résumé'), section(lines.join('\n')), ...contexts.map(context)];
-}
-
-export function renderReport(agg: Aggregate, options: RenderOptions): { blocks: Block[] } {
+export function renderReport(agg: Aggregate, { day, dashboardUrl, history = [] }: RenderOptions): { blocks: Block[] } {
+  const past = history.filter((p) => p.day < day);
+  const ref = refDay(day, past);
+  const chartDays = [...past.slice(-(CHART_DAYS - 1)), { day, aggregate: agg }];
   return {
     blocks: [
-      header(`🌟 Rapport du ${options.dateLabel}`),
-      ...renderHub(agg.hub),
-      divider(),
-      ...renderTranscription(agg.transcription),
-      divider(),
-      ...renderLearning(agg.learning),
-      divider(),
-      ...renderSummary(agg, options),
+      header(`🌟 Rapport du ${longDay(day)}`),
+      section(headline(agg, ref)),
+      section('*Parcours*'),
+      journeyTable(agg, ref),
+      ...contextOf(journeyDetails(agg)),
+      section('*Argent et départs*'),
+      moneyTable(agg, ref),
+      ...contextOf(moneyDetails(agg)),
+      ...revenueChart(chartDays),
+      ...controlLines(agg, dashboardUrl).map(context),
     ],
   };
 }

@@ -1,0 +1,127 @@
+/**
+ * Le détail sous chaque tableau (blocs `context`) et les lignes de contrôle
+ * de fin de message. Une ligne sans rien à dire n'apparaît pas.
+ */
+import type { AmountCounter, Aggregate, LearningAggregate, TranscriptionAggregate, UnrecognizedEntry } from './aggregate';
+import { NBSP, breakdown, compact, escapeMrkdwn, fmtEur, plural, signalsList, topEntries } from './render-format';
+
+const FIRST_USE_EMOJIS = { mobile: '📱', web: '💻', unknown: '❔' } as const;
+const SUBSCRIPTION_EMOJIS = { web: '💻', apple: '🍏', google: '🤖' } as const;
+const ORPHAN_EMOJIS = { apple: '🍏', google: '🤖' } as const;
+
+/** « *Libellé* : a | b », parties vides retirées ; `null` sans partie. */
+function line(label: string, parts: readonly string[]): string | null {
+  const shown = parts.filter(Boolean);
+  return shown.length ? `*${label}* : ${shown.join(' | ')}` : null;
+}
+
+/** « T 2 · A 1 », familles à 0 retirées. */
+const byFamily = (t: number, l: number) =>
+  compact([t > 0 && `Transcription${NBSP}${t}`, l > 0 && `Apprentissage${NBSP}${l}`]).join(' · ');
+
+/** Une reprise seule du jour (0 vente, montant négatif) reste affichée. */
+const amount = (emoji: string, { count, amount: value }: AmountCounter, label: string, pluralForm?: string) =>
+  count > 0 || value !== 0 ? `${emoji}${NBSP}${count} ${plural(count, label, pluralForm)} (${fmtEur(value)})` : '';
+
+function cohorts({ cohorts: c }: LearningAggregate): string | null {
+  return line('Cohortes isolées', [
+    compact([
+      c.pass_culture_signup > 0 && `Pass Culture${NBSP}${c.pass_culture_signup}`,
+      c.b2b_subscription > 0 && `B2B abonnements${NBSP}${c.b2b_subscription}`,
+      c.b2b_trial > 0 && `B2B essais${NBSP}${c.b2b_trial}`,
+    ]).join(' · '),
+  ]);
+}
+
+/** Sous « Parcours » : d'où viennent les inscrits, les usages et les abonnés. */
+export function journeyDetails({ hub, transcription: t, learning: l }: Aggregate): string[] {
+  return compact([
+    line('Inscrits', [topEntries(hub.signupsByLang)]),
+    line('1res utilisations', [topEntries(t.firstUsesByApp), breakdown(l.firstUses, FIRST_USE_EMOJIS)]),
+    line('Abonnés', [topEntries(t.subscriptionsByOffer), breakdown(l.subscriptions, SUBSCRIPTION_EMOJIS)]),
+    line('Essais convertis', [byFamily(t.trials.converted, l.trials.converted)]),
+    cohorts(l),
+  ]);
+}
+
+const TABLE_SIGNALS = new Set(['checkout_expired', 'dunning']);
+
+/** Signaux hors tableau (relances panier, paiements annulés, pauses…). */
+function otherSignals(family: TranscriptionAggregate | LearningAggregate): string {
+  const rest = Object.fromEntries(Object.entries(family.signals).filter(([key]) => !TABLE_SIGNALS.has(key)));
+  return signalsList(rest);
+}
+
+function risks({ risks: r }: LearningAggregate): string {
+  return compact([
+    r.failed_rebill > 0 && `échecs rebill${NBSP}${r.failed_rebill}`,
+    r.on_hold > 0 && `on hold${NBSP}${r.on_hold}`,
+    r.grace_expired > 0 && `grace expirée${NBSP}${r.grace_expired}`,
+  ]).join(' · ');
+}
+
+/** Sous « Argent et départs » : ventes hors abonnement, stores, signaux, litiges. */
+export function moneyDetails({ hub, transcription: t, learning: l }: Aggregate): string[] {
+  return compact([
+    line('Ventes', [
+      amount('🪙', hub.oneShot, "achat à l'unité", "achats à l'unité"),
+      amount('🎁', hub.giftCards, 'carte cadeau', 'cartes cadeaux'),
+    ]),
+    line('Stores', [
+      amount('🔄', l.resubscribes, 'réabonnement'),
+      amount('✅', l.recovered, 'récupération'),
+      amount('↩️', l.refundsReversed, 'remboursement annulé', 'remboursements annulés'),
+    ]),
+    line('Risques stores', [risks(l)]),
+    line('Intentions retirées', [byFamily(t.intentionsWithdrawn, l.intentionsWithdrawn)]),
+    line('Signaux Transcription', [otherSignals(t)]),
+    line('Signaux Apprentissage', [otherSignals(l)]),
+    hub.disputes > 0 ? `⚖️ *${hub.disputes}* ${plural(hub.disputes, 'litige')}` : null,
+  ]);
+}
+
+const UNRECOGNIZED_MAX = 10;
+
+/** Non reconnus avec leur extrait, pour lire le message sans ouvrir Slack ; 10 au plus. */
+function unrecognizedLine(unrecognized: readonly UnrecognizedEntry[]): string | null {
+  if (!unrecognized.length) return null;
+  const total = unrecognized.reduce((sum, u) => sum + u.count, 0);
+  const shown = unrecognized.slice(0, UNRECOGNIZED_MAX);
+  const rest = unrecognized.length - shown.length;
+  const detail = shown.map((u) => `${u.bot} « ${escapeMrkdwn(u.excerpt)} » ×${u.count}`).join(', ');
+  const suffix = rest > 0 ? `, … et ${rest} autres` : '';
+  return `⚠️ ${total} ${plural(total, 'message non reconnu', 'messages non reconnus')} : ${detail}${suffix}`;
+}
+
+/** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise, net des remboursements. */
+function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
+  const codes = Object.keys(unconverted);
+  if (!codes.length) return null;
+  const total = codes.reduce((sum, code) => sum + unconverted[code].count, 0);
+  const detail = codes
+    .map((code) => {
+      const { amount: value, refunds } = unconverted[code];
+      const net = refunds ? ` (dont ${refunds} ${plural(refunds, 'remboursement déduit', 'remboursements déduits')})` : '';
+      return `${value.toFixed(2).replace('.', ',')}${NBSP}${code}${net}`;
+    })
+    .join(' · ');
+  return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors CA (devise sans taux) : ${detail}`;
+}
+
+/** Notifications store sans compte : déjà comptées, à rattacher à la main. */
+function orphansLine({ orphans }: Aggregate): string | null {
+  const total = orphans.apple + orphans.google;
+  if (total === 0) return null;
+  const label = plural(total, 'notification store sans compte rattaché', 'notifications store sans compte rattaché');
+  return `🔗 ${total} ${label} (${breakdown(orphans, ORPHAN_EMOJIS)}), comptées dans l'apprentissage`;
+}
+
+/** Contrôles du jour : ce que le rapport n'a pas su compter ou convertir. */
+export function controlLines(agg: Aggregate, dashboardUrl?: string): string[] {
+  return compact([
+    dashboardUrl ? `📈 <${dashboardUrl}|Tableau de bord>` : null,
+    unconvertedLine(agg.unconverted),
+    orphansLine(agg),
+    unrecognizedLine(agg.unrecognized),
+  ]);
+}

@@ -1,21 +1,36 @@
 /**
- * Briques Block Kit et formats du rapport, portés de `slack-report/render.gs`
- * (vérifiés par `golden.spec.ts`).
+ * Briques Block Kit et formats du rapport du matin. Les blocs `table` et
+ * `data_visualization` sont acceptés par le webhook entrant (essais du
+ * 2026-12-01 dans un canal privé, réponse 200) ; une cellule vide y est
+ * refusée (`invalid_blocks`), d'où le « — » de `table`.
  */
-import type { AmountCounter, TrialCounter } from './aggregate';
 import { own } from '../own';
+
+type RawCell = { type: 'raw_text'; text: string };
+type ColumnSetting = { is_wrapped?: boolean; align?: 'left' | 'center' | 'right' };
+type ChartPoint = { label: string; value: number };
+
+export interface BarChart {
+  type: 'bar';
+  series: { name: string; data: ChartPoint[] }[];
+  axis_config: { categories: string[]; x_label: string; y_label: string };
+}
 
 export type Block =
   | { type: 'header'; text: { type: 'plain_text'; text: string; emoji: true } }
   | { type: 'section'; text: { type: 'mrkdwn'; text: string } }
   | { type: 'divider' }
-  | { type: 'context'; elements: { type: 'mrkdwn'; text: string }[] };
+  | { type: 'context'; elements: { type: 'mrkdwn'; text: string }[] }
+  | { type: 'table'; column_settings: ColumnSetting[]; rows: RawCell[][] }
+  | { type: 'data_visualization'; title: string; chart: BarChart };
 
 const SLACK_MAX_HEADER_TEXT_CHARS = 150;
 const SLACK_SAFE_SECTION_CHARS = 3000 - 50;
-// Espace insécable, écrite en échappement : un caractère brut risque d'être
-// aplati en espace par un outil. Slack mobile ne coupe pas entre un emoji et sa valeur.
+// Espaces insécables, écrites en échappement : un caractère brut risque d'être
+// aplati en espace par un outil. NNBSP : séparateur des milliers en français.
 export const NBSP = '\u00A0';
+export const NNBSP = '\u202F';
+export const DASH = '—';
 
 export const header = (text: string): Block => ({
   type: 'header',
@@ -29,31 +44,55 @@ export const section = (markdown: string): Block => ({
 
 export const divider = (): Block => ({ type: 'divider' });
 
-export const context = (text: string): Block => ({ type: 'context', elements: [{ type: 'mrkdwn', text }] });
+export const context = (text: string): Block => ({
+  type: 'context',
+  elements: [{ type: 'mrkdwn', text: text.slice(0, SLACK_SAFE_SECTION_CHARS) }],
+});
 
-const decimal = (value: number) => value.toFixed(2).replace('.', ',');
+/** Première colonne (libellés) à la ligne, les autres alignées à droite. */
+export function table(rows: readonly (readonly string[])[]): Block {
+  const width = rows[0]?.length ?? 0;
+  return {
+    type: 'table',
+    column_settings: [{ is_wrapped: true }, ...Array.from({ length: width - 1 }, () => ({ align: 'right' as const }))],
+    rows: rows.map((row) => row.map((text) => ({ type: 'raw_text', text: text || DASH }))),
+  };
+}
 
-export const fmtAmount = (amount: number) => `${decimal(amount)}€`;
+const groupThousands = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, NNBSP);
+const sign = (x: number) => (x < 0 ? '-' : '');
 
-/** « — » quand le dénominateur est nul. */
-export const fmtRate = (rate: number | null) => (rate === null ? '—' : `${decimal(rate)} %`);
+/** « 1 068 » ; un nombre absent (jour enregistré avant l'ajout du compteur) donne « — ». */
+export const fmtCount = (n: number | undefined) =>
+  n === undefined ? DASH : `${sign(n)}${groupThousands(String(Math.abs(n)))}`;
+
+/** « 1 068,12 € ». */
+export function fmtEur(amount: number): string {
+  const cents = Math.round(amount * 100);
+  const [int, dec] = (Math.abs(cents) / 100).toFixed(2).split('.');
+  return `${sign(cents)}${groupThousands(int)},${dec}${NBSP}€`;
+}
+
+/** « 4,67 % », ou « — » quand le dénominateur est nul. */
+export const fmtPct = (numerator: number, denominator: number, digits = 2) =>
+  denominator > 0 ? `${((numerator / denominator) * 100).toFixed(digits).replace('.', ',')}${NBSP}%` : DASH;
 
 // En français, 0 prend le singulier (« 0 abonné »).
 export const plural = (count: number, singular: string, pluralForm = `${singular}s`) =>
   count <= 1 ? singular : pluralForm;
 
-export const metricLine = (emoji: string, count: number, singular: string, pluralForm?: string) =>
-  `${emoji}${NBSP}*${count}* ${plural(count, singular, pluralForm)}`;
-
-export const withDetail = (line: string, detail: string) => (detail ? `${line} (${detail})` : line);
+/** Les `n` premières entrées par valeur décroissante, le reste résumé : « EN 136 · FR 79 · 13 autres 113 ». */
+export function topEntries(counts: Readonly<Record<string, number>>, n = 5): string {
+  const entries = Object.entries(counts)
+    .filter(([, v]) => v > 0)
+    .sort(([, a], [, b]) => b - a);
+  const shown = entries.slice(0, n).map(([k, v]) => `${k}${NBSP}${v}`);
+  const rest = entries.slice(n);
+  if (rest.length) shown.push(`${rest.length}${NBSP}${plural(rest.length, 'autre')}${NBSP}${rest.reduce((sum, [, v]) => sum + v, 0)}`);
+  return shown.join(' · ');
+}
 
 const positiveKeys = (counts: Readonly<Record<string, number>>) => Object.keys(counts).filter((k) => counts[k] > 0);
-
-/** « clé valeur · clé2 valeur2 », entrées à 0 filtrées (langues, apps, offres). */
-export const entriesList = (counts: Readonly<Record<string, number>>) =>
-  positiveKeys(counts)
-    .map((k) => `${k}${NBSP}${counts[k]}`)
-    .join(' · ');
 
 const SIGNAL_LABELS: Readonly<Record<string, readonly [string, string]>> = {
   checkout_expired: ['checkout expiré', 'checkouts expirés'],
@@ -85,35 +124,17 @@ export const breakdown = <K extends string>(
     .map((k) => `${emojis[k]}${NBSP}${counts[k]}`)
     .join(' · ');
 
-/** « ⏸️ N intentions de désinscription (dont n retirées) », masquée si tout est à 0. */
-export function intentionsLine(intentions: number, withdrawn: number): string | null {
-  if (intentions === 0 && withdrawn === 0) return null;
-  const label = plural(intentions, 'intention de désinscription', 'intentions de désinscription');
-  const detail = withdrawn > 0 ? ` (dont ${withdrawn} ${plural(withdrawn, 'retirée', 'retirées')})` : '';
-  return `⏸️${NBSP}*${intentions}* ${label}${detail}`;
-}
-
-export const unsubscribesLine = (count: number) =>
-  count > 0 ? metricLine('👋', count, 'désabonnement effectif', 'désabonnements effectifs') : null;
-
-/** Une reprise seule du jour (0 vente, montant négatif) reste affichée, à côté du CA qu'elle diminue. */
-export const amountLine = (emoji: string, { count, amount }: AmountCounter, label: string, pluralForm?: string) =>
-  count > 0 || amount !== 0 ? withDetail(metricLine(emoji, count, label, pluralForm), fmtAmount(amount)) : null;
-
-export const giftCardsLine = (giftCards: AmountCounter) => amountLine('🎁', giftCards, 'carte cadeau', 'cartes cadeaux');
-
-export function trialsLine(trials: TrialCounter): string | null {
-  const parts: string[] = [];
-  if (trials.started > 0) {
-    parts.push(`🌱${NBSP}*${trials.started}* ${plural(trials.started, 'essai démarré', 'essais démarrés')}`);
-  }
-  if (trials.converted > 0) {
-    parts.push(`💰${NBSP}*${trials.converted}* ${plural(trials.converted, 'converti', 'convertis')}`);
-  }
-  return parts.length ? parts.join(' / ') : null;
-}
-
 /** Échappe le texte inséré dans du mrkdwn Slack. */
 export const escapeMrkdwn = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export const compact = (lines: readonly (string | null)[]): string[] => lines.filter((l): l is string => l !== null);
+export const compact = (lines: readonly (string | null | undefined | false)[]): string[] =>
+  lines.filter((l): l is string => typeof l === 'string' && l !== '');
+
+const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'] as const;
+const weekdayOf = (day: string) => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
+
+/** « lundi 30/11/2026 ». */
+export const longDay = (day: string) => `${weekdayOf(day)} ${day.split('-').reverse().join('/')}`;
+
+/** « lun. 23/11 ». */
+export const shortDay = (day: string) => `${weekdayOf(day).slice(0, 3)}. ${day.slice(8, 10)}/${day.slice(5, 7)}`;

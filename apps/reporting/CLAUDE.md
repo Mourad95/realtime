@@ -113,14 +113,47 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
   (`slack-report/rules.gs`). Seule leur source change : les faits au lieu des
   messages Slack.
 - `aggregate.ts` : compteurs, montants, les trois taux.
-- `render.ts`, `render-format.ts` : le message Slack, au caractère près.
+- `render.ts` (assemblage), `render-tables.ts`, `render-details.ts`,
+  `render-format.ts` : le message Slack.
+
+**Mise en forme** (choisie le 2026-12-01 sur essais dans un canal privé, Task
+601) : en-tête au jour de la semaine ; chiffres clés (inscrits, abonnés, CA net)
+avec ceux du même jour la semaine précédente ; tableau **Parcours** (inscrits,
+premières utilisations, inscrits actifs le jour même, essais, checkouts expirés,
+abonnés, abonnés / premières utilisations) et tableau **Argent et départs** (CA,
+remboursements, CA net, impayés en relance, intentions de résiliation,
+désabonnements), colonnes Transcription, Apprentissage, Hub et Hub J-7 ; sous
+chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
+hors tableau, litiges…) ; graphique `data_visualization` du CA par famille sur 14
+jours ; contrôles (non convertis, orphelines, non reconnus).
+
+- **Blocs `table` et `data_visualization`** : acceptés par le webhook entrant
+  (essais du 2026-12-01, réponse 200). Une cellule vide est refusée
+  (`invalid_blocks`) : `table` y met « — ». Au-delà d'environ 8 lignes, Slack sur
+  ordinateur coupe le tableau d'un fondu : 8 lignes au plus, en-tête compris.
+- **Taux** : abonnés / premières utilisations du jour, Hub compris (Hub : sur
+  les premières utilisations des deux familles, décision du 2026-12-01). Deux
+  flux du même jour, pas une cohorte. `hub.rate` de l'agrégat (abonnés /
+  inscrits) reste enregistré, sans affichage.
+- **Inscrits actifs le jour même** (`aggregate.ts` § `sameDayActive`) : comptes
+  inscrits ce jour-là qui ont aussi une première utilisation ce jour-là, en
+  personnes distinctes, par famille et au Hub (une app ou plus) ; en part des
+  inscrits. Lu sur les `userId` des faits `account.signed_up` et
+  `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : sa
+  colonne J-7 affiche « — » jusqu'au rejeu du jour (CLI, écriture en prod).
+- **Historique** (`report-store.ts` § `history`) : le rapport relit dans
+  `daily_reports` les 13 jours qui précèdent ; un jour absent est omis (pas de
+  colonne J-7 sans le jour J-7, pas de graphique sous deux jours).
 
 **Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : l'Apps Script,
 référence jusqu'à la bascule T3 (2026-10-20), a fourni les sorties
 enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
 réels de `#ltm-app-news` (sans e-mail ni identifiant), un cas synthétique qui
 passe par chaque branche, un jour vide, un jour à un signal de chaque sorte.
-Le rapport doit les reproduire à l'identique. Elles sont figées depuis T3 :
+L'agrégat doit les reproduire à l'identique. Le Block Kit de chaque cas est
+enregistré dans `test/fixtures/golden/render/` (`toMatchFileSnapshot`) ; le
+`payload` de l'Apps Script n'est plus comparé depuis la mise en forme du
+2026-12-01. Elles sont figées depuis T3 :
 `slack-report` n'est plus la référence, et un changement voulu du rapport
 adapte la fixture concernée dans le même commit. Commande qui les a produites
 depuis `slack-report`, gardée pour l'historique :
@@ -175,14 +208,11 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   lisent la même app (fin : hub/api `webhook.js` § `noteSubscriptionEnded`,
   l'app de l'abonnement avant celle du tarif) ;
 - une notification store **orpheline** (`orphan: true`, aucun compte ne porte
-  l'achat) compte comme les autres et ajoute un événement `orphan` : le Résumé
-  dit « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
+  l'achat) compte comme les autres et ajoute un événement `orphan` : les
+  contrôles de fin de message disent « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
   l'apprentissage ». L'Apps Script ne les voyait pas (`notifyAppNews` ne les
   annonçait pas) : `golden.spec.ts` compare l'agrégat sans `orphans`, qu'il
   exige à zéro. Dans le fil, l'en-tête porte « · 🔗 sans compte rattaché ».
-- le Résumé ajoute « → CA net » au CA total les jours de remboursement, comme
-  le bloc Hub. Écart voulu du Block Kit : `golden.spec.ts` l'applique aux
-  sorties de l'Apps Script (`withNetInSummary`), qui restent régénérables.
 - une carte cadeau vendue entre dans le CA (décision du 2026-11-23 : tout ce
   qui est encaissé compte) : dans celui de sa famille, le Hub restant le total
   (`aggregate.ts` § `addGiftCard`, `finalize`) ; son remboursement suit sa
@@ -194,8 +224,8 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   Stripe portant la valeur faciale, et la carte utilisée est déduite de la
   facture par ce coupon (`wiki/04-integrations/giftup.md:28-52`, relevé
   « 48,00 € redeemed - Coupon used in Stripe Invoice »). Écart de
-  l'agrégat et du Block Kit : `golden.spec.ts` l'applique aux sorties de
-  l'Apps Script (`withGiftCardsInRevenue`).
+  l'agrégat : `golden.spec.ts` l'applique aux sorties de l'Apps Script
+  (`withGiftCardsInRevenue`).
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
@@ -221,8 +251,8 @@ définitions, écart assumé.
   remboursement négatif. Frais, virements, ajustements de litige : ignorés.
   Une reprise (CA négatif) d'un achat à l'unité ou d'une carte cadeau en déduit
   le montant sans compter une vente de plus (`addSale`, `report/aggregate.ts`).
-  Une reprise seule du jour s'affiche à 0 vente, avec la ligne de CA négative de
-  sa section (`amountLine`, `revenueLine`, `report/render*.ts`).
+  Une reprise seule du jour s'affiche à 0 vente dans le détail, avec un CA
+  négatif dans le tableau (`render-details.ts` § `amount`, `render-tables.ts`).
   `payment_reversal` : 0 sur les deux comptes au 2026-11-24
   (`stripe_list balance_transactions type=payment_reversal`, `hasMore: false`) ;
   forme de sa source non documentée (« This transaction relates to the Stripe
@@ -315,7 +345,7 @@ journalise depuis Stripe, pour que leurs remboursements se rattachent.
   `computedAt`, et `slack.status`. Un rejeu recalcule le document.
 - **Au plus un envoi par jour** : `slack` est réservé (`processing`) avant
   l'envoi. Rien de parti (`not_sent`) rend la réservation ; refusé
-  (`failed`) ou peut-être posté (`uncertain`) ne se renvoie jamais et part en
+  (`failed`, dont `invalid_blocks` : un bloc que Slack n'accepte pas) ou peut-être posté (`uncertain`) ne se renvoie jamais et part en
   alerte. Une réservation trouvée en `processing` au démarrage (arrêt pendant
   l'envoi) passe `uncertain`, avec alerte.
 - **Alertes** : lignes Stripe HUB non rattachées (20 ids au plus), taux BCE

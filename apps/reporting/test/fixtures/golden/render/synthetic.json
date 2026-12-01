@@ -1,0 +1,386 @@
+{
+ "blocks": [
+  {
+   "type": "header",
+   "text": {
+    "type": "plain_text",
+    "text": "🌟 Rapport du vendredi 18/09/2026",
+    "emoji": true
+   }
+  },
+  {
+   "type": "section",
+   "text": {
+    "type": "mrkdwn",
+    "text": "*4* inscrits · *5* abonnés · CA net *68,80 €*"
+   }
+  },
+  {
+   "type": "section",
+   "text": {
+    "type": "mrkdwn",
+    "text": "*Parcours*"
+   }
+  },
+  {
+   "type": "table",
+   "column_settings": [
+    {
+     "is_wrapped": true
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    }
+   ],
+   "rows": [
+    [
+     {
+      "type": "raw_text",
+      "text": "Indicateur"
+     },
+     {
+      "type": "raw_text",
+      "text": "Transcription"
+     },
+     {
+      "type": "raw_text",
+      "text": "Apprentissage"
+     },
+     {
+      "type": "raw_text",
+      "text": "Hub"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Inscrits"
+     },
+     {
+      "type": "raw_text",
+      "text": "—"
+     },
+     {
+      "type": "raw_text",
+      "text": "—"
+     },
+     {
+      "type": "raw_text",
+      "text": "4"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Premières utilisations"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     },
+     {
+      "type": "raw_text",
+      "text": "3"
+     },
+     {
+      "type": "raw_text",
+      "text": "5"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Inscrits actifs le jour même"
+     },
+     {
+      "type": "raw_text",
+      "text": "0 (0,0 %)"
+     },
+     {
+      "type": "raw_text",
+      "text": "0 (0,0 %)"
+     },
+     {
+      "type": "raw_text",
+      "text": "0 (0,0 %)"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Essais démarrés"
+     },
+     {
+      "type": "raw_text",
+      "text": "1"
+     },
+     {
+      "type": "raw_text",
+      "text": "1"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Checkouts expirés"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Abonnés"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     },
+     {
+      "type": "raw_text",
+      "text": "3"
+     },
+     {
+      "type": "raw_text",
+      "text": "5"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Abonnés / 1res utilisations"
+     },
+     {
+      "type": "raw_text",
+      "text": "100,00 %"
+     },
+     {
+      "type": "raw_text",
+      "text": "100,00 %"
+     },
+     {
+      "type": "raw_text",
+      "text": "100,00 %"
+     }
+    ]
+   ]
+  },
+  {
+   "type": "context",
+   "elements": [
+    {
+     "type": "mrkdwn",
+     "text": "*Inscrits* : FR 1 · ZH 1 · ZH-HANT 1 · XX 1\n*1res utilisations* : PianoConvert 1 | 📱 1 · 💻 1 · ❔ 1\n*Abonnés* : SOLO PianoConvert 1 · GALAXY 1 | 💻 1 · 🍏 1 · 🤖 1\n*Essais convertis* : Transcription 1 · Apprentissage 2\n*Cohortes isolées* : Pass Culture 1 · B2B abonnements 1 · B2B essais 1"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "text": {
+    "type": "mrkdwn",
+    "text": "*Argent et départs*"
+   }
+  },
+  {
+   "type": "table",
+   "column_settings": [
+    {
+     "is_wrapped": true
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    },
+    {
+     "align": "right"
+    }
+   ],
+   "rows": [
+    [
+     {
+      "type": "raw_text",
+      "text": "Indicateur"
+     },
+     {
+      "type": "raw_text",
+      "text": "Transcription"
+     },
+     {
+      "type": "raw_text",
+      "text": "Apprentissage"
+     },
+     {
+      "type": "raw_text",
+      "text": "Hub"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "CA"
+     },
+     {
+      "type": "raw_text",
+      "text": "29,49 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "30,30 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "79,79 €"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Remboursements"
+     },
+     {
+      "type": "raw_text",
+      "text": "9,99 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "1,00 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "10,99 €"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "CA net"
+     },
+     {
+      "type": "raw_text",
+      "text": "19,50 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "29,30 €"
+     },
+     {
+      "type": "raw_text",
+      "text": "68,80 €"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Impayés en relance"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Intentions de résiliation"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     },
+     {
+      "type": "raw_text",
+      "text": "1"
+     },
+     {
+      "type": "raw_text",
+      "text": "3"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Désabonnements"
+     },
+     {
+      "type": "raw_text",
+      "text": "2"
+     },
+     {
+      "type": "raw_text",
+      "text": "1"
+     },
+     {
+      "type": "raw_text",
+      "text": "3"
+     }
+    ]
+   ]
+  },
+  {
+   "type": "context",
+   "elements": [
+    {
+     "type": "mrkdwn",
+     "text": "*Ventes* : 🪙 1 achat à l'unité (4,50 €) | 🎁 4 cartes cadeaux (65,00 €)\n*Stores* : 🔄 1 réabonnement (5,99 €) | ✅ 2 récupérations (7,00 €) | ↩️ 1 remboursement annulé (5,99 €)\n*Risques stores* : échecs rebill 1 · on hold 1 · grace expirée 1\n*Intentions retirées* : Transcription 1 · Apprentissage 1\n*Signaux Transcription* : 2 relances panier expirées · 2 paiements annulés · 2 échecs de souscription · 2 échecs de paiement différé · 2 abonnements mis en pause · 2 reprises · 1 inconnu\n*Signaux Apprentissage* : 1 abonnement mis en pause\n⚖️ *1* litige"
+    }
+   ]
+  },
+  {
+   "type": "context",
+   "elements": [
+    {
+     "type": "mrkdwn",
+     "text": "📈 <https://lookerstudio.example/x|Tableau de bord>"
+    }
+   ]
+  },
+  {
+   "type": "context",
+   "elements": [
+    {
+     "type": "mrkdwn",
+     "text": "💱 3 montants non convertis, hors CA (devise sans taux) : 840,50 DKK · 99000,00 VND"
+    }
+   ]
+  },
+  {
+   "type": "context",
+   "elements": [
+    {
+     "type": "mrkdwn",
+     "text": "⚠️ 13 messages non reconnus : galaxyWorkflows « Message &lt;0&gt; &amp; co » ×2, galaxyWorkflows « Message &lt;1&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;2&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;3&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;4&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;5&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;6&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;7&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;8&gt; &amp; co » ×1, galaxyWorkflows « Message &lt;9&gt; &amp; co » ×1, … et 2 autres"
+    }
+   ]
+  }
+ ]
+}
