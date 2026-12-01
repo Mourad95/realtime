@@ -125,7 +125,8 @@ abonnés, abonnés / premières utilisations) et tableau **Argent et départs** 
 remboursements, CA net, impayés en relance, intentions de résiliation,
 désabonnements, solde abonnés), colonnes Transcription, Apprentissage, Hub et Hub J-7 ; sous
 chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
-hors tableau, litiges…) ; graphique `data_visualization` du CA par famille sur 14
+hors tableau, litiges, part du Hub hors familles quand la colonne Hub
+n'est pas la somme des deux autres…) ; graphique `data_visualization` du CA par famille sur 14
 jours ; contrôles (non convertis, orphelines, non reconnus).
 
 - **Blocs `table` et `data_visualization`** : acceptés par le webhook entrant

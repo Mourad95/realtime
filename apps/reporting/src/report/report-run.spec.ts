@@ -50,6 +50,16 @@ describe('runReport', () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it('historique illisible : lève sans réserver l’envoi, le nouvel essai poste', async () => {
+    const { store, post, deps } = setup();
+    vi.spyOn(store, 'history').mockRejectedValueOnce(new Error('délai Mongo'));
+    await expect(runReport(deps, DAY)).rejects.toThrow('délai Mongo');
+    expect(store.slack.has(DAY)).toBe(false);
+    expect(post).not.toHaveBeenCalled();
+
+    expect(await runReport(deps, DAY)).toBe('sent');
+  });
+
   it('envoi coupé : enregistré, alerté et noté `muted`, posté une fois rouvert', async () => {
     vi.mocked(computeDayReport).mockResolvedValue(report({ unattributed: ['txn_1'] }));
     const { store, alerts, post, deps } = setup();

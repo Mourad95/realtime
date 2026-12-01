@@ -143,6 +143,18 @@ describe('rendu du rapport', () => {
     expect(contexts(rendered).join()).toContain(`🪙${NBSP}0 achat à l'unité (-20,00${NBSP}€) | 🎁${NBSP}0 carte cadeau (-25,00${NBSP}€)`);
   });
 
+  it('dit ce que la colonne Hub compte hors familles, rien quand elle n’est que leur somme', () => {
+    const rendered = render([
+      { type: 'revenue', family: 'transcription', kind: 'subscription', amount: 120 },
+      { type: 'gift_card', family: 'hub', product: 'Hub', amount: 48 },
+      { type: 'refund', family: 'hub', amount: 5 },
+    ]);
+    expect(cells(rendered, 'CA')?.slice(1)).toEqual([`120,00${NBSP}€`, `0,00${NBSP}€`, `168,00${NBSP}€`]);
+    expect(contexts(rendered).join()).toContain(`*Hub hors familles* : CA 48,00${NBSP}€ | remboursements 5,00${NBSP}€`);
+    const familiesOnly = render([{ type: 'revenue', family: 'transcription', kind: 'subscription', amount: 120 }]);
+    expect(contexts(familiesOnly).join()).not.toContain('Hub hors familles');
+  });
+
   it('détaille sous chaque tableau ce que les lignes ne montrent pas', () => {
     const rendered = render([
       { type: 'signup', family: 'hub', lang: 'EN' },

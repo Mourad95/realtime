@@ -95,7 +95,9 @@ export async function runReport(deps: ReportDeps, day: string): Promise<RunResul
   await deps.store.save(report);
   await alertComponents(report, deps.alerts);
   if (!deps.post) return muteDay(day, deps.store);
+  // Tout ce qui peut lever passe avant la réservation : une réservation prise
+  // puis abandonnée reste `processing`, et le jour serait classé « peut-être posté ».
+  const message = reportMessage(report, deps.prefix, await pastDays(deps.store, day));
   if (!(await deps.store.claimSend(day))) return 'already_sent';
-  const history = await pastDays(deps.store, day);
-  return settle(day, await deps.post(reportMessage(report, deps.prefix, history)), deps);
+  return settle(day, await deps.post(message), deps);
 }

@@ -61,13 +61,32 @@ function risks({ risks: r }: LearningAggregate): string {
   ]).join(' · ');
 }
 
-/** Sous « Argent et départs » : ventes hors abonnement, stores, signaux, litiges. */
-export function moneyDetails({ hub, transcription: t, learning: l }: Aggregate): string[] {
+/** Écart au centime près, sans bruit de virgule flottante. */
+const cents = (x: number) => Math.round(x * 100);
+
+/**
+ * La colonne Hub compte aussi ce qui n'a pas de famille (carte cadeau sans
+ * produit de famille, remboursement Hub) : dit ici, sinon les trois colonnes
+ * du tableau semblent ne pas s'additionner.
+ */
+function hubOnly({ hub, transcription: t, learning: l }: Aggregate): string | null {
+  const revenue = cents(hub.revenue) - cents(t.revenue) - cents(l.revenue);
+  const refunds = cents(hub.refunds) - cents(t.refunds) - cents(l.refunds);
+  return line('Hub hors familles', [
+    revenue !== 0 ? `CA ${fmtEur(revenue / 100)}` : '',
+    refunds !== 0 ? `remboursements ${fmtEur(refunds / 100)}` : '',
+  ]);
+}
+
+/** Sous « Argent et départs » : ventes hors abonnement, part du Hub hors familles, stores, signaux, litiges. */
+export function moneyDetails(agg: Aggregate): string[] {
+  const { hub, transcription: t, learning: l } = agg;
   return compact([
     line('Ventes', [
       amount('🪙', hub.oneShot, "achat à l'unité", "achats à l'unité"),
       amount('🎁', hub.giftCards, 'carte cadeau', 'cartes cadeaux'),
     ]),
+    hubOnly(agg),
     line('Stores', [
       amount('🔄', l.resubscribes, 'réabonnement'),
       amount('✅', l.recovered, 'récupération'),
