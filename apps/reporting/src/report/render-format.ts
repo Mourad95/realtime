@@ -23,7 +23,16 @@ export type Block =
   | { type: 'divider' }
   | { type: 'context'; elements: { type: 'mrkdwn'; text: string }[] }
   | { type: 'table'; column_settings: ColumnSetting[]; rows: RawCell[][] }
-  | { type: 'data_visualization'; title: string; chart: BarChart };
+  | { type: 'data_visualization'; title: string; chart: BarChart }
+  | {
+      type: 'container';
+      title: { type: 'plain_text'; text: string };
+      subtitle: { type: 'mrkdwn'; text: string };
+      is_collapsible: true;
+      default_collapsed: true;
+      width: 'full';
+      child_blocks: Block[];
+    };
 
 const SLACK_MAX_HEADER_TEXT_CHARS = 150;
 const SLACK_SAFE_SECTION_CHARS = 3000 - 50;
@@ -38,6 +47,25 @@ export const MEAN_LABEL = `moy.${NBSP}7${NBSP}j`;
 export const header = (text: string): Block => ({
   type: 'header',
   text: { type: 'plain_text', text: text.slice(0, SLACK_MAX_HEADER_TEXT_CHARS), emoji: true },
+});
+
+// Titre, sous-titre et enfants d'un `container` (docs.slack.dev, bloc container, lu le 2026-12-01).
+const SLACK_MAX_CONTAINER_TEXT_CHARS = 150;
+const SLACK_MAX_CONTAINER_CHILDREN = 10;
+
+/**
+ * Section repliée par défaut, pleine largeur : le titre et son résumé se lisent
+ * sans clic, le détail au clic (essai M1, retenu le 2026-12-01). Slack n'y
+ * admet pas `data_visualization`.
+ */
+export const collapsed = (title: string, subtitle: string, children: readonly Block[]): Block => ({
+  type: 'container',
+  title: { type: 'plain_text', text: title.slice(0, SLACK_MAX_CONTAINER_TEXT_CHARS) },
+  subtitle: { type: 'mrkdwn', text: subtitle.slice(0, SLACK_MAX_CONTAINER_TEXT_CHARS) },
+  is_collapsible: true,
+  default_collapsed: true,
+  width: 'full',
+  child_blocks: children.slice(0, SLACK_MAX_CONTAINER_CHILDREN),
 });
 
 export const section = (markdown: string): Block => ({

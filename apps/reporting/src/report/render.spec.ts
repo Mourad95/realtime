@@ -8,9 +8,11 @@ const DAY = '2026-10-22';
 const render = (events: ReportEvent[], history: PastDay[] = []) => renderReport(aggregate(events), { day: DAY, history });
 type Rendered = ReturnType<typeof render>;
 
+/** Les blocs, ceux des sections repliées compris. */
+const flat = (rendered: Rendered) => rendered.blocks.flatMap((block) => (block.type === 'container' ? block.child_blocks : [block]));
 const contexts = (rendered: Rendered) =>
-  rendered.blocks.filter((block) => block.type === 'context').map((block) => JSON.stringify(block));
-const tables = (rendered: Rendered) => rendered.blocks.flatMap((block) => (block.type === 'table' ? [block.rows] : []));
+  flat(rendered).filter((block) => block.type === 'context').map((block) => JSON.stringify(block));
+const tables = (rendered: Rendered) => flat(rendered).flatMap((block) => (block.type === 'table' ? [block.rows] : []));
 const cells = (rendered: Rendered, label: string) =>
   tables(rendered)
     .flat()
@@ -51,6 +53,31 @@ describe('rendu du rapport', () => {
     expect(cells(rendered, 'Indicateur')).toEqual(['Indicateur', 'Transcription', 'Apprentissage', 'Hub']);
     expect(cells(rendered, 'Inscriptions')).toEqual(['Inscriptions', DASH, DASH, '0']);
     expect(cells(rendered, 'Abonnements / 100 premières utilisations')).toEqual(['Abonnements / 100 premières utilisations', DASH, DASH, DASH]);
+  });
+
+  it('tableaux repliés sous un résumé de ce que grille et alertes ne montrent pas, au singulier pour un', () => {
+    const signal = (signal: string): ReportEvent => ({ type: 'signal', family: 'transcription', signal });
+    const rendered = render([
+      signup('a'), signup('b'), firstUse('a'), firstUse('c', 'learning'),
+      signal('checkout_expired'), signal('dunning'), signal('dunning'),
+      { type: 'revenue', family: 'transcription', kind: 'subscription', amount: 1068.12 },
+      { type: 'signal', family: 'learning', signal: 'cancel_scheduled' },
+    ]);
+    const sections = rendered.blocks.filter((block) => block.type === 'container');
+    expect(sections).toMatchObject([
+      {
+        title: { text: 'Parcours' },
+        subtitle: { text: `2${NBSP}premières utilisations · Activation J0 : 50,0${NBSP}% · 1${NBSP}paiement abandonné` },
+        is_collapsible: true,
+        default_collapsed: true,
+        width: 'full',
+      },
+      {
+        title: { text: 'Encaissements et départs' },
+        subtitle: { text: `1${NNBSP}068,12${NBSP}€ brut · 2${NBSP}impayés en relance · 1${NBSP}intention de résiliation` },
+      },
+    ]);
+    expect(sections.map((block) => block.type === 'container' && block.child_blocks[0].type)).toEqual(['table', 'table']);
   });
 
   it('activation J0 : inscrits qui utilisent une app le jour même, en personnes, en part des inscriptions', () => {

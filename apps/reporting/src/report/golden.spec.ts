@@ -76,6 +76,7 @@ describe('portage de slack-report (tests dorés)', () => {
 
 const cellsOf = (rendered: ReturnType<typeof renderReport>, label: string) =>
   rendered.blocks
+    .flatMap((block) => (block.type === 'container' ? block.child_blocks : [block]))
     .flatMap((block) => (block.type === 'table' ? block.rows : []))
     .find((row) => row[0].text === label)
     ?.map((cell) => cell.text);

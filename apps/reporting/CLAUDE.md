@@ -117,16 +117,17 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
   `render-format.ts` : le message Slack.
 
 **Mise en forme** (choisie le 2026-12-01 sur essais dans un canal privé, Task
-601, variante F, essais I à L) : en-tête au jour de la semaine ; grille des
+601, variante F, essais I à M1) : en-tête au jour de la semaine ; grille des
 chiffres clés (inscriptions, nouveaux abonnements, solde d'abonnements,
 encaissé net), une case chacun en champs de `section` : valeur et écart à la
 moyenne 7 j (`render-headline.ts`) ; bloc **À surveiller**
-(`render-alerts.ts`) ; tableau **Parcours** (inscriptions, premières
+(`render-alerts.ts`) ; deux sections repliées (`container`), chacune titre,
+résumé et tableau : **Parcours** (inscriptions, premières
 utilisations, activation J0, essais, paiements abandonnés, nouveaux
 abonnements, abonnements / 100 premières utilisations) et tableau
 **Encaissements et départs** (encaissé brut, remboursements (€ / nb),
 encaissé net, impayés en relance, intentions de résiliation,
-désabonnements, solde abonnés), colonnes Transcription, Apprentissage, Hub et
+désabonnements, solde d'abonnements), colonnes Transcription, Apprentissage, Hub et
 moyenne du Hub sur les 7 jours précédents ; sous
 chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
 hors tableau, litiges, part du Hub hors familles quand la colonne Hub
@@ -152,6 +153,18 @@ en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphiq
   confondait avec les relances panier du détail). « Encaissements et départs »
   plutôt que « Revenus et rétention » : le tableau ne mesure ni revenu
   comptable ni rétention.
+- **Sections repliées** (essai M1, retenu par Dimitri le 2026-12-01) : bloc
+  `container`, replié par défaut, pleine largeur ; titre et sous-titre visibles
+  sans clic, tableau et détail au clic. Le sous-titre donne des chiffres du Hub
+  que ni la grille ni les alertes ne montrent : premières utilisations,
+  activation J0, paiements abandonnés ; encaissé brut, impayés en relance,
+  intentions de résiliation (`render-tables.ts` § `journeySummary`,
+  `moneySummary`). Ouvertes (essai M2), elles prenaient toute la largeur du
+  canal pour des tableaux étroits. Le graphique reste hors section : Slack
+  n'admet pas `data_visualization` dans un `container` (docs.slack.dev, bloc
+  container, lu le 2026-12-01). Webhook entrant : accepté (essai du code,
+  réponse 200). Rendu mobile et défilement horizontal d'un tableau déplié :
+  non vérifiés.
 - **Graphique** : barres juxtaposées par famille. Pas d'empilement : le bloc
   `data_visualization` n'en propose pas (« For multiple series, bars are
   grouped by label », docs.slack.dev, lu le 2026-12-01).

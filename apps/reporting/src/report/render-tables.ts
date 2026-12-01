@@ -7,9 +7,9 @@
  * lignes par tableau : au-delà, Slack sur ordinateur coupe le tableau d'un
  * fondu (essai du 2026-12-01).
  */
-import type { PastAggregate } from './aggregate';
+import type { Aggregate, PastAggregate } from './aggregate';
 import { own } from '../own';
-import { DASH, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, fmtSigned, fmtSignedAverage, table, type Block } from './render-format';
+import { DASH, NBSP, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, fmtSigned, fmtSignedAverage, plural, table, type Block } from './render-format';
 
 /** Valeurs Transcription, Apprentissage, Hub d'une ligne. */
 type Values = readonly [string, string, string];
@@ -210,3 +210,24 @@ function rowsTable(rows: readonly Row[], agg: PastAggregate, previous: readonly 
 
 export const journeyTable = (agg: PastAggregate, previous: readonly PastAggregate[]) => rowsTable(JOURNEY, agg, previous);
 export const moneyTable = (agg: PastAggregate, previous: readonly PastAggregate[]) => rowsTable(MONEY, agg, previous);
+
+const hubSignal = (agg: PastAggregate, key: string) => (own(agg.transcription.signals, key) ?? 0) + (own(agg.learning.signals, key) ?? 0);
+const counted = (n: number, singular: string, pluralForm: string) => `${fmtCount(n)}${NBSP}${plural(n, singular, pluralForm)}`;
+
+/*
+ * Sous-titres des tableaux repliés : des chiffres du Hub que ni la grille ni
+ * les alertes ne montrent déjà (choix de Dimitri, essai M1 du 2026-12-01).
+ */
+export const journeySummary = (agg: Aggregate) =>
+  [
+    counted(firstUses(agg), 'première utilisation', 'premières utilisations'),
+    `Activation J0 : ${fmtPct(agg.sameDayActive.hub, agg.hub.signups, 1)}`,
+    counted(hubSignal(agg, 'checkout_expired'), 'paiement abandonné', 'paiements abandonnés'),
+  ].join(' · ');
+
+export const moneySummary = (agg: Aggregate) =>
+  [
+    `${fmtEur(agg.hub.revenue)} brut`,
+    counted(hubSignal(agg, 'dunning'), 'impayé en relance', 'impayés en relance'),
+    counted(agg.transcription.intentions + agg.learning.intentions, 'intention de résiliation', 'intentions de résiliation'),
+  ].join(' · ');

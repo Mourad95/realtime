@@ -1,17 +1,17 @@
 /**
  * Le rapport du matin en Block Kit : grille des chiffres clés, « À
- * surveiller », tableau « Parcours », tableau « Argent et départs », chacun
- * suivi de son détail, puis l'encaissé des 14 derniers jours et les contrôles.
- * Une seule référence de comparaison : la moyenne des 7 jours précédents.
- * Mise en forme choisie le 2026-12-01 (variante F, essais I puis J dans un
- * canal privé) ; elle remplace le texte porté de l'Apps Script `slack-report`.
+ * surveiller », tableaux « Parcours » et « Encaissements et départs » repliés
+ * sous un résumé, chacun avec son détail, puis l'encaissé des 14 derniers
+ * jours et les contrôles. Une seule référence de comparaison : la moyenne des 7
+ * jours précédents. Mise en forme choisie le 2026-12-01 (variante F, essais I à
+ * M1 dans un canal privé) ; elle remplace le texte porté de l'Apps Script.
  */
 import type { Aggregate, PastAggregate, PastDay } from './aggregate';
 import { alertsBlock } from './render-alerts';
 import { controlLines, journeyDetails, moneyDetails } from './render-details';
-import { type Block, type BarChart, NBSP, context, dayMonth, fields, header, longDay, section } from './render-format';
+import { type Block, type BarChart, NBSP, collapsed, context, dayMonth, fields, header, longDay } from './render-format';
 import { headline } from './render-headline';
-import { journeyTable, moneyTable } from './render-tables';
+import { journeySummary, journeyTable, moneySummary, moneyTable } from './render-tables';
 import { shiftDay } from './paris-day';
 
 export interface RenderOptions {
@@ -86,12 +86,8 @@ export function renderReport(agg: Aggregate, { day, dashboardUrl, history = [] }
       fields(headline(agg, previous)),
       ...missingDayNote(day, window, history),
       ...(alerts ? [alerts] : []),
-      section('*Parcours*'),
-      journeyTable(agg, previous),
-      ...contextOf(journeyDetails(agg)),
-      section('*Encaissements et départs*'),
-      moneyTable(agg, previous),
-      ...contextOf(moneyDetails(agg)),
+      collapsed('Parcours', journeySummary(agg), [journeyTable(agg, previous), ...contextOf(journeyDetails(agg))]),
+      collapsed('Encaissements et départs', moneySummary(agg), [moneyTable(agg, previous), ...contextOf(moneyDetails(agg))]),
       ...revenueChart(chartDays),
       ...controlLines(agg, dashboardUrl).map(context),
     ],

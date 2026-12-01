@@ -30,351 +30,369 @@
    ]
   },
   {
-   "type": "section",
-   "text": {
+   "type": "container",
+   "title": {
+    "type": "plain_text",
+    "text": "Parcours"
+   },
+   "subtitle": {
     "type": "mrkdwn",
-    "text": "*Parcours*"
-   }
-  },
-  {
-   "type": "table",
-   "column_settings": [
+    "text": "0 première utilisation · Activation J0 : — · 1 paiement abandonné"
+   },
+   "is_collapsible": true,
+   "default_collapsed": true,
+   "width": "full",
+   "child_blocks": [
     {
-     "is_wrapped": true
-    },
-    {
-     "align": "right"
-    },
-    {
-     "align": "right"
-    },
-    {
-     "align": "right"
+     "type": "table",
+     "column_settings": [
+      {
+       "is_wrapped": true
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      }
+     ],
+     "rows": [
+      [
+       {
+        "type": "raw_text",
+        "text": "Indicateur"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcription"
+       },
+       {
+        "type": "raw_text",
+        "text": "Apprentissage"
+       },
+       {
+        "type": "raw_text",
+        "text": "Hub"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Inscriptions"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Premières utilisations"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Activation J0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (—)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (—)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (—)"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Essais démarrés"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Paiements abandonnés"
+       },
+       {
+        "type": "raw_text",
+        "text": "1"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "1"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Nouveaux abonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Abonnements / 100 premières utilisations"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       }
+      ]
+     ]
     }
-   ],
-   "rows": [
-    [
-     {
-      "type": "raw_text",
-      "text": "Indicateur"
-     },
-     {
-      "type": "raw_text",
-      "text": "Transcription"
-     },
-     {
-      "type": "raw_text",
-      "text": "Apprentissage"
-     },
-     {
-      "type": "raw_text",
-      "text": "Hub"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Inscriptions"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Premières utilisations"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Activation J0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0 (—)"
-     },
-     {
-      "type": "raw_text",
-      "text": "0 (—)"
-     },
-     {
-      "type": "raw_text",
-      "text": "0 (—)"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Essais démarrés"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Paiements abandonnés"
-     },
-     {
-      "type": "raw_text",
-      "text": "1"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "1"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Nouveaux abonnements"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Abonnements / 100 premières utilisations"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     },
-     {
-      "type": "raw_text",
-      "text": "—"
-     }
-    ]
    ]
   },
   {
-   "type": "section",
-   "text": {
+   "type": "container",
+   "title": {
+    "type": "plain_text",
+    "text": "Encaissements et départs"
+   },
+   "subtitle": {
     "type": "mrkdwn",
-    "text": "*Encaissements et départs*"
-   }
-  },
-  {
-   "type": "table",
-   "column_settings": [
+    "text": "0,00 € brut · 1 impayé en relance · 0 intention de résiliation"
+   },
+   "is_collapsible": true,
+   "default_collapsed": true,
+   "width": "full",
+   "child_blocks": [
     {
-     "is_wrapped": true
+     "type": "table",
+     "column_settings": [
+      {
+       "is_wrapped": true
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      }
+     ],
+     "rows": [
+      [
+       {
+        "type": "raw_text",
+        "text": "Indicateur"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcription"
+       },
+       {
+        "type": "raw_text",
+        "text": "Apprentissage"
+       },
+       {
+        "type": "raw_text",
+        "text": "Hub"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Encaissé brut"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Remboursements (€ / nb)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Encaissé net"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Impayés en relance"
+       },
+       {
+        "type": "raw_text",
+        "text": "1"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "1"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Intentions de résiliation"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Désabonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Solde d’abonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ]
+     ]
     },
     {
-     "align": "right"
-    },
-    {
-     "align": "right"
-    },
-    {
-     "align": "right"
-    }
-   ],
-   "rows": [
-    [
-     {
-      "type": "raw_text",
-      "text": "Indicateur"
-     },
-     {
-      "type": "raw_text",
-      "text": "Transcription"
-     },
-     {
-      "type": "raw_text",
-      "text": "Apprentissage"
-     },
-     {
-      "type": "raw_text",
-      "text": "Hub"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Encaissé brut"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Remboursements (€ / nb)"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Encaissé net"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     },
-     {
-      "type": "raw_text",
-      "text": "0,00 €"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Impayés en relance"
-     },
-     {
-      "type": "raw_text",
-      "text": "1"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "1"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Intentions de résiliation"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Désabonnements"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     }
-    ],
-    [
-     {
-      "type": "raw_text",
-      "text": "Solde d’abonnements"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     },
-     {
-      "type": "raw_text",
-      "text": "0"
-     }
-    ]
-   ]
-  },
-  {
-   "type": "context",
-   "elements": [
-    {
-     "type": "mrkdwn",
-     "text": "*Signaux Transcription* : 1 relance panier expirée · 1 paiement annulé · 1 échec de souscription · 1 échec de paiement différé · 1 abonnement mis en pause · 1 reprise"
+     "type": "context",
+     "elements": [
+      {
+       "type": "mrkdwn",
+       "text": "*Signaux Transcription* : 1 relance panier expirée · 1 paiement annulé · 1 échec de souscription · 1 échec de paiement différé · 1 abonnement mis en pause · 1 reprise"
+      }
+     ]
     }
    ]
   }
