@@ -1,83 +1,147 @@
 /**
  * Les deux tableaux du rapport, dans l'ordre du parcours client : d'abord
  * de l'inscription à l'abonnement, puis l'argent et les départs. Colonnes
- * Transcription, Apprentissage, Hub, et le Hub du même jour de la semaine
- * précédente quand `daily_reports` l'a. Au plus 8 lignes par tableau : au-delà,
- * Slack sur ordinateur coupe le tableau d'un fondu (essai du 2026-12-01).
+ * Transcription, Apprentissage, Hub, et la moyenne du Hub sur les 7 jours
+ * précédents quand `daily_reports` les a tous : un seul jour de référence est
+ * bruité (désabonnements : 6 le 2026-11-23, 24 le 2026-11-30). Au plus 8
+ * lignes par tableau : au-delà, Slack sur ordinateur coupe le tableau d'un
+ * fondu (essai du 2026-12-01).
  */
-import type { PastAggregate, PastDay } from './aggregate';
+import type { PastAggregate } from './aggregate';
 import { own } from '../own';
-import { DASH, fmtCount, fmtEur, fmtPct, fmtSigned, shortDay, table, type Block } from './render-format';
+import { DASH, fmtAverage, fmtCount, fmtEur, fmtPct, fmtSigned, table, type Block } from './render-format';
 import { netSubscribers } from './render-headline';
 
 /** Valeurs Transcription, Apprentissage, Hub d'une ligne. */
 type Values = readonly [string, string, string];
-type Row = { label: string; values: (agg: PastAggregate) => Values };
+type Num = (agg: PastAggregate) => number;
+export type Kind = 'count' | 'eur';
 
-const counts = (t: number, l: number, hub = t + l): Values => [fmtCount(t), fmtCount(l), fmtCount(hub)];
-const eurs = (t: number, l: number, hub: number): Values => [fmtEur(t), fmtEur(l), fmtEur(hub)];
+export interface Row {
+  label: string;
+  values: (agg: PastAggregate) => Values;
+  /** La cellule « Moy. 7 j » sur les jours précédents. */
+  mean: (days: readonly PastAggregate[]) => string;
+  /** Valeur Hub surveillée par `render-alerts.ts`. */
+  watch?: { of: Num; kind: Kind };
+}
+
+const avg = (days: readonly PastAggregate[], of: Num) => days.reduce((total, day) => total + of(day), 0) / days.length;
+const total = (days: readonly PastAggregate[], of: Num) => days.reduce((sum, day) => sum + of(day), 0);
+export const fmtValue = (kind: Kind, n: number) => (kind === 'eur' ? fmtEur(n) : fmtCount(n));
+export const fmtMean = (kind: Kind, n: number) => (kind === 'eur' ? fmtEur(n) : fmtAverage(n));
+
+interface Columns {
+  t: Num;
+  l: Num;
+  /** Par défaut, la somme des familles. */
+  hub?: Num;
+}
+
+/** Ligne de compteurs ou de montants. */
+function numberRow(label: string, kind: Kind, { t, l, hub = (agg) => t(agg) + l(agg) }: Columns): Row {
+  return {
+    label,
+    values: (agg) => [fmtValue(kind, t(agg)), fmtValue(kind, l(agg)), fmtValue(kind, hub(agg))],
+    mean: (days) => fmtMean(kind, avg(days, hub)),
+    watch: { of: hub, kind },
+  };
+}
 
 /** Un signal Stripe par famille, Hub = somme. */
-const signalRow = (label: string, key: string): Row => ({
-  label,
-  values: ({ transcription: t, learning: l }) => counts(own(t.signals, key) ?? 0, own(l.signals, key) ?? 0),
-});
+const signalRow = (label: string, key: string) =>
+  numberRow(label, 'count', {
+    t: (agg) => own(agg.transcription.signals, key) ?? 0,
+    l: (agg) => own(agg.learning.signals, key) ?? 0,
+  });
 
-/** « 232 (50,1 %) » : part des inscrits du jour. */
-function sameDayActive({ sameDayActive: active, hub }: PastAggregate): Values {
-  if (!active) return [DASH, DASH, DASH];
-  const cell = (n: number) => `${fmtCount(n)} (${fmtPct(n, hub.signups, 1)})`;
-  return [cell(active.transcription), cell(active.learning), cell(active.hub)];
-}
+/** « 232 (50,1 %) » : part des inscrits du jour ; « — » pour un jour d'avant le compteur. */
+const SAME_DAY_ACTIVE: Row = {
+  label: 'Inscrits actifs le jour même',
+  values: ({ sameDayActive: active, hub }) => {
+    if (!active) return [DASH, DASH, DASH];
+    const cell = (n: number) => `${fmtCount(n)} (${fmtPct(n, hub.signups, 1)})`;
+    return [cell(active.transcription), cell(active.learning), cell(active.hub)];
+  },
+  mean: (days) => {
+    if (days.some((day) => !day.sameDayActive)) return DASH;
+    const active = (day: PastAggregate) => day.sameDayActive?.hub ?? 0;
+    return `${fmtAverage(avg(days, active))} (${fmtPct(total(days, active), total(days, (day) => day.hub.signups), 1)})`;
+  },
+};
 
-/** Abonnés / premières utilisations, Hub compris (décision du 2026-12-01). */
-function conversion({ transcription: t, learning: l, hub }: PastAggregate): Values {
-  const firstUses = t.firstUses + l.firstUses.total;
-  return [
+const firstUses: Num = ({ transcription: t, learning: l }) => t.firstUses + l.firstUses.total;
+
+/** Abonnés / premières utilisations, Hub compris (décision du 2026-12-01) ; moyenne = sommes rapportées. */
+const CONVERSION: Row = {
+  label: 'Abonnés / 1res utilisations',
+  values: ({ transcription: t, learning: l, hub }) => [
     fmtPct(t.subscriptions, t.firstUses),
     fmtPct(l.subscriptions.total, l.firstUses.total),
-    fmtPct(hub.subscriptions, firstUses),
-  ];
-}
+    fmtPct(hub.subscriptions, t.firstUses + l.firstUses.total),
+  ],
+  mean: (days) => fmtPct(total(days, (day) => day.hub.subscriptions), total(days, firstUses)),
+};
 
-const JOURNEY: readonly Row[] = [
-  { label: 'Inscrits', values: ({ hub }) => [DASH, DASH, fmtCount(hub.signups)] },
-  { label: 'Premières utilisations', values: ({ transcription: t, learning: l }) => counts(t.firstUses, l.firstUses.total) },
-  { label: 'Inscrits actifs le jour même', values: sameDayActive },
-  { label: 'Essais démarrés', values: ({ transcription: t, learning: l }) => counts(t.trials.started, l.trials.started) },
+const net: Num = ({ hub, transcription: t, learning: l }) => netSubscribers(hub, t, l);
+
+const BALANCE: Row = {
+  label: 'Solde abonnés',
+  values: (agg) => [
+    fmtSigned(agg.transcription.subscriptions - agg.transcription.unsubscribes),
+    fmtSigned(agg.learning.subscriptions.total - agg.learning.unsubscribes),
+    fmtSigned(net(agg)),
+  ],
+  mean: (days) => {
+    const mean = avg(days, net);
+    return `${mean > 0 ? '+' : ''}${fmtAverage(mean)}`;
+  },
+};
+
+export const JOURNEY: readonly Row[] = [
+  {
+    label: 'Inscrits',
+    values: ({ hub }) => [DASH, DASH, fmtCount(hub.signups)],
+    mean: (days) => fmtAverage(avg(days, (day) => day.hub.signups)),
+    watch: { of: ({ hub }) => hub.signups, kind: 'count' },
+  },
+  numberRow('Premières utilisations', 'count', { t: ({ transcription: t }) => t.firstUses, l: ({ learning: l }) => l.firstUses.total }),
+  SAME_DAY_ACTIVE,
+  numberRow('Essais démarrés', 'count', { t: ({ transcription: t }) => t.trials.started, l: ({ learning: l }) => l.trials.started }),
   signalRow('Checkouts expirés', 'checkout_expired'),
-  {
-    label: 'Abonnés',
-    values: ({ transcription: t, learning: l, hub }) => counts(t.subscriptions, l.subscriptions.total, hub.subscriptions),
-  },
-  { label: 'Abonnés / 1res utilisations', values: conversion },
+  numberRow('Abonnés', 'count', {
+    t: ({ transcription: t }) => t.subscriptions,
+    l: ({ learning: l }) => l.subscriptions.total,
+    hub: ({ hub }) => hub.subscriptions,
+  }),
+  CONVERSION,
 ];
 
-const MONEY: readonly Row[] = [
-  { label: 'CA', values: ({ transcription: t, learning: l, hub }) => eurs(t.revenue, l.revenue, hub.revenue) },
-  { label: 'Remboursements', values: ({ transcription: t, learning: l, hub }) => eurs(t.refunds, l.refunds, hub.refunds) },
-  {
-    label: 'CA net',
-    values: ({ transcription: t, learning: l, hub }) => eurs(t.revenue - t.refunds, l.revenue - l.refunds, hub.net),
-  },
+export const MONEY: readonly Row[] = [
+  numberRow('CA', 'eur', { t: ({ transcription: t }) => t.revenue, l: ({ learning: l }) => l.revenue, hub: ({ hub }) => hub.revenue }),
+  numberRow('Remboursements', 'eur', {
+    t: ({ transcription: t }) => t.refunds,
+    l: ({ learning: l }) => l.refunds,
+    hub: ({ hub }) => hub.refunds,
+  }),
+  numberRow('CA net', 'eur', {
+    t: ({ transcription: t }) => t.revenue - t.refunds,
+    l: ({ learning: l }) => l.revenue - l.refunds,
+    hub: ({ hub }) => hub.net,
+  }),
   signalRow('Impayés en relance', 'dunning'),
-  { label: 'Intentions de résiliation', values: ({ transcription: t, learning: l }) => counts(t.intentions, l.intentions) },
-  { label: 'Désabonnements', values: ({ transcription: t, learning: l }) => counts(t.unsubscribes, l.unsubscribes) },
-  {
-    label: 'Solde abonnés',
-    values: ({ transcription: t, learning: l, hub }) => [
-      fmtSigned(t.subscriptions - t.unsubscribes),
-      fmtSigned(l.subscriptions.total - l.unsubscribes),
-      fmtSigned(netSubscribers(hub, t, l)),
-    ],
-  },
+  numberRow('Intentions de résiliation', 'count', { t: ({ transcription: t }) => t.intentions, l: ({ learning: l }) => l.intentions }),
+  numberRow('Désabonnements', 'count', { t: ({ transcription: t }) => t.unsubscribes, l: ({ learning: l }) => l.unsubscribes }),
+  BALANCE,
 ];
 
-function rowsTable(rows: readonly Row[], agg: PastAggregate, ref: PastDay | null): Block {
-  const head = ['Indicateur', 'Transcription', 'Apprentissage', 'Hub', ...(ref ? [shortDay(ref.day)] : [])];
-  const body = rows.map(({ label, values }) => [label, ...values(agg), ...(ref ? [values(ref.aggregate)[2]] : [])]);
+/** `previous` : les 7 jours qui précèdent le rapport, ou vide s'il en manque un. */
+function rowsTable(rows: readonly Row[], agg: PastAggregate, previous: readonly PastAggregate[]): Block {
+  const withMean = previous.length > 0;
+  const head = ['Indicateur', 'Transcription', 'Apprentissage', 'Hub', ...(withMean ? [`Moy. ${previous.length} j`] : [])];
+  const body = rows.map((row) => [row.label, ...row.values(agg), ...(withMean ? [row.mean(previous)] : [])]);
   return table([head, ...body]);
 }
 
-export const journeyTable = (agg: PastAggregate, ref: PastDay | null) => rowsTable(JOURNEY, agg, ref);
-export const moneyTable = (agg: PastAggregate, ref: PastDay | null) => rowsTable(MONEY, agg, ref);
+export const journeyTable = (agg: PastAggregate, previous: readonly PastAggregate[]) => rowsTable(JOURNEY, agg, previous);
+export const moneyTable = (agg: PastAggregate, previous: readonly PastAggregate[]) => rowsTable(MONEY, agg, previous);

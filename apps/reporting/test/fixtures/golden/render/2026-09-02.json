@@ -10,10 +10,24 @@
   },
   {
    "type": "section",
-   "text": {
-    "type": "mrkdwn",
-    "text": "*637* inscrits · *8* abonnés · solde *-10* · CA net *338,69 €*"
-   }
+   "fields": [
+    {
+     "type": "mrkdwn",
+     "text": "*Inscrits*\n*637*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*Abonnés*\n*8*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*Solde abonnés*\n🔴 *-10*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*CA net*\n*338,69 €*"
+    }
+   ]
   },
   {
    "type": "section",

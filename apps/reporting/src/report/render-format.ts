@@ -19,6 +19,7 @@ export interface BarChart {
 export type Block =
   | { type: 'header'; text: { type: 'plain_text'; text: string; emoji: true } }
   | { type: 'section'; text: { type: 'mrkdwn'; text: string } }
+  | { type: 'section'; fields: { type: 'mrkdwn'; text: string }[] }
   | { type: 'divider' }
   | { type: 'context'; elements: { type: 'mrkdwn'; text: string }[] }
   | { type: 'table'; column_settings: ColumnSetting[]; rows: RawCell[][] }
@@ -40,6 +41,15 @@ export const header = (text: string): Block => ({
 export const section = (markdown: string): Block => ({
   type: 'section',
   text: { type: 'mrkdwn', text: markdown.slice(0, SLACK_SAFE_SECTION_CHARS) },
+});
+
+const SLACK_MAX_FIELDS = 10;
+const SLACK_SAFE_FIELD_CHARS = 2000 - 50;
+
+/** Section en champs : Slack les range sur deux colonnes. */
+export const fields = (texts: readonly string[]): Block => ({
+  type: 'section',
+  fields: texts.slice(0, SLACK_MAX_FIELDS).map((text) => ({ type: 'mrkdwn', text: text.slice(0, SLACK_SAFE_FIELD_CHARS) })),
 });
 
 export const context = (text: string): Block => ({
@@ -73,6 +83,13 @@ export function fmtDecimal(amount: number): string {
 
 /** « 1 068,12 € ». */
 export const fmtEur = (amount: number) => `${fmtDecimal(amount)}${NBSP}€`;
+
+/** « 9,4 » : une moyenne de compteurs, au dixième. */
+export function fmtAverage(x: number): string {
+  const tenths = Math.round(x * 10);
+  const [int, dec] = (Math.abs(tenths) / 10).toFixed(1).split('.');
+  return `${sign(tenths)}${groupThousands(int)},${dec}`;
+}
 
 /** « +9 », « -10 », « 0 ». */
 export const fmtSigned = (n: number) => (n > 0 ? `+${fmtCount(n)}` : fmtCount(n));

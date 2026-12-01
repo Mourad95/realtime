@@ -91,13 +91,13 @@ describe('runReport', () => {
     expect(alerts.raise).toHaveBeenCalledWith(key, expect.stringContaining('18/10/2026'), [outcome.detail]);
   });
 
-  it('poste avec les 13 jours précédents enregistrés : colonne J-7 et graphique', async () => {
+  it('poste avec les 13 jours précédents enregistrés : même jour J-7 en tête et graphique', async () => {
     const { store, post, deps } = setup();
     const past = (day: string) => ({ ...report(), day });
     for (const day of ['2026-10-04', '2026-10-05', '2026-10-11', '2026-10-17']) await store.save(past(day));
     await runReport(deps, DAY);
     const blocks = JSON.stringify(post.mock.calls[0][0].blocks);
-    expect(blocks).toContain('"dim. 11/10"');
+    expect(blocks).toContain('(dim. 11/10 : 0)');
     expect(blocks).toContain('"categories":["05/10","11/10","17/10","18/10"]');
   });
 

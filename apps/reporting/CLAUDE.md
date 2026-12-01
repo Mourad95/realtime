@@ -117,13 +117,16 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
   `render-format.ts` : le message Slack.
 
 **Mise en forme** (choisie le 2026-12-01 sur essais dans un canal privé, Task
-601) : en-tête au jour de la semaine ; chiffres clés (inscrits, abonnés, solde
-abonnés, CA net) avec ceux du même jour la semaine précédente, puis les 7
-derniers jours face aux 7 précédents (`render-headline.ts`) ; tableau **Parcours** (inscrits,
+601, variante F puis essai I) : en-tête au jour de la semaine ; grille des
+chiffres clés (inscrits, abonnés, solde abonnés, CA net), une case chacun en
+champs de `section` : valeur, écart au même jour la semaine précédente, 7
+derniers jours face aux 7 précédents (`render-headline.ts`) ; ligne **À
+surveiller** (`render-alerts.ts`) ; tableau **Parcours** (inscrits,
 premières utilisations, inscrits actifs le jour même, essais, checkouts expirés,
 abonnés, abonnés / premières utilisations) et tableau **Argent et départs** (CA,
 remboursements, CA net, impayés en relance, intentions de résiliation,
-désabonnements, solde abonnés), colonnes Transcription, Apprentissage, Hub et Hub J-7 ; sous
+désabonnements, solde abonnés), colonnes Transcription, Apprentissage, Hub et
+moyenne du Hub sur les 7 jours précédents ; sous
 chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
 hors tableau, litiges, part du Hub hors familles quand la colonne Hub
 n'est pas la somme des deux autres…) ; graphique `data_visualization` du CA par famille sur 14
@@ -141,17 +144,27 @@ jours ; contrôles (non convertis, orphelines, non reconnus).
   inscrits ce jour-là qui ont aussi une première utilisation ce jour-là, en
   personnes distinctes, par famille et au Hub (une app ou plus) ; en part des
   inscrits. Lu sur les `userId` des faits `account.signed_up` et
-  `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : sa
-  colonne J-7 affiche « — » jusqu'au rejeu du jour (CLI, écriture en prod).
+  `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : la
+  moyenne de la ligne affiche « — » tant qu'un des 7 jours ne l'a pas (rejeu
+  par la CLI, écriture en prod, ou 7 jours après la livraison).
 - **Solde abonnés** : abonnés du jour moins désabonnements, toutes origines
   (web, stores, legacy). Un flux, pas l'évolution du parc : le parc n'est pas lu.
 - **7 jours glissants** : sommes des 7 jours qui finissent au jour du rapport
   face aux 7 d'avant, écart en %. Affichés seulement si les 14 jours sont
   consécutifs dans `daily_reports` ; un jour enregistré sous une ancienne règle
   (cartes cadeaux hors CA avant le 2026-11-23) se compare tel quel.
+- **Moyenne 7 j** : moyenne du Hub sur les 7 jours qui précèdent le rapport,
+  au dixième pour un compteur ; un taux rapporte les sommes, pas la moyenne des
+  taux. Absente s'il manque un des 7 jours. Elle remplace la colonne du même
+  jour J-7 (essai H), trop bruitée pour un seul jour ; le même jour J-7 reste
+  dans la grille, pour le rythme de la semaine.
+- **À surveiller** : les lignes du Hub (hors taux, actifs et solde) à au moins
+  50 % de leur moyenne 7 j, sur une moyenne d'au moins 5 ; la plus forte
+  d'abord, hausse comme baisse. Seuils choisis par Dimitri le 2026-12-01.
 - **Historique** (`report-store.ts` § `history`) : le rapport relit dans
   `daily_reports` les 13 jours qui précèdent ; un jour absent est omis (pas de
-  colonne J-7 sans le jour J-7, pas de graphique sous deux jours).
+  comparaison sans le jour J-7, pas de moyenne ni d'alerte sans les 7 jours
+  précédents, pas de graphique sous deux jours).
 
 **Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : l'Apps Script,
 référence jusqu'à la bascule T3 (2026-10-20), a fourni les sorties
