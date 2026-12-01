@@ -48,6 +48,27 @@ describe('attributeLines', () => {
     ]);
   });
 
+  it('si la source porte une PaymentIntent dépliée avec order_reference, déduit la reprise HUB du CA de la famille de son fait', () => {
+    // Forme supposée : aucun `payment_reversal` observé (`apps/reporting/CLAUDE.md`), la source est
+    // montée comme celle d'une charge. Une autre forme passe par le repli ou l'alerte (`stripe-day.spec.ts`).
+    const reversal = {
+      id: 'txn',
+      type: 'payment_reversal',
+      amount: -999,
+      currency: 'eur',
+      source: {
+        object: 'charge',
+        payment_intent: { id: 'pi_t', metadata: {}, payment_details: { order_reference: 'in_t' } },
+      },
+    } as unknown as Stripe.BalanceTransaction;
+    const parsed = balanceLineOf('hub', reversal);
+    expect(parsed).toMatchObject({ side: 'revenue', amount: -9.99, orderReference: 'in_t' });
+    expect(attributeLines([parsed as BalanceLine], facts)).toEqual({
+      events: [{ type: 'revenue', family: 'transcription', amount: -9.99, kind: 'renewal' }],
+      unattributed: [],
+    });
+  });
+
   describe('reprise payment_reversal sans payment_intent', () => {
     const reversal: Partial<Stripe.BalanceTransaction> = {
       id: 'txn',

@@ -6,7 +6,7 @@
  * brutal) n'envoie rien.
  */
 import type { Collection, Db } from 'mongodb';
-import type { Aggregate } from './aggregate';
+import type { PastAggregate, PastDay } from './aggregate';
 import type { DayReport } from './day-report';
 
 /**
@@ -26,11 +26,13 @@ export interface ReportStore {
   settleSend(day: string, status: Exclude<SendStatus, 'processing'>, detail?: string): Promise<void>;
   /** Rend un envoi réservé dont rien n'est parti. */
   releaseSend(day: string): Promise<void>;
+  /** Les jours enregistrés parmi `days`, dans l'ordre des jours ; un jour absent est omis. */
+  history(days: readonly string[]): Promise<PastDay[]>;
 }
 
 interface DailyReportDocument {
   _id: string;
-  aggregate: Aggregate;
+  aggregate: PastAggregate;
   unattributed: string[];
   ecbRates: boolean;
   computedAt: Date;
@@ -80,5 +82,13 @@ export class MongoReportStore implements ReportStore {
 
   async releaseSend(day: string): Promise<void> {
     await this.reports.updateOne({ _id: day, 'slack.status': 'processing' }, { $unset: { slack: '' } });
+  }
+
+  async history(days: readonly string[]): Promise<PastDay[]> {
+    const docs = await this.reports
+      .find({ _id: { $in: [...days] } }, { projection: { aggregate: 1 } })
+      .sort({ _id: 1 })
+      .toArray();
+    return docs.map((doc) => ({ day: doc._id, aggregate: doc.aggregate }));
   }
 }

@@ -41,7 +41,18 @@ describe('faits de compte : mêmes compteurs que slack-report sur le message du 
 
   it("compte une première utilisation PianoGo sans plateforme en surface inconnue", () => {
     const firstUse = fact('app.first_used', { language: 'FR', app: 'pianogo' });
-    expect(reportEventsOf(firstUse)).toEqual([{ type: 'first_use', family: 'learning', app: 'PianoGo', surface: 'unknown' }]);
+    expect(reportEventsOf(firstUse)).toEqual([
+      { type: 'first_use', family: 'learning', app: 'PianoGo', surface: 'unknown', userId: firstUse.payload.userId },
+    ]);
+  });
+
+  it("garde le compte de l'inscription et de la première utilisation, pour les actifs du jour", () => {
+    const events = [
+      fact('account.signed_up', { language: 'FR' }),
+      fact('app.first_used', { language: 'FR', app: 'pianogo', platform: 'mobile' }),
+      fact('app.first_used', { language: 'FR', app: 'GuitarConvert' }),
+    ].flatMap((f) => reportEventsOf(f));
+    expect(aggregate(events).sameDayActive).toEqual({ transcription: 1, learning: 1, hub: 1 });
   });
 });
 

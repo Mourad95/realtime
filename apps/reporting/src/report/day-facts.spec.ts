@@ -39,7 +39,7 @@ describe('dayReportEvents', () => {
     };
     const { db } = fakeFactsDb([signup, { _id: 'y', type: 'store.event' }]);
     expect(await dayReportEvents(db, '2026-10-19', eurOnly)).toEqual([
-      { type: 'signup', family: 'hub', lang: 'FR' },
+      { type: 'signup', family: 'hub', lang: 'FR', userId: '0123456789abcdef01234567' },
       { type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: 'store.event hors contrat' },
     ]);
   });

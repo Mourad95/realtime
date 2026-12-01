@@ -6,9 +6,10 @@
  *  - `charge` (carte), `payment` (moyen local) : CA ;
  *  - `payment_failure_refund` : un paiement à notification différée (prélèvement
  *    SEPA, ACH…) déjà compté en `payment` a échoué, il retire du CA ;
- *  - `payment_reversal` : un partenaire bancaire reprend les fonds d'un paiement déjà crédité
- *    (« takes funds that were previously credited to the merchant for a payment out of the
- *    merchant balance », lu le 2026-11-24), il retire du CA comme `payment_failure_refund` ;
+ *  - `payment_reversal` (« Created when a debit/failure related to a payment is
+ *    detected from a banking partner. This balance transaction takes funds that
+ *    were previously credited to the merchant for a payment out of the merchant
+ *    balance », lu le 2026-11-24) : il retire du CA comme `payment_failure_refund` ;
  *  - `refund`, `payment_refund` : remboursement ;
  *  - `refund_failure` : un remboursement a échoué, les fonds reviennent.
  * Le reste (frais, virements, ajustements de litige…) n'est pas une vente.
@@ -105,11 +106,12 @@ const PAYPAL_SOURCES: Readonly<Partial<Record<string, PayPalRule>>> = {
   // l'historique HUB et legacy (`stripe_list balance_transactions` filtré par `type`, sans borne
   // de date : une page vide, `hasMore: false`, 2026-11-24) ; une autre source rend `null`.
   payment_failure_refund: { matches: isPayPalCharge, sign: -1 },
-  // `payment_reversal` (« a debit/failure related to a payment is detected from a banking
-  // partner », même page, lue le 2026-11-24) : hypothèse défensive, sans source. Aucune doc lue ne
-  // dit si Stripe en émet pour PayPal ; s'il le fait, la reprise à 0 sort la vente du CA au lieu
-  // de l'y laisser. Source supposée charge `py_…`, jamais observée : 0 `payment_reversal` sur HUB
-  // et legacy au même relevé ; une autre source rend `null`, comme `payment_failure_refund`.
+  // `payment_reversal` (définition citée en tête de fichier) : hypothèse défensive, sans source.
+  // Aucune doc lue ne dit si Stripe en émet pour PayPal ; s'il le fait, la reprise à 0 sort la
+  // vente du CA au lieu de l'y laisser. La garde suppose une reprise totale : elle déduit le
+  // montant entier de la charge source, une reprise partielle le serait donc en totalité. Source
+  // supposée charge `py_…`, jamais observée : 0 `payment_reversal` sur HUB et legacy au même
+  // relevé ; une autre source rend `null`, comme `payment_failure_refund`.
   payment_reversal: { matches: isPayPalCharge, sign: -1 },
 };
 

@@ -15,8 +15,9 @@ export type OrphanStore = 'apple' | 'google';
 type Of<T extends string, F extends Family = Family> = { type: T; family: F };
 
 export type ReportEvent =
-  | (Of<'signup', 'hub'> & { lang: string })
-  | (Of<'first_use'> & { app?: string; surface?: Surface })
+  /** `userId` : pour compter les inscrits actifs le jour même (absent des jours de l'Apps Script). */
+  | (Of<'signup', 'hub'> & { lang: string; userId?: string })
+  | (Of<'first_use'> & { app?: string; surface?: Surface; userId?: string })
   | (Of<'subscription'> & { store: SubscriptionStore; offer?: string; app?: string })
   | Of<'unsubscribe'>
   | (Of<'revenue'> & { amount: number; kind?: string })

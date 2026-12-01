@@ -20,8 +20,9 @@ const familyOfApp = (app: string | undefined): Family => (/^pianogo$/i.test(app 
 function firstUse({ payload }: FactOf<'app.first_used'>): ReportEvent[] {
   const app = appOf(payload.app).name;
   const family = familyOfApp(app);
-  if (family !== 'learning') return [{ type: 'first_use', family, app }];
-  return [{ type: 'first_use', family, app, surface: payload.platform ?? 'unknown' }];
+  const { userId } = payload;
+  if (family !== 'learning') return [{ type: 'first_use', family, app, userId }];
+  return [{ type: 'first_use', family, app, surface: payload.platform ?? 'unknown', userId }];
 }
 
 /** Offre et app telles que le fil les affiche et que `slack-report` les relit (casse haute). */
@@ -76,7 +77,7 @@ const typeOf = (document: unknown) => {
 function eventsOfFact(fact: ReportFact, toEur: ToEur): ReportEvent[] {
   switch (fact.type) {
     case 'account.signed_up':
-      return [{ type: 'signup', family: 'hub', lang: fact.payload.language }];
+      return [{ type: 'signup', family: 'hub', lang: fact.payload.language, userId: fact.payload.userId }];
     case 'app.first_used':
       return firstUse(fact);
     case 'subscription.started':

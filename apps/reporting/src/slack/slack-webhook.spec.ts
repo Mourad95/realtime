@@ -8,6 +8,7 @@ describe('responseOutcome', () => {
     [200, 'ok', null, { kind: 'sent' }],
     [400, 'invalid_payload', null, { kind: 'rejected', detail: 'HTTP 400 invalid_payload' }],
     [400, 'no_text', null, { kind: 'rejected', detail: 'HTTP 400 no_text' }],
+    [400, 'invalid_blocks', null, { kind: 'rejected', detail: 'HTTP 400 invalid_blocks' }],
     [403, 'action_prohibited', null, { kind: 'not_sent', detail: 'HTTP 403 action_prohibited' }],
     [404, 'no_service', null, { kind: 'not_sent', detail: 'HTTP 404 no_service' }],
     [410, 'channel_is_archived', null, { kind: 'not_sent', detail: 'HTTP 410 channel_is_archived' }],

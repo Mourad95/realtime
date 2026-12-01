@@ -33,27 +33,46 @@ check_tarball() {
 
 # Vrai si le conteneur tourne sans avoir redémarré une seule fois, et que le
 # HEALTHCHECK passe au vert (sondé toutes les 5 s, `unhealthy` met fin à l'attente).
-# `absent` : image sans HEALTHCHECK (retour arrière vers une image d'avant ce
-# contrôle) ; le test « tourne, sans redémarrage » suffit alors.
+# Running et RestartCount se relisent à chaque sonde : un crash pendant l'attente
+# remet Health à `starting`, puis `healthy`, sur un conteneur qui a redémarré.
+# `absent` (.State.Health nul) : image sans HEALTHCHECK, retour arrière vers une
+# image d'avant ce contrôle ; un inspect en échec n'est pas `absent`.
 holds() {
-  local status
-  [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$CONTAINER" 2>/dev/null)" = "true 0" ] || return 1
-  for _ in $(seq 1 "$HEALTH_TRIES"); do
-    status=$(docker inspect -f '{{.State.Health.Status}}' "$CONTAINER" 2>/dev/null || echo absent)
-    [ "$status" = healthy ] && return 0
-    [ "$status" = absent ] && return 0
-    [ "$status" = unhealthy ] && break
-    sleep 5
+  local fmt='{{.State.Running}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{else}}absent{{end}}'
+  local state="" try
+  for try in $(seq 1 "$HEALTH_TRIES"); do
+    if ! state=$(docker inspect -f "$fmt" "$CONTAINER"); then
+      state="inspect en échec"
+      break
+    fi
+    case "$state" in
+      "true 0 healthy" | "true 0 absent") return 0 ;;
+      "true 0 starting") if [ "$try" -lt "$HEALTH_TRIES" ]; then sleep 5; fi ;;
+      *) break ;;
+    esac
   done
-  echo "::error::$CONTAINER pas healthy (statut : ${status:-inconnu})"
+  echo "::error::$CONTAINER ne tient pas (running, restarts, health : ${state:-inconnu})"
   return 1
 }
 
 start_and_check() {
-  docker compose up -d --force-recreate || return 1
+  if ! docker compose up -d --force-recreate; then
+    echo "::error::docker compose up en échec pour $CONTAINER"
+    return 1
+  fi
   echo "Attente de ${SMOKE_DELAY} s (démarrage + connexion Mongo)"
   sleep "$SMOKE_DELAY"
   holds
+}
+
+# $1 : l'image essayée, pour distinguer les deux journaux d'un double échec.
+dump_logs() {
+  if ! docker inspect "$CONTAINER" >/dev/null 2>&1; then
+    echo "Aucun conteneur $CONTAINER, pas de journal ($1)"
+    return 0
+  fi
+  echo "Journal de $CONTAINER ($1) :"
+  docker logs --tail 50 "$CONTAINER" 2>&1 || true
 }
 
 retain_recent_images() {
@@ -66,7 +85,7 @@ retain_recent_images() {
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
-  start_and_check || fail "le retour arrière ne tient pas non plus"
+  start_and_check || { dump_logs rollback; fail "le retour arrière ne tient pas non plus"; }
   fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
 }
 
@@ -84,6 +103,5 @@ if start_and_check; then
   echo "--- $CONTAINER tourne ($IMAGE_TAG) ---"
   exit 0
 fi
-echo "::error::$CONTAINER ne tient pas ; journal :"
-docker logs --tail 50 "$CONTAINER" 2>&1 || true
+dump_logs "$IMAGE_TAG"
 rollback
