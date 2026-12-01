@@ -37,7 +37,7 @@
    },
    "subtitle": {
     "type": "mrkdwn",
-    "text": "J0 — · 0 1re utilisation"
+    "text": "J0 — · aucune 1re utilisation"
    },
    "is_collapsible": true,
    "default_collapsed": true,
