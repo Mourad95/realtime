@@ -3,7 +3,8 @@
  * de fin de message. Une ligne sans rien à dire n'apparaît pas.
  */
 import type { AmountCounter, Aggregate, LearningAggregate, TranscriptionAggregate, UnrecognizedEntry } from './aggregate';
-import { NBSP, breakdown, compact, escapeMrkdwn, fmtEur, plural, signalsList, topEntries } from './render-format';
+import { own } from '../own';
+import { NBSP, breakdown, compact, escapeMrkdwn, fmtDecimal, fmtEur, plural, signalsList, topEntries } from './render-format';
 
 const FIRST_USE_EMOJIS = { mobile: '📱', web: '💻', unknown: '❔' } as const;
 const SUBSCRIPTION_EMOJIS = { web: '💻', apple: '🍏', google: '🤖' } as const;
@@ -95,14 +96,16 @@ function unrecognizedLine(unrecognized: readonly UnrecognizedEntry[]): string | 
 
 /** « 839,00 DKK » : devises sans taux, hors CA ; le montant reste dans sa devise, net des remboursements. */
 function unconvertedLine(unconverted: Aggregate['unconverted']): string | null {
-  const codes = Object.keys(unconverted);
-  if (!codes.length) return null;
-  const total = codes.reduce((sum, code) => sum + unconverted[code].count, 0);
-  const detail = codes
-    .map((code) => {
-      const { amount: value, refunds } = unconverted[code];
+  const entries = Object.keys(unconverted).flatMap((code) => {
+    const counter = own(unconverted, code);
+    return counter ? [[code, counter] as const] : [];
+  });
+  if (!entries.length) return null;
+  const total = entries.reduce((sum, [, { count }]) => sum + count, 0);
+  const detail = entries
+    .map(([code, { amount: value, refunds }]) => {
       const net = refunds ? ` (dont ${refunds} ${plural(refunds, 'remboursement déduit', 'remboursements déduits')})` : '';
-      return `${value.toFixed(2).replace('.', ',')}${NBSP}${code}${net}`;
+      return `${fmtDecimal(value)}${NBSP}${code}${net}`;
     })
     .join(' · ');
   return `💱 ${total} ${plural(total, 'montant non converti', 'montants non convertis')}, hors CA (devise sans taux) : ${detail}`;

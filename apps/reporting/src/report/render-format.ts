@@ -42,8 +42,6 @@ export const section = (markdown: string): Block => ({
   text: { type: 'mrkdwn', text: markdown.slice(0, SLACK_SAFE_SECTION_CHARS) },
 });
 
-export const divider = (): Block => ({ type: 'divider' });
-
 export const context = (text: string): Block => ({
   type: 'context',
   elements: [{ type: 'mrkdwn', text: text.slice(0, SLACK_SAFE_SECTION_CHARS) }],
@@ -66,12 +64,15 @@ const sign = (x: number) => (x < 0 ? '-' : '');
 export const fmtCount = (n: number | undefined) =>
   n === undefined ? DASH : `${sign(n)}${groupThousands(String(Math.abs(n)))}`;
 
-/** « 1 068,12 € ». */
-export function fmtEur(amount: number): string {
+/** « 1 068,12 » : arrondi au centime, sans « -0,00 ». */
+export function fmtDecimal(amount: number): string {
   const cents = Math.round(amount * 100);
   const [int, dec] = (Math.abs(cents) / 100).toFixed(2).split('.');
-  return `${sign(cents)}${groupThousands(int)},${dec}${NBSP}€`;
+  return `${sign(cents)}${groupThousands(int)},${dec}`;
 }
+
+/** « 1 068,12 € ». */
+export const fmtEur = (amount: number) => `${fmtDecimal(amount)}${NBSP}€`;
 
 /** « 4,67 % », ou « — » quand le dénominateur est nul. */
 export const fmtPct = (numerator: number, denominator: number, digits = 2) =>
@@ -136,5 +137,8 @@ const weekdayOf = (day: string) => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCD
 /** « lundi 30/11/2026 ». */
 export const longDay = (day: string) => `${weekdayOf(day)} ${day.split('-').reverse().join('/')}`;
 
+/** « 23/11 ». */
+export const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+
 /** « lun. 23/11 ». */
-export const shortDay = (day: string) => `${weekdayOf(day).slice(0, 3)}. ${day.slice(8, 10)}/${day.slice(5, 7)}`;
+export const shortDay = (day: string) => `${weekdayOf(day).slice(0, 3)}. ${dayMonth(day)}`;

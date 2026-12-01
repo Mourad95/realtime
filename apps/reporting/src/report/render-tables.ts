@@ -6,6 +6,7 @@
  * Slack sur ordinateur coupe le tableau d'un fondu (essai du 2026-12-01).
  */
 import type { PastAggregate, PastDay } from './aggregate';
+import { own } from '../own';
 import { DASH, fmtCount, fmtEur, fmtPct, shortDay, table, type Block } from './render-format';
 
 /** Valeurs Transcription, Apprentissage, Hub d'une ligne. */
@@ -13,9 +14,12 @@ type Values = readonly [string, string, string];
 type Row = { label: string; values: (agg: PastAggregate) => Values };
 
 const counts = (t: number, l: number, hub = t + l): Values => [fmtCount(t), fmtCount(l), fmtCount(hub)];
-const signal = (agg: PastAggregate, key: string) => ({
-  t: agg.transcription.signals[key] ?? 0,
-  l: agg.learning.signals[key] ?? 0,
+const eurs = (t: number, l: number, hub: number): Values => [fmtEur(t), fmtEur(l), fmtEur(hub)];
+
+/** Un signal Stripe par famille, Hub = somme. */
+const signalRow = (label: string, key: string): Row => ({
+  label,
+  values: ({ transcription: t, learning: l }) => counts(own(t.signals, key) ?? 0, own(l.signals, key) ?? 0),
 });
 
 /** « 232 (50,1 %) » : part des inscrits du jour. */
@@ -40,13 +44,7 @@ const JOURNEY: readonly Row[] = [
   { label: 'Premières utilisations', values: ({ transcription: t, learning: l }) => counts(t.firstUses, l.firstUses.total) },
   { label: 'Inscrits actifs le jour même', values: sameDayActive },
   { label: 'Essais démarrés', values: ({ transcription: t, learning: l }) => counts(t.trials.started, l.trials.started) },
-  {
-    label: 'Checkouts expirés',
-    values: (agg) => {
-      const { t, l } = signal(agg, 'checkout_expired');
-      return counts(t, l);
-    },
-  },
+  signalRow('Checkouts expirés', 'checkout_expired'),
   {
     label: 'Abonnés',
     values: ({ transcription: t, learning: l, hub }) => counts(t.subscriptions, l.subscriptions.total, hub.subscriptions),
@@ -55,22 +53,13 @@ const JOURNEY: readonly Row[] = [
 ];
 
 const MONEY: readonly Row[] = [
-  { label: 'CA', values: ({ transcription: t, learning: l, hub }) => [fmtEur(t.revenue), fmtEur(l.revenue), fmtEur(hub.revenue)] },
-  {
-    label: 'Remboursements',
-    values: ({ transcription: t, learning: l, hub }) => [fmtEur(t.refunds), fmtEur(l.refunds), fmtEur(hub.refunds)],
-  },
+  { label: 'CA', values: ({ transcription: t, learning: l, hub }) => eurs(t.revenue, l.revenue, hub.revenue) },
+  { label: 'Remboursements', values: ({ transcription: t, learning: l, hub }) => eurs(t.refunds, l.refunds, hub.refunds) },
   {
     label: 'CA net',
-    values: ({ transcription: t, learning: l, hub }) => [fmtEur(t.revenue - t.refunds), fmtEur(l.revenue - l.refunds), fmtEur(hub.net)],
+    values: ({ transcription: t, learning: l, hub }) => eurs(t.revenue - t.refunds, l.revenue - l.refunds, hub.net),
   },
-  {
-    label: 'Impayés en relance',
-    values: (agg) => {
-      const { t, l } = signal(agg, 'dunning');
-      return counts(t, l);
-    },
-  },
+  signalRow('Impayés en relance', 'dunning'),
   { label: 'Intentions de résiliation', values: ({ transcription: t, learning: l }) => counts(t.intentions, l.intentions) },
   { label: 'Désabonnements', values: ({ transcription: t, learning: l }) => counts(t.unsubscribes, l.unsubscribes) },
 ];

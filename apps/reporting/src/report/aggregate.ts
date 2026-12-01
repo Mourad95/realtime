@@ -194,12 +194,13 @@ function addSignup(agg: Working, event: EventOf<'signup'>) {
 }
 
 function addFirstUse(agg: Working, event: EventOf<'first_use'>) {
-  if (event.userId) agg.users.firstUsed[event.family === 'learning' ? 'learning' : 'transcription'].add(event.userId);
   if (event.family === 'learning') {
+    if (event.userId) agg.users.firstUsed.learning.add(event.userId);
     agg.learning.firstUses[event.surface || 'unknown'] += 1;
     agg.learning.firstUses.total += 1;
     return;
   }
+  if (event.userId) agg.users.firstUsed.transcription.add(event.userId);
   agg.transcription.firstUses += 1;
   if (event.app) increment(agg.transcription.firstUsesByApp, event.app);
 }
@@ -310,12 +311,15 @@ const HANDLERS: { [T in ReportEventType]?: (agg: Working, event: EventOf<T>) => 
 
 /** Inscrits du jour parmi les comptes d'une première utilisation du même jour. */
 function sameDayActive({ signedUp, firstUsed }: Working['users']): SameDayActive {
-  const count = (users: Iterable<string>) => [...users].filter((user) => signedUp.has(user)).length;
-  return {
-    transcription: count(firstUsed.transcription),
-    learning: count(firstUsed.learning),
-    hub: count(new Set([...firstUsed.transcription, ...firstUsed.learning])),
-  };
+  const counts: SameDayActive = { transcription: 0, learning: 0, hub: 0 };
+  for (const user of signedUp) {
+    const transcription = firstUsed.transcription.has(user);
+    const learning = firstUsed.learning.has(user);
+    counts.transcription += Number(transcription);
+    counts.learning += Number(learning);
+    counts.hub += Number(transcription || learning);
+  }
+  return counts;
 }
 
 /** Totaux dérivés (Hub = familles + cartes cadeaux sans famille, ventes et remboursements) et les trois taux de conversion. */

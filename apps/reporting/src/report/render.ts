@@ -7,7 +7,7 @@
  */
 import type { Aggregate, PastDay } from './aggregate';
 import { controlLines, journeyDetails, moneyDetails } from './render-details';
-import { type Block, type BarChart, context, header, longDay, section } from './render-format';
+import { type Block, type BarChart, context, dayMonth, header, longDay, section } from './render-format';
 import { headline, journeyTable, moneyTable } from './render-tables';
 import { shiftDay } from './paris-day';
 
@@ -15,7 +15,11 @@ export interface RenderOptions {
   /** Jour du rapport, AAAA-MM-JJ. */
   day: string;
   dashboardUrl?: string;
-  /** Jours enregistrés avant `day` dans `daily_reports` : le même jour la semaine précédente, et le graphique. */
+  /**
+   * Les jours enregistrés dans `daily_reports` parmi les `CHART_DAYS - 1` qui
+   * précèdent `day`, triés (`report-run.ts` § `pastDays`) : le même jour la
+   * semaine précédente, et le graphique.
+   */
   history?: readonly PastDay[];
 }
 
@@ -28,15 +32,14 @@ function refDay(day: string, history: readonly PastDay[]): PastDay | null {
   return history.find((past) => past.day === target) ?? null;
 }
 
-const round2 = (x: number) => Math.round(x * 100) / 100;
-
 /** CA encaissé par famille, jour par jour ; rien sous deux jours. */
 function revenueChart(days: readonly PastDay[]): Block[] {
   if (days.length < 2) return [];
-  const categories = days.map(({ day }) => `${day.slice(8, 10)}/${day.slice(5, 7)}`);
+  const categories = days.map(({ day }) => dayMonth(day));
   const series = (name: string, family: 'transcription' | 'learning') => ({
     name,
-    data: days.map(({ aggregate }, i) => ({ label: categories[i], value: round2(aggregate[family].revenue) })),
+    // Déjà arrondi au centime par `aggregate.ts`.
+    data: days.map(({ aggregate }, i) => ({ label: categories[i], value: aggregate[family].revenue })),
   });
   const chart: BarChart = {
     type: 'bar',
@@ -49,9 +52,8 @@ function revenueChart(days: readonly PastDay[]): Block[] {
 const contextOf = (lines: readonly string[]) => (lines.length ? [context(lines.join('\n'))] : []);
 
 export function renderReport(agg: Aggregate, { day, dashboardUrl, history = [] }: RenderOptions): { blocks: Block[] } {
-  const past = history.filter((p) => p.day < day);
-  const ref = refDay(day, past);
-  const chartDays = [...past.slice(-(CHART_DAYS - 1)), { day, aggregate: agg }];
+  const ref = refDay(day, history);
+  const chartDays = [...history, { day, aggregate: agg }];
   return {
     blocks: [
       header(`🌟 Rapport du ${longDay(day)}`),

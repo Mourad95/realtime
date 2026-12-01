@@ -82,8 +82,8 @@ describe('rendu du rapport', () => {
     expect(JSON.stringify(rendered.blocks[1])).toContain(`_jeu. 15/10 : 1 · 0 · 1${NNBSP}234,50${NBSP}€_`);
   });
 
-  it("sans historique : ni colonne J-7, ni graphique ; un jour d'après le rapport est ignoré", () => {
-    const rendered = render([], [past('2026-10-29', [])]);
+  it('sans historique : ni colonne J-7, ni graphique', () => {
+    const rendered = render([]);
     expect(cells(rendered, 'Indicateur')).toHaveLength(4);
     expect(rendered.blocks.some((block) => block.type === 'data_visualization')).toBe(false);
   });
