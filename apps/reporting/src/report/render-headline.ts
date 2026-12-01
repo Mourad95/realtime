@@ -5,14 +5,9 @@
  * l'essai I comparait aussi au même jour J-7 et aux 7 jours glissants, trois
  * références pour un message ; la tendance de la semaine va à l'hebdomadaire.
  */
-import type { HubAggregate, PastAggregate } from './aggregate';
+import type { PastAggregate } from './aggregate';
 import { MEAN_LABEL, fmtChange, fmtCount, fmtEur, fmtSigned, fmtSignedAverage } from './render-format';
-
-type Families = Pick<PastAggregate, 'transcription' | 'learning'>;
-
-/** Abonnés du jour moins désabonnements, toutes familles. */
-export const netSubscribers = (hub: Pick<HubAggregate, 'subscriptions'>, t: Families['transcription'], l: Families['learning']) =>
-  hub.subscriptions - t.unsubscribes - l.unsubscribes;
+import { avg, net } from './render-tables';
 
 interface Figure {
   label: string;
@@ -25,12 +20,7 @@ interface Figure {
 const FIGURES: readonly Figure[] = [
   { label: 'Inscriptions', of: ({ hub }) => hub.signups, fmt: fmtCount },
   { label: 'Nouveaux abonnements', of: ({ hub }) => hub.subscriptions, fmt: fmtCount },
-  {
-    label: 'Solde d’abonnements',
-    of: ({ hub, transcription: t, learning: l }) => netSubscribers(hub, t, l),
-    fmt: fmtSigned,
-    signed: true,
-  },
+  { label: 'Solde d’abonnements', of: net, fmt: fmtSigned, signed: true },
   { label: 'Encaissé net', of: ({ hub }) => hub.net, fmt: fmtEur },
 ];
 
@@ -39,7 +29,7 @@ const dot = (n: number) => (n > 0 ? '🟢 ' : n < 0 ? '🔴 ' : '');
 /** « ↘ -10 % vs moy. 7 j », ou « (moy. 7 j : +0,4) » pour un solde. */
 function versusMean(figure: Figure, value: number, previous: readonly PastAggregate[]): string | null {
   if (!previous.length) return null;
-  const mean = previous.reduce((sum, day) => sum + figure.of(day), 0) / previous.length;
+  const mean = avg(previous, figure.of);
   if (figure.signed) return `(${MEAN_LABEL} : ${fmtSignedAverage(mean)})`;
   const change = fmtChange(value, mean);
   return change ? `${change} vs ${MEAN_LABEL}` : null;

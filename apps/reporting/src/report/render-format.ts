@@ -95,19 +95,17 @@ export function fmtAverage(x: number): string {
 
 const changePct = (current: number, base: number) => Math.round(((current - base) / base) * 100);
 
+const signedPct = (pct: number) => `${pct > 0 ? '+' : ''}${pct}${NBSP}%`;
+
 /** « +4 % » face à une base positive, `null` sinon. */
-export function fmtPctChange(current: number, base: number): string | null {
-  if (base <= 0) return null;
-  const pct = changePct(current, base);
-  return `${pct > 0 ? '+' : ''}${pct}${NBSP}%`;
-}
+export const fmtPctChange = (current: number, base: number): string | null =>
+  base > 0 ? signedPct(changePct(current, base)) : null;
 
 /** « ↗ +4 % » face à une base positive, `null` sinon. */
 export function fmtChange(current: number, base: number): string | null {
-  const change = fmtPctChange(current, base);
-  if (!change) return null;
+  if (base <= 0) return null;
   const pct = changePct(current, base);
-  return `${pct > 0 ? '↗' : pct < 0 ? '↘' : '→'} ${change}`;
+  return `${pct > 0 ? '↗' : pct < 0 ? '↘' : '→'} ${signedPct(pct)}`;
 }
 
 /** « 4,56 » pour 100 : un rapport de deux flux du jour, pas un taux de conversion ; « — » sans base. */
@@ -190,5 +188,3 @@ export const longDay = (day: string) => `${weekdayOf(day)} ${day.split('-').reve
 /** « 23/11 ». */
 export const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
-/** « lun. 23/11 ». */
-export const shortDay = (day: string) => `${weekdayOf(day).slice(0, 3)}. ${dayMonth(day)}`;

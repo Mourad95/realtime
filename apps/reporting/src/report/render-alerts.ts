@@ -8,11 +8,11 @@
  */
 import type { PastAggregate } from './aggregate';
 import { NBSP, fmtPctChange, section, type Block } from './render-format';
-import { JOURNEY, MONEY, fmtMean, fmtValue, type Row } from './render-tables';
+import { JOURNEY, MONEY, avg, fmtMean, fmtValue, type Row } from './render-tables';
 
-export const ALERT_MIN_GAP = 0.5;
-export const ALERT_MIN_MEAN = 5;
-export const ALERT_MAX = 3;
+const ALERT_MIN_GAP = 0.5;
+const ALERT_MIN_MEAN = 5;
+const ALERT_MAX = 3;
 
 interface Alert {
   text: string;
@@ -21,7 +21,7 @@ interface Alert {
 
 function alertOf(label: string, watch: NonNullable<Row['watch']>, agg: PastAggregate, previous: readonly PastAggregate[]): Alert | null {
   const value = watch.of(agg);
-  const mean = previous.reduce((sum, day) => sum + watch.of(day), 0) / previous.length;
+  const mean = avg(previous, watch.of);
   if (mean < ALERT_MIN_MEAN) return null;
   const gap = (value - mean) / mean;
   const worse = watch.worse === 'up' ? gap >= ALERT_MIN_GAP : gap <= -ALERT_MIN_GAP;

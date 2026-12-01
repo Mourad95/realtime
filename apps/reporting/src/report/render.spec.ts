@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aggregate, type PastDay } from './aggregate';
 import { renderReport } from './render';
-import { DASH, NBSP, NNBSP, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, shortDay, signalsList, topEntries } from './render-format';
+import { DASH, NBSP, NNBSP, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, signalsList, topEntries } from './render-format';
 import type { ReportEvent } from './report-event';
 
 const DAY = '2026-10-22';
@@ -264,7 +264,6 @@ describe('formats', () => {
     expect(fmtPct(1, 0)).toBe(DASH);
     expect(fmtPer100(1, 3)).toBe('33,33');
     expect(fmtPer100(1, 0)).toBe(DASH);
-    expect(shortDay('2026-11-23')).toBe('lun. 23/11');
   });
 
   it('trois entrées au plus, le reste résumé', () => {

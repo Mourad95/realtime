@@ -10,12 +10,11 @@
 import type { PastAggregate } from './aggregate';
 import { own } from '../own';
 import { DASH, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, fmtSigned, fmtSignedAverage, table, type Block } from './render-format';
-import { netSubscribers } from './render-headline';
 
 /** Valeurs Transcription, Apprentissage, Hub d'une ligne. */
 type Values = readonly [string, string, string];
 type Num = (agg: PastAggregate) => number;
-export type Kind = 'count' | 'eur';
+type Kind = 'count' | 'eur';
 /** Le sens où l'indicateur va mal. */
 type Direction = 'up' | 'down';
 
@@ -28,7 +27,8 @@ export interface Row {
   watch?: { of: Num; kind: Kind; worse: Direction; label?: string };
 }
 
-const avg = (days: readonly PastAggregate[], of: Num) => days.reduce((total, day) => total + of(day), 0) / days.length;
+/** Moyenne sur les jours précédents : cellule « Moy. 7 j », chiffres clés et alertes. */
+export const avg = (days: readonly PastAggregate[], of: Num) => days.reduce((total, day) => total + of(day), 0) / days.length;
 const total = (days: readonly PastAggregate[], of: Num) => days.reduce((sum, day) => sum + of(day), 0);
 export const fmtValue = (kind: Kind, n: number) => (kind === 'eur' ? fmtEur(n) : fmtCount(n));
 export const fmtMean = (kind: Kind, n: number) => (kind === 'eur' ? fmtEur(n) : fmtAverage(n));
@@ -92,7 +92,8 @@ const CONVERSION: Row = {
   mean: (days) => fmtPer100(total(days, (day) => day.hub.subscriptions), total(days, firstUses)),
 };
 
-const net: Num = ({ hub, transcription: t, learning: l }) => netSubscribers(hub, t, l);
+/** Abonnements du jour moins désabonnements, toutes familles. */
+export const net: Num = ({ hub, transcription: t, learning: l }) => hub.subscriptions - t.unsubscribes - l.unsubscribes;
 
 const BALANCE: Row = {
   label: 'Solde d’abonnements',
@@ -109,25 +110,19 @@ const BALANCE: Row = {
  * en toutes lettres, la cellule élargissait le tableau (essai K). Le montant
  * seul pour un jour d'avant le compteur.
  */
-function refundsRow(): Row {
-  const row = numberRow(
-    'Remboursements (€ / nb)',
-    'eur',
-    { t: ({ transcription: t }) => t.refunds, l: ({ learning: l }) => l.refunds, hub: ({ hub }) => hub.refunds },
-    'up',
-  );
-  const cell = (amount: number, count: number | undefined) =>
-    count ? `${fmtEur(amount)} (${count})` : fmtEur(amount);
-  return {
-    ...row,
-    watch: row.watch && { ...row.watch, label: 'Remboursements' },
-    values: ({ hub, transcription: t, learning: l, refundCount: n }) => [
-      cell(t.refunds, n?.transcription),
-      cell(l.refunds, n?.learning),
-      cell(hub.refunds, n?.hub),
-    ],
-  };
-}
+const refundCell = (amount: number, count: number | undefined) => (count ? `${fmtEur(amount)} (${count})` : fmtEur(amount));
+const hubRefunds: Num = ({ hub }) => hub.refunds;
+
+const REFUNDS: Row = {
+  label: 'Remboursements (€ / nb)',
+  values: ({ hub, transcription: t, learning: l, refundCount: n }) => [
+    refundCell(t.refunds, n?.transcription),
+    refundCell(l.refunds, n?.learning),
+    refundCell(hub.refunds, n?.hub),
+  ],
+  mean: (days) => fmtEur(avg(days, hubRefunds)),
+  watch: { of: hubRefunds, kind: 'eur', worse: 'up', label: 'Remboursements' },
+};
 
 export const JOURNEY: readonly Row[] = [
   {
@@ -161,7 +156,7 @@ export const MONEY: readonly Row[] = [
     l: ({ learning: l }) => l.revenue,
     hub: ({ hub }) => hub.revenue,
   }),
-  refundsRow(),
+  REFUNDS,
   // L'encaissé brut n'est pas surveillé : l'encaissé net dit la même chose, remboursements déduits.
   numberRow(
     'Encaissé net',
