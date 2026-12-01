@@ -76,7 +76,7 @@ export function renderReport(agg: Aggregate, { day, dashboardUrl, history = [] }
       section('*Parcours*'),
       journeyTable(agg, previous),
       ...contextOf(journeyDetails(agg)),
-      section('*Argent et départs*'),
+      section('*Encaissements et départs*'),
       moneyTable(agg, previous),
       ...contextOf(moneyDetails(agg)),
       ...revenueChart(chartDays),

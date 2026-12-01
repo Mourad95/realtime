@@ -13,15 +13,15 @@
    "fields": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits*\n*0*"
+     "text": "*Inscriptions*\n*0*"
     },
     {
      "type": "mrkdwn",
-     "text": "*Abonnés*\n*0*"
+     "text": "*Nouveaux abonnements*\n*0*"
     },
     {
      "type": "mrkdwn",
-     "text": "*Solde abonnés*\n*0*"
+     "text": "*Solde d’abonnements*\n*0*"
     },
     {
      "type": "mrkdwn",
@@ -74,7 +74,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Inscrits"
+      "text": "Inscriptions"
      },
      {
       "type": "raw_text",
@@ -110,7 +110,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Inscrits actifs le jour même"
+      "text": "Activation J0"
      },
      {
       "type": "raw_text",
@@ -146,7 +146,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Checkouts expirés"
+      "text": "Paiements abandonnés"
      },
      {
       "type": "raw_text",
@@ -164,7 +164,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnés"
+      "text": "Nouveaux abonnements"
      },
      {
       "type": "raw_text",
@@ -182,7 +182,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnements pour 100 premières utilisations"
+      "text": "Abonnements / 100 premières utilisations"
      },
      {
       "type": "raw_text",
@@ -203,7 +203,7 @@
    "type": "section",
    "text": {
     "type": "mrkdwn",
-    "text": "*Argent et départs*"
+    "text": "*Encaissements et départs*"
    }
   },
   {
@@ -262,7 +262,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Remboursements"
+      "text": "Remboursements (€ / nb)"
      },
      {
       "type": "raw_text",
@@ -352,7 +352,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Solde abonnés"
+      "text": "Solde d’abonnements"
      },
      {
       "type": "raw_text",

@@ -13,15 +13,15 @@
    "fields": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits*\n*4*"
+     "text": "*Inscriptions*\n*4*"
     },
     {
      "type": "mrkdwn",
-     "text": "*Abonnés*\n*5*"
+     "text": "*Nouveaux abonnements*\n*5*"
     },
     {
      "type": "mrkdwn",
-     "text": "*Solde abonnés*\n🟢 *+2*"
+     "text": "*Solde d’abonnements*\n🟢 *+2*"
     },
     {
      "type": "mrkdwn",
@@ -74,7 +74,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Inscrits"
+      "text": "Inscriptions"
      },
      {
       "type": "raw_text",
@@ -110,7 +110,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Inscrits actifs le jour même"
+      "text": "Activation J0"
      },
      {
       "type": "raw_text",
@@ -146,7 +146,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Checkouts expirés"
+      "text": "Paiements abandonnés"
      },
      {
       "type": "raw_text",
@@ -164,7 +164,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnés"
+      "text": "Nouveaux abonnements"
      },
      {
       "type": "raw_text",
@@ -182,7 +182,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnements pour 100 premières utilisations"
+      "text": "Abonnements / 100 premières utilisations"
      },
      {
       "type": "raw_text",
@@ -204,7 +204,7 @@
    "elements": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits* : FR 1 · ZH 1 · ZH-HANT 1 · XX 1\n*1res utilisations* : PianoConvert 1 | Apprentissage : mobile 1 · web 1 · inconnu 1\n*Abonnés* : SOLO PianoConvert 1 · GALAXY 1 | Apprentissage : web 1 · iOS 1 · Android 1\n*Essais convertis* : Transcription 1 · Apprentissage 2\n*Cohortes isolées* : Pass Culture 1 · B2B abonnements 1 · B2B essais 1"
+     "text": "*Inscriptions* : FR 1 · ZH 1 · ZH-HANT 1 · XX 1\n*1res utilisations* : PianoConvert 1 | Apprentissage : mobile 1 · web 1 · inconnu 1\n*Nouveaux abonnements* : SOLO PianoConvert 1 · GALAXY 1 | Apprentissage : web 1 · iOS 1 · Android 1\n*Essais convertis* : Transcription 1 · Apprentissage 2\n*Cohortes isolées* : Pass Culture 1 · B2B abonnements 1 · B2B essais 1"
     }
    ]
   },
@@ -212,7 +212,7 @@
    "type": "section",
    "text": {
     "type": "mrkdwn",
-    "text": "*Argent et départs*"
+    "text": "*Encaissements et départs*"
    }
   },
   {
@@ -271,19 +271,19 @@
     [
      {
       "type": "raw_text",
-      "text": "Remboursements"
+      "text": "Remboursements (€ / nb)"
      },
      {
       "type": "raw_text",
-      "text": "9,99 € (1 remboursement)"
+      "text": "9,99 € (1)"
      },
      {
       "type": "raw_text",
-      "text": "1,00 € (1 remboursement)"
+      "text": "1,00 € (1)"
      },
      {
       "type": "raw_text",
-      "text": "10,99 € (2 remboursements)"
+      "text": "10,99 € (2)"
      }
     ],
     [
@@ -361,7 +361,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Solde abonnés"
+      "text": "Solde d’abonnements"
      },
      {
       "type": "raw_text",

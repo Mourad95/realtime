@@ -9,7 +9,7 @@
  */
 import type { PastAggregate } from './aggregate';
 import { own } from '../own';
-import { DASH, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, fmtSigned, fmtSignedAverage, plural, table, type Block } from './render-format';
+import { DASH, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, fmtSigned, fmtSignedAverage, table, type Block } from './render-format';
 import { netSubscribers } from './render-headline';
 
 /** Valeurs Transcription, Apprentissage, Hub d'une ligne. */
@@ -24,8 +24,8 @@ export interface Row {
   values: (agg: PastAggregate) => Values;
   /** La cellule « Moy. 7 j » sur les jours précédents. */
   mean: (days: readonly PastAggregate[]) => string;
-  /** Valeur Hub surveillée par `render-alerts.ts`, dans le sens où elle va mal. */
-  watch?: { of: Num; kind: Kind; worse: Direction };
+  /** Valeur Hub surveillée par `render-alerts.ts`, dans le sens où elle va mal ; `label` : nom dans l'alerte, s'il diffère. */
+  watch?: { of: Num; kind: Kind; worse: Direction; label?: string };
 }
 
 const avg = (days: readonly PastAggregate[], of: Num) => days.reduce((total, day) => total + of(day), 0) / days.length;
@@ -61,7 +61,7 @@ const signalRow = (label: string, key: string) =>
 
 /** « 232 (50,1 %) » : part des inscrits du jour ; « — » pour un jour d'avant le compteur. */
 const SAME_DAY_ACTIVE: Row = {
-  label: 'Inscrits actifs le jour même',
+  label: 'Activation J0',
   values: ({ sameDayActive: active, hub }) => {
     if (!active) return [DASH, DASH, DASH];
     const cell = (n: number) => `${fmtCount(n)} (${fmtPct(n, hub.signups, 1)})`;
@@ -83,7 +83,7 @@ const firstUses: Num = ({ transcription: t, learning: l }) => t.firstUses + l.fi
  * de « % », qui le ferait lire comme un taux de conversion.
  */
 const CONVERSION: Row = {
-  label: 'Abonnements pour 100 premières utilisations',
+  label: 'Abonnements / 100 premières utilisations',
   values: ({ transcription: t, learning: l, hub }) => [
     fmtPer100(t.subscriptions, t.firstUses),
     fmtPer100(l.subscriptions.total, l.firstUses.total),
@@ -95,7 +95,7 @@ const CONVERSION: Row = {
 const net: Num = ({ hub, transcription: t, learning: l }) => netSubscribers(hub, t, l);
 
 const BALANCE: Row = {
-  label: 'Solde abonnés',
+  label: 'Solde d’abonnements',
   values: (agg) => [
     fmtSigned(agg.transcription.subscriptions - agg.transcription.unsubscribes),
     fmtSigned(agg.learning.subscriptions.total - agg.learning.unsubscribes),
@@ -104,18 +104,23 @@ const BALANCE: Row = {
   mean: (days) => fmtSignedAverage(avg(days, net)),
 };
 
-/** « 133,81 € (3 remboursements) » ; le montant seul pour un jour d'avant le compteur. */
+/**
+ * « 133,81 € (2) » : montant et nombre, le nombre dans le libellé de la ligne ;
+ * en toutes lettres, la cellule élargissait le tableau (essai K). Le montant
+ * seul pour un jour d'avant le compteur.
+ */
 function refundsRow(): Row {
   const row = numberRow(
-    'Remboursements',
+    'Remboursements (€ / nb)',
     'eur',
     { t: ({ transcription: t }) => t.refunds, l: ({ learning: l }) => l.refunds, hub: ({ hub }) => hub.refunds },
     'up',
   );
   const cell = (amount: number, count: number | undefined) =>
-    count ? `${fmtEur(amount)} (${count} ${plural(count, 'remboursement')})` : fmtEur(amount);
+    count ? `${fmtEur(amount)} (${count})` : fmtEur(amount);
   return {
     ...row,
+    watch: row.watch && { ...row.watch, label: 'Remboursements' },
     values: ({ hub, transcription: t, learning: l, refundCount: n }) => [
       cell(t.refunds, n?.transcription),
       cell(l.refunds, n?.learning),
@@ -126,7 +131,7 @@ function refundsRow(): Row {
 
 export const JOURNEY: readonly Row[] = [
   {
-    label: 'Inscrits',
+    label: 'Inscriptions',
     values: ({ hub }) => [DASH, DASH, fmtCount(hub.signups)],
     mean: (days) => fmtAverage(avg(days, (day) => day.hub.signups)),
     watch: { of: ({ hub }) => hub.signups, kind: 'count', worse: 'down' },
@@ -139,9 +144,10 @@ export const JOURNEY: readonly Row[] = [
   ),
   SAME_DAY_ACTIVE,
   numberRow('Essais démarrés', 'count', { t: ({ transcription: t }) => t.trials.started, l: ({ learning: l }) => l.trials.started }, 'down'),
-  signalRow('Checkouts expirés', 'checkout_expired'),
+  // Session Stripe Checkout expirée sans paiement ; « paniers expirés » se confondait avec les relances panier du détail.
+  signalRow('Paiements abandonnés', 'checkout_expired'),
   numberRow(
-    'Abonnés',
+    'Nouveaux abonnements',
     'count',
     { t: ({ transcription: t }) => t.subscriptions, l: ({ learning: l }) => l.subscriptions.total, hub: ({ hub }) => hub.subscriptions },
     'down',

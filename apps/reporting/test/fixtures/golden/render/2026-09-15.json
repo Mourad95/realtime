@@ -13,15 +13,15 @@
    "fields": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits*\n*658*"
+     "text": "*Inscriptions*\n*658*"
     },
     {
      "type": "mrkdwn",
-     "text": "*Abonnés*\n*8*"
+     "text": "*Nouveaux abonnements*\n*8*"
     },
     {
      "type": "mrkdwn",
-     "text": "*Solde abonnés*\n🔴 *-5*"
+     "text": "*Solde d’abonnements*\n🔴 *-5*"
     },
     {
      "type": "mrkdwn",
@@ -74,7 +74,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Inscrits"
+      "text": "Inscriptions"
      },
      {
       "type": "raw_text",
@@ -110,7 +110,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Inscrits actifs le jour même"
+      "text": "Activation J0"
      },
      {
       "type": "raw_text",
@@ -146,7 +146,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Checkouts expirés"
+      "text": "Paiements abandonnés"
      },
      {
       "type": "raw_text",
@@ -164,7 +164,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnés"
+      "text": "Nouveaux abonnements"
      },
      {
       "type": "raw_text",
@@ -182,7 +182,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnements pour 100 premières utilisations"
+      "text": "Abonnements / 100 premières utilisations"
      },
      {
       "type": "raw_text",
@@ -204,7 +204,7 @@
    "elements": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits* : EN 258 · ES 122 · FR 113 · 5 autres 165\n*1res utilisations* : PianoConvert 94 · GuitarConvert 67 · BandConvert 66 · 9 autres 146\n*Abonnés* : SOLO PianoConvert 4 · SOLO SaxConvert 1 | Apprentissage : web 1 · iOS 1 · Android 1\n*Cohortes isolées* : Pass Culture 3"
+     "text": "*Inscriptions* : EN 258 · ES 122 · FR 113 · 5 autres 165\n*1res utilisations* : PianoConvert 94 · GuitarConvert 67 · BandConvert 66 · 9 autres 146\n*Nouveaux abonnements* : SOLO PianoConvert 4 · SOLO SaxConvert 1 | Apprentissage : web 1 · iOS 1 · Android 1\n*Cohortes isolées* : Pass Culture 3"
     }
    ]
   },
@@ -212,7 +212,7 @@
    "type": "section",
    "text": {
     "type": "mrkdwn",
-    "text": "*Argent et départs*"
+    "text": "*Encaissements et départs*"
    }
   },
   {
@@ -271,7 +271,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Remboursements"
+      "text": "Remboursements (€ / nb)"
      },
      {
       "type": "raw_text",
@@ -361,7 +361,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Solde abonnés"
+      "text": "Solde d’abonnements"
      },
      {
       "type": "raw_text",

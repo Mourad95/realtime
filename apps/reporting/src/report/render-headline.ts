@@ -23,10 +23,10 @@ interface Figure {
 }
 
 const FIGURES: readonly Figure[] = [
-  { label: 'Inscrits', of: ({ hub }) => hub.signups, fmt: fmtCount },
-  { label: 'Abonnés', of: ({ hub }) => hub.subscriptions, fmt: fmtCount },
+  { label: 'Inscriptions', of: ({ hub }) => hub.signups, fmt: fmtCount },
+  { label: 'Nouveaux abonnements', of: ({ hub }) => hub.subscriptions, fmt: fmtCount },
   {
-    label: 'Solde abonnés',
+    label: 'Solde d’abonnements',
     of: ({ hub, transcription: t, learning: l }) => netSubscribers(hub, t, l),
     fmt: fmtSigned,
     signed: true,

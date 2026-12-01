@@ -41,9 +41,9 @@ const learningPart = (parts: string) => (parts ? `Apprentissage : ${parts}` : ''
 /** Sous « Parcours » : d'où viennent les inscrits, les usages et les abonnés. */
 export function journeyDetails({ hub, transcription: t, learning: l }: Aggregate): string[] {
   return compact([
-    line('Inscrits', [topEntries(hub.signupsByLang)]),
+    line('Inscriptions', [topEntries(hub.signupsByLang)]),
     line('1res utilisations', [topEntries(t.firstUsesByApp), learningPart(breakdown(l.firstUses, FIRST_USE_SURFACES))]),
-    line('Abonnés', [topEntries(t.subscriptionsByOffer), learningPart(breakdown(l.subscriptions, STORES))]),
+    line('Nouveaux abonnements', [topEntries(t.subscriptionsByOffer), learningPart(breakdown(l.subscriptions, STORES))]),
     line('Essais convertis', [byFamily(t.trials.converted, l.trials.converted)]),
     cohorts(l),
   ]);

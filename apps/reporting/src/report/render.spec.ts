@@ -49,17 +49,17 @@ describe('rendu du rapport', () => {
       expect(rows.flat().every((cell) => cell.text.length > 0)).toBe(true);
     }
     expect(cells(rendered, 'Indicateur')).toEqual(['Indicateur', 'Transcription', 'Apprentissage', 'Hub']);
-    expect(cells(rendered, 'Inscrits')).toEqual(['Inscrits', DASH, DASH, '0']);
-    expect(cells(rendered, 'Abonnements pour 100 premières utilisations')).toEqual(['Abonnements pour 100 premières utilisations', DASH, DASH, DASH]);
+    expect(cells(rendered, 'Inscriptions')).toEqual(['Inscriptions', DASH, DASH, '0']);
+    expect(cells(rendered, 'Abonnements / 100 premières utilisations')).toEqual(['Abonnements / 100 premières utilisations', DASH, DASH, DASH]);
   });
 
-  it('compte les inscrits actifs le jour même en personnes, en part des inscrits', () => {
+  it('activation J0 : inscrits qui utilisent une app le jour même, en personnes, en part des inscriptions', () => {
     const rendered = render([
       signup('a'), signup('b'), signup('c'), signup('d'),
       firstUse('a'), firstUse('a'), firstUse('a', 'learning'), firstUse('b', 'learning'), firstUse('z'),
     ]);
-    expect(cells(rendered, 'Inscrits actifs le jour même')).toEqual([
-      'Inscrits actifs le jour même',
+    expect(cells(rendered, 'Activation J0')).toEqual([
+      'Activation J0',
       `1 (25,0${NBSP}%)`,
       `2 (50,0${NBSP}%)`,
       `2 (50,0${NBSP}%)`,
@@ -71,7 +71,7 @@ describe('rendu du rapport', () => {
       firstUse('a'), firstUse('b'), firstUse('c', 'learning'), firstUse('d', 'learning'),
       { type: 'subscription', family: 'transcription', store: 'web', offer: 'SOLO' },
     ]);
-    expect(cells(rendered, 'Abonnements pour 100 premières utilisations')?.slice(1)).toEqual(['50,00', '0,00', '25,00']);
+    expect(cells(rendered, 'Abonnements / 100 premières utilisations')?.slice(1)).toEqual(['50,00', '0,00', '25,00']);
   });
 
   it('compare chaque chiffre clé à la moyenne des 7 jours précédents', () => {
@@ -80,13 +80,13 @@ describe('rendu du rapport', () => {
     const rendered = render([signup('x'), signup('y'), signup('z')], history);
     const mean = `moy.${NBSP}7${NBSP}j`;
     expect(figures(rendered)).toEqual([
-      `*Inscrits*\n*3*  ↗ +50${NBSP}% vs ${mean}`,
-      '*Abonnés*\n*0*',
-      `*Solde abonnés*\n*0*  (${mean} : -0,4)`,
+      `*Inscriptions*\n*3*  ↗ +50${NBSP}% vs ${mean}`,
+      '*Nouveaux abonnements*\n*0*',
+      `*Solde d’abonnements*\n*0*  (${mean} : -0,4)`,
       `*Encaissé net*\n*0,00${NBSP}€*  ↘ -100${NBSP}% vs ${mean}`,
     ]);
     // Un trou parmi les 7 jours : la valeur seule.
-    expect(figures(render([signup('x')], history.slice(1)))[0]).toBe('*Inscrits*\n*1*');
+    expect(figures(render([signup('x')], history.slice(1)))[0]).toBe('*Inscriptions*\n*1*');
   });
 
   it('trace l’encaissé des jours que daily_reports a, sans moyenne sous 7 jours consécutifs', () => {
@@ -106,17 +106,17 @@ describe('rendu du rapport', () => {
     const history = previousDays(7, (i) => [signup(`a${i}`), signup(`b${i}`), ...(i % 2 ? [] : [subscribe]), ...[0, 1, 2, 3].map((k) => firstUse(`f${i}${k}`))]);
     const rendered = render([signup('x')], history);
     expect(cells(rendered, 'Indicateur')?.[4]).toBe('Moy. 7 j');
-    expect(cells(rendered, 'Inscrits')?.[4]).toBe('2,0');
-    expect(cells(rendered, 'Abonnés')?.[4]).toBe(fmtAverage(4 / 7));
-    expect(cells(rendered, 'Abonnements pour 100 premières utilisations')?.[4]).toBe(fmtPer100(4, 28));
-    expect(cells(rendered, 'Solde abonnés')?.[4]).toBe('+0,6');
-    expect(cells(rendered, 'Inscrits actifs le jour même')?.[4]).toBe(`0,0 (0,0${NBSP}%)`);
+    expect(cells(rendered, 'Inscriptions')?.[4]).toBe('2,0');
+    expect(cells(rendered, 'Nouveaux abonnements')?.[4]).toBe(fmtAverage(4 / 7));
+    expect(cells(rendered, 'Abonnements / 100 premières utilisations')?.[4]).toBe(fmtPer100(4, 28));
+    expect(cells(rendered, 'Solde d’abonnements')?.[4]).toBe('+0,6');
+    expect(cells(rendered, 'Activation J0')?.[4]).toBe(`0,0 (0,0${NBSP}%)`);
     // Un jour enregistré avant le compteur des actifs : « — ».
     const older = history.map(({ day, aggregate }) => {
       const { sameDayActive: _, ...rest } = aggregate;
       return { day, aggregate: rest };
     });
-    expect(cells(render([], older), 'Inscrits actifs le jour même')?.[4]).toBe(DASH);
+    expect(cells(render([], older), 'Activation J0')?.[4]).toBe(DASH);
     // Un trou parmi les 7 jours : pas de moyenne.
     expect(cells(render([], history.slice(1)), 'Indicateur')).toHaveLength(4);
   });
@@ -129,7 +129,7 @@ describe('rendu du rapport', () => {
     const today = [...many(4, (k) => signup(`t${k}`)), ...many(12, () => unsubscribe)];
     expect(alertItems(render(today, history))).toEqual([
       `🔴 Désabonnements : *12* contre 6,0 en moyenne (+100${NBSP}%)`,
-      `🔴 Inscrits : *4* contre 10,0 en moyenne (-60${NBSP}%)`,
+      `🔴 Inscriptions : *4* contre 10,0 en moyenne (-60${NBSP}%)`,
     ]);
     // Dans le bon sens (inscrits +100 %, désabonnements -100 %) : rien.
     expect(alertItems(render(many(20, (k) => signup(`g${k}`)), history))).toEqual([]);
@@ -148,7 +148,7 @@ describe('rendu du rapport', () => {
     expect(items[3]).toBe(`_et 1${NBSP}autre, dans les tableaux_`);
   });
 
-  it('solde abonnés : abonnés moins désabonnements, par famille et en tête', () => {
+  it('solde d’abonnements : nouveaux abonnements moins désabonnements, par famille et en tête', () => {
     const rendered = render([
       { type: 'subscription', family: 'transcription', store: 'web', offer: 'SOLO' },
       { type: 'subscription', family: 'transcription', store: 'web', offer: 'SOLO' },
@@ -156,8 +156,8 @@ describe('rendu du rapport', () => {
       { type: 'unsubscribe', family: 'learning' },
       { type: 'unsubscribe', family: 'learning' },
     ]);
-    expect(cells(rendered, 'Solde abonnés')?.slice(1)).toEqual(['+2', '-3', '-1']);
-    expect(figures(rendered)[2]).toBe('*Solde abonnés*\n🔴 *-1*');
+    expect(cells(rendered, 'Solde d’abonnements')?.slice(1)).toEqual(['+2', '-3', '-1']);
+    expect(figures(rendered)[2]).toBe('*Solde d’abonnements*\n🔴 *-1*');
   });
 
   it('sans historique : ni comparaison, ni moyenne, ni graphique', () => {
@@ -222,9 +222,9 @@ describe('rendu du rapport', () => {
       { type: 'resubscribe', family: 'learning', amount: 9.99 },
     ]);
     const [journey, money] = contexts(rendered);
-    expect(journey).toContain(`*Inscrits* : EN${NBSP}1`);
+    expect(journey).toContain(`*Inscriptions* : EN${NBSP}1`);
     expect(journey).toContain(`*1res utilisations* : Apprentissage : mobile${NBSP}1`);
-    expect(journey).toContain(`*Abonnés* : Apprentissage : iOS${NBSP}1`);
+    expect(journey).toContain(`*Nouveaux abonnements* : Apprentissage : iOS${NBSP}1`);
     expect(journey).toContain(`*Essais convertis* : Apprentissage${NBSP}1`);
     expect(journey).toContain(`*Cohortes isolées* : B2B essais${NBSP}1`);
     expect(money).toContain(`*Stores* : 🔄${NBSP}1 réabonnement (9,99${NBSP}€)`);
@@ -237,10 +237,10 @@ describe('rendu du rapport', () => {
   it('remboursements : montant et nombre, un échec de remboursement déduit sans compter', () => {
     const refund = (family: 'transcription' | 'learning' | 'hub', amount: number): ReportEvent => ({ type: 'refund', family, amount });
     const rendered = render([refund('transcription', 48), refund('learning', 50), refund('learning', 35.81), refund('hub', 5), refund('learning', -10)]);
-    expect(cells(rendered, 'Remboursements')?.slice(1)).toEqual([
-      `48,00${NBSP}€ (1 remboursement)`,
-      `75,81${NBSP}€ (2 remboursements)`,
-      `128,81${NBSP}€ (4 remboursements)`,
+    expect(cells(rendered, 'Remboursements (€ / nb)')?.slice(1)).toEqual([
+      `48,00${NBSP}€ (1)`,
+      `75,81${NBSP}€ (2)`,
+      `128,81${NBSP}€ (4)`,
     ]);
   });
 

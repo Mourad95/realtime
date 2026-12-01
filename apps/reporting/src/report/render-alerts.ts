@@ -34,7 +34,7 @@ function alertOf(label: string, watch: NonNullable<Row['watch']>, agg: PastAggre
 export function alertsBlock(agg: PastAggregate, previous: readonly PastAggregate[]): Block | null {
   if (!previous.length) return null;
   const alerts = [...JOURNEY, ...MONEY]
-    .flatMap(({ label, watch }) => (watch ? [alertOf(label, watch, agg, previous)] : []))
+    .flatMap(({ label, watch }) => (watch ? [alertOf(watch.label ?? label, watch, agg, previous)] : []))
     .filter((alert): alert is Alert => alert !== null)
     .sort((a, b) => b.gap - a.gap);
   if (!alerts.length) return null;

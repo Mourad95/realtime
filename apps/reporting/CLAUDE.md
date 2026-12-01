@@ -117,14 +117,15 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
   `render-format.ts` : le message Slack.
 
 **Mise en forme** (choisie le 2026-12-01 sur essais dans un canal privé, Task
-601, variante F, essais I, J puis K) : en-tête au jour de la semaine ; grille
-des chiffres clés (inscrits, abonnés, solde abonnés, encaissé net), une case
-chacun en champs de `section` : valeur et écart à la moyenne 7 j
-(`render-headline.ts`) ; bloc **À surveiller** (`render-alerts.ts`) ; tableau
-**Parcours** (inscrits, premières utilisations, inscrits actifs le jour même,
-essais, checkouts expirés, abonnés, abonnements pour 100 premières
-utilisations) et tableau **Argent et départs** (encaissé brut,
-remboursements, encaissé net, impayés en relance, intentions de résiliation,
+601, variante F, essais I à L) : en-tête au jour de la semaine ; grille des
+chiffres clés (inscriptions, nouveaux abonnements, solde d'abonnements,
+encaissé net), une case chacun en champs de `section` : valeur et écart à la
+moyenne 7 j (`render-headline.ts`) ; bloc **À surveiller**
+(`render-alerts.ts`) ; tableau **Parcours** (inscriptions, premières
+utilisations, activation J0, essais, paiements abandonnés, nouveaux
+abonnements, abonnements / 100 premières utilisations) et tableau
+**Encaissements et départs** (encaissé brut, remboursements (€ / nb),
+encaissé net, impayés en relance, intentions de résiliation,
 désabonnements, solde abonnés), colonnes Transcription, Apprentissage, Hub et
 moyenne du Hub sur les 7 jours précédents ; sous
 chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
@@ -144,7 +145,18 @@ en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphiq
   transaction `amount`), frais Stripe non déduits (`balance-line.ts`). Stores :
   prix client de la notification (`priceMillis`), commission Apple / Google non
   déduite ; TVA incluse ou non côté stores : non vérifié (Task 645).
-- **Remboursements** : montant et nombre (« 133,81 € (2 remboursements) »),
+- **Vocabulaire** (essai L, 2026-12-01) : on compte des événements, pas des
+  personnes. « Nouveaux abonnements » et « Inscriptions » le disent ; seule
+  l'activation J0 compte des personnes distinctes. « Paiements abandonnés » :
+  session Stripe Checkout expirée sans paiement (« paniers expirés » se
+  confondait avec les relances panier du détail). « Encaissements et départs »
+  plutôt que « Revenus et rétention » : le tableau ne mesure ni revenu
+  comptable ni rétention.
+- **Graphique** : barres juxtaposées par famille. Pas d'empilement : le bloc
+  `data_visualization` n'en propose pas (« For multiple series, bars are
+  grouped by label », docs.slack.dev, lu le 2026-12-01).
+- **Remboursements** : montant et nombre (« 133,81 € (2) », nombre annoncé par
+  le libellé « (€ / nb) » : en toutes lettres, la cellule élargissait le tableau),
   pour qu'un seul remboursement annuel ne passe pas pour une vague ; un échec
   de remboursement déduit son montant sans se compter (`aggregate.ts` §
   `refundCount`).
@@ -153,21 +165,21 @@ en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphiq
   (essais du 2026-12-01, réponse 200). Une cellule vide est refusée
   (`invalid_blocks`) : `table` y met « — ». Au-delà d'environ 8 lignes, Slack sur
   ordinateur coupe le tableau d'un fondu : 8 lignes au plus, en-tête compris.
-- **Abonnements pour 100 premières utilisations** : abonnés du jour pour 100
+- **Abonnements / 100 premières utilisations** : abonnements du jour pour 100
   premières utilisations du jour, Hub compris (Hub : sur les premières
   utilisations des deux familles, décision du 2026-12-01). Deux flux du même
   jour, pas une cohorte : les abonnés ne sont pas forcément ceux des premières
   utilisations, d'où l'absence de « % », qui le ferait lire comme un taux de
   conversion. La conversion par cohorte (J0, J7, J30) : Task 646. `hub.rate` de
   l'agrégat (abonnés / inscrits) reste enregistré, sans affichage.
-- **Inscrits actifs le jour même** (`aggregate.ts` § `sameDayActive`) : comptes
+- **Activation J0** (`aggregate.ts` § `sameDayActive`) : comptes
   inscrits ce jour-là qui ont aussi une première utilisation ce jour-là, en
   personnes distinctes, par famille et au Hub (une app ou plus) ; en part des
   inscrits. Lu sur les `userId` des faits `account.signed_up` et
   `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : la
   moyenne de la ligne affiche « — » tant qu'un des 7 jours ne l'a pas (rejeu
   par la CLI, écriture en prod, ou 7 jours après la livraison).
-- **Solde abonnés** : abonnés du jour moins désabonnements, toutes origines
+- **Solde d'abonnements** : abonnements du jour moins désabonnements, toutes origines
   (web, stores, legacy). Un flux, pas l'évolution du parc : le parc n'est pas lu.
 - **Moyenne 7 j** : moyenne du Hub sur les 7 jours qui précèdent le rapport,
   au dixième pour un compteur ; un rapport de flux rapporte les sommes, pas la
