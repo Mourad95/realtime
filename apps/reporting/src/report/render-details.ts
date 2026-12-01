@@ -42,7 +42,7 @@ const learningPart = (parts: string) => (parts ? `Apprentissage : ${parts}` : ''
 export function journeyDetails({ hub, transcription: t, learning: l }: Aggregate): string[] {
   return compact([
     line('Inscriptions', [topEntries(hub.signupsByLang)]),
-    line('1res utilisations', [topEntries(t.firstUsesByApp), learningPart(breakdown(l.firstUses, FIRST_USE_SURFACES))]),
+    line('Premières utilisations', [topEntries(t.firstUsesByApp), learningPart(breakdown(l.firstUses, FIRST_USE_SURFACES))]),
     line('Nouveaux abonnements', [topEntries(t.subscriptionsByOffer), learningPart(breakdown(l.subscriptions, STORES))]),
     line('Essais convertis', [byFamily(t.trials.converted, l.trials.converted)]),
     cohorts(l),

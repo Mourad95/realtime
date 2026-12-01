@@ -223,7 +223,7 @@ describe('rendu du rapport', () => {
     ]);
     const [journey, money] = contexts(rendered);
     expect(journey).toContain(`*Inscriptions* : EN${NBSP}1`);
-    expect(journey).toContain(`*1res utilisations* : Apprentissage : mobile${NBSP}1`);
+    expect(journey).toContain(`*Premières utilisations* : Apprentissage : mobile${NBSP}1`);
     expect(journey).toContain(`*Nouveaux abonnements* : Apprentissage : iOS${NBSP}1`);
     expect(journey).toContain(`*Essais convertis* : Apprentissage${NBSP}1`);
     expect(journey).toContain(`*Cohortes isolées* : B2B essais${NBSP}1`);
