@@ -1,3 +1,4 @@
+import type { PastDay } from '../src/report/aggregate';
 import type { DayReport } from '../src/report/day-report';
 import type { ReportStore, SendStatus } from '../src/report/report-store';
 
@@ -33,5 +34,14 @@ export class MemoryReportStore implements ReportStore {
 
   async releaseSend(day: string): Promise<void> {
     if (this.slack.get(day)?.status === 'processing') this.slack.delete(day);
+  }
+
+  async history(days: readonly string[]): Promise<PastDay[]> {
+    return [...days]
+      .sort()
+      .flatMap((day) => {
+        const report = this.reports.get(day);
+        return report ? [{ day, aggregate: report.aggregate }] : [];
+      });
   }
 }

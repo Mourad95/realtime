@@ -1,0 +1,409 @@
+{
+ "blocks": [
+  {
+   "type": "header",
+   "text": {
+    "type": "plain_text",
+    "text": "🌟 Rapport du mercredi 02/09/2026",
+    "emoji": true
+   }
+  },
+  {
+   "type": "section",
+   "fields": [
+    {
+     "type": "mrkdwn",
+     "text": "*Inscriptions*\n*637*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*Nouveaux abonnements*\n*8*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*Solde d’abonnements*\n🔴 *-10*"
+    },
+    {
+     "type": "mrkdwn",
+     "text": "*Encaissé net*\n*338,69 €*"
+    }
+   ]
+  },
+  {
+   "type": "container",
+   "title": {
+    "type": "plain_text",
+    "text": "Parcours"
+   },
+   "subtitle": {
+    "type": "mrkdwn",
+    "text": "J0 0,0 % · 398 1res utilisations"
+   },
+   "is_collapsible": true,
+   "default_collapsed": true,
+   "width": "full",
+   "child_blocks": [
+    {
+     "type": "table",
+     "column_settings": [
+      {
+       "is_wrapped": true
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      }
+     ],
+     "rows": [
+      [
+       {
+        "type": "raw_text",
+        "text": "Indicateur"
+       },
+       {
+        "type": "raw_text",
+        "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Inscriptions"
+       },
+       {
+        "type": "raw_text",
+        "text": "637"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Premières utilisations"
+       },
+       {
+        "type": "raw_text",
+        "text": "398"
+       },
+       {
+        "type": "raw_text",
+        "text": "398"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Activation J0"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (0,0 %)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (0,0 %)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0 (0,0 %)"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Essais démarrés"
+       },
+       {
+        "type": "raw_text",
+        "text": "15"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       },
+       {
+        "type": "raw_text",
+        "text": "15"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Paiements abandonnés"
+       },
+       {
+        "type": "raw_text",
+        "text": "42"
+       },
+       {
+        "type": "raw_text",
+        "text": "42"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Nouveaux abonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "8"
+       },
+       {
+        "type": "raw_text",
+        "text": "7"
+       },
+       {
+        "type": "raw_text",
+        "text": "1"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Abonnements / 100 premières utilisations"
+       },
+       {
+        "type": "raw_text",
+        "text": "2,01"
+       },
+       {
+        "type": "raw_text",
+        "text": "1,76"
+       },
+       {
+        "type": "raw_text",
+        "text": "—"
+       }
+      ]
+     ]
+    },
+    {
+     "type": "context",
+     "elements": [
+      {
+       "type": "mrkdwn",
+       "text": "*Inscriptions* : EN 275 · ES 134 · FR 85 · 5 autres 143\n*Premières utilisations* : PianoConvert 89 · BandConvert 70 · GuitarConvert 66 · 9 autres 173\n*Nouveaux abonnements* : SOLO PianoConvert 3 · SOLO BandConvert 1 · SOLO DrumConvert 1 · 2 autres 2 | Apprentissage : Android 1\n*Cohortes isolées* : Pass Culture 10"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "container",
+   "title": {
+    "type": "plain_text",
+    "text": "Encaissements et départs"
+   },
+   "subtitle": {
+    "type": "mrkdwn",
+    "text": "11 impayés · 4 intent. de résil."
+   },
+   "is_collapsible": true,
+   "default_collapsed": true,
+   "width": "full",
+   "child_blocks": [
+    {
+     "type": "table",
+     "column_settings": [
+      {
+       "is_wrapped": true
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      },
+      {
+       "align": "right"
+      }
+     ],
+     "rows": [
+      [
+       {
+        "type": "raw_text",
+        "text": "Indicateur"
+       },
+       {
+        "type": "raw_text",
+        "text": "Hub"
+       },
+       {
+        "type": "raw_text",
+        "text": "Transcr."
+       },
+       {
+        "type": "raw_text",
+        "text": "Appr."
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Encaissé brut"
+       },
+       {
+        "type": "raw_text",
+        "text": "386,69 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "307,99 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "78,70 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Remboursements (€ / nb)"
+       },
+       {
+        "type": "raw_text",
+        "text": "48,00 € (1)"
+       },
+       {
+        "type": "raw_text",
+        "text": "48,00 € (1)"
+       },
+       {
+        "type": "raw_text",
+        "text": "0,00 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Encaissé net"
+       },
+       {
+        "type": "raw_text",
+        "text": "338,69 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "259,99 €"
+       },
+       {
+        "type": "raw_text",
+        "text": "78,70 €"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Impayés en relance"
+       },
+       {
+        "type": "raw_text",
+        "text": "11"
+       },
+       {
+        "type": "raw_text",
+        "text": "11"
+       },
+       {
+        "type": "raw_text",
+        "text": "0"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Intentions de résiliation"
+       },
+       {
+        "type": "raw_text",
+        "text": "4"
+       },
+       {
+        "type": "raw_text",
+        "text": "3"
+       },
+       {
+        "type": "raw_text",
+        "text": "1"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Désabonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "18"
+       },
+       {
+        "type": "raw_text",
+        "text": "3"
+       },
+       {
+        "type": "raw_text",
+        "text": "15"
+       }
+      ],
+      [
+       {
+        "type": "raw_text",
+        "text": "Solde d’abonnements"
+       },
+       {
+        "type": "raw_text",
+        "text": "-10"
+       },
+       {
+        "type": "raw_text",
+        "text": "+4"
+       },
+       {
+        "type": "raw_text",
+        "text": "-14"
+       }
+      ]
+     ]
+    },
+    {
+     "type": "context",
+     "elements": [
+      {
+       "type": "mrkdwn",
+       "text": "*Ventes* : 🪙 1 achat à l'unité (4,99 €)\n*Stores* : ✅ 1 récupération (89,99 €)\n*Signaux Transcription* : 2 paiements annulés"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

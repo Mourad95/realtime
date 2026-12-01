@@ -37,7 +37,9 @@ export interface SlackMessage {
 
 export const POST_TIMEOUT_MS = 10_000;
 
-const PAYLOAD_ERRORS: ReadonlySet<string> = new Set(['invalid_payload', 'no_text', 'too_many_attachments']);
+// `invalid_blocks` : absent de la page des webhooks, relevé le 2026-12-01 (HTTP 400) sur
+// un tableau à cellule vide ; renvoyé tel quel, le message serait refusé encore.
+const PAYLOAD_ERRORS: ReadonlySet<string> = new Set(['invalid_payload', 'invalid_blocks', 'no_text', 'too_many_attachments']);
 // Échecs de connexion : la requête n'a pas quitté le poste.
 const NOT_CONNECTED: ReadonlySet<string> = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
