@@ -52,7 +52,6 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('then posts it on their channel or social networks themselves');
     expect(prompt).toContain('There is no share or publish button: never promise one.');
     expect(prompt).toContain('Videos stay 7 days in Download › Video of the transcription.');
-    expect(prompt).not.toContain('Playback page and videos always last 30 days');
     expect(prompt).not.toMatch(/videos always last 30 days/);
   });
 
