@@ -10,8 +10,14 @@ describe('storeMoney', () => {
     expect(storeMoney({ priceMillis: 9990 }, AT, eurOnly)).toBeNull();
   });
 
-  it("convertit au taux du jour UTC du fait, arrondi au centime", () => {
+  it('convertit au taux BCE publié, arrondi au centime', () => {
     expect(storeMoney({ priceMillis: 9990, currency: 'usd' }, AT, toEur)).toEqual({ eur: 8.58 });
+  });
+
+  it('prend le taux du jour de Paris, pas du jour UTC, entre minuit et 2 h', () => {
+    // 23:30 UTC le 18/10 = 01:30 à Paris le 19/10.
+    const rates = ecbToEur({ '2026-10-18': { USD: 1 }, '2026-10-19': { USD: 2 } });
+    expect(storeMoney({ priceMillis: 10_000, currency: 'usd' }, AT, rates)).toEqual({ eur: 5 });
   });
 
   it('garde un prix en euros tel quel', () => {
