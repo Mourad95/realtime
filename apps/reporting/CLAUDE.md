@@ -117,12 +117,13 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
   `render-format.ts` : le message Slack.
 
 **Mise en forme** (choisie le 2026-12-01 sur essais dans un canal privé, Task
-601) : en-tête au jour de la semaine ; chiffres clés (inscrits, abonnés, CA net)
-avec ceux du même jour la semaine précédente ; tableau **Parcours** (inscrits,
+601) : en-tête au jour de la semaine ; chiffres clés (inscrits, abonnés, solde
+abonnés, CA net) avec ceux du même jour la semaine précédente, puis les 7
+derniers jours face aux 7 précédents (`render-headline.ts`) ; tableau **Parcours** (inscrits,
 premières utilisations, inscrits actifs le jour même, essais, checkouts expirés,
 abonnés, abonnés / premières utilisations) et tableau **Argent et départs** (CA,
 remboursements, CA net, impayés en relance, intentions de résiliation,
-désabonnements), colonnes Transcription, Apprentissage, Hub et Hub J-7 ; sous
+désabonnements, solde abonnés), colonnes Transcription, Apprentissage, Hub et Hub J-7 ; sous
 chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
 hors tableau, litiges…) ; graphique `data_visualization` du CA par famille sur 14
 jours ; contrôles (non convertis, orphelines, non reconnus).
@@ -141,6 +142,12 @@ jours ; contrôles (non convertis, orphelines, non reconnus).
   inscrits. Lu sur les `userId` des faits `account.signed_up` et
   `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : sa
   colonne J-7 affiche « — » jusqu'au rejeu du jour (CLI, écriture en prod).
+- **Solde abonnés** : abonnés du jour moins désabonnements, toutes origines
+  (web, stores, legacy). Un flux, pas l'évolution du parc : le parc n'est pas lu.
+- **7 jours glissants** : sommes des 7 jours qui finissent au jour du rapport
+  face aux 7 d'avant, écart en %. Affichés seulement si les 14 jours sont
+  consécutifs dans `daily_reports` ; un jour enregistré sous une ancienne règle
+  (cartes cadeaux hors CA avant le 2026-11-23) se compare tel quel.
 - **Historique** (`report-store.ts` § `history`) : le rapport relit dans
   `daily_reports` les 13 jours qui précèdent ; un jour absent est omis (pas de
   colonne J-7 sans le jour J-7, pas de graphique sous deux jours).

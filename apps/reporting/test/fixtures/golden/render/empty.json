@@ -12,7 +12,7 @@
    "type": "section",
    "text": {
     "type": "mrkdwn",
-    "text": "*0* inscrits · *0* abonnés · CA net *0,00 €*"
+    "text": "*0* inscrits · *0* abonnés · solde *0* · CA net *0,00 €*"
    }
   },
   {
@@ -321,6 +321,24 @@
      {
       "type": "raw_text",
       "text": "Désabonnements"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Solde abonnés"
      },
      {
       "type": "raw_text",

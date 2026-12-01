@@ -5,10 +5,11 @@
  * (variante F, essais dans un canal privé) ; elle remplace le texte porté de
  * l'Apps Script `slack-report`.
  */
-import type { Aggregate, PastDay } from './aggregate';
+import type { Aggregate, PastAggregate, PastDay } from './aggregate';
 import { controlLines, journeyDetails, moneyDetails } from './render-details';
 import { type Block, type BarChart, context, dayMonth, header, longDay, section } from './render-format';
-import { headline, journeyTable, moneyTable } from './render-tables';
+import { headline } from './render-headline';
+import { journeyTable, moneyTable } from './render-tables';
 import { shiftDay } from './paris-day';
 
 export interface RenderOptions {
@@ -25,6 +26,18 @@ export interface RenderOptions {
 
 const REF_OFFSET_DAYS = 7;
 export const CHART_DAYS = 14;
+
+/** Les jours consécutifs qui finissent à `day`, du plus ancien au plus récent ; s'arrête au premier trou. */
+function consecutiveDays(day: string, history: readonly PastDay[], agg: Aggregate): PastAggregate[] {
+  const byDay = new Map(history.map((past) => [past.day, past.aggregate]));
+  const days: PastAggregate[] = [agg];
+  for (let back = 1; back <= history.length; back++) {
+    const past = byDay.get(shiftDay(day, -back));
+    if (!past) break;
+    days.unshift(past);
+  }
+  return days;
+}
 
 /** Le même jour de la semaine précédente, s'il est enregistré. */
 function refDay(day: string, history: readonly PastDay[]): PastDay | null {
@@ -57,7 +70,7 @@ export function renderReport(agg: Aggregate, { day, dashboardUrl, history = [] }
   return {
     blocks: [
       header(`🌟 Rapport du ${longDay(day)}`),
-      section(headline(agg, ref)),
+      section(headline(agg, ref, consecutiveDays(day, history, agg))),
       section('*Parcours*'),
       journeyTable(agg, ref),
       ...contextOf(journeyDetails(agg)),

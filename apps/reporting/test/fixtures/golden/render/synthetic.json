@@ -12,7 +12,7 @@
    "type": "section",
    "text": {
     "type": "mrkdwn",
-    "text": "*4* inscrits · *5* abonnés · CA net *68,80 €*"
+    "text": "*4* inscrits · *5* abonnés · solde *+2* · CA net *68,80 €*"
    }
   },
   {
@@ -342,6 +342,24 @@
      {
       "type": "raw_text",
       "text": "3"
+     }
+    ],
+    [
+     {
+      "type": "raw_text",
+      "text": "Solde abonnés"
+     },
+     {
+      "type": "raw_text",
+      "text": "0"
+     },
+     {
+      "type": "raw_text",
+      "text": "+2"
+     },
+     {
+      "type": "raw_text",
+      "text": "+2"
      }
     ]
    ]

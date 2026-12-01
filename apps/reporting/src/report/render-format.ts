@@ -74,6 +74,9 @@ export function fmtDecimal(amount: number): string {
 /** « 1 068,12 € ». */
 export const fmtEur = (amount: number) => `${fmtDecimal(amount)}${NBSP}€`;
 
+/** « +9 », « -10 », « 0 ». */
+export const fmtSigned = (n: number) => (n > 0 ? `+${fmtCount(n)}` : fmtCount(n));
+
 /** « 4,67 % », ou « — » quand le dénominateur est nul. */
 export const fmtPct = (numerator: number, denominator: number, digits = 2) =>
   denominator > 0 ? `${((numerator / denominator) * 100).toFixed(digits).replace('.', ',')}${NBSP}%` : DASH;

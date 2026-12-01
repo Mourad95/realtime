@@ -7,7 +7,8 @@
  */
 import type { PastAggregate, PastDay } from './aggregate';
 import { own } from '../own';
-import { DASH, fmtCount, fmtEur, fmtPct, shortDay, table, type Block } from './render-format';
+import { DASH, fmtCount, fmtEur, fmtPct, fmtSigned, shortDay, table, type Block } from './render-format';
+import { netSubscribers } from './render-headline';
 
 /** Valeurs Transcription, Apprentissage, Hub d'une ligne. */
 type Values = readonly [string, string, string];
@@ -62,6 +63,14 @@ const MONEY: readonly Row[] = [
   signalRow('Impayés en relance', 'dunning'),
   { label: 'Intentions de résiliation', values: ({ transcription: t, learning: l }) => counts(t.intentions, l.intentions) },
   { label: 'Désabonnements', values: ({ transcription: t, learning: l }) => counts(t.unsubscribes, l.unsubscribes) },
+  {
+    label: 'Solde abonnés',
+    values: ({ transcription: t, learning: l, hub }) => [
+      fmtSigned(t.subscriptions - t.unsubscribes),
+      fmtSigned(l.subscriptions.total - l.unsubscribes),
+      fmtSigned(netSubscribers(hub, t, l)),
+    ],
+  },
 ];
 
 function rowsTable(rows: readonly Row[], agg: PastAggregate, ref: PastDay | null): Block {
@@ -72,11 +81,3 @@ function rowsTable(rows: readonly Row[], agg: PastAggregate, ref: PastDay | null
 
 export const journeyTable = (agg: PastAggregate, ref: PastDay | null) => rowsTable(JOURNEY, agg, ref);
 export const moneyTable = (agg: PastAggregate, ref: PastDay | null) => rowsTable(MONEY, agg, ref);
-
-/** Les trois chiffres du jour, et ceux du même jour la semaine précédente. */
-export function headline({ hub }: PastAggregate, ref: PastDay | null): string {
-  const today = `*${fmtCount(hub.signups)}* inscrits · *${fmtCount(hub.subscriptions)}* abonnés · CA net *${fmtEur(hub.net)}*`;
-  if (!ref) return today;
-  const past = ref.aggregate.hub;
-  return `${today}\n_${shortDay(ref.day)} : ${fmtCount(past.signups)} · ${fmtCount(past.subscriptions)} · ${fmtEur(past.net)}_`;
-}

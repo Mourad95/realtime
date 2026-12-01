@@ -79,7 +79,32 @@ describe('rendu du rapport', () => {
       title: 'CA par famille, 4 derniers jours (€)',
       chart: { type: 'bar', axis_config: { categories: ['01/10', '15/10', '21/10', '22/10'] } },
     });
-    expect(JSON.stringify(rendered.blocks[1])).toContain(`_jeu. 15/10 : 1 · 0 · 1${NNBSP}234,50${NBSP}€_`);
+    expect(JSON.stringify(rendered.blocks[1])).toContain(`_jeu. 15/10 : 1 · 0 · 0 · 1${NNBSP}234,50${NBSP}€_`);
+  });
+
+  it('solde abonnés : abonnés moins désabonnements, par famille et en tête', () => {
+    const rendered = render([
+      { type: 'subscription', family: 'transcription', store: 'web', offer: 'SOLO' },
+      { type: 'subscription', family: 'transcription', store: 'web', offer: 'SOLO' },
+      { type: 'unsubscribe', family: 'learning' },
+      { type: 'unsubscribe', family: 'learning' },
+      { type: 'unsubscribe', family: 'learning' },
+    ]);
+    expect(cells(rendered, 'Solde abonnés')?.slice(1)).toEqual(['+2', '-3', '-1']);
+    expect(JSON.stringify(rendered.blocks[1])).toContain('solde *-1*');
+  });
+
+  it('7 derniers jours face aux 7 précédents, seulement sur 14 jours consécutifs', () => {
+    const day = (offset: number, signups: number) =>
+      past(`2026-10-${String(22 + offset).padStart(2, '0')}`, Array.from({ length: signups }, (_, i) => signup(`u${i}`)));
+    // 13 jours avant le 22/10 : du 09/10 au 21/10. 1 inscrit par jour sur les 7 premiers, 2 ensuite.
+    const history = Array.from({ length: 13 }, (_, i) => day(i - 13, i < 7 ? 1 : 2));
+    const today = Array.from({ length: 2 }, (_, i) => signup(`t${i}`));
+    const text = JSON.stringify(render(today, history).blocks[1]);
+    expect(text).toContain(`_7 derniers jours : 14 inscrits (+100${NBSP}%) · 0 abonnés · solde 0 (7 j préc. 0) · CA net 0,00${NBSP}€_`);
+    // Un trou dans les 14 jours : pas de tendance.
+    const holed = history.filter((p) => p.day !== '2026-10-15');
+    expect(JSON.stringify(render(today, holed).blocks[1])).not.toContain('7 derniers jours');
   });
 
   it('sans historique : ni colonne J-7, ni graphique', () => {
