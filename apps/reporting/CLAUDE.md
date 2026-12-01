@@ -166,11 +166,15 @@ en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphiq
   canal pour des tableaux étroits. Le graphique reste hors section : Slack
   n'admet pas `data_visualization` dans un `container` (docs.slack.dev, bloc
   container, lu le 2026-12-01). Webhook entrant : accepté (essai du code,
-  réponse 200). Android, vérifié par Dimitri le 2026-12-01 : sections et
-  graphique bien rendus ; un tableau déplié défile horizontalement et sa
-  colonne de libellés ne reste pas fixe, ce que `table` ne permet pas
-  (`column_settings` : `align` et `is_wrapped` seuls). D'où le Hub et sa
-  moyenne en premières colonnes, et les en-têtes courts. iOS : non vérifié.
+  réponse 200). Android, vérifié par Dimitri le 2026-12-01 (essai O) :
+  sections, sous-titres, graphique, chiffres clés et alertes lisibles. Un
+  tableau déplié reste mal lu : la colonne des libellés prend presque toute la
+  largeur, même le Hub demande un défilement, et les libellés disparaissent en
+  défilant ; `table` n'a ni largeur de colonne ni colonne figée
+  (`column_settings` : `align` et `is_wrapped` seuls). Limite acceptée pour le
+  quotidien, conception figée ; un rendu sans tableau s'essaiera pour les trois
+  rapports (Task 650). Hub et Moy. 7 j adjacents, en-têtes courts : validés.
+  iOS : non vérifié.
 - **Graphique** : barres juxtaposées par famille. Pas d'empilement : le bloc
   `data_visualization` n'en propose pas (« For multiple series, bars are
   grouped by label », docs.slack.dev, lu le 2026-12-01).

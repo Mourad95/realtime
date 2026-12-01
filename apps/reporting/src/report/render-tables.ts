@@ -2,9 +2,11 @@
  * Les deux tableaux du rapport, dans l'ordre du parcours client : d'abord
  * de l'inscription à l'abonnement, puis l'argent et les départs. Colonnes Hub,
  * moyenne du Hub sur les 7 jours précédents quand `daily_reports` les a tous,
- * puis Transcription et Apprentissage : sur mobile, la colonne des libellés ne
- * reste pas fixe au défilement, et le premier écran montre ainsi le Hub à côté
- * de sa moyenne (Dimitri, 2026-12-01). Un seul jour de référence est
+ * puis Transcription et Apprentissage : le Hub se lit à côté de sa moyenne
+ * (Dimitri, 2026-12-01). Sur Android, la colonne des libellés prend presque
+ * tout l'écran et ne reste pas fixe au défilement : `table` n'a aucun réglage
+ * de largeur ni de colonne figée. Limite acceptée, essai sans tableau à part
+ * (Task 650). Un seul jour de référence est
  * bruité (désabonnements : 6 le 2026-11-23, 24 le 2026-11-30). Au plus 8
  * lignes par tableau : au-delà, Slack sur ordinateur coupe le tableau d'un
  * fondu (essai du 2026-12-01).
