@@ -83,10 +83,10 @@ describe('rendu du rapport', () => {
   });
 
   it('sous-titre du parcours sans deux chiffres collés à 0 ou 1 première utilisation (fil 30354)', () => {
-    const subtitle = (events: ReportEvent[]) =>
+    const parcours = (events: ReportEvent[]) =>
       render(events).blocks.find((block) => block.type === 'container' && block.title.text === 'Parcours');
-    expect(subtitle([])).toMatchObject({ subtitle: { text: `J0${NBSP}${DASH} · aucune${NBSP}1re utilisation` } });
-    expect(subtitle([signup('a'), firstUse('a')])).toMatchObject({ subtitle: { text: `J0${NBSP}100,0${NBSP}% · une${NBSP}1re utilisation` } });
+    expect(parcours([])).toMatchObject({ subtitle: { text: `J0${NBSP}${DASH} · aucune${NBSP}1re utilisation` } });
+    expect(parcours([signup('a'), firstUse('a')])).toMatchObject({ subtitle: { text: `J0${NBSP}100,0${NBSP}% · une${NBSP}1re utilisation` } });
   });
 
   it('activation J0 : inscrits qui utilisent une app le jour même, en personnes, en part des inscriptions', () => {

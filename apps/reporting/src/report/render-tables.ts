@@ -222,7 +222,7 @@ const hubSignal = (agg: PastAggregate, key: string) => (own(agg.transcription.si
 const counted = (n: number, singular: string, pluralForm: string) => `${fmtCount(n)}${NBSP}${plural(n, singular, pluralForm)}`;
 // En lettres à 0 et 1 : « 1 1re utilisation » collait deux chiffres (fil 30354).
 const firstUsesCount = (n: number) =>
-  n === 0 ? `aucune${NBSP}1re utilisation` : n === 1 ? `une${NBSP}1re utilisation` : `${fmtCount(n)}${NBSP}1res utilisations`;
+  n < 2 ? `${['aucune', 'une'][n]}${NBSP}1re utilisation` : counted(n, '1re utilisation', '1res utilisations');
 
 /*
  * Sous-titres des tableaux repliés : deux chiffres du Hub que la grille ne
