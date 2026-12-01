@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aggregate, type PastDay } from './aggregate';
 import { renderReport } from './render';
-import { DASH, NBSP, NNBSP, fmtAverage, fmtCount, fmtEur, fmtPct, shortDay, signalsList, topEntries } from './render-format';
+import { DASH, NBSP, NNBSP, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, shortDay, signalsList, topEntries } from './render-format';
 import type { ReportEvent } from './report-event';
 
 const DAY = '2026-10-22';
@@ -25,13 +25,16 @@ const firstUse = (userId: string, family: 'transcription' | 'learning' = 'transc
   userId,
 });
 const past = (day: string, events: ReportEvent[]): PastDay => ({ day, aggregate: aggregate(events) });
-/** Les cases des chiffres clés, dans l'ordre : inscrits, abonnés, solde, CA net. */
+/** Les cases des chiffres clés, dans l'ordre : inscrits, abonnés, solde, encaissé net. */
 const figures = (rendered: Rendered) => {
   const grid = rendered.blocks.find((block) => block.type === 'section' && 'fields' in block);
   return grid && 'fields' in grid ? grid.fields.map((field) => field.text) : [];
 };
-const sectionsText = (rendered: Rendered) =>
-  rendered.blocks.flatMap((block) => (block.type === 'section' && 'text' in block ? [block.text.text] : [])).join('\n');
+/** Les lignes d'« À surveiller », sans le titre. */
+const alertItems = (rendered: Rendered) => {
+  const text = rendered.blocks.flatMap((block) => (block.type === 'section' && 'text' in block ? [block.text.text] : [])).find((t) => t.startsWith('⚠️'));
+  return text ? text.split('\n').slice(1) : [];
+};
 /** Les `n` jours qui précèdent le 22/10, chacun avec les mêmes événements. */
 const previousDays = (n: number, events: (i: number) => ReportEvent[]) =>
   Array.from({ length: n }, (_, i) => past(`2026-10-${String(22 - n + i).padStart(2, '0')}`, events(i)));
@@ -47,7 +50,7 @@ describe('rendu du rapport', () => {
     }
     expect(cells(rendered, 'Indicateur')).toEqual(['Indicateur', 'Transcription', 'Apprentissage', 'Hub']);
     expect(cells(rendered, 'Inscrits')).toEqual(['Inscrits', DASH, DASH, '0']);
-    expect(cells(rendered, 'Abonnés / 1res utilisations')).toEqual(['Abonnés / 1res utilisations', DASH, DASH, DASH]);
+    expect(cells(rendered, 'Abonnements pour 100 premières utilisations')).toEqual(['Abonnements pour 100 premières utilisations', DASH, DASH, DASH]);
   });
 
   it('compte les inscrits actifs le jour même en personnes, en part des inscrits', () => {
@@ -63,32 +66,36 @@ describe('rendu du rapport', () => {
     ]);
   });
 
-  it('taux du Hub : abonnés sur premières utilisations des deux familles', () => {
+  it('abonnements pour 100 premières utilisations, Hub compris, sans « % » de taux de conversion', () => {
     const rendered = render([
       firstUse('a'), firstUse('b'), firstUse('c', 'learning'), firstUse('d', 'learning'),
       { type: 'subscription', family: 'transcription', store: 'web', offer: 'SOLO' },
     ]);
-    expect(cells(rendered, 'Abonnés / 1res utilisations')?.slice(1)).toEqual([
-      `50,00${NBSP}%`, `0,00${NBSP}%`, `25,00${NBSP}%`,
-    ]);
+    expect(cells(rendered, 'Abonnements pour 100 premières utilisations')?.slice(1)).toEqual(['50,00', '0,00', '25,00']);
   });
 
-  it('compare chaque chiffre clé au même jour la semaine précédente, et trace le CA quand daily_reports les a', () => {
-    const ref = past('2026-10-15', [signup('a'), signup('b'), { type: 'revenue', family: 'learning', amount: 1234.5 }]);
-    const yesterday = past('2026-10-21', [{ type: 'revenue', family: 'transcription', amount: 10 }]);
-    const rendered = render([signup('x')], [past('2026-10-01', []), ref, yesterday]);
+  it('compare chaque chiffre clé à la moyenne des 7 jours précédents', () => {
+    const unsubscribe: ReportEvent = { type: 'unsubscribe', family: 'learning' };
+    const history = previousDays(7, (i) => [signup(`a${i}`), signup(`b${i}`), ...(i < 3 ? [unsubscribe] : []), { type: 'revenue', family: 'learning', amount: 70 }]);
+    const rendered = render([signup('x'), signup('y'), signup('z')], history);
+    const mean = `moy.${NBSP}7${NBSP}j`;
     expect(figures(rendered)).toEqual([
-      `*Inscrits*\n*1*  ↘ -50${NBSP}% vs jeu. 15/10`,
+      `*Inscrits*\n*3*  ↗ +50${NBSP}% vs ${mean}`,
       '*Abonnés*\n*0*',
-      '*Solde abonnés*\n*0*  (jeu. 15/10 : 0)',
-      `*CA net*\n*0,00${NBSP}€*  ↘ -100${NBSP}% vs jeu. 15/10`,
+      `*Solde abonnés*\n*0*  (${mean} : -0,4)`,
+      `*Encaissé net*\n*0,00${NBSP}€*  ↘ -100${NBSP}% vs ${mean}`,
     ]);
-    // Moins de 7 jours consécutifs avant le rapport : pas de moyenne.
+    // Un trou parmi les 7 jours : la valeur seule.
+    expect(figures(render([signup('x')], history.slice(1)))[0]).toBe('*Inscrits*\n*1*');
+  });
+
+  it('trace l’encaissé des jours que daily_reports a, sans moyenne sous 7 jours consécutifs', () => {
+    const rendered = render([], [past('2026-10-01', []), past('2026-10-15', []), past('2026-10-21', [])]);
     expect(cells(rendered, 'Indicateur')).toHaveLength(4);
 
     const chart = rendered.blocks.find((block) => block.type === 'data_visualization');
     expect(chart).toMatchObject({
-      title: 'CA par famille, 4 derniers jours (€)',
+      title: 'Encaissé brut par famille, 4 derniers jours (€)',
       chart: { type: 'bar', axis_config: { categories: ['01/10', '15/10', '21/10', '22/10'] } },
     });
   });
@@ -101,7 +108,7 @@ describe('rendu du rapport', () => {
     expect(cells(rendered, 'Indicateur')?.[4]).toBe('Moy. 7 j');
     expect(cells(rendered, 'Inscrits')?.[4]).toBe('2,0');
     expect(cells(rendered, 'Abonnés')?.[4]).toBe(fmtAverage(4 / 7));
-    expect(cells(rendered, 'Abonnés / 1res utilisations')?.[4]).toBe(fmtPct(4, 28));
+    expect(cells(rendered, 'Abonnements pour 100 premières utilisations')?.[4]).toBe(fmtPer100(4, 28));
     expect(cells(rendered, 'Solde abonnés')?.[4]).toBe('+0,6');
     expect(cells(rendered, 'Inscrits actifs le jour même')?.[4]).toBe(`0,0 (0,0${NBSP}%)`);
     // Un jour enregistré avant le compteur des actifs : « — ».
@@ -114,16 +121,31 @@ describe('rendu du rapport', () => {
     expect(cells(render([], history.slice(1)), 'Indicateur')).toHaveLength(4);
   });
 
-  it('« À surveiller » : écart d’au moins 50 % sur une moyenne d’au moins 5, le plus fort d’abord', () => {
+  it('« À surveiller » : écart défavorable d’au moins 50 % sur une moyenne d’au moins 5, valeur et moyenne', () => {
     const unsubscribe: ReportEvent = { type: 'unsubscribe', family: 'learning' };
-    const history = previousDays(7, (i) => [...Array.from({ length: 10 }, (_, k) => signup(`u${i}${k}`)), unsubscribe, unsubscribe]);
-    const today = [...Array.from({ length: 4 }, (_, k) => signup(`t${k}`)), ...Array.from({ length: 2 }, () => unsubscribe)];
-    // Inscrits 4 contre 10 (-60 %) ; désabonnements 2 contre 2 (moyenne sous 5, ignorée de toute façon).
-    expect(sectionsText(render(today, history))).toContain(`⚠️ *À surveiller* : Inscrits *4* (moy. 7${NBSP}j 10,0, -60${NBSP}%)`);
-    const quiet = Array.from({ length: 9 }, (_, k) => signup(`q${k}`));
-    expect(sectionsText(render(quiet, history))).not.toContain('À surveiller');
+    const many = (n: number, event: (k: number) => ReportEvent) => Array.from({ length: n }, (_, k) => event(k));
+    const history = previousDays(7, (i) => [...many(10, (k) => signup(`u${i}${k}`)), ...many(6, () => unsubscribe)]);
+    // Inscrits 4 contre 10 (-60 %), désabonnements 12 contre 6 (+100 %) : les deux vont mal.
+    const today = [...many(4, (k) => signup(`t${k}`)), ...many(12, () => unsubscribe)];
+    expect(alertItems(render(today, history))).toEqual([
+      `🔴 Désabonnements : *12* contre 6,0 en moyenne (+100${NBSP}%)`,
+      `🔴 Inscrits : *4* contre 10,0 en moyenne (-60${NBSP}%)`,
+    ]);
+    // Dans le bon sens (inscrits +100 %, désabonnements -100 %) : rien.
+    expect(alertItems(render(many(20, (k) => signup(`g${k}`)), history))).toEqual([]);
     // Sans les 7 jours précédents, rien à comparer.
-    expect(sectionsText(render(today, history.slice(1)))).not.toContain('À surveiller');
+    expect(alertItems(render(today, history.slice(1)))).toEqual([]);
+  });
+
+  it('« À surveiller » : trois alertes au plus, le reste compté', () => {
+    const many = (n: number, event: (k: number) => ReportEvent) => Array.from({ length: n }, (_, k) => event(k));
+    const signal = (signal: string): ReportEvent => ({ type: 'signal', family: 'transcription', signal });
+    const intention = signal('cancel_scheduled');
+    const daily = (): ReportEvent[] => [...many(5, () => signal('dunning')), ...many(5, () => signal('checkout_expired')), ...many(5, () => intention), ...many(5, () => ({ type: 'unsubscribe', family: 'learning' }))];
+    const history = previousDays(7, daily);
+    const items = alertItems(render([...daily(), ...daily()], history));
+    expect(items).toHaveLength(4);
+    expect(items[3]).toBe(`_et 1${NBSP}autre, dans les tableaux_`);
   });
 
   it('solde abonnés : abonnés moins désabonnements, par famille et en tête', () => {
@@ -136,22 +158,6 @@ describe('rendu du rapport', () => {
     ]);
     expect(cells(rendered, 'Solde abonnés')?.slice(1)).toEqual(['+2', '-3', '-1']);
     expect(figures(rendered)[2]).toBe('*Solde abonnés*\n🔴 *-1*');
-  });
-
-  it('7 derniers jours face aux 7 précédents, seulement sur 14 jours consécutifs', () => {
-    const day = (offset: number, signups: number) =>
-      past(`2026-10-${String(22 + offset).padStart(2, '0')}`, Array.from({ length: signups }, (_, i) => signup(`u${i}`)));
-    // 13 jours avant le 22/10 : du 09/10 au 21/10. 1 inscrit par jour sur les 7 premiers, 2 ensuite.
-    const history = Array.from({ length: 13 }, (_, i) => day(i - 13, i < 7 ? 1 : 2));
-    const today = Array.from({ length: 2 }, (_, i) => signup(`t${i}`));
-    const [signups, subscriptions, balance, revenue] = figures(render(today, history));
-    expect(signups).toContain(`_7${NBSP}j : 14 (+100${NBSP}%)_`);
-    expect(subscriptions).toContain(`_7${NBSP}j : 0_`);
-    expect(balance).toContain(`_7${NBSP}j : 0 (préc. 0)_`);
-    expect(revenue).toContain(`_7${NBSP}j : 0,00${NBSP}€_`);
-    // Un trou dans les 14 jours : pas de tendance.
-    const holed = history.filter((p) => p.day !== '2026-10-15');
-    expect(figures(render(today, holed)).join()).not.toContain(`7${NBSP}j`);
   });
 
   it('sans historique : ni comparaison, ni moyenne, ni graphique', () => {
@@ -169,24 +175,24 @@ describe('rendu du rapport', () => {
       ]),
     );
     expect(lines).toEqual([
-      expect.stringContaining(`🔗 3 notifications store sans compte rattaché (🍏${NBSP}1 · 🤖${NBSP}2), comptées dans l'apprentissage`),
+      expect.stringContaining(`🔗 3 notifications store sans compte rattaché (iOS${NBSP}1 · Android${NBSP}2), comptées dans l'apprentissage`),
     ]);
   });
 
   it('au singulier pour une seule, rien sans orphelin', () => {
     expect(contexts(render([{ type: 'orphan', family: 'learning', store: 'apple' }]))).toEqual([
-      expect.stringContaining(`🔗 1 notification store sans compte rattaché (🍏${NBSP}1)`),
+      expect.stringContaining(`🔗 1 notification store sans compte rattaché (iOS${NBSP}1)`),
     ]);
     expect(contexts(render([]))).toEqual([]);
   });
 
-  it('une reprise seule du jour reste affichée, avec son CA négatif', () => {
+  it('une reprise seule du jour reste affichée, avec son encaissé négatif', () => {
     const rendered = render([
       { type: 'revenue', family: 'transcription', kind: 'one_shot', amount: -20 },
       { type: 'gift_card', family: 'transcription', product: 'PianoConvert', amount: -10 },
       { type: 'gift_card', family: 'learning', product: 'PianoGo', amount: -15 },
     ]);
-    expect(cells(rendered, 'CA')?.slice(1)).toEqual([`-30,00${NBSP}€`, `-15,00${NBSP}€`, `-45,00${NBSP}€`]);
+    expect(cells(rendered, 'Encaissé brut')?.slice(1)).toEqual([`-30,00${NBSP}€`, `-15,00${NBSP}€`, `-45,00${NBSP}€`]);
     expect(contexts(rendered).join()).toContain(`🪙${NBSP}0 achat à l'unité (-20,00${NBSP}€) | 🎁${NBSP}0 carte cadeau (-25,00${NBSP}€)`);
   });
 
@@ -196,8 +202,8 @@ describe('rendu du rapport', () => {
       { type: 'gift_card', family: 'hub', product: 'Hub', amount: 48 },
       { type: 'refund', family: 'hub', amount: 5 },
     ]);
-    expect(cells(rendered, 'CA')?.slice(1)).toEqual([`120,00${NBSP}€`, `0,00${NBSP}€`, `168,00${NBSP}€`]);
-    expect(contexts(rendered).join()).toContain(`*Hub hors familles* : CA 48,00${NBSP}€ | remboursements 5,00${NBSP}€`);
+    expect(cells(rendered, 'Encaissé brut')?.slice(1)).toEqual([`120,00${NBSP}€`, `0,00${NBSP}€`, `168,00${NBSP}€`]);
+    expect(contexts(rendered).join()).toContain(`*Hub hors familles* : encaissé brut 48,00${NBSP}€ | remboursements 5,00${NBSP}€`);
     const familiesOnly = render([{ type: 'revenue', family: 'transcription', kind: 'subscription', amount: 120 }]);
     expect(contexts(familiesOnly).join()).not.toContain('Hub hors familles');
   });
@@ -217,8 +223,8 @@ describe('rendu du rapport', () => {
     ]);
     const [journey, money] = contexts(rendered);
     expect(journey).toContain(`*Inscrits* : EN${NBSP}1`);
-    expect(journey).toContain(`*1res utilisations* : 📱${NBSP}1`);
-    expect(journey).toContain(`*Abonnés* : 🍏${NBSP}1`);
+    expect(journey).toContain(`*1res utilisations* : Apprentissage : mobile${NBSP}1`);
+    expect(journey).toContain(`*Abonnés* : Apprentissage : iOS${NBSP}1`);
     expect(journey).toContain(`*Essais convertis* : Apprentissage${NBSP}1`);
     expect(journey).toContain(`*Cohortes isolées* : B2B essais${NBSP}1`);
     expect(money).toContain(`*Stores* : 🔄${NBSP}1 réabonnement (9,99${NBSP}€)`);
@@ -228,10 +234,20 @@ describe('rendu du rapport', () => {
     expect(money).toContain('⚖️ *1* litige');
   });
 
+  it('remboursements : montant et nombre, un échec de remboursement déduit sans compter', () => {
+    const refund = (family: 'transcription' | 'learning' | 'hub', amount: number): ReportEvent => ({ type: 'refund', family, amount });
+    const rendered = render([refund('transcription', 48), refund('learning', 50), refund('learning', 35.81), refund('hub', 5), refund('learning', -10)]);
+    expect(cells(rendered, 'Remboursements')?.slice(1)).toEqual([
+      `48,00${NBSP}€ (1 remboursement)`,
+      `75,81${NBSP}€ (2 remboursements)`,
+      `128,81${NBSP}€ (4 remboursements)`,
+    ]);
+  });
+
   it('un remboursement non converti se déduit et se signale, même à solde nul ou négatif', () => {
     const usd = (amount: number): ReportEvent => ({ type: 'unconverted', family: 'learning', currency: 'USD', amount });
     expect(contexts(render([usd(9.99), usd(-9.99)]))).toEqual([
-      expect.stringContaining(`💱 2 montants non convertis, hors CA (devise sans taux) : 0,00${NBSP}USD (dont 1 remboursement déduit)`),
+      expect.stringContaining(`💱 2 montants non convertis, hors encaissé (devise sans taux) : 0,00${NBSP}USD (dont 1 remboursement déduit)`),
     ]);
     expect(contexts(render([usd(-9.99)]))).toEqual([expect.stringContaining(`: -9,99${NBSP}USD (dont 1 remboursement déduit)`)]);
   });
@@ -246,13 +262,16 @@ describe('formats', () => {
     expect(fmtCount(undefined)).toBe(DASH);
     expect(fmtPct(1, 3)).toBe(`33,33${NBSP}%`);
     expect(fmtPct(1, 0)).toBe(DASH);
+    expect(fmtPer100(1, 3)).toBe('33,33');
+    expect(fmtPer100(1, 0)).toBe(DASH);
     expect(shortDay('2026-11-23')).toBe('lun. 23/11');
   });
 
-  it('cinq entrées au plus, le reste résumé', () => {
+  it('trois entrées au plus, le reste résumé', () => {
     expect(topEntries({ a: 1, b: 6, c: 0, d: 3, e: 2, f: 5, g: 4 })).toBe(
-      ['b', 'f', 'g', 'd', 'e'].map((k) => `${k}${NBSP}${{ b: 6, f: 5, g: 4, d: 3, e: 2 }[k]}`).join(' · ') + ` · 1${NBSP}autre${NBSP}1`,
+      `b${NBSP}6 · f${NBSP}5 · g${NBSP}4 · 3${NBSP}autres${NBSP}6`,
     );
+    expect(topEntries({ a: 1, b: 2, c: 3, d: 4 })).toBe(`d${NBSP}4 · c${NBSP}3 · b${NBSP}2 · a${NBSP}1`);
   });
 
   it('un signal homonyme du prototype garde sa clé', () => {

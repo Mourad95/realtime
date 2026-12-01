@@ -1,12 +1,12 @@
 /**
  * Les chiffres clés en tête du rapport, une case par chiffre (Slack les range
- * sur deux colonnes) : la valeur du jour, l'écart au même jour la semaine
- * précédente, et les 7 derniers jours face aux 7 précédents. Grille choisie le
- * 2026-12-01 (essai I) : la ligne en italique de l'essai H alignait des
- * nombres sans libellé.
+ * sur deux colonnes) : la valeur du jour et son écart à la moyenne des 7 jours
+ * précédents, la référence des tableaux et des alertes. Essai J du 2026-12-01 :
+ * l'essai I comparait aussi au même jour J-7 et aux 7 jours glissants, trois
+ * références pour un message ; la tendance de la semaine va à l'hebdomadaire.
  */
-import type { HubAggregate, PastAggregate, PastDay } from './aggregate';
-import { NBSP, fmtCount, fmtEur, fmtSigned, shortDay } from './render-format';
+import type { HubAggregate, PastAggregate } from './aggregate';
+import { MEAN_LABEL, fmtChange, fmtCount, fmtEur, fmtSigned, fmtSignedAverage } from './render-format';
 
 type Families = Pick<PastAggregate, 'transcription' | 'learning'>;
 
@@ -31,50 +31,27 @@ const FIGURES: readonly Figure[] = [
     fmt: fmtSigned,
     signed: true,
   },
-  { label: 'CA net', of: ({ hub }) => hub.net, fmt: fmtEur },
+  { label: 'Encaissé net', of: ({ hub }) => hub.net, fmt: fmtEur },
 ];
 
-/** « +4 % » face à la période précédente ; `null` sans base positive. */
-function pctChange(current: number, previous: number): string | null {
-  if (previous <= 0) return null;
-  const pct = Math.round(((current - previous) / previous) * 100);
-  return `${pct > 0 ? '+' : ''}${pct}${NBSP}%`;
-}
-
-const arrow = (current: number, previous: number) => (current > previous ? '↗' : current < previous ? '↘' : '→');
 const dot = (n: number) => (n > 0 ? '🟢 ' : n < 0 ? '🔴 ' : '');
 
-/** « ↘ -10 % vs lun. 23/11 », ou « (lun. 23/11 : +9) » pour un solde. */
-function versusRef(figure: Figure, value: number, ref: PastDay): string | null {
-  const past = figure.of(ref.aggregate);
-  if (figure.signed) return `(${shortDay(ref.day)} : ${figure.fmt(past)})`;
-  const pct = pctChange(value, past);
-  return pct ? `${arrow(value, past)} ${pct} vs ${shortDay(ref.day)}` : null;
+/** « ↘ -10 % vs moy. 7 j », ou « (moy. 7 j : +0,4) » pour un solde. */
+function versusMean(figure: Figure, value: number, previous: readonly PastAggregate[]): string | null {
+  if (!previous.length) return null;
+  const mean = previous.reduce((sum, day) => sum + figure.of(day), 0) / previous.length;
+  if (figure.signed) return `(${MEAN_LABEL} : ${fmtSignedAverage(mean)})`;
+  const change = fmtChange(value, mean);
+  return change ? `${change} vs ${MEAN_LABEL}` : null;
 }
 
-const WEEK = 7;
-const sum = (days: readonly PastAggregate[], of: Figure['of']) => days.reduce((total, day) => total + of(day), 0);
-
-/** « 7 j : 3 529 (-2 %) », ou « 7 j : -16 (préc. -9) » pour un solde ; seulement sur 14 jours consécutifs. */
-function versusWeek(figure: Figure, window: readonly PastAggregate[]): string | null {
-  if (window.length < 2 * WEEK) return null;
-  const current = sum(window.slice(-WEEK), figure.of);
-  const previous = sum(window.slice(-2 * WEEK, -WEEK), figure.of);
-  const tail = figure.signed ? `préc. ${figure.fmt(previous)}` : pctChange(current, previous);
-  return `_7${NBSP}j : ${figure.fmt(current)}${tail ? ` (${tail})` : ''}_`;
-}
-
-function cell(figure: Figure, agg: PastAggregate, ref: PastDay | null, window: readonly PastAggregate[]): string {
+function cell(figure: Figure, agg: PastAggregate, previous: readonly PastAggregate[]): string {
   const value = figure.of(agg);
   const head = `${figure.signed ? dot(value) : ''}*${figure.fmt(value)}*`;
-  const versus = ref ? versusRef(figure, value, ref) : null;
-  const week = versusWeek(figure, window);
-  return [`*${figure.label}*`, versus ? `${head}  ${versus}` : head, ...(week ? [week] : [])].join('\n');
+  const versus = versusMean(figure, value, previous);
+  return `*${figure.label}*\n${versus ? `${head}  ${versus}` : head}`;
 }
 
-/**
- * Les quatre cases. `window` : les jours consécutifs qui finissent au jour du
- * rapport (lui compris) ; un trou dans `daily_reports` le raccourcit.
- */
-export const headline = (agg: PastAggregate, ref: PastDay | null, window: readonly PastAggregate[]): string[] =>
-  FIGURES.map((figure) => cell(figure, agg, ref, window));
+/** Les quatre cases ; `previous` : les 7 jours qui précèdent le rapport, ou vide s'il en manque un. */
+export const headline = (agg: PastAggregate, previous: readonly PastAggregate[]): string[] =>
+  FIGURES.map((figure) => cell(figure, agg, previous));

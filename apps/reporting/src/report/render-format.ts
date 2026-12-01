@@ -32,6 +32,8 @@ const SLACK_SAFE_SECTION_CHARS = 3000 - 50;
 export const NBSP = '\u00A0';
 export const NNBSP = '\u202F';
 export const DASH = '—';
+/** La référence de comparaison du rapport : moyenne des 7 jours précédents. */
+export const MEAN_LABEL = `moy.${NBSP}7${NBSP}j`;
 
 export const header = (text: string): Block => ({
   type: 'header',
@@ -91,6 +93,30 @@ export function fmtAverage(x: number): string {
   return `${sign(tenths)}${groupThousands(int)},${dec}`;
 }
 
+const changePct = (current: number, base: number) => Math.round(((current - base) / base) * 100);
+
+/** « +4 % » face à une base positive, `null` sinon. */
+export function fmtPctChange(current: number, base: number): string | null {
+  if (base <= 0) return null;
+  const pct = changePct(current, base);
+  return `${pct > 0 ? '+' : ''}${pct}${NBSP}%`;
+}
+
+/** « ↗ +4 % » face à une base positive, `null` sinon. */
+export function fmtChange(current: number, base: number): string | null {
+  const change = fmtPctChange(current, base);
+  if (!change) return null;
+  const pct = changePct(current, base);
+  return `${pct > 0 ? '↗' : pct < 0 ? '↘' : '→'} ${change}`;
+}
+
+/** « 4,56 » pour 100 : un rapport de deux flux du jour, pas un taux de conversion ; « — » sans base. */
+export const fmtPer100 = (numerator: number, denominator: number) =>
+  denominator > 0 ? fmtDecimal((numerator / denominator) * 100) : DASH;
+
+/** « +0,4 », « -2,3 », « 0,0 » : la moyenne d'un solde. */
+export const fmtSignedAverage = (x: number) => `${Math.round(x * 10) > 0 ? '+' : ''}${fmtAverage(x)}`;
+
 /** « +9 », « -10 », « 0 ». */
 export const fmtSigned = (n: number) => (n > 0 ? `+${fmtCount(n)}` : fmtCount(n));
 
@@ -102,13 +128,17 @@ export const fmtPct = (numerator: number, denominator: number, digits = 2) =>
 export const plural = (count: number, singular: string, pluralForm = `${singular}s`) =>
   count <= 1 ? singular : pluralForm;
 
-/** Les `n` premières entrées par valeur décroissante, le reste résumé : « EN 136 · FR 79 · 13 autres 113 ». */
-export function topEntries(counts: Readonly<Record<string, number>>, n = 5): string {
+/**
+ * Les `n` premières entrées par valeur décroissante, le reste résumé : « EN 136 ·
+ * FR 79 · 13 autres 113 ». Une seule de reste s'affiche : « 1 autre 1 » ne dit rien.
+ */
+export function topEntries(counts: Readonly<Record<string, number>>, n = 3): string {
   const entries = Object.entries(counts)
     .filter(([, v]) => v > 0)
     .sort(([, a], [, b]) => b - a);
-  const shown = entries.slice(0, n).map(([k, v]) => `${k}${NBSP}${v}`);
-  const rest = entries.slice(n);
+  const kept = entries.length === n + 1 ? entries.length : n;
+  const shown = entries.slice(0, kept).map(([k, v]) => `${k}${NBSP}${v}`);
+  const rest = entries.slice(kept);
   if (rest.length) shown.push(`${rest.length}${NBSP}${plural(rest.length, 'autre')}${NBSP}${rest.reduce((sum, [, v]) => sum + v, 0)}`);
   return shown.join(' · ');
 }
@@ -135,14 +165,14 @@ export const signalsList = (signals: Readonly<Record<string, number>>) =>
     })
     .join(' · ');
 
-/** Ventilation à ordre et emoji fixes, entrées à 0 filtrées. */
+/** Ventilation à ordre et libellés fixes, entrées à 0 filtrées. */
 export const breakdown = <K extends string>(
   counts: Readonly<Record<NoInfer<K>, number>>,
-  emojis: Readonly<Record<K, string>>,
+  labels: Readonly<Record<K, string>>,
 ) =>
-  (Object.keys(emojis) as K[])
+  (Object.keys(labels) as K[])
     .filter((k) => counts[k] > 0)
-    .map((k) => `${emojis[k]}${NBSP}${counts[k]}`)
+    .map((k) => `${labels[k]}${NBSP}${counts[k]}`)
     .join(' · ');
 
 /** Échappe le texte inséré dans du mrkdwn Slack. */

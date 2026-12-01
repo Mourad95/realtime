@@ -25,7 +25,7 @@
     },
     {
      "type": "mrkdwn",
-     "text": "*CA net*\n*415,97 €*"
+     "text": "*Encaissé net*\n*415,97 €*"
     }
    ]
   },
@@ -182,11 +182,11 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnés / 1res utilisations"
+      "text": "Abonnements pour 100 premières utilisations"
      },
      {
       "type": "raw_text",
-      "text": "1,70 %"
+      "text": "1,70"
      },
      {
       "type": "raw_text",
@@ -194,7 +194,7 @@
      },
      {
       "type": "raw_text",
-      "text": "1,99 %"
+      "text": "1,99"
      }
     ]
    ]
@@ -204,7 +204,7 @@
    "elements": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits* : EN 236 · ES 138 · FR 97 · PT 84 · IT 50 · 3 autres 29\n*1res utilisations* : PianoConvert 93 · BandConvert 68 · GuitarConvert 67 · DrumConvert 38 · ScoreConvert 20 · 7 autres 66\n*Abonnés* : GALAXY 3 · SOLO ViolinConvert 1 · SOLO BassConvert 1 · SOLO PianoConvert 1 | 🍏 1\n*Cohortes isolées* : Pass Culture 7"
+     "text": "*Inscrits* : EN 236 · ES 138 · FR 97 · 5 autres 163\n*1res utilisations* : PianoConvert 93 · BandConvert 68 · GuitarConvert 67 · 9 autres 124\n*Abonnés* : GALAXY 3 · SOLO ViolinConvert 1 · SOLO BassConvert 1 · SOLO PianoConvert 1 | Apprentissage : iOS 1\n*Cohortes isolées* : Pass Culture 7"
     }
    ]
   },
@@ -253,7 +253,7 @@
     [
      {
       "type": "raw_text",
-      "text": "CA"
+      "text": "Encaissé brut"
      },
      {
       "type": "raw_text",
@@ -289,7 +289,7 @@
     [
      {
       "type": "raw_text",
-      "text": "CA net"
+      "text": "Encaissé net"
      },
      {
       "type": "raw_text",

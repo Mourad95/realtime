@@ -25,7 +25,7 @@
     },
     {
      "type": "mrkdwn",
-     "text": "*CA net*\n*0,00 €*"
+     "text": "*Encaissé net*\n*0,00 €*"
     }
    ]
   },
@@ -182,7 +182,7 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnés / 1res utilisations"
+      "text": "Abonnements pour 100 premières utilisations"
      },
      {
       "type": "raw_text",
@@ -244,7 +244,7 @@
     [
      {
       "type": "raw_text",
-      "text": "CA"
+      "text": "Encaissé brut"
      },
      {
       "type": "raw_text",
@@ -280,7 +280,7 @@
     [
      {
       "type": "raw_text",
-      "text": "CA net"
+      "text": "Encaissé net"
      },
      {
       "type": "raw_text",

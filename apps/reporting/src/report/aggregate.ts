@@ -89,16 +89,27 @@ export interface Aggregate {
    * enregistrés avant son ajout (2026-12).
    */
   sameDayActive: SameDayActive;
+  /**
+   * Remboursements du jour en nombre, par famille et au Hub (cartes sans
+   * famille comprises) : un seul remboursement annuel peut faire bondir le
+   * montant. Un échec de remboursement en déduit le montant sans se compter.
+   * Absent des jours enregistrés avant son ajout (2026-12).
+   */
+  refundCount: FamilyCounts;
 }
 
-export interface SameDayActive {
+export interface FamilyCounts {
   transcription: number;
   learning: number;
   hub: number;
 }
 
-/** Un agrégat relu de `daily_reports` : un jour enregistré avant décembre 2026 n'a pas `sameDayActive`. */
-export type PastAggregate = Omit<Aggregate, 'sameDayActive'> & Partial<Pick<Aggregate, 'sameDayActive'>>;
+export type SameDayActive = FamilyCounts;
+
+type AddedInDecember = 'sameDayActive' | 'refundCount';
+
+/** Un agrégat relu de `daily_reports` : un jour enregistré avant décembre 2026 n'a ni `sameDayActive` ni `refundCount`. */
+export type PastAggregate = Omit<Aggregate, AddedInDecember> & Partial<Pick<Aggregate, AddedInDecember>>;
 
 /** Un jour relu de `daily_reports`. */
 export interface PastDay {
@@ -156,6 +167,7 @@ function emptyAggregate(): Working {
     unconverted: {},
     unrecognized: [],
     orphans: { apple: 0, google: 0 },
+    refundCount: { transcription: 0, learning: 0, hub: 0 },
     users: { signedUp: new Set(), firstUsed: { transcription: new Set(), learning: new Set() } },
   };
 }
@@ -224,6 +236,7 @@ function addRevenue(agg: Working, event: EventOf<'revenue'>) {
 
 /** Le remboursement d'une carte sans famille reste au Hub, comme sa vente (`addGiftCard`). */
 function addRefund(agg: Working, event: EventOf<'refund'>) {
+  if (event.amount > 0) agg.refundCount[event.family] += 1;
   if (event.family === 'hub') {
     agg.hub.refunds = round2(agg.hub.refunds + event.amount);
     return;
@@ -329,6 +342,7 @@ function finalize(agg: Working): Aggregate {
   hub.revenue = round2(transcription.revenue + learning.revenue + unassignedGiftCards);
   hub.refunds = round2(hub.refunds + transcription.refunds + learning.refunds);
   hub.net = round2(hub.revenue - hub.refunds);
+  agg.refundCount.hub += agg.refundCount.transcription + agg.refundCount.learning;
   hub.subscriptions = transcription.subscriptions + learning.subscriptions.total;
   hub.rate = rateOf(hub.subscriptions, hub.signups);
   transcription.rate = rateOf(transcription.subscriptions, transcription.firstUses);

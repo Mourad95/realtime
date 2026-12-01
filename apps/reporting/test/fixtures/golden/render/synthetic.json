@@ -25,7 +25,7 @@
     },
     {
      "type": "mrkdwn",
-     "text": "*CA net*\n*68,80 €*"
+     "text": "*Encaissé net*\n*68,80 €*"
     }
    ]
   },
@@ -182,19 +182,19 @@
     [
      {
       "type": "raw_text",
-      "text": "Abonnés / 1res utilisations"
+      "text": "Abonnements pour 100 premières utilisations"
      },
      {
       "type": "raw_text",
-      "text": "100,00 %"
+      "text": "100,00"
      },
      {
       "type": "raw_text",
-      "text": "100,00 %"
+      "text": "100,00"
      },
      {
       "type": "raw_text",
-      "text": "100,00 %"
+      "text": "100,00"
      }
     ]
    ]
@@ -204,7 +204,7 @@
    "elements": [
     {
      "type": "mrkdwn",
-     "text": "*Inscrits* : FR 1 · ZH 1 · ZH-HANT 1 · XX 1\n*1res utilisations* : PianoConvert 1 | 📱 1 · 💻 1 · ❔ 1\n*Abonnés* : SOLO PianoConvert 1 · GALAXY 1 | 💻 1 · 🍏 1 · 🤖 1\n*Essais convertis* : Transcription 1 · Apprentissage 2\n*Cohortes isolées* : Pass Culture 1 · B2B abonnements 1 · B2B essais 1"
+     "text": "*Inscrits* : FR 1 · ZH 1 · ZH-HANT 1 · XX 1\n*1res utilisations* : PianoConvert 1 | Apprentissage : mobile 1 · web 1 · inconnu 1\n*Abonnés* : SOLO PianoConvert 1 · GALAXY 1 | Apprentissage : web 1 · iOS 1 · Android 1\n*Essais convertis* : Transcription 1 · Apprentissage 2\n*Cohortes isolées* : Pass Culture 1 · B2B abonnements 1 · B2B essais 1"
     }
    ]
   },
@@ -253,7 +253,7 @@
     [
      {
       "type": "raw_text",
-      "text": "CA"
+      "text": "Encaissé brut"
      },
      {
       "type": "raw_text",
@@ -275,21 +275,21 @@
      },
      {
       "type": "raw_text",
-      "text": "9,99 €"
+      "text": "9,99 € (1 remboursement)"
      },
      {
       "type": "raw_text",
-      "text": "1,00 €"
+      "text": "1,00 € (1 remboursement)"
      },
      {
       "type": "raw_text",
-      "text": "10,99 €"
+      "text": "10,99 € (2 remboursements)"
      }
     ],
     [
      {
       "type": "raw_text",
-      "text": "CA net"
+      "text": "Encaissé net"
      },
      {
       "type": "raw_text",
@@ -383,7 +383,7 @@
    "elements": [
     {
      "type": "mrkdwn",
-     "text": "*Ventes* : 🪙 1 achat à l'unité (4,50 €) | 🎁 4 cartes cadeaux (65,00 €)\n*Hub hors familles* : CA 20,00 €\n*Stores* : 🔄 1 réabonnement (5,99 €) | ✅ 2 récupérations (7,00 €) | ↩️ 1 remboursement annulé (5,99 €)\n*Risques stores* : échecs rebill 1 · on hold 1 · grace expirée 1\n*Intentions retirées* : Transcription 1 · Apprentissage 1\n*Signaux Transcription* : 2 relances panier expirées · 2 paiements annulés · 2 échecs de souscription · 2 échecs de paiement différé · 2 abonnements mis en pause · 2 reprises · 1 inconnu\n*Signaux Apprentissage* : 1 abonnement mis en pause\n⚖️ *1* litige"
+     "text": "*Ventes* : 🪙 1 achat à l'unité (4,50 €) | 🎁 4 cartes cadeaux (65,00 €)\n*Hub hors familles* : encaissé brut 20,00 €\n*Stores* : 🔄 1 réabonnement (5,99 €) | ✅ 2 récupérations (7,00 €) | ↩️ 1 remboursement annulé (5,99 €)\n*Risques stores* : échecs rebill 1 · on hold 1 · grace expirée 1\n*Intentions retirées* : Transcription 1 · Apprentissage 1\n*Signaux Transcription* : 2 relances panier expirées · 2 paiements annulés · 2 échecs de souscription · 2 échecs de paiement différé · 2 abonnements mis en pause · 2 reprises · 1 inconnu\n*Signaux Apprentissage* : 1 abonnement mis en pause\n⚖️ *1* litige"
     }
    ]
   },
@@ -401,7 +401,7 @@
    "elements": [
     {
      "type": "mrkdwn",
-     "text": "💱 3 montants non convertis, hors CA (devise sans taux) : 840,50 DKK · 99 000,00 VND"
+     "text": "💱 3 montants non convertis, hors encaissé (devise sans taux) : 840,50 DKK · 99 000,00 VND"
     }
    ]
   },
