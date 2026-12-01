@@ -20,6 +20,7 @@ import type { GuideTurn } from './guide-prompt';
  * `BENCH_LIVE`. La clé vient de `ANTHROPIC_API_KEY`, jamais affichée.
  *
  *   ANTHROPIC_API_KEY="$(<fichier)" BENCH_LIVE=1 BENCH_OUT=<dossier> pnpm exec vitest run src/guide/guide-bench.live.spec.ts
+ *   (banc ciblé : `BENCH_ONLY='^v0' BENCH_ARMS=off`)
  */
 
 const LIVE = Boolean(process.env.BENCH_LIVE);
@@ -72,7 +73,9 @@ interface Run {
   review: boolean;
 }
 
-const CASES = (JSON.parse(readFileSync(path.join(__dirname, 'fixtures/guide-bench.json'), 'utf8')) as { cases: BenchCase[] }).cases;
+/** `BENCH_ONLY` : expression sur l'id des cas à jouer (banc ciblé, ex. `^v0`) ; tous les cas sans elle. */
+const ONLY = process.env.BENCH_ONLY ? new RegExp(process.env.BENCH_ONLY) : null;
+const CASES = (JSON.parse(readFileSync(path.join(__dirname, 'fixtures/guide-bench.json'), 'utf8')) as { cases: BenchCase[] }).cases.filter((benchCase) => !ONLY || ONLY.test(benchCase.id));
 
 const ACCOUNT_BASE: GuideAccount = { plan: 'free', status: null, interval: null, billedBy: null, soloApp: null, cancelScheduled: false, periodEnd: null, pauseEligible: false };
 const PAID: Partial<GuideAccount> = { status: 'active', interval: 'month', billedBy: 'stripe', periodEnd: '2026-12-05T00:00:00.000Z', pauseEligible: true };
