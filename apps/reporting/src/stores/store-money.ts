@@ -1,7 +1,8 @@
 /**
  * Le montant d'une notification store en euros : prix du store (ou tarif de
- * repli `priceSource: list`, déjà en euros) au taux BCE du jour de Paris du fait. Les
- * taux fixes de l'Apps Script (`slack-report/currency.gs`) ne servent plus.
+ * repli `priceSource: list`, déjà en euros) au taux BCE du jour de Paris du
+ * fait. Les taux fixes de l'Apps Script (`slack-report/currency.gs`) ne
+ * servent plus.
  */
 import { parisDayOf } from '../report/paris-day';
 import { rateFor, type EcbRates } from './ecb-rates';
@@ -32,8 +33,7 @@ export function storeMoney(
   if (price.priceMillis === undefined || !price.currency) return null;
   const amount = price.priceMillis / 1000;
   const currency = price.currency.toUpperCase();
-  // Jour de Paris : celui des bornes du rapport et des taux BCE, datés à l'heure
-  // de Francfort. Le jour UTC décale d'une date les achats de minuit à 1 ou 2 h.
+  // Les taux BCE sont datés à l'heure de Francfort, comme les bornes du rapport.
   const eur = toEur(amount, currency, parisDayOf(occurredAt));
   return eur === null ? { unconverted: { currency, amount } } : { eur: round2(eur) };
 }
