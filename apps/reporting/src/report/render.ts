@@ -9,7 +9,7 @@
 import type { Aggregate, PastAggregate, PastDay } from './aggregate';
 import { alertsBlock } from './render-alerts';
 import { controlLines, journeyDetails, moneyDetails } from './render-details';
-import { type Block, type BarChart, context, dayMonth, fields, header, longDay, section } from './render-format';
+import { type Block, type BarChart, NBSP, context, dayMonth, fields, header, longDay, section } from './render-format';
 import { headline } from './render-headline';
 import { journeyTable, moneyTable } from './render-tables';
 import { shiftDay } from './paris-day';
@@ -64,14 +64,27 @@ const contextOf = (lines: readonly string[]) => (lines.length ? [context(lines.j
 const previousWeek = (window: readonly PastAggregate[]) =>
   window.length > MEAN_DAYS ? window.slice(-MEAN_DAYS - 1, -1) : [];
 
+/**
+ * Un jour absent de `daily_reports` coupe moyenne, écarts et alertes pendant 7
+ * jours : le message le dit, sinon le filet tombe en silence (revue de la PR
+ * 4000). Rien sans aucun historique, avant le premier rapport enregistré.
+ */
+function missingDayNote(day: string, window: readonly PastAggregate[], history: readonly PastDay[]): Block[] {
+  if (window.length > MEAN_DAYS || !history.length) return [];
+  const missing = dayMonth(shiftDay(day, -window.length));
+  return [context(`_Moyenne 7${NBSP}j indisponible : aucun rapport enregistré pour le ${missing}._`)];
+}
+
 export function renderReport(agg: Aggregate, { day, dashboardUrl, history = [] }: RenderOptions): { blocks: Block[] } {
-  const previous = previousWeek(consecutiveDays(day, history, agg));
+  const window = consecutiveDays(day, history, agg);
+  const previous = previousWeek(window);
   const alerts = alertsBlock(agg, previous);
   const chartDays = [...history, { day, aggregate: agg }];
   return {
     blocks: [
       header(`🌟 Rapport du ${longDay(day)}`),
       fields(headline(agg, previous)),
+      ...missingDayNote(day, window, history),
       ...(alerts ? [alerts] : []),
       section('*Parcours*'),
       journeyTable(agg, previous),

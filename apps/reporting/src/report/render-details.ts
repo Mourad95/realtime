@@ -82,7 +82,7 @@ function hubOnly({ hub, transcription: t, learning: l }: Aggregate): string | nu
   ]);
 }
 
-/** Sous « Argent et départs » : ventes hors abonnement, part du Hub hors familles, stores, signaux, litiges. */
+/** Sous « Encaissements et départs » : ventes hors abonnement, part du Hub hors familles, stores, signaux, litiges. */
 export function moneyDetails(agg: Aggregate): string[] {
   const { hub, transcription: t, learning: l } = agg;
   return compact([

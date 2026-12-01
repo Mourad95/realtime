@@ -14,7 +14,7 @@ import { DASH, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, fmtSigned, fmtSi
 /** Valeurs Transcription, Apprentissage, Hub d'une ligne. */
 type Values = readonly [string, string, string];
 type Num = (agg: PastAggregate) => number;
-type Kind = 'count' | 'eur';
+export type Kind = 'count' | 'eur';
 /** Le sens où l'indicateur va mal. */
 type Direction = 'up' | 'down';
 
@@ -23,9 +23,29 @@ export interface Row {
   values: (agg: PastAggregate) => Values;
   /** La cellule « Moy. 7 j » sur les jours précédents. */
   mean: (days: readonly PastAggregate[]) => string;
-  /** Valeur Hub surveillée par `render-alerts.ts`, dans le sens où elle va mal ; `label` : nom dans l'alerte, s'il diffère. */
-  watch?: { of: Num; kind: Kind; worse: Direction; label?: string };
+  /** Valeur Hub surveillée par `render-alerts.ts`, dans le sens où elle va mal. */
+  watch?: Watch;
 }
+
+interface Watch {
+  of: Num;
+  kind: Kind;
+  worse: Direction;
+  /** Nom dans l'alerte, s'il diffère du libellé de la ligne. */
+  label?: string;
+  /** Valeur du jour dans l'alerte, si elle dit plus que le montant. */
+  shown?: (agg: PastAggregate) => string;
+  /** Condition du jour sans laquelle l'écart n'alerte pas. */
+  eligible?: (agg: PastAggregate) => boolean;
+}
+
+/**
+ * Sous cette moyenne des 7 jours, un écart relatif ne s'affiche ni ne s'alerte :
+ * 1 contre 3 ferait +200 % (seuil choisi par Dimitri le 2026-12-01, commun à la
+ * grille et aux alertes). Le même pour les euros : aucun seuil propre aux
+ * montants avant d'avoir regardé leur historique (décision du 2026-12-01).
+ */
+export const MIN_MEAN = 5;
 
 /** Moyenne sur les jours précédents : cellule « Moy. 7 j », chiffres clés et alertes. */
 export const avg = (days: readonly PastAggregate[], of: Num) => days.reduce((total, day) => total + of(day), 0) / days.length;
@@ -112,6 +132,8 @@ const BALANCE: Row = {
  */
 const refundCell = (amount: number, count: number | undefined) => (count ? `${fmtEur(amount)} (${count})` : fmtEur(amount));
 const hubRefunds: Num = ({ hub }) => hub.refunds;
+/** Un remboursement isolé, souvent un geste du SAV, n'alerte pas (décision du 2026-12-01). */
+const REFUNDS_MIN_COUNT = 2;
 
 const REFUNDS: Row = {
   label: 'Remboursements (€ / nb)',
@@ -121,7 +143,14 @@ const REFUNDS: Row = {
     refundCell(hub.refunds, n?.hub),
   ],
   mean: (days) => fmtEur(avg(days, hubRefunds)),
-  watch: { of: hubRefunds, kind: 'eur', worse: 'up', label: 'Remboursements' },
+  watch: {
+    of: hubRefunds,
+    kind: 'eur',
+    worse: 'up',
+    label: 'Remboursements',
+    shown: ({ hub, refundCount }) => refundCell(hub.refunds, refundCount?.hub),
+    eligible: ({ refundCount }) => (refundCount?.hub ?? 0) >= REFUNDS_MIN_COUNT,
+  },
 };
 
 export const JOURNEY: readonly Row[] = [
@@ -151,19 +180,20 @@ export const JOURNEY: readonly Row[] = [
 ];
 
 export const MONEY: readonly Row[] = [
-  numberRow('Encaissé brut', 'eur', {
-    t: ({ transcription: t }) => t.revenue,
-    l: ({ learning: l }) => l.revenue,
-    hub: ({ hub }) => hub.revenue,
-  }),
-  REFUNDS,
-  // L'encaissé brut n'est pas surveillé : l'encaissé net dit la même chose, remboursements déduits.
+  // Le brut et les remboursements sont surveillés, pas le net : un gros remboursement prendrait
+  // sinon deux lignes d'alerte pour une seule cause (revue de la PR 4000, 2026-12-01).
   numberRow(
-    'Encaissé net',
+    'Encaissé brut',
     'eur',
-    { t: ({ transcription: t }) => t.revenue - t.refunds, l: ({ learning: l }) => l.revenue - l.refunds, hub: ({ hub }) => hub.net },
+    { t: ({ transcription: t }) => t.revenue, l: ({ learning: l }) => l.revenue, hub: ({ hub }) => hub.revenue },
     'down',
   ),
+  REFUNDS,
+  numberRow('Encaissé net', 'eur', {
+    t: ({ transcription: t }) => t.revenue - t.refunds,
+    l: ({ learning: l }) => l.revenue - l.refunds,
+    hub: ({ hub }) => hub.net,
+  }),
   signalRow('Impayés en relance', 'dunning'),
   numberRow('Intentions de résiliation', 'count', { t: ({ transcription: t }) => t.intentions, l: ({ learning: l }) => l.intentions }, 'up'),
   numberRow('Désabonnements', 'count', { t: ({ transcription: t }) => t.unsubscribes, l: ({ learning: l }) => l.unsubscribes }, 'up'),

@@ -80,7 +80,7 @@ async function settle(day: string, outcome: PostOutcome, deps: ReportDeps): Prom
   }
 }
 
-/** Les jours enregistrés avant `day` que montre le rapport (même jour J-7, graphique). */
+/** Les jours enregistrés avant `day` que lit le rapport : moyenne des 7 jours précédents, graphique. */
 function pastDays(store: ReportStore, day: string): Promise<PastDay[]> {
   return store.history(Array.from({ length: CHART_DAYS - 1 }, (_, i) => shiftDay(day, i - (CHART_DAYS - 1))));
 }

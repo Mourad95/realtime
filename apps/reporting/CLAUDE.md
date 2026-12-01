@@ -183,18 +183,33 @@ en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphiq
   (web, stores, legacy). Un flux, pas l'évolution du parc : le parc n'est pas lu.
 - **Moyenne 7 j** : moyenne du Hub sur les 7 jours qui précèdent le rapport,
   au dixième pour un compteur ; un rapport de flux rapporte les sommes, pas la
-  moyenne des rapports. Absente s'il manque un des 7 jours. Elle remplace la
+  moyenne des rapports. Absente s'il manque un des 7 jours : une ligne le dit
+  sous les chiffres clés (« Moyenne 7 j indisponible : aucun rapport enregistré
+  pour le 03/12 »), sinon le filet tombait en silence. Elle remplace la
   colonne du même jour J-7 (essai H), trop bruitée pour un seul jour. Un jour
   enregistré sous une ancienne règle (cartes cadeaux hors encaissé avant le
   2026-11-23) entre tel quel dans la moyenne.
 - **À surveiller** : une ligne par indicateur du Hub qui va mal, « 🔴
   Désabonnements : *24* contre 11,1 en moyenne (+115 %) » : à au moins 50 % de
   sa moyenne 7 j, dans le sens défavorable de la ligne (`watch.worse`,
-  `render-tables.ts`), sur une moyenne d'au moins 5 ; la plus forte d'abord, 3
-  au plus, le reste compté. Seuils choisis par Dimitri le 2026-12-01. Non
-  surveillés : encaissé brut (redit par l'encaissé net), rapport pour 100,
-  actifs du jour, solde. Une hausse de l'encaissé n'alerte plus : sous ⚠️, elle
-  se lisait comme un problème (essai I).
+  `render-tables.ts`), sur une moyenne d'au moins `MIN_MEAN` (5) ; la plus
+  forte d'abord, 3 au plus, le reste compté. Seuils choisis par Dimitri le
+  2026-12-01. Le plancher vaut aussi pour la grille : en dessous, la case
+  montre la moyenne, pas un écart en % (0,14 abonnement de moyenne donnait
+  « +2043 % »). Il vaut aussi pour les euros : pas de seuil propre aux montants
+  avant d'avoir regardé leur historique.
+  - Remboursements : alerte à partir de **2** remboursements dans la journée,
+    nombre affiché (« 133,81 € (2) ») ; un remboursement isolé, souvent un
+    geste du SAV, reste dans le tableau. Une alerte pour un remboursement isolé
+    exceptionnel, et des seuils par fournisseur (stores, que l'équipe ne
+    pilote pas), sont à étudier sur l'historique.
+  - Encaissé : le **brut** est surveillé à la baisse, pas le net : un gros
+    remboursement prenait sinon deux lignes d'alerte pour une seule cause. Le
+    brut compte aussi les renouvellements, pas seulement les nouvelles ventes.
+  - Non surveillés : encaissé net, rapport pour 100, activation J0, solde. Une
+    hausse de l'encaissé n'alerte plus : sous ⚠️, elle se lisait comme un
+    problème (essai I).
+  - Décisions du 2026-12-01, revue de la PR 4000 (fils 30250 à 30255).
 - **Historique** (`report-store.ts` § `history`) : le rapport relit dans
   `daily_reports` les 13 jours qui précèdent ; un jour absent est omis (pas de
   moyenne ni d'alerte sans les 7 jours précédents, pas de graphique sous deux

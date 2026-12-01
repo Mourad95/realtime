@@ -2,16 +2,14 @@
  * « À surveiller » : les indicateurs du Hub qui s'écartent de leur moyenne des
  * 7 jours précédents dans le mauvais sens, une ligne chacun : valeur, moyenne,
  * écart. Seuils choisis par Dimitri le 2026-12-01 : écart d'au moins 50 %, sur
- * une moyenne d'au moins 5 (en dessous, 1 contre 3 alerterait chaque jour).
- * Une hausse de l'encaissé n'y figure plus : sous ⚠️, elle se lisait comme un
- * problème (essai I).
+ * une moyenne d'au moins `MIN_MEAN`. Une hausse de l'encaissé n'y figure plus :
+ * sous ⚠️, elle se lisait comme un problème (essai I).
  */
 import type { PastAggregate } from './aggregate';
 import { NBSP, fmtPctChange, section, type Block } from './render-format';
-import { JOURNEY, MONEY, avg, fmtMean, fmtValue, type Row } from './render-tables';
+import { JOURNEY, MIN_MEAN, MONEY, avg, fmtMean, fmtValue, type Row } from './render-tables';
 
 const ALERT_MIN_GAP = 0.5;
-const ALERT_MIN_MEAN = 5;
 const ALERT_MAX = 3;
 
 interface Alert {
@@ -22,12 +20,13 @@ interface Alert {
 function alertOf(label: string, watch: NonNullable<Row['watch']>, agg: PastAggregate, previous: readonly PastAggregate[]): Alert | null {
   const value = watch.of(agg);
   const mean = avg(previous, watch.of);
-  if (mean < ALERT_MIN_MEAN) return null;
+  if (mean < MIN_MEAN || watch.eligible?.(agg) === false) return null;
   const gap = (value - mean) / mean;
   const worse = watch.worse === 'up' ? gap >= ALERT_MIN_GAP : gap <= -ALERT_MIN_GAP;
   if (!worse) return null;
   const versus = `contre ${fmtMean(watch.kind, mean)} en moyenne (${fmtPctChange(value, mean)})`;
-  return { text: `🔴 ${label} : *${fmtValue(watch.kind, value)}* ${versus}`, gap: Math.abs(gap) };
+  const shown = watch.shown?.(agg) ?? fmtValue(watch.kind, value);
+  return { text: `🔴 ${label} : *${shown}* ${versus}`, gap: Math.abs(gap) };
 }
 
 /** Les alertes, la plus forte d'abord, `ALERT_MAX` au plus ; `null` sans alerte ou sans les 7 jours précédents. */
