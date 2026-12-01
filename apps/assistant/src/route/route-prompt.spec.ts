@@ -71,6 +71,6 @@ describe('tour de l’aiguilleur', () => {
 
 describe('durée de l’extrait gratuit', () => {
   it('l’aiguilleur ne cite aucune durée d’extrait : elle dépend du bras du test A/B', () => {
-    expect(ROUTE_INSTRUCTIONS).not.toMatch(/\d+(?:[ -]?(?:s|sec(?:ond)?e?s?|bars?|measures?|mesures?))\b/i);
+    expect(ROUTE_INSTRUCTIONS).not.toMatch(/\d+(?:[ -]?(?:s|sec(?:ond)?e?s?|min(?:ute)?s?|bars?|measures?|mesures?))\b/i);
   });
 });

@@ -11,7 +11,7 @@ const saying = (say: string, offer = 'galaxy', app = 'none'): Completion => repl
 const UNSAID = { target: 'unknown', source: 'unknown', content: 'unknown', mode: 'unknown' };
 const guiding = (said: Record<string, string> = {}): Completion =>
   ({ calls: [], usage, text: JSON.stringify({ said: { ...UNSAID, ...said }, reply: { kind: 'guide' }, need: { instrument_app: 'unknown' } }) });
-const SAY = 'Sans abonnement, chaque conversion est un extrait gratuit (sa durée est indiquée sur la page).';
+const SAY = 'Sans abonnement, chaque conversion est un extrait gratuit (sa durée dépend du compte).';
 const ACCOUNT: GuideAccount = { plan: 'galaxy', status: 'active', interval: 'year', billedBy: 'stripe', soloApp: null, cancelScheduled: false, periodEnd: '2027-03-01T00:00:00.000Z', pauseEligible: true };
 const free: JudgeContext = { offerPlan: 'free' };
 
