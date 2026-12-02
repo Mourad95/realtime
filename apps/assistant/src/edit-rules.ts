@@ -49,13 +49,15 @@ const REPEAT_IN_LANGUAGE = new RegExp(`${LATIN}|${CJK}`, "iu");
 /**
  * Une hauteur qui désigne des notes (« de la première note E à la dernière note E », « every F# », « chaque mi ») :
  * refusée `invalid_params` en prod du 2026-11-30. Sensible à la casse : la lettre de la hauteur est une majuscule, le
- * solfège ne compte qu'après un mot « note » ou en minuscule après un quantificateur.
+ * solfège ne compte qu'après un mot « note » ou en minuscule après un quantificateur. Do, la et si seulement après un
+ * quantificateur roman (`ROMANCE_EACH`) : « tous les do » refusé en préprod du 2026-12-02, mais « First do », « all la ».
  */
 const EACH = "[Ff]irst|[Ll]ast|[Ee]very|[Ee]ach|[Aa]ll(?: the)?|[Pp]remi(?:er|[eè]re)s?|[Dd]erni(?:er|[eè]re)s?|[Cc]haque|[Tt]ou(?:te)?s les|[Pp]rimer[oa]?s?|[ÚúUu]ltim[oa]s?|[Cc]ada|[Tt]od[oa]s l[oa]s|[Ee]rste[nrs]?|[Ll]etzte[nrs]?|[Jj]ede[nrs]?|[Aa]lle";
 const NOTE = "[Nn]otes?|[Nn]otas?|[Nn]oten?";
 const LETTER = "[A-G](?:#|♯|b|♭)?\\d?(?![\\p{L}\\d])";
 const SOLFEGE = "(?:[Dd]o|[Rr][eé]|[Mm]i|[Ff]a|[Ss]ol|[Ll]a|[Ss]i)(?:\\s?(?:#|♯|b|♭|di[eè]se|b[eé]mol|sostenido|bemol|diesis|bemolle))?\\d?(?![\\p{L}\\d])";
-export const NAMED_PITCH = new RegExp(`(?<![\\p{L}\\d])(?:${EACH})\\s+(?:(?:the|la|le|les|el|los|las|die|der|den)\\s+)?(?:(?:${NOTE})\\s+(?:${LETTER}|${SOLFEGE})|${LETTER}|(?:mi|sol|r[eé]|fa)(?![\\p{L}\\d]))`, "u");
+const ROMANCE_EACH = "[Cc]haque|[Tt]ou(?:te)?s les|[Tt]od[oa]s l[oa]s|[Cc]ada";
+export const NAMED_PITCH = new RegExp(`(?<![\\p{L}\\d])(?:(?:${EACH})\\s+(?:(?:the|la|le|les|el|los|las|die|der|den)\\s+)?(?:(?:${NOTE})\\s+(?:${LETTER}|${SOLFEGE})|${LETTER}|(?:mi|sol|r[eé]|fa)(?![\\p{L}\\d]))|(?:${ROMANCE_EACH})\\s+(?:[Dd]o|[Ll]a|[Ss]i)(?![\\p{L}\\d]))`, "u");
 
 /**
  * Ce qui allonge le morceau ou change toutes les durées à la fois (« prolonge le morceau de deux mesures », « deux fois
@@ -149,7 +151,7 @@ export const REPEAT_RULE =
 const NAMED_PITCH_RULE_BEFORE_PITCH =
   "A pitch the request names (the first E, every F#, from the first E to the last E, chaque mi) only picks out notes: find them in the bars in notes (read_notes those bars first when they are not there) and act on those notes alone. A target over whole bars changes every note in them: give each named note, or each run from one named note to another, its own target {scope measures, fromMeasure and toMeasure its bar, fromNote and toNote its n@ numbers}, or write_notes each bar with only those pitches changed, every other note as it was. Never refuse or clarify because a pitch is named.";
 const NAMED_PITCH_RULE =
-  "A pitch the request names (every E, all the F#, chaque mi, the first E, from the first E to the last E) only picks out notes: never refuse or clarify because a pitch is named. Every note of a pitch: one target over the bars asked (or the whole piece) with pitch, its letter name with # or b (mi = E, fa dièse = F#, si bémol = Bb), such as {scope measures, fromMeasure, toMeasure, pitch E}: it acts on those notes alone, at every octave. Turning it into another named pitch (every E an F, chaque mi devient fa): transpose by the semitones between the two (E to F: 1, E to F#: 2), never step_diatonic, which follows the key signature. The first or last of a pitch, or a run from one to another: find them in the bars in notes (read_notes those bars first when they are not there) and give each its own target {scope measures, fromMeasure and toMeasure its bar, fromNote and toNote its n@ numbers}. A target over whole bars without pitch changes every note in them.";
+  "A pitch the request names (every E, all the F#, chaque mi, the first E, from the first E to the last E) only picks out notes: never refuse or clarify because a pitch is named. Every note of a pitch: one target over the bars asked (or the whole piece) with pitch, its letter name with # or b (mi = E, fa dièse = F#, si bémol = Bb), such as {scope measures, fromMeasure, toMeasure, pitch E}: it acts on those notes alone, at every octave. Turning it into another named pitch (every E an F, chaque mi devient fa): transpose by the second minus the first on C 0, C# Db 1, D 2, D# Eb 3, E 4, F 5, F# Gb 6, G 7, G# Ab 8, A 9, A# Bb 10, B 11, then minus 12 above 6 and plus 12 below -6 unless the request says up or down (E to F: 1, A to Bb: 1, C to B: -1); a flat or sharp in a name is part of that pitch, never a move down or up (la devient si bémol: A 9 to Bb 10, +1), never step_diatonic, which follows the key signature. The first or last of a pitch, or a run from one to another: find them in the bars in notes (read_notes those bars first when they are not there) and give each its own target {scope measures, fromMeasure and toMeasure its bar, fromNote and toNote its n@ numbers}. A target over whole bars without pitch changes every note in them.";
 const DURATION_RULE =
   "When the request changes how long notes last (longer, dotted, a half note): set_duration only when the new length fits before the end of the bar. A length that runs past the end of the bar, or a set_duration the editor refused, is written with write_notes of that whole bar, every other note kept, the durations adding up to the time signature. Never say a note got a length it did not get.";
 const MOVE_RULE =

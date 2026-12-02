@@ -52,7 +52,12 @@ describe('scoreEdit réfléchi', () => {
       return complete.mock.calls[0]![0].tools.filter(({ input_schema }) => input_schema.properties?.target?.properties?.pitch).map(({ name }) => name);
     };
     expect(await pitched('raise every E by a step')).toEqual(['transpose', 'step_diatonic']);
+    // « tous les do » : refusé en préprod du 2026-12-02, faute de déclencheur sur do, la, si.
+    expect(await pitched('Monte tous les do d’un ton')).toEqual(['transpose', 'step_diatonic']);
     expect(await pitched('monte la mélodie d’un ton')).toEqual([]);
+    expect(await pitched('Cada si sube un tono')).toEqual(['transpose', 'step_diatonic']);
+    // do, la, si ne se lisent qu'après un quantificateur roman : « first do », « all la » restent des mots anglais.
+    expect(await pitched('Move the first do up a tone')).toEqual([]);
   });
 
   it('47f05f2f, figé à la livraison de 92483329, garde ses consignes et, à la relance sans réflexion, le rythme par rôle', async () => {
