@@ -572,8 +572,17 @@ function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answe
     if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === answerAt ? SAY_MAX : OLD_MAX)}`;
     return recent.has(index) ? `${asked(entry.request)} => ${JSON.stringify(entry.commands)}` : `${clip(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
   });
-  const last = kept.at(-1);
-  return { lines, answered: answerAt >= 0, latest: last && (isEdit(last) ? 'edit' : 'answer') };
+  return { lines, answered: answerAt >= 0, latest: latestOf(kept.at(-1)) };
+}
+
+/**
+ * La dernière entrée du fil, pour la redite (`editRulesFor`). Après `set_note_names`, « en anglais » demande la notation
+ * en lettres (solfège par défaut en français) : aucune redite, le modèle choisit (revue de la PR 4103).
+ */
+function latestOf(last: MemoryEntry | undefined): Latest {
+  if (!last) return undefined;
+  if (!isEdit(last)) return 'answer';
+  return last.commands.some(({ command }) => command === 'set_note_names') ? undefined : 'edit';
 }
 
 /**

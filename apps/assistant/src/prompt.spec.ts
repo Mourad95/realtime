@@ -228,6 +228,18 @@ describe('composeTurn', () => {
     expect(composeTurn({ surface: 'score', context: 'c', history: [edit], request: 'ajoute une flûte' })).not.toContain(REPEAT_EDIT_RULE);
   });
 
+  it('« en anglais » après set_note_names : la notation en lettres reste au modèle, aucune redite (revue de la PR 4103)', () => {
+    const names: EditEntry = { request: 'Affiche le nom des notes', commands: [{ command: 'set_note_names', params: { mode: 'solfege' } }] };
+    const answer = { question: 'Quelle tonalité ?', say: 'Ré majeur.' };
+    for (const request of ['en anglais', 'mets-les en anglais', 'Write this in English']) {
+      for (const history of [[names], [answer, names]]) {
+        const turn = composeTurn({ surface: 'score', context: 'c', history, request });
+        expect(turn).not.toContain(REPEAT_EDIT_RULE);
+        expect(turn).not.toContain(REPEAT_RULE);
+      }
+    }
+  });
+
   it('« sans doubles croches » : simplify_rhythm en croches, jamais clean_short_notes, quel que soit le catalogue', () => {
     const { sixteenths } = editRulesExport().rules;
     for (const current of [true, false, undefined]) {
