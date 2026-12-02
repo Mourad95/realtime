@@ -2,7 +2,7 @@ import type { Completion, ToolError } from './anthropic';
 import type { Tool } from './catalog/catalog';
 import { validate, type JsonSchema } from './catalog/schema';
 import { MAX_COMMANDS, type AssistantCommand, type ClarifyCode, type RefuseReason, type ScoreEditReply } from './contract';
-import { parsedJson } from './parsed-json';
+import { isRecord, parsedJson } from './parsed-json';
 import { TELL } from './said';
 
 /**
@@ -25,8 +25,6 @@ export interface Judged {
 
 const META = new Set(['clarify', 'refuse']);
 const INVALID: Judged = { reply: { refuse: 'not_understood' }, result: 'invalid' };
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Les paramètres posés au premier niveau, sans leur enveloppe : vu au banc réel du roll (2026-11-09, Haiku 5.5,
@@ -99,16 +97,9 @@ function textual(raw: Record<string, unknown>, key: string): Record<string, unkn
   return isRecord(value) ? { [key]: value } : {};
 }
 
-/**
- * Une partie entière visée par `scope: part` sur un outil dont la cible ne liste que `selection` et `measures`
- * (`merge_rests {target: {scope: part, part: 2}}`, prod du 2026-12-01, conversation 84c1d755) : ce sont toutes les
- * mesures de cette partie, que le front résout de même (`target.ts`, `measureRange`). Seulement avec la partie nommée et
- * le nombre de mesures de la partition connu (`measureCount`), sans borne ou avec les deux ; une seule borne reste à
- * juger telle quelle, le front lisant `toMeasure` absent comme une seule mesure.
- */
 /** La cible dit `scope: part` à un outil qui ne connaît que `selection` et `measures`. */
 function partOutsideEnum(target: Record<string, unknown>, schema: JsonSchema | undefined): boolean {
-  const scopes = schema?.properties?.target?.properties?.scope?.enum;
+  const scopes = propertiesOf(schema, 'target')?.scope?.enum;
   return target.scope === 'part' && Array.isArray(scopes) && !scopes.includes('part') && scopes.includes('measures');
 }
 
@@ -119,6 +110,13 @@ function partBounds(target: Record<string, unknown>, measures: number): Record<s
   return given === 0 ? { fromMeasure: 1, toMeasure: measures } : undefined;
 }
 
+/**
+ * Une partie entière visée par `scope: part` sur un outil dont la cible ne liste que `selection` et `measures`
+ * (`merge_rests {target: {scope: part, part: 2}}`, prod du 2026-12-01, conversation 84c1d755) : ce sont toutes les
+ * mesures de cette partie, que le front résout de même (`target.ts`, `measureRange`). Seulement avec la partie nommée et
+ * le nombre de mesures de la partition connu (`measureCount`), sans borne ou avec les deux ; une seule borne reste à
+ * juger telle quelle, le front lisant `toMeasure` absent comme une seule mesure.
+ */
 function parted(input: Record<string, unknown>, schema: JsonSchema | undefined, measures: number | undefined): Record<string, unknown> {
   const { target } = input;
   if (!isRecord(target) || !partOutsideEnum(target, schema) || !Number.isInteger(target.part) || measures === undefined || !Number.isInteger(measures) || measures < 1) return input;
@@ -146,10 +144,11 @@ function reshaped(raw: unknown, schema: JsonSchema | undefined, measures?: numbe
   const parsed = isRecord(raw) ? { ...raw, ...textual(raw, 'params'), ...textual(raw, 'target') } : raw;
   if (!isRecord(parsed)) return parsed;
   const input = wrapped(parsed);
-  if (input.params === undefined) return emptied(parted(scoped(input, schema), schema, measures), schema);
+  const placed = (value: Record<string, unknown>) => parted(scoped(value, schema), schema, measures);
+  if (input.params === undefined) return emptied(placed(input), schema);
   if (!isRecord(input.params)) return input;
   const { target, ...params } = input.params;
-  const lifted = parted(scoped(narrowed(isRecord(target) && input.target === undefined ? { ...input, target, params } : input, schema), schema), schema, measures);
+  const lifted = placed(narrowed(isRecord(target) && input.target === undefined ? { ...input, target, params } : input, schema));
   if (Object.keys(lifted.params as object).length > 0) return { ...lifted, params: spelled(lifted.params as Record<string, unknown>, schema) };
   return emptied(lifted, schema);
 }
