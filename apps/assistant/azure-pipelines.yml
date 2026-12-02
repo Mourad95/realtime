@@ -160,6 +160,8 @@ stages:
 
           # Docker Desktop arrêté : l'étape le lance et attend qu'il réponde (ltm-workspace).
           - template: azure-templates/docker-disponible.yml@ltm-workspace
+            parameters:
+              delaiSecondes: 120   # compté dans timeoutInMinutes ci-dessus : les changer ensemble
 
           # Build et scan Trivy chargent le poste comme une suite : même file que le job ci.
           - template: azure-templates/file-lourde.yml@ltm-workspace
