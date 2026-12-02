@@ -145,6 +145,14 @@ const severalParts = (request: string): boolean => ADDING.test(request) && Objec
 export const REPEAT_RULE =
   'This request asks for your latest answer again, in another language. Call refuse with reason unsupported and, as its message, the latest "=> you answered:" line of <history> rewritten in the language the request names, under 380 characters (its gist when longer). Never edit the score.';
 /**
+ * La même redemande quand le dernier tour du fil est une modification : sa phrase n'est pas gardée, et le modèle lisait
+ * « this » comme les noms des notes (« Write this in English » → set_note_names letters, préprod du 2026-12-02).
+ */
+export const REPEAT_EDIT_RULE =
+  "This request asks for your latest message again, in another language, and your latest turn is the last edit of <history>. Call refuse with reason unsupported and, as its message, what that edit did (read it from its commands), said as done, in the language the request names, under 380 characters. Never edit the score.";
+/** La dernière entrée du fil que lit l'Édition : une réponse de l'analyste, une modification, ou rien. */
+export type Latest = 'answer' | 'edit' | undefined;
+/**
  * Les catalogues dont la cible n'a pas `pitch` (47f05f2f et avant) gardent la règle de leur livraison. Haiku y visait
  * « every E » note à note, sur de mauvaises notes (banc des défauts de décembre, named_pitch, 7/18 au 2026-12-02).
  */
@@ -168,7 +176,7 @@ const SEVERAL_PARTS_RULE =
 const SIXTEENTHS_RULE =
   "When the request removes sixteenth notes (no sixteenths, sans doubles croches): simplify_rhythm with grid 8th. Never clean_short_notes for this: it turns notes into rests.";
 
-/** Les règles du tour, dans un ordre fixe ; « répète la réponse » seulement quand <history> porte une réponse. */
+/** Les règles du tour, dans un ordre fixe ; « répète-le » seulement quand <history> porte un tour (`REPEAT_RULE`, `REPEAT_EDIT_RULE`). */
 const TRIGGERS: readonly (readonly [string, (request: string) => boolean])[] = [
   [INSTRUMENT_LANGUAGE_RULE, (request) => INSTRUMENT_LANGUAGE.test(request)],
   [SEVERAL_PARTS_RULE, severalParts],
@@ -183,9 +191,9 @@ const BEFORE: ReadonlyMap<string, string> = new Map([
   [NAMED_PITCH_RULE, NAMED_PITCH_RULE_BEFORE_PITCH],
 ]);
 
-/** `current` : le catalogue du tour donne `pitch` à la cible ; sinon les règles de sa livraison. */
-export function editRulesFor(request: string, answered: boolean, current = true): string[] {
-  if (answered && REPEAT_IN_LANGUAGE.test(request)) return [REPEAT_RULE];
+/** `latest` : la dernière entrée de <history>. `current` : le catalogue du tour donne `pitch` à la cible ; sinon les règles de sa livraison. */
+export function editRulesFor(request: string, latest: Latest, current = true): string[] {
+  if (latest && REPEAT_IN_LANGUAGE.test(request)) return [latest === 'answer' ? REPEAT_RULE : REPEAT_EDIT_RULE];
   const rules = TRIGGERS.filter(([, fires]) => fires(request)).map(([rule]) => rule);
   return current ? rules : rules.map((rule) => BEFORE.get(rule) ?? rule);
 }
@@ -194,6 +202,7 @@ export function editRulesFor(request: string, answered: boolean, current = true)
 export const editRulesExport = () => ({
   rules: {
     repeat: REPEAT_RULE,
+    repeatEdit: REPEAT_EDIT_RULE,
     instrumentLanguage: INSTRUMENT_LANGUAGE_RULE,
     severalParts: SEVERAL_PARTS_RULE,
     namedPitch: NAMED_PITCH_RULE,
