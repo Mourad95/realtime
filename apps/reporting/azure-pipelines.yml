@@ -33,7 +33,7 @@ trigger:
 # Le stage Package part sur le Mac de qui a déclenché le run : la demande
 # `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
 # amendement du 2026-10-07 ; même forme que hub/mcp). Docker Desktop arrêté,
-# l'étape « Docker disponible » le lance (environ 2 min au plus) ; `n-importe-lequel`
+# l'étape « Docker disponible » le lance (2 min 20 s au plus) ; `n-importe-lequel`
 # (lancement manuel) débloque un run quand ce Mac est éteint.
 parameters:
   - name: agent
