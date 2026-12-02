@@ -10,6 +10,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const PIPELINES = ["azure-pipelines.yml", "apps/reporting/azure-pipelines.yml", "apps/assistant/azure-pipelines.yml"];
 const APPEL = "- template: azure-templates/docker-disponible.yml@ltm-workspace";
 
+// Copies à la main, à tenir à jour avec leur source : rien ne les relit.
 // Budget du job Package, en minutes, hors Docker : build et scan, commentaire du job.
 const BUILD_ET_SCAN_MIN = 15;
 // Attente de la file des suites lourdes au plus (ltm-workspace : azure-templates/file-lourde.yml).
@@ -22,7 +23,10 @@ for (const chemin of PIPELINES) {
   describe(`Docker disponible : ${chemin}`, () => {
     const pipeline = read(chemin);
     const appel = pipeline.indexOf(APPEL);
-    const job = pipeline.slice(pipeline.lastIndexOf("- job:", appel), pipeline.indexOf("- job:", appel + 1) >>> 0);
+    // Le job Package seul : jusqu'au prochain job, déploiement ou stage.
+    const debut = pipeline.lastIndexOf("- job:", appel);
+    const suivant = pipeline.slice(appel).search(/^\s+- (job|deployment|stage):/m);
+    const job = pipeline.slice(debut, suivant < 0 ? undefined : appel + suivant);
     const dansJob = job.indexOf(APPEL);
 
     it("un seul appel, avant « prendre » et avant le build", () => {
