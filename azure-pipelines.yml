@@ -71,7 +71,8 @@ trigger:
 
 # Le stage Package part sur le Mac de qui a déclenché le run : la demande
 # `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
-# amendement du 2026-10-07 ; même forme que hub/mcp). `n-importe-lequel`
+# amendement du 2026-10-07 ; même forme que hub/mcp). Docker Desktop arrêté,
+# l'étape « Docker disponible » le lance (environ 2 min au plus) ; `n-importe-lequel`
 # (lancement manuel) débloque un run quand ce Mac est éteint.
 parameters:
   - name: agent
@@ -88,11 +89,14 @@ parameters:
     type: boolean
     default: false
 
-# Template de la file des suites lourdes, partagé par les pipelines du pool ltm-ci
-# (ltm-workspace : azure-templates/file-lourde.yml). Compilé avec le pipeline depuis
-# `main` de ltm-workspace (sans `ref`, « defaults to 'refs/heads/main' ») : un
-# changement du template vaut dès le run suivant. Jamais extrait sur l'agent ; ce
-# pipeline doit être autorisé sur le dépôt.
+# Templates partagés par les pipelines du pool ltm-ci (ltm-workspace) : la file des
+# suites lourdes (azure-templates/file-lourde.yml), qui ne fait jamais échouer un job, et
+# « Docker disponible » (azure-templates/docker-disponible.yml), qui le fait échouer
+# quand Docker ne répond pas. Compilés avec le pipeline depuis `main` de ltm-workspace
+# (sans `ref`, « defaults to 'refs/heads/main' ») : un changement vaut dès le run
+# suivant, préprod et prod ensemble, et se valide par le banc de ltm-workspace avant son
+# merge. Choix voulu : seul le garde « Run périmé », qui décide du déploiement, est
+# épinglé par tag. Jamais extraits sur l'agent ; ce pipeline doit être autorisé sur le dépôt.
 resources:
   repositories:
     - repository: ltm-workspace
