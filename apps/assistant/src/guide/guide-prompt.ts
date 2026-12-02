@@ -4,7 +4,7 @@ import { REQUEST_MAX } from '../prompt';
 import { head, clip, MEMORY_MAX, OLD_MAX, isEdit, type MemoryEntry } from '../memory';
 import { SAY_MAX } from '../say';
 import { MONTHLY, QUESTIONS } from '../store';
-import type { ConversionDigest, GuideAccount, GuideCredits } from '../identity';
+import type { ConversionDigest, GuideAccount, GuideCredits, GuidePromotion } from '../identity';
 import type { NotesDigest } from '../notes';
 import { ROUTE_APPS, type Link, type Page } from './context';
 import { QUESTIONNAIRE, QUESTIONS as SLOTS, type Slots } from './questionnaire';
@@ -170,7 +170,7 @@ const PRECISION = [
   '6. When nothing in the facts or the blocks answers, use the human form, and never open with a yes ("of course", "sure") you then take back: say first that you have no certain answer. Never describe a button, link, menu, setting or limit that the facts do not name, nor what it does beyond what they say. Never guess the cause of a problem the user reports (a browser, a device, a cable, the network, a bug): when the facts give no fix for it, use the human form.',
   '7. <notes> is what this user said on earlier visits: a default for a plain answer, never a fact about their account. What <request>, <answers> or <history> says now wins over it.',
   '8. When <account> shows an active plan that covers the app, never invite the user to subscribe: tell them what to do with the plan they have.',
-  '9. <credits> wallet is every credit the user can spend now on at least one app: offered and bought credits, plus the monthly credits of a subscription that gives access; here is what they can spend on the app of <app>. A paused or on_hold subscription adds none: never say credits come from it.',
+  '9. <credits> wallet is every credit the user can spend now on at least one app: offered and bought credits, plus the monthly credits of a subscription that gives access; here is what they can spend on the app of <app>. A paused or on_hold subscription adds none: never say credits come from it. When here is missing, answer from wallet alone: 0 means no credit is left to spend on any app; above 0, some credits can be spent on at least one app, never promise which one. Credits never make an on_hold subscription cover an app: its payment failed, as the Account fact says. Every sentence of the answer agrees with the same <credits>.',
 ].join('\n');
 
 const NEED =
@@ -263,6 +263,8 @@ export interface GuideTurn {
   account?: GuideAccount | 'unknown';
   credits?: GuideCredits | 'unknown';
   lastConversion?: ConversionDigest | null | 'unknown';
+  /** La campagne en cours pour ce compte (`identity.ts`) : `null` aucune, absent ou `unknown` illisible. */
+  promotion?: GuidePromotion | null | 'unknown';
   /** Les questions que le plan laisse encore ce mois-ci, cette demande comprise. */
   questionsLeft?: number;
   /** Faux : le front d'avant les nouvelles formes, qui ne sait afficher que la réponse simple. */
@@ -290,9 +292,36 @@ function accountBlock(account: GuideTurn['account']): string {
   );
 }
 
+/**
+ * Sans here, la consigne suit le bloc du tour : dans les consignes en cache, « un bloc connu est vu » déplaçait le routage
+ * (banc des défauts de décembre, r03) ; absente, le modèle disait ne pas voir le solde par app (d01 3/5). Rien sur les crédits mensuels :
+ * « monthly credits included » faisait dire qu'un abonnement on_hold couvre l'app (c26 5/5 → 2/5).
+ */
+const WALLET_ONLY = 'here is not given: answer from wallet alone and never say you cannot see a balance or a part of it.';
+
 function creditsBlock(credits: GuideTurn['credits']): string {
   if (!credits || credits === 'unknown') return block('credits', UNKNOWN);
-  return block('credits', fields([['wallet', credits.wallet], ['here', credits.here], ['refusal', credits.refusal ?? 'none']]));
+  const rows = fields([['wallet', credits.wallet], ['here', credits.here], ['refusal', credits.refusal ?? 'none']]);
+  return block('credits', credits.here === null ? `${rows}\n${WALLET_ONLY}` : rows);
+}
+
+/**
+ * La campagne de la popup côté transcription (un abonné qui paie déjà la transcription ne voit que les cartes cadeaux), avec sa
+ * consigne : hors des consignes en cache, où elle déplaçait le routage (banc des défauts de décembre, r03 5/10 → 1/10). Jamais le
+ * pourcentage ni la date de fin d'une remise, ni les codes personnels envoyés par mail (promo_codes).
+ * aide: utiliser-un-code-promo, activer-une-carte-cadeau
+ * source: hub/api/api/controllers/assistant/identity.js, hub/api/services/learning/pianogoPromotionView.js, hub/api/api/controllers/LEARNING-APPS/pianogo/promotion-current.js, hub/realtime/apps/assistant/src/identity.ts
+ */
+function promotionBlock(promotion: GuidePromotion | null): string {
+  if (promotion === null) return block('promotion', 'No promotion is running for this account now: say so plainly and never make up a code; a code received by e-mail stays valid as that e-mail says.');
+  if (promotion.kind === 'gift') return block('promotion', 'No promo code is running for this account now; gift cards are on sale.');
+  const plans = promotion.plans.length ? `, for the plans ${promotion.plans.join(', ')}` : '';
+  return block('promotion', `A promotion is running for this account now: give the code ${promotion.code}, to enter in the promo code field of the payment page${plans}. The payment page shows the discount once the code is entered: never state a percentage, an amount or an end date.`);
+}
+
+/** Campagne inconnue (lecture en échec, banc) : aucun bloc, pour ne rien inventer ni nier. */
+function promotionBlocks(promotion: GuideTurn['promotion']): string[] {
+  return promotion === undefined || promotion === 'unknown' ? [] : [promotionBlock(promotion)];
 }
 
 /** La dernière conversion : jamais son identifiant, sa date ni son nom de fichier. */
@@ -357,12 +386,13 @@ function formsLines(forms: boolean, questionnaire: boolean): string[] {
 }
 
 /** Le tour : les blocs de contexte (jamais dans les consignes mises en cache), la question, puis le rappel de la langue. */
-export function guideTurnText({ request, app, lang, page, link, history = [], answers, account, credits, lastConversion, questionsLeft, forms = true, questionnaire = false, notes }: GuideTurn): string {
+export function guideTurnText({ request, app, lang, page, link, history = [], answers, account, credits, lastConversion, promotion, questionsLeft, forms = true, questionnaire = false, notes }: GuideTurn): string {
   return [
     ...(page ? [block('page', fields([['kind', page.kind], ['app', page.app], ['step', page.step]]))] : []),
     ...(app ? [block('app', app)] : []),
     accountBlock(account),
     creditsBlock(credits),
+    ...promotionBlocks(promotion),
     ...(questionsLeft === undefined ? [] : [block('chopy', `questions_left: ${questionsLeft}`)]),
     lastBlock(lastConversion),
     ...notesBlock(notes),

@@ -6,7 +6,7 @@ import { SAID, TELL } from './said';
 import { scoreEdit } from './service';
 
 /** L'Édition réfléchie et rédigée (spec 2026-11-15-chopy-edition-reflechie §2.2, §2.3), sur le dernier catalogue. */
-const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '47f05f2f', ...over });
+const latest = (over: Record<string, unknown> = {}) => body({ catalogVersion: '92483329', ...over });
 const asked = (message: unknown) => ({ name: 'clarify', input: { params: { missing: 'which_notes', [SAID]: message } } });
 const told = (message: unknown) => ({ name: TELL, input: { [SAID]: message } });
 const refused = (message: unknown) => ({ name: 'refuse', input: { params: { reason: 'unsupported', [SAID]: message } } });
@@ -43,6 +43,23 @@ describe('scoreEdit réfléchi', () => {
     expect(request.reasoning).toBeUndefined();
     expect(request.instructions).toContain('Rhythm or note values is simplify_rhythm');
     expect(request.instructions).not.toContain('broken_chords');
+  });
+
+  it('92483329 : la cible montre pitch au modèle sur une hauteur nommée seulement, la réflexion comprise', async () => {
+    const pitched = async (request: string) => {
+      const { all, complete } = deps();
+      await scoreEdit(all, latest({ request }), 'c');
+      return complete.mock.calls[0]![0].tools.filter(({ input_schema }) => input_schema.properties?.target?.properties?.pitch).map(({ name }) => name);
+    };
+    expect(await pitched('raise every E by a step')).toEqual(['transpose', 'step_diatonic']);
+    expect(await pitched('monte la mélodie d’un ton')).toEqual([]);
+  });
+
+  it('47f05f2f, figé à la livraison de 92483329, garde ses consignes et, à la relance sans réflexion, le rythme par rôle', async () => {
+    expect(instructionsFor('47f05f2f')).toBe(INSTRUCTIONS);
+    const { all, complete } = deps();
+    await scoreEdit(all, body({ catalogVersion: '47f05f2f', retry: { commands: [{ command: 'add_part', params: { name: 'Drums' } }], error: 'added_already_in_score_never_add_again_do_the_rest_or_refuse' } }), 'c');
+    expect(complete.mock.calls[0]![0].instructions).toBe(PLAIN_INSTRUCTIONS);
   });
 
   it('un catalogue figé (31ef51d7) garde l’outil forcé, sans réflexion ni phrase', async () => {

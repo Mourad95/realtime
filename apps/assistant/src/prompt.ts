@@ -1,5 +1,6 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
+import { editRulesFor } from './edit-rules';
 import { clip, head, isEdit, lastAnswer, liveMemory, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
 import { SAY_MAX } from './say';
 
@@ -283,11 +284,13 @@ const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_
  * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
  */
 export const PLAIN_INSTRUCTIONS = guarded(CURRENT_AUDITED, [RHYTHM_BY_ROLE]);
+/** Les catalogues figés dont `simplify_notes` prend déjà les méthodes rythmiques : leur relance garde le rythme par rôle. */
+const PINNED_WITH_RHYTHM: ReadonlySet<string> = new Set(['47f05f2f']);
 /**
  * La relance sans réflexion d'un catalogue figé garde la consigne d'avant le rythme par rôle : son schéma de
  * `simplify_notes` refuse les méthodes rythmiques.
  */
-export const plainInstructionsFor = (catalogVersion: string) => (isPinned(catalogVersion) ? CURRENT_AUDITED : PLAIN_INSTRUCTIONS);
+export const plainInstructionsFor = (catalogVersion: string) => (isPinned(catalogVersion) && !PINNED_WITH_RHYTHM.has(catalogVersion) ? CURRENT_AUDITED : PLAIN_INSTRUCTIONS);
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
@@ -345,6 +348,8 @@ const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: [CURRENT, ...REASONING_BEFORE_SHIFT].join('\n'),
   '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS_BEFORE_CHOICES, '00b4b084': INSTRUCTIONS_BEFORE_RHYTHM, '8eadd9f8': INSTRUCTIONS_BEFORE_RHYTHM, '2f67ff4e': INSTRUCTIONS_BEFORE_RHYTHM,
+  // Figé à la livraison de 92483329, qui ne change que des schémas : `pitch` de la cible (règles du jour : `takesCurrentRules`).
+  '47f05f2f': INSTRUCTIONS,
 };
 
 /**
@@ -431,6 +436,8 @@ export interface TurnInput {
   mixed?: true;
   /** La langue de l'interface (`service.ts`, `lang`) : nommée en fin de tour de la partition (`editLanguageReminder`). */
   lang?: string;
+  /** Le catalogue du tour prend les règles du jour (`takesCurrentRules` : `pitch` à la cible) ; absent, celles de sa livraison. */
+  current?: boolean;
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
@@ -617,7 +624,7 @@ function reminderOf({ surface = 'score', retry, lang }: Pick<TurnInput, 'surface
   return lines.length ? [block('reminder', lines.join('\n'))] : [];
 }
 
-export function composeTurn({ surface = 'score', context, history, request, retry, mixed, lang }: TurnInput): string {
+export function composeTurn({ surface = 'score', context, history, request, retry, mixed, lang, current = false }: TurnInput): string {
   const { lines, answered } = historyLines(history);
   return [
     block(surface, context),
@@ -625,6 +632,7 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     ...(answered ? [block('answered', ANSWER_HINT)] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
+    ...(surface === 'score' ? editRulesFor(request, answered, current).map((rule) => block('rule', rule)) : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
     ...reminderOf({ surface, retry, lang }),

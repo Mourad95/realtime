@@ -43,6 +43,7 @@ interface BenchCase {
   app?: string;
   page?: GuideTurn['page'];
   credits?: GuideTurn['credits'];
+  promotion?: GuideTurn['promotion'];
   notes?: GuideTurn['notes'];
   answers?: GuideTurn['answers'];
   history?: GuideTurn['history'];
@@ -94,13 +95,14 @@ function accountOf(preset: string): { plan: Plan; account: GuideTurn['account'] 
 
 function turnOf(benchCase: BenchCase, withNotes: boolean): GuideTurn & { plan: Plan } {
   const { plan, account } = accountOf(benchCase.account);
-  const { request, lang, app, page, credits, answers, history, notes } = benchCase;
+  const { request, lang, app, page, credits, promotion, answers, history, notes } = benchCase;
   return {
     plan,
     request,
     account,
     credits: credits ?? 'unknown',
     lastConversion: 'unknown',
+    promotion: promotion === undefined ? 'unknown' : promotion,
     questionnaire: true,
     ...(lang ? { lang } : {}),
     ...(app ? { app } : {}),

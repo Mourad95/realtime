@@ -13,7 +13,7 @@ describe('surface hub', () => {
   };
 
   it('l’aiguilleur est sauté, l’identité enrichie est le seul appel, le guide répond', async () => {
-    const { all, identify, complete, journal } = identified({ account: UNK, credits: { wallet: 7, here: 7, refusal: null }, lastConversion: null });
+    const { all, identify, complete, journal } = identified({ account: UNK, credits: { wallet: 7, here: 7, refusal: null }, lastConversion: null, promotion: null });
     complete.mockResolvedValue(questionnaireReply());
     const outcome = await scoreRoute(all, hub({ guide: 3, page: { kind: 'convert', app: 'pianoconvert', step: 'transcription-mode' } }), 'c');
     expect(outcome).toEqual({ status: 200, body: { turnId: expect.stringMatching(UUID), guide: { kind: 'ask', question: 'target', choices: expect.arrayContaining(['pianoconvert']), slots: {} }, quota: QUOTA, questions: USED } });
@@ -71,7 +71,7 @@ describe('surface hub', () => {
 
   it('l’adresse, l’identifiant et l’id de conversion ne partent jamais au modèle', async () => {
     const digest = { id: 'conv-secret-42', app: 'pianoconvert', status: 'done', createdAt: '2026-11-17T10:00:00.000Z', stopped: false };
-    const identify = vi.fn<() => Promise<IdentityResult>>(async () => ({ kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null, email: 'jean@exemple.fr', guide: { account: UNK, credits: UNK, lastConversion: digest } } }));
+    const identify = vi.fn<() => Promise<IdentityResult>>(async () => ({ kind: 'user', identity: { userId: 'u1', plan: 'free', support: false, renewsAt: null, email: 'jean@exemple.fr', guide: { account: UNK, credits: UNK, lastConversion: digest, promotion: UNK } } }));
     const { all, complete } = deps({ identify });
     complete.mockResolvedValue(guideReply({ kind: 'human' }));
     const outcome = await scoreRoute(all, hub(), 'c');
