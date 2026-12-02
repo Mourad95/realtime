@@ -1,7 +1,7 @@
 import type { Completion } from './anthropic';
 import type { Tool } from './catalog/catalog';
 import type { JsonSchema } from './catalog/schema';
-import { parsedJson } from './parsed-json';
+import { isRecord, parsedJson } from './parsed-json';
 
 /**
  * La phrase de l'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.2) : un champ `message` exigé dans
@@ -39,7 +39,6 @@ export function withSaid(tool: Tool): Tool {
   return { ...tool, input_schema: { ...tool.input_schema, properties: { ...tool.input_schema.properties, params: said } } };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 type Call = Completion['calls'][number];
 

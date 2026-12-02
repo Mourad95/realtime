@@ -44,7 +44,7 @@ const CJK = [
   "^\\s*(?:请|請)?(?:用|翻译成|翻譯成|译成|譯成)(?:英文|英语|英語|中文|日语|日文|韩语|韓語|法语|法語|西班牙语|德语)(?:写|寫|说|說|回答|回复|回覆|解释|解釋)?(?:一下|吧)?[。.!！?？]*\\s*$",
   "^\\s*(?:영어|일본어|중국어|한국어|프랑스어|스페인어|독일어)(?:로|으로)\\s*(?:(?:써|말해|번역해|답해|설명해|해)\\s*(?:줘|주세요|줄래)?)?[.!?]*\\s*$",
 ].join("|");
-export const REPEAT_IN_LANGUAGE = new RegExp(`${LATIN}|${CJK}`, "iu");
+const REPEAT_IN_LANGUAGE = new RegExp(`${LATIN}|${CJK}`, "iu");
 
 /**
  * Une hauteur qui désigne des notes (« de la première note E à la dernière note E », « every F# », « chaque mi ») :
@@ -66,7 +66,7 @@ const THE = "the|le|la|l['’]|el|das|den|die|il|lo|o|a|this|ce|cette|mon|ma|my|
 const PIECE = "morceau|partition|piece|song|score|track|tune|chanson|pi[eè]ce|canci[oó]n|obra|partitura|st[uü]ck|lied|brano|canzone|m[uú]sica|music|musique|intro\\p{L}*|outro|ending";
 const COUNT = "\\d+|an?|one|two|three|four|five|eight|a few|some|several|une?|deux|trois|quatre|cinq|huit|quelques|plusieurs|dos|tres|cuatro|cinco|ocho|unos|zwei|drei|vier|f[uü]nf|acht|ein(?:ige)?|due|tre|quattro|cinque|otto|alcune|duas|tr[eê]s|quatro|alguns";
 const BARS = "mesures?|bars?|measures?|compas(?:es)?|takte?|battute?|compassos?";
-export const DURATION_NOT = new RegExp(
+const DURATION_NOT = new RegExp(
   [
     `(?<!\\p{L})(?:${LONGER})\\p{L}*\\s+(?:(?:${THE})\\s*){0,2}(?:${PIECE})(?!\\p{L})`,
     `(?<!\\p{L})(?:${LONGER})\\p{L}*\\s+(?:(?:${THE})\\s+)?(?:de|by|of|d['’]|um|di|en|with)\\s*(?:${COUNT})\\s+(?:more\\s+|de plus\\s+|extra\\s+)?(?:${BARS})(?!\\p{L})`,
@@ -78,13 +78,13 @@ export const DURATION_NOT = new RegExp(
 );
 
 /** Une durée changée sur des notes déjà là (« pointée », « plus longue », « a half note ») : `set_duration` rognait à la barre et disait fait. */
-export const DURATION = /\b(?:longer|lengthen\w*|extend\w*|hold|sustain\w*|dotted|dot|shorter|shorten\w*|duration|half[- ]notes?|whole[- ]notes?)\b|point[ée]e?s?\b|pointer\b|plus (?:longue|long|courte|court)s?\b|allong\w*|rallong\w*|prolong\w*|raccourc\w*|dur[ée]e\b|blanches?\b|rondes?\b|m[aá]s (?:larg|cort)[oa]s?\b|alarg\w*|acort\w*|con puntillo|duraci[oó]n|blancas?\b|redondas?\b|l[aä]nger\w*|verl[aä]nger\w*|k[uü]rzer\w*|verk[uü]rz\w*|punktiert\w*|aushalten|dauer\b|halbe note|ganze note|pi[uù] (?:lung|cort)[oa]\b|allung\w*|accorci\w*|puntat[oa]\b|durata\b|minima\b|semibreve\b|mais (?:long|curt)[oa]\b|alongu\w*|encurt\w*|pontuad[oa]\b|dura[cç][aã]o\b|m[ií]nima\b/iu;
+const DURATION = /\b(?:longer|lengthen\w*|extend\w*|hold|sustain\w*|dotted|dot|shorter|shorten\w*|duration|half[- ]notes?|whole[- ]notes?)\b|point[ée]e?s?\b|pointer\b|plus (?:longue|long|courte|court)s?\b|allong\w*|rallong\w*|prolong\w*|raccourc\w*|dur[ée]e\b|blanches?\b|rondes?\b|m[aá]s (?:larg|cort)[oa]s?\b|alarg\w*|acort\w*|con puntillo|duraci[oó]n|blancas?\b|redondas?\b|l[aä]nger\w*|verl[aä]nger\w*|k[uü]rzer\w*|verk[uü]rz\w*|punktiert\w*|aushalten|dauer\b|halbe note|ganze note|pi[uù] (?:lung|cort)[oa]\b|allung\w*|accorci\w*|puntat[oa]\b|durata\b|minima\b|semibreve\b|mais (?:long|curt)[oa]\b|alongu\w*|encurt\w*|pontuad[oa]\b|dura[cç][aã]o\b|m[ií]nima\b/iu;
 
 /** Des notes déplacées dans le temps (« au début de la mesure 14 », « move it to beat 3 ») : `write_notes` écrivait la note seule et effaçait la mesure. */
-export const MOVE = /\b(?:move\w*|shift\w*|put|place|d[ée]plac\w*|d[ée]cal\w*|mets|mettre|pon|ponla|ponlo|mueve\w*|mover|desplaz\w*|verschieb\w*|setz\w*|spost\w*|metti|mova|mover|desloc\w*|coloc\w*)\b[^.;!?\n]{0,60}?(?:\b(?:beat|temps|tiempo|schlag|z[aä]hlzeit|(?<!(?:le|the|el|il|das|o|du|of|de|ton|mon|my|your) )tempo|start|beginning|d[ée]but|comienzo|principio|inicio|anfang|beginn|inizio|in[ií]cio|downbeat|earlier|later|plus t[oô]t|plus tard|antes|despu[eé]s|fr[uü]her|sp[aä]ter|prima|dopo|depois)\b)/iu;
+const MOVE = /\b(?:move\w*|shift\w*|put|place|d[ée]plac\w*|d[ée]cal\w*|mets|mettre|pon|ponla|ponlo|mueve\w*|mover|desplaz\w*|verschieb\w*|setz\w*|spost\w*|metti|mova|mover|desloc\w*|coloc\w*)\b[^.;!?\n]{0,60}?(?:\b(?:beat|temps|tiempo|schlag|z[aä]hlzeit|(?<!(?:le|the|el|il|das|o|du|of|de|ton|mon|my|your) )tempo|start|beginning|d[ée]but|comienzo|principio|inicio|anfang|beginn|inizio|in[ií]cio|downbeat|earlier|later|plus t[oô]t|plus tard|antes|despu[eé]s|fr[uü]her|sp[aä]ter|prima|dopo|depois)\b)/iu;
 
 /** Une intro ou une fin ajoutée « au tout début » : des mesures neuves (`add_measures`), pas des notes déplacées. */
-export const MOVE_NOT = /(?<!\p{L})(?:intro\p{L}*|outro|ending|conclusion|coda)(?!\p{L})/iu;
+const MOVE_NOT = /(?<!\p{L})(?:intro\p{L}*|outro|ending|conclusion|coda)(?!\p{L})/iu;
 
 /**
  * Les doubles croches retirées (« sans doubles croches », « no sixteenths ») : `simplify_rhythm` laisse la mélodie telle
@@ -92,9 +92,9 @@ export const MOVE_NOT = /(?<!\p{L})(?:intro\p{L}*|outro|ending|conclusion|coda)(
  */
 const REMOVE = "sans|no|not|without|remov\\p{L}*|get rid of( all)?( the)?|delet\\p{L}*|eliminat\\p{L}*|fewer|less|enl[eè]v\\p{L}*|supprim\\p{L}*|retir\\p{L}*|[ée]limin\\p{L}*|moins de|sin|quit\\p{L}*|menos|ohne|entfern\\p{L}*|keine|weniger|senza|togli\\p{L}*|rimuov\\p{L}*|meno|sem|tir\\p{L}*";
 const SIXTEENTH = "16th|sixteenths?|doubles?[- ]croches?|semicorcheas?|sechzehntel\\p{L}*|semicrome|semicolcheias?";
-export const SIXTEENTHS = new RegExp(`(?<![\\p{L}\\d])(?:${REMOVE})(?![\\p{L}\\d])[^.;!?\\n]{0,40}?(?<![\\p{L}\\d])(?:${SIXTEENTH})(?![\\p{L}\\d])`, "iu");
+const SIXTEENTHS = new RegExp(`(?<![\\p{L}\\d])(?:${REMOVE})(?![\\p{L}\\d])[^.;!?\\n]{0,40}?(?<![\\p{L}\\d])(?:${SIXTEENTH})(?![\\p{L}\\d])`, "iu");
 /** « shorter than a sixteenth » : les notes parasites, `clean_short_notes`, que la règle écarte. */
-export const SIXTEENTHS_NOT = /shorter than|plus court\p{L}* que|m[aá]s cort\p{L}* que|k[uü]rzer als|pi[uù] cort\p{L}* d|mais curt\p{L}* (?:do )?que/iu;
+const SIXTEENTHS_NOT = /shorter than|plus court\p{L}* que|m[aá]s cort\p{L}* que|k[uü]rzer als|pi[uù] cort\p{L}* d|mais curt\p{L}* (?:do )?que/iu;
 
 /**
  * Une langue ou un pays dans le nom d'un instrument ou d'un style (« French horn », « cor anglais », « guitare espagnole ») :
@@ -104,7 +104,7 @@ const NATION_EN = "english|french|spanish|german|italian|portuguese|japanese|chi
 const THING_EN = "horns?|guitars?|flutes?|harps?|bagpipes?|drums?|style|scale|mode|music|folk|tune|dance|waltz|ballad|feel|vibe|flavou?r|rhythm|accordion|mandolin|violin|fiddle|piano";
 const THING_ROMANCE = "cors?|guitares?|fl[uû]tes?|harpes?|cornemuses?|styles?|gammes?|modes?|musiques?|valses?|danses?|rythmes?|ambiances?|accord[ée]ons?|mandolines?|chansons?|m[ée]lodies?|guitarras?|flautas?|trompas?|arpas?|estilos?|escalas?|m[uú]sicas?|ritmos?|vals|corn[oi]|chitarr[ae]|scal[ae]|ritmi";
 const NATION_ROMANCE = "anglais|fran[cç]ais|espagnol|allemand|italien|portugais|japonais|chinois|cor[ée]en|russe|arabe|turc|irlandais|[ée]cossais|celtique|latin|br[ée]silien|cubain|mexicain|indien|africain|andalou|ingl[eé]s|franc[eé]s|espa[nñ]ol|alem[aá]n|italian|japon[eé]s|chin|irland[eé]s|escoc[eé]s|celt|brasile[nñ]|cuban|mexican|andaluz|ingles|frances|spagnol|tedesc|giappones|cines|portoghes|portugu[eê]s|irlandes";
-export const INSTRUMENT_LANGUAGE = new RegExp(
+const INSTRUMENT_LANGUAGE = new RegExp(
   [
     `(?<!\\p{L})(?:${NATION_EN})\\s+(?:${THING_EN})(?!\\p{L})`,
     `(?<!\\p{L})(?:${THING_ROMANCE})\\s+(?:${NATION_ROMANCE})\\p{L}{0,3}(?!\\p{L})`,
@@ -118,7 +118,7 @@ export const INSTRUMENT_LANGUAGE = new RegExp(
  * Plusieurs instruments nommés (« la trompette en clé de sol et le trombone en clé de fa », 2026-12-01) : Haiku ajoutait
  * une partie et s'arrêtait. Piano, voix et basse, déjà dans presque toutes les partitions, ne comptent pas.
  */
-export const INSTRUMENTS: Readonly<Record<string, RegExp>> = {
+const INSTRUMENTS: Readonly<Record<string, RegExp>> = {
   trumpet: /(?<!\p{L})(?:trumpets?|trompettes?|trompetas?|trompeten?|trompetes?|tromb[ae])(?!\p{L})/iu,
   trombone: /(?<!\p{L})(?:trombones?|tromb[oó]n(?:es)?|posaunen?|tromboni)(?!\p{L})/iu,
   horn: /(?<!\p{L})(?:horns?|cors? (?:d['’]harmonie|anglais)|trompas?|h[oö]rner|corn[oi](?: inglese| francese)?|waldhorn|englischhorn)(?!\p{L})/iu,
@@ -137,7 +137,7 @@ export const INSTRUMENTS: Readonly<Record<string, RegExp>> = {
   organ: /(?<!\p{L})(?:organs?|orgues?|[oó]rganos?|orgeln?|organ[oi])(?!\p{L})/iu,
 };
 /** Une demande d'ajout ou d'écriture : « transpose le violon et le violoncelle » vise des parties qui sont là. */
-export const ADDING = /(?<!\p{L})(?:add\p{L}*|ajout\p{L}*|cr[ée]\p{L}*|new|nouv\p{L}*|lines?|lignes?|staff|staves|port[ée]es?|clefs?|cl[ée]s?|write|[ée]cri\p{L}*|a[nñ]ad\p{L}*|agreg\p{L}*|nuev\p{L}*|pentagramas?|escrib\p{L}*|f[uü]g\p{L}*|hinzu\p{L}*|neue?[nrs]?|schreib\p{L}*|aggiung\p{L}*|nuov\p{L}*|scriv\p{L}*|adicion\p{L}*|nov[oa]s?|escrev\p{L}*)(?!\p{L})/iu;
+const ADDING = /(?<!\p{L})(?:add\p{L}*|ajout\p{L}*|cr[ée]\p{L}*|new|nouv\p{L}*|lines?|lignes?|staff|staves|port[ée]es?|clefs?|cl[ée]s?|write|[ée]cri\p{L}*|a[nñ]ad\p{L}*|agreg\p{L}*|nuev\p{L}*|pentagramas?|escrib\p{L}*|f[uü]g\p{L}*|hinzu\p{L}*|neue?[nrs]?|schreib\p{L}*|aggiung\p{L}*|nuov\p{L}*|scriv\p{L}*|adicion\p{L}*|nov[oa]s?|escrev\p{L}*)(?!\p{L})/iu;
 const severalParts = (request: string): boolean => ADDING.test(request) && Object.values(INSTRUMENTS).filter((pattern) => pattern.test(request)).length > 1;
 
 export const REPEAT_RULE =
@@ -146,24 +146,24 @@ export const REPEAT_RULE =
  * Les catalogues dont la cible n'a pas `pitch` (47f05f2f et avant) gardent la règle de leur livraison. Haiku y visait
  * « every E » note à note, sur de mauvaises notes (banc des défauts de décembre, named_pitch, 7/18 au 2026-12-02).
  */
-export const NAMED_PITCH_RULE_BEFORE_PITCH =
+const NAMED_PITCH_RULE_BEFORE_PITCH =
   "A pitch the request names (the first E, every F#, from the first E to the last E, chaque mi) only picks out notes: find them in the bars in notes (read_notes those bars first when they are not there) and act on those notes alone. A target over whole bars changes every note in them: give each named note, or each run from one named note to another, its own target {scope measures, fromMeasure and toMeasure its bar, fromNote and toNote its n@ numbers}, or write_notes each bar with only those pitches changed, every other note as it was. Never refuse or clarify because a pitch is named.";
-export const NAMED_PITCH_RULE =
+const NAMED_PITCH_RULE =
   "A pitch the request names (every E, all the F#, chaque mi, the first E, from the first E to the last E) only picks out notes: never refuse or clarify because a pitch is named. Every note of a pitch: one target over the bars asked (or the whole piece) with pitch, its letter name with # or b (mi = E, fa dièse = F#, si bémol = Bb), such as {scope measures, fromMeasure, toMeasure, pitch E}: it acts on those notes alone, at every octave. Turning it into another named pitch (every E an F, chaque mi devient fa): transpose by the semitones between the two (E to F: 1, E to F#: 2), never step_diatonic, which follows the key signature. The first or last of a pitch, or a run from one to another: find them in the bars in notes (read_notes those bars first when they are not there) and give each its own target {scope measures, fromMeasure and toMeasure its bar, fromNote and toNote its n@ numbers}. A target over whole bars without pitch changes every note in them.";
-export const DURATION_RULE =
+const DURATION_RULE =
   "When the request changes how long notes last (longer, dotted, a half note): set_duration only when the new length fits before the end of the bar. A length that runs past the end of the bar, or a set_duration the editor refused, is written with write_notes of that whole bar, every other note kept, the durations adding up to the time signature. Never say a note got a length it did not get.";
-export const MOVE_RULE =
+const MOVE_RULE =
   "When the request moves notes in time (not up or down in pitch): shift_time for a move by a figure (a beat later, an eighth earlier); to a named beat or to the start of a bar (au début de la mesure 14), write_notes of each bar concerned, whole: every other note kept, the moved notes at their new place, the durations adding up to the time signature. write_notes replaces the whole bar: never write only the moved notes.";
-export const INSTRUMENT_LANGUAGE_RULE =
+const INSTRUMENT_LANGUAGE_RULE =
   "A language or a country in the name of an instrument or a style (French horn, English horn, Spanish guitar, cor anglais) never sets the language of message and tell.";
-export const SEVERAL_PARTS_RULE =
+const SEVERAL_PARTS_RULE =
   "The request names several instruments: add_part once for each one the score does not have yet (never one it has), with its name; change_part_type to its type or the nearest one (horn, trombone, tuba: trumpet; cello: cbass; clarinet, oboe, bassoon: flute or sax; harp, harpsichord: piano); set_clef when the request names a clef.";
 /**
  * Le modèle ne voit ni `melody` ni les mesures de `simplify_rhythm` : tout ajout à son schéma l'écartait d'autres demandes
  * (banc des défauts de décembre, celine-en 8/8 → 0-1/8). « sans doubles croches », mélodie comprise, passe par l'analyseur
  * local (`assistant/localParser.ts`) ; ici, le modèle garde au moins la bonne commande, jamais clean_short_notes.
  */
-export const SIXTEENTHS_RULE =
+const SIXTEENTHS_RULE =
   "When the request removes sixteenth notes (no sixteenths, sans doubles croches): simplify_rhythm with grid 8th. Never clean_short_notes for this: it turns notes into rests.";
 
 /** Les règles du tour, dans un ordre fixe ; « répète la réponse » seulement quand <history> porte une réponse. */
