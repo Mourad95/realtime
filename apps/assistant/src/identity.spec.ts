@@ -90,7 +90,7 @@ describe('identityClient : bloc du guide', () => {
     const { sent, identify } = fake(Response.json({ ...user, guide: { account, credits, lastConversion } }));
     const result = await identify('c', { for: 'guide', app: 'pianoconvert' });
     expect(sent[0]!.url).toBe('http://hub/api/v1/assistant/identity?for=guide&app=pianoconvert');
-    expect(result).toEqual({ kind: 'user', identity: { ...user, guide: { account, credits, lastConversion } } });
+    expect(result).toEqual({ kind: 'user', identity: { ...user, guide: { account, credits, lastConversion, promotion: 'unknown' } } });
   });
 
   it('sans option, pas de paramètre ; sans app, for seul', async () => {
@@ -111,7 +111,7 @@ describe('identityClient : bloc du guide', () => {
   it('un morceau illisible devient unknown sans bloquer le tour', async () => {
     const { identify } = fake(Response.json({ ...user, guide: { account: { plan: 'platinum' }, credits, lastConversion: 'x' } }));
     const result = await identify('c', { for: 'guide' });
-    expect(result.kind === 'user' && guideOf(result.identity)).toEqual({ account: 'unknown', credits, lastConversion: 'unknown' });
+    expect(result.kind === 'user' && guideOf(result.identity)).toEqual({ account: 'unknown', credits, lastConversion: 'unknown', promotion: 'unknown' });
   });
 
   it('bloc absent ou invalide : tout unknown, l’identité reste valide', async () => {
@@ -133,5 +133,21 @@ describe('identityClient : bloc du guide', () => {
   it('une conversion nulle reste nulle (aucune conversion), distincte de unknown', async () => {
     const result = await fake(Response.json({ ...user, guide: { account, credits, lastConversion: null } })).identify('c', { for: 'guide' });
     expect(result.kind === 'user' && guideOf(result.identity).lastConversion).toBeNull();
+  });
+
+  it('promotion : remise avec code et plans, carte cadeau, aucune ; un code hors forme devient unknown', async () => {
+    const promotionOf = async (promotion: unknown) => {
+      const result = await fake(Response.json({ ...user, guide: { account, credits, lastConversion: null, promotion } })).identify('c', { for: 'guide' });
+      return result.kind === 'user' ? guideOf(result.identity) : undefined;
+    };
+    const discount = { kind: 'discount', code: 'BLACKFRIDAY26', plans: ['solo', 'galaxy'] };
+    expect((await promotionOf(discount))?.promotion).toEqual(discount);
+    expect((await promotionOf({ kind: 'gift' }))?.promotion).toEqual({ kind: 'gift' });
+    expect((await promotionOf(null))?.promotion).toBeNull();
+    for (const bad of [{ kind: 'discount', code: 'BLACK FRIDAY', plans: [] }, { kind: 'discount', code: 'X', plans: ['Solo!'] }, { kind: 'news' }, 'x']) {
+      const block = await promotionOf(bad);
+      expect(block?.promotion).toBe('unknown');
+      expect(block?.credits).toEqual(credits);
+    }
   });
 });

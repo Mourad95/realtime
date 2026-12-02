@@ -17,6 +17,8 @@ import v00b4b084 from './catalogs/00b4b084.json';
 import v8eadd9f8 from './catalogs/8eadd9f8.json';
 import v2f67ff4e from './catalogs/2f67ff4e.json';
 import v47f05f2f from './catalogs/47f05f2f.json';
+import v92483329 from './catalogs/92483329.json';
+import { NAMED_PITCH } from '../edit-rules';
 import type { JsonSchema } from './schema';
 
 /**
@@ -82,12 +84,12 @@ export interface Catalog {
  * Les versions mesurées au banc avec la variante D (2026-11-07, 406 phrases × 3 : même justesse que le texte
  * canonique, 12 % moins chère par réussite). Une version plus ancienne garde le catalogue de son banc.
  */
-export const VARIANT_D: ReadonlySet<string> = new Set(['8b3343ec', '31ef51d7', '73dd9d34', 'b0d9c181', '5ae9b9e3', '9eb808af', '00b4b084', '8eadd9f8', '2f67ff4e', '47f05f2f']);
+export const VARIANT_D: ReadonlySet<string> = new Set(['8b3343ec', '31ef51d7', '73dd9d34', 'b0d9c181', '5ae9b9e3', '9eb808af', '00b4b084', '8eadd9f8', '2f67ff4e', '47f05f2f', '92483329']);
 
 const asSchema = (schema: Record<string, unknown>) => schema as JsonSchema;
 
 interface ToolInput {
-  properties: { params?: { properties?: object } } & Record<string, unknown>;
+  properties: { params?: { properties?: object }; target?: { properties?: object } } & Record<string, unknown>;
   required?: string[];
 }
 
@@ -106,10 +108,51 @@ function modelSchema(schema: Record<string, unknown>): JsonSchema {
 }
 
 export const CATALOGS: ReadonlyMap<string, CatalogExport> = new Map(
-  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec, v27867157, v31ef51d7, vee46c82a, v73dd9d34, vb0d9c181, v5ae9b9e3, v9eb808af, v00b4b084, v8eadd9f8, v2f67ff4e, v47f05f2f].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
+  [v2e3be3ac, v31778462, v089ae4a7, ve9654071, v85c8d3b3, v0199ed58, v8b3343ec, v27867157, v31ef51d7, vee46c82a, v73dd9d34, vb0d9c181, v5ae9b9e3, v9eb808af, v00b4b084, v8eadd9f8, v2f67ff4e, v47f05f2f, v92483329].map((json) => exportSchema.parse(json)).map((exported) => [exported.version, exported]),
 );
 
-/** Le haché du front (`catalog.ts`, `CATALOG_VERSION`) : FNV-1a 32 bits du catalogue canonique. */
+/**
+ * La cible des notes prend `pitch` (92483329 et après) : la règle des hauteurs nommées du tour le nomme (`editRulesFor`,
+ * edit-rules.ts). Un catalogue plus ancien refuserait ce champ (`additionalProperties: false`).
+ */
+export function targetsPitch(exported: CatalogExport): boolean {
+  const schema = exported.commands.find(({ name }) => name === 'transpose')?.input_schema as ToolInput | undefined;
+  return Object.hasOwn(schema?.properties.target?.properties ?? {}, 'pitch');
+}
+
+/** Le catalogue du tour prend les règles du jour (`editRulesFor`, `current`) s'il donne `pitch` à la cible, sinon celles de sa livraison. */
+export const takesCurrentRules = targetsPitch;
+
+function withoutPitch(tool: Tool): Tool {
+  const { properties } = tool.input_schema as unknown as ToolInput;
+  const target = properties.target as { properties?: Record<string, unknown> } | undefined;
+  if (!target?.properties || !Object.hasOwn(target.properties, 'pitch')) return tool;
+  const { pitch: _hidden, ...shown } = target.properties;
+  return { ...tool, input_schema: asSchema({ ...tool.input_schema, properties: { ...properties, target: { ...target, properties: shown } } }) };
+}
+
+/**
+ * Les outils montrés au modèle pour cette demande : `pitch` de la cible (92483329) seulement si elle nomme une hauteur
+ * (`NAMED_PITCH`). Montré à tous les tours, il en écartait d'autres demandes (banc des défauts de décembre du front,
+ * 2026-12-02 : violon 6/6 sans lui, 1/6 avec). Sans hauteur nommée, les outils sont ceux de 47f05f2f ; la version, le
+ * juge et l'exécuteur du front gardent `pitch`. Copie de `shownToolsFor` (front, `bench/prompt.ts`).
+ */
+export const toolsForRequest = (tools: Tool[], request: string): Tool[] => (NAMED_PITCH.test(request) ? tools : tools.map(withoutPitch));
+
+/**
+ * Les versions hachées sur le texte seul. Depuis 92483329, le front hache aussi le schéma de chaque commande
+ * (`versionSource` de `catalog.ts`) : ce catalogue ne change que des schémas (`pitch` de la cible), et son texte est
+ * celui de 47f05f2f, que la prod sert figé.
+ */
+const TEXT_HASHED: ReadonlySet<string> = new Set(['2e3be3ac', '31778462', '089ae4a7', 'e9654071', '85c8d3b3', '0199ed58', '8b3343ec', '27867157', '31ef51d7', 'ee46c82a', '73dd9d34', 'b0d9c181', '5ae9b9e3', '9eb808af', '00b4b084', '8eadd9f8', '2f67ff4e', '47f05f2f']);
+
+/** Ce que hache la version d'un catalogue livré : son texte canonique, puis ses schémas pour une version d'après 47f05f2f. */
+export function versionSource(exported: CatalogExport): string {
+  const { text } = catalogFor(exported, canonicalKinds(exported));
+  return TEXT_HASHED.has(exported.version) ? text : [text, JSON.stringify(exported.commands.map(({ input_schema }) => input_schema))].join('\n');
+}
+
+/** Le haché du front (`catalog.ts`, `CATALOG_VERSION`) : FNV-1a 32 bits de `versionSource`. */
 export function fnv1a(input: string): string {
   let hash = 0x811c9dc5;
   for (const char of input) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;

@@ -1,6 +1,7 @@
 import type { Completion } from './anthropic';
 import type { Tool } from './catalog/catalog';
 import type { JsonSchema } from './catalog/schema';
+import { parsedJson } from './parsed-json';
 
 /**
  * La phrase de l'Édition réfléchie (spec 2026-11-15-chopy-edition-reflechie §2.2) : un champ `message` exigé dans
@@ -42,12 +43,26 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 type Call = Completion['calls'][number];
 
+/**
+ * Les paramètres d'un `clarify` ou d'un `refuse` où chercher la phrase : `params` lui-même, relu s'il est rendu en
+ * texte JSON, ou le premier niveau quand `params` manque. Prod du 2026-12-01 (conversation 84c1d755) : `refuse
+ * {reason, message}` à plat et `clarify {params: "{…}"}` finissaient en « pas compris », la phrase restée dans l'appel
+ * faisant refuser le schéma. Seule la forme change : le juge (`judge.ts`, `wrapped`) remet `reason` dans `params`.
+ */
+function paramsOf(input: Record<string, unknown>): { params: Record<string, unknown>; flat: boolean } | undefined {
+  const params = typeof input.params === 'string' ? parsedJson(input.params) : input.params;
+  if (isRecord(params)) return { params, flat: false };
+  return input.params === undefined ? { params: input, flat: true } : undefined;
+}
+
 /** L'appel sans sa phrase, et la phrase telle qu'écrite (le contrôle la juge ensuite, `say.ts`). */
 function unsaidCall(call: Call): { call: Call; said?: unknown } {
   const { input } = call;
-  if (!SAID_ON.has(call.name) || !isRecord(input) || !isRecord(input.params) || !(SAID in input.params)) return { call };
-  const { [SAID]: said, ...params } = input.params;
-  return { call: { ...call, input: { ...input, params } }, said };
+  if (!SAID_ON.has(call.name) || !isRecord(input)) return { call };
+  const found = paramsOf(input);
+  if (!found || !(SAID in found.params)) return { call };
+  const { [SAID]: said, ...params } = found.params;
+  return { call: { ...call, input: found.flat ? params : { ...input, params } }, said };
 }
 
 /** La phrase de `tell`, à son premier niveau ou, glissée comme ailleurs, dans `params`. */
