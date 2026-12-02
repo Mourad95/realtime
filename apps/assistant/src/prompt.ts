@@ -1,6 +1,6 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
-import { editRulesFor } from './edit-rules';
+import { editRulesFor, type Latest } from './edit-rules';
 import { clip, head, isEdit, lastAnswer, liveMemory, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
 import { SAY_MAX } from './say';
 
@@ -564,15 +564,25 @@ function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): st
  * rendent comme avant la mémoire commune : le banc de l'Édition ne bouge pas. Une modification annulée n'y est pas : le
  * modèle ne doit pas la recopier.
  */
-function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean } {
+function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean; latest: Latest } {
   const kept = liveMemory(history.slice(-MEMORY_MAX));
   const recent = recentEdits(kept, HISTORY_MAX);
-  const latest = lastAnswer(kept);
+  const answerAt = lastAnswer(kept);
   const lines = kept.map((entry, index) => {
-    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
+    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === answerAt ? SAY_MAX : OLD_MAX)}`;
     return recent.has(index) ? `${asked(entry.request)} => ${JSON.stringify(entry.commands)}` : `${clip(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
   });
-  return { lines, answered: latest >= 0 };
+  return { lines, answered: answerAt >= 0, latest: latestOf(kept.at(-1)) };
+}
+
+/**
+ * La dernière entrée du fil, pour la redite (`editRulesFor`). Après `set_note_names`, « en anglais » demande la notation
+ * en lettres (solfège par défaut en français) : aucune redite, le modèle choisit (revue de la PR 4103).
+ */
+function latestOf(last: MemoryEntry | undefined): Latest {
+  if (!last) return undefined;
+  if (!isEdit(last)) return 'answer';
+  return last.commands.some(({ command }) => command === 'set_note_names') ? undefined : 'edit';
 }
 
 /**
@@ -625,14 +635,14 @@ function reminderOf({ surface = 'score', retry, lang }: Pick<TurnInput, 'surface
 }
 
 export function composeTurn({ surface = 'score', context, history, request, retry, mixed, lang, current = false }: TurnInput): string {
-  const { lines, answered } = historyLines(history);
+  const { lines, answered, latest } = historyLines(history);
   return [
     block(surface, context),
     ...(lines.length ? [block('history', lines.join('\n'))] : []),
     ...(answered ? [block('answered', ANSWER_HINT)] : []),
     ...(retry ? [block('retry', retryBody(retry, surface))] : []),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
-    ...(surface === 'score' ? editRulesFor(request, answered, current).map((rule) => block('rule', rule)) : []),
+    ...(surface === 'score' ? editRulesFor(request, latest, current).map((rule) => block('rule', rule)) : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
     ...reminderOf({ surface, retry, lang }),

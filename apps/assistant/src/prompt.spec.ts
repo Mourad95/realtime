@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATALOGS, surfaceOf } from './catalog/catalog';
-import { editRulesExport, editRulesFor, REPEAT_RULE } from './edit-rules';
+import { editRulesExport, editRulesFor, REPEAT_EDIT_RULE, REPEAT_RULE } from './edit-rules';
+import type { EditEntry, MemoryEntry } from './memory';
 import { ANSWER_HINT, composeTurn, editLanguageReminder, guarded, INSTRUCTIONS, instructionsFor, MIXED_HINT, NO_SELECTION, PLAIN_INSTRUCTIONS, reasonsFor, RETRY_HINTS, ROLL_INSTRUCTIONS, sliceHint, ROLL_RETRY_HINTS, TOLD, TOLD_EMPTY, TOLD_REMINDER, KEY_TARGET, TRANSPOSE_RULE, TRANSPOSE_RULE_NO_SELECTION, TRANSPOSING, transposeRuleFor } from './prompt';
 
 const tempo = { command: 'set_tempo', params: { bpm: 90 } };
@@ -208,9 +209,35 @@ describe('composeTurn', () => {
     expect(composeTurn({ surface: 'score', context: 'c', history: [], request: 'write this in english' })).not.toContain(REPEAT_RULE);
     expect(composeTurn({ surface: 'roll', context: 'c', history: [answer], request: 'write this in english' })).not.toContain('<rule>');
     const pitch = composeTurn({ surface: 'score', context: 'c', history: [], request: 'de la première note E à la dernière note E, plus fort', current: true });
-    for (const rule of editRulesFor('de la première note E à la dernière note E, plus fort', false)) expect(pitch).toContain(`<rule>\n${rule}\n</rule>`);
+    for (const rule of editRulesFor('de la première note E à la dernière note E, plus fort', undefined)) expect(pitch).toContain(`<rule>\n${rule}\n</rule>`);
     expect(composeTurn({ surface: 'score', context: 'c', history: [], request: 'transpose bar 3 up a fifth' })).not.toContain(REPEAT_RULE);
     for (const rule of Object.values(editRulesExport().rules)) expect(INSTRUCTIONS).not.toContain(rule.slice(0, 40));
+  });
+
+  it('« write this in english » après une modification : la redire, jamais une nouvelle modification (préprod, 2026-12-02)', () => {
+    const answer = { question: 'Quelle tonalité ?', say: 'Ré majeur.' };
+    const edit: EditEntry = { request: 'Ajoute une trompette et un trombone en clé de fa', commands: [{ command: 'add_part', params: { name: 'Trompette' } }] };
+    const turn = (history: MemoryEntry[]) => composeTurn({ surface: 'score', context: 'c', history, request: 'Write this in English' });
+    expect(turn([edit])).toContain(`<rule>\n${REPEAT_EDIT_RULE}\n</rule>\n<request>`);
+    expect(turn([edit])).not.toContain(REPEAT_RULE);
+    expect(turn([answer, edit])).toContain(REPEAT_EDIT_RULE);
+    expect(turn([edit, answer])).toContain(REPEAT_RULE);
+    expect(turn([edit, answer])).not.toContain(REPEAT_EDIT_RULE);
+    expect(turn([answer, { ...edit, undone: true }])).toContain(REPEAT_RULE);
+    expect(turn([])).not.toContain(REPEAT_EDIT_RULE);
+    expect(composeTurn({ surface: 'score', context: 'c', history: [edit], request: 'ajoute une flûte' })).not.toContain(REPEAT_EDIT_RULE);
+  });
+
+  it('« en anglais » après set_note_names : la notation en lettres reste au modèle, aucune redite (revue de la PR 4103)', () => {
+    const names: EditEntry = { request: 'Affiche le nom des notes', commands: [{ command: 'set_note_names', params: { mode: 'solfege' } }] };
+    const answer = { question: 'Quelle tonalité ?', say: 'Ré majeur.' };
+    for (const request of ['en anglais', 'mets-les en anglais', 'Write this in English']) {
+      for (const history of [[names], [answer, names]]) {
+        const turn = composeTurn({ surface: 'score', context: 'c', history, request });
+        expect(turn).not.toContain(REPEAT_EDIT_RULE);
+        expect(turn).not.toContain(REPEAT_RULE);
+      }
+    }
   });
 
   it('« sans doubles croches » : simplify_rhythm en croches, jamais clean_short_notes, quel que soit le catalogue', () => {
