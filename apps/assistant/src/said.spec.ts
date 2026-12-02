@@ -53,6 +53,26 @@ describe('unsaid', () => {
   });
 });
 
+describe('unsaid, phrase hors de params (prod du 2026-12-01, conversation 84c1d755)', () => {
+  it('refuse rendu à plat, {reason, message} sans params : la phrase sort, reason reste pour le juge', () => {
+    const flat: Completion = { calls: [{ name: 'refuse', input: { reason: 'unsupported', [SAID]: 'I can’t do that.' }, id: 'r' }], usage };
+    expect(unsaid(flat)).toEqual({ completion: { calls: [{ name: 'refuse', input: { reason: 'unsupported' }, id: 'r' }], usage }, said: 'I can’t do that.' });
+  });
+
+  it('params rendu en texte JSON : relu, la phrase sort ; un texte illisible reste tel quel', () => {
+    const text = JSON.stringify({ missing: 'which_notes', [SAID]: 'Which bars?' });
+    const asText: Completion = { calls: [{ name: 'clarify', input: { params: text } }], usage };
+    expect(unsaid(asText)).toEqual({ completion: { calls: [{ name: 'clarify', input: { params: { missing: 'which_notes' } } }], usage }, said: 'Which bars?' });
+    const odd: Completion = { calls: [{ name: 'clarify', input: { params: '{missing' } }], usage };
+    expect(unsaid(odd)).toEqual({ completion: odd });
+  });
+
+  it('une commande d’édition à plat garde ses champs : seuls clarify et refuse portent une phrase', () => {
+    const plain: Completion = { calls: [{ name: 'set_tempo', input: { bpm: 90, [SAID]: 'non' } }], usage };
+    expect(unsaid(plain)).toEqual({ completion: plain });
+  });
+});
+
 describe('TELL_TOOL', () => {
   it('exige message au premier niveau, avec la description de la langue', () => {
     expect(TELL_TOOL.input_schema.required).toEqual([SAID]);

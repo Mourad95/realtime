@@ -2,6 +2,7 @@ import type { Completion, ToolError } from './anthropic';
 import type { Tool } from './catalog/catalog';
 import { validate, type JsonSchema } from './catalog/schema';
 import { MAX_COMMANDS, type AssistantCommand, type ClarifyCode, type RefuseReason, type ScoreEditReply } from './contract';
+import { parsedJson } from './parsed-json';
 import { TELL } from './said';
 
 /**
@@ -26,22 +27,6 @@ const META = new Set(['clarify', 'refuse']);
 const INVALID: Judged = { reply: { refuse: 'not_understood' }, result: 'invalid' };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/**
- * Le modèle rend parfois params ou target en texte JSON, avec une accolade de trop, sans la dernière (`write_notes`
- * d'une variation) ou suivi de balises parasites (`{"scope": "track", "track": 1}</invoke>`, banc du roll du
- * 2026-11-09) : seule la forme se répare, le schéma juge le reste.
- */
-function parsedJson(text: string): unknown {
-  for (const candidate of [text, text.replace(/\}$/, ''), `${text}}`, text.slice(0, text.lastIndexOf('}') + 1)]) {
-    try {
-      return JSON.parse(candidate);
-    } catch {
-      continue;
-    }
-  }
-  return text;
-}
 
 /**
  * Les paramètres posés au premier niveau, sans leur enveloppe : vu au banc réel du roll (2026-11-09, Haiku 5.5,
@@ -115,20 +100,58 @@ function textual(raw: Record<string, unknown>, key: string): Record<string, unkn
 }
 
 /**
- * La forme, pas le sens : la cible rangée dans `params` revient à sa place, et un
- * `params` vide s'efface (l'outil sans paramètre ne le déclare pas). Le schéma
- * juge ensuite ; rien n'est deviné.
+ * Une partie entière visée par `scope: part` sur un outil dont la cible ne liste que `selection` et `measures`
+ * (`merge_rests {target: {scope: part, part: 2}}`, prod du 2026-12-01, conversation 84c1d755) : ce sont toutes les
+ * mesures de cette partie, que le front résout de même (`target.ts`, `measureRange`). Seulement avec la partie nommée et
+ * le nombre de mesures de la partition connu (`measureCount`), sans borne ou avec les deux ; une seule borne reste à
+ * juger telle quelle, le front lisant `toMeasure` absent comme une seule mesure.
  */
-function reshaped(raw: unknown, schema: JsonSchema | undefined): unknown {
+/** La cible dit `scope: part` à un outil qui ne connaît que `selection` et `measures`. */
+function partOutsideEnum(target: Record<string, unknown>, schema: JsonSchema | undefined): boolean {
+  const scopes = schema?.properties?.target?.properties?.scope?.enum;
+  return target.scope === 'part' && Array.isArray(scopes) && !scopes.includes('part') && scopes.includes('measures');
+}
+
+/** Les bornes de la partie entière : les deux données, ou aucune (toute la partition) ; une seule, rien. */
+function partBounds(target: Record<string, unknown>, measures: number): Record<string, number> | undefined {
+  const given = [target.fromMeasure, target.toMeasure].filter((bound) => bound !== undefined).length;
+  if (given === 2) return {};
+  return given === 0 ? { fromMeasure: 1, toMeasure: measures } : undefined;
+}
+
+function parted(input: Record<string, unknown>, schema: JsonSchema | undefined, measures: number | undefined): Record<string, unknown> {
+  const { target } = input;
+  if (!isRecord(target) || !partOutsideEnum(target, schema) || !Number.isInteger(target.part) || measures === undefined || !Number.isInteger(measures) || measures < 1) return input;
+  const bounds = partBounds(target, measures);
+  return bounds ? { ...input, target: { ...target, scope: 'measures', ...bounds } } : input;
+}
+
+/**
+ * Un `params` vide ou absent : gardé vide quand l'outil le déclare sans clé obligatoire (`read_notes`, `merge_rests`,
+ * `clean_short_notes` du catalogue `47f05f2f`, qui exigent `params` : « pas compris » en prod du 2026-12-01), effacé
+ * sinon (l'outil sans paramètre ne le déclare pas ; une clé obligatoire manquante, le schéma la refuse).
+ */
+function emptied(input: Record<string, unknown>, schema: JsonSchema | undefined): Record<string, unknown> {
+  const { params: _empty, ...rest } = input;
+  const declared = schema?.properties?.params;
+  return declared && !declared.required?.length ? { ...rest, params: {} } : rest;
+}
+
+/**
+ * La forme, pas le sens : la cible rangée dans `params` revient à sa place, et un
+ * `params` vide garde la forme que l'outil déclare (`emptied`). Le schéma juge
+ * ensuite ; rien n'est deviné.
+ */
+function reshaped(raw: unknown, schema: JsonSchema | undefined, measures?: number): unknown {
   const parsed = isRecord(raw) ? { ...raw, ...textual(raw, 'params'), ...textual(raw, 'target') } : raw;
   if (!isRecord(parsed)) return parsed;
   const input = wrapped(parsed);
+  if (input.params === undefined) return emptied(parted(scoped(input, schema), schema, measures), schema);
   if (!isRecord(input.params)) return input;
   const { target, ...params } = input.params;
-  const lifted = scoped(narrowed(isRecord(target) && input.target === undefined ? { ...input, target, params } : input, schema), schema);
+  const lifted = parted(scoped(narrowed(isRecord(target) && input.target === undefined ? { ...input, target, params } : input, schema), schema), schema, measures);
   if (Object.keys(lifted.params as object).length > 0) return { ...lifted, params: spelled(lifted.params as Record<string, unknown>, schema) };
-  const { params: _empty, ...rest } = lifted;
-  return rest;
+  return emptied(lifted, schema);
 }
 
 function meta(name: string, params: Record<string, unknown>): Judged {
@@ -165,11 +188,12 @@ export function aloneErrors(completion: Completion): ToolError[] | null {
   }));
 }
 
-export function judge(completion: Completion, tools: readonly Tool[]): Judged {
+/** `measures` : le nombre de mesures de la partition (`measureCount`), absent sur le roll ; il borne une partie entière (`parted`). */
+export function judge(completion: Completion, tools: readonly Tool[], measures?: number): Judged {
   // Le modèle a décliné la demande : l'écran le dit, comme pour une demande hors de l'éditeur.
   if (completion.refusal !== undefined) return { reply: { refuse: 'out_of_scope' }, result: 'refusal', refusal: completion.refusal };
   const schemas = new Map(tools.map((tool) => [tool.name, tool.input_schema]));
-  const calls = completion.calls.map(({ name, input }) => ({ name, input: reshaped(input, schemas.get(name)) }));
+  const calls = completion.calls.map(({ name, input }) => ({ name, input: reshaped(input, schemas.get(name), measures) }));
   if (calls.length === 0 || calls.length > MAX_COMMANDS) return INVALID;
   const valid = calls.every(({ name, input }) => {
     const schema = schemas.get(name);

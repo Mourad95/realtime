@@ -133,6 +133,30 @@ describe('tour du guide', () => {
     expect(text.endsWith('(fr only when <request> has no clear language), and write say in it.')).toBe(true);
   });
 
+  it('promotion : le bloc porte sa consigne (code, plans, cartes cadeaux, aucune) ; absent quand la campagne est inconnue ; jamais dans les consignes en cache', () => {
+    const at = (promotion: Parameters<typeof guideTurnText>[0]['promotion']) => guideTurnText({ plan: 'free', request: 'code promo ?', promotion });
+    const discount = at({ kind: 'discount', code: 'BLACKFRIDAY26', plans: ['solo', 'galaxy'] });
+    expect(discount).toContain('give the code BLACKFRIDAY26, to enter in the promo code field of the payment page, for the plans solo, galaxy.');
+    expect(discount).toContain('never state a percentage, an amount or an end date');
+    expect(at({ kind: 'discount', code: 'BF', plans: [] })).toContain('give the code BF, to enter in the promo code field of the payment page. The payment page');
+    expect(at({ kind: 'gift' })).toContain('<promotion>\nNo promo code is running for this account now; gift cards are on sale.\n</promotion>');
+    expect(at(null)).toContain('No promotion is running for this account now: say so plainly and never make up a code');
+    expect(at('unknown')).not.toContain('<promotion>');
+    expect(at(undefined)).not.toContain('<promotion>');
+    const text = at(null);
+    expect(text.indexOf('</credits>')).toBeLessThan(text.indexOf('<promotion>'));
+    expect(text.indexOf('</promotion>')).toBeLessThan(text.indexOf('<last_conversion>'));
+    expect(guideInstructions()).not.toContain('<promotion>');
+  });
+
+  it('crédits sans here : la réponse vient du portefeuille seul, sans promettre d’app ni se contredire', () => {
+    const text = guideTurnText({ plan: 'solo', request: 'how many credits for drumconvert', credits: { wallet: 0, here: null, refusal: null } });
+    expect(text).toContain('<credits>\nwallet: 0\nrefusal: none\nhere is not given: answer from wallet alone and never say you cannot see a balance or a part of it.\n</credits>');
+    expect(guideTurnText({ plan: 'solo', request: 'x', credits: { wallet: 3, here: 2, refusal: null } })).toContain('<credits>\nwallet: 3\nhere: 2\nrefusal: none\n</credits>');
+    expect(guideInstructions()).toContain('When here is missing, answer from wallet alone');
+    expect(guideInstructions()).toContain('Every sentence of the answer agrees with the same <credits>.');
+  });
+
   it('on_hold : le statut part dans le bloc compte et la consigne interdit de proposer un plan', () => {
     const text = guideTurnText({ plan: 'solo', request: 'x', account: { ...ACCOUNT, status: 'on_hold', pauseEligible: false } });
     expect(text).toContain('status: on_hold');
