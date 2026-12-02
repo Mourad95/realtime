@@ -623,13 +623,29 @@ const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ comm
  * ja, ko, zh, zh-Hant, ru, ar, he, hi ; 2/15 → 0/16 sur les demandes japonaises de prod ; une demande anglaise sur un
  * écran français reste anglaise (1 phrase française sur 12). « La langue de l'écran, sauf si… » en tête en donnait 9/14.
  */
-export const editLanguageReminder = (lang: string): string =>
-  `Write message and tell in the language the words of <request> are written in, even when it differs from the screen language (${lang}); only a request too short to tell its language is answered in ${lang}. Never the language of the score, its title or its lyrics.`;
+export const editLanguageReminder = (lang: string, answered = false): string =>
+  `Write message and tell in the language the words of <request> are written in, even when it differs from the screen language (${lang}); only ${answered ? `a short go-ahead or a request too short to tell its language is answered in the language of your latest answer in <history>` : `a request too short to tell its language is answered in ${lang}`}. Never the language of the score, its title or its lyrics.`;
 
-function reminderOf({ surface = 'score', retry, lang }: Pick<TurnInput, 'surface' | 'retry' | 'lang'>): string[] {
+/**
+ * Ajouté à <retry> quand la dernière entrée du fil est une réponse de l'analyste (`latest === 'answer'`), hors phrase
+ * finale : à la relance, la demande « yes » ne dit plus rien de ce qu'elle accepte. Recette préprod du 2026-12-02 :
+ * « yes » après l'offre d'une guitare et de son solo, relance de place refusée (`not_understood`), guitare vide. Banc
+ * front `oui-apres-offre.json` (Haiku 5.5, variante R, écran fr, 3 passages) : 1 « oui » sur 3 laissait la partie vide
+ * (relance réduite à `change_part_type`), sur develop comme avant le chantier.
+ */
+export const GO_AHEAD_RETRY =
+  'When <request> is a short go-ahead (yes, ok, do it), the request is the edit your latest answer in <history> proposed, with every note and bar it named: a part it offered to write gets those notes now, never stays empty: when its bars are not in notes yet, read_notes on them in this same reply, never a type change alone.';
+
+function retryBlock(retry: TurnInput['retry'], surface: Surface, latest: Latest): string[] {
+  if (!retry) return [];
+  const goAhead = surface === 'score' && latest === 'answer' && retry.error !== TOLD;
+  return [block('retry', [retryBody(retry, surface), ...(goAhead ? [GO_AHEAD_RETRY] : [])].join('\n'))];
+}
+
+function reminderOf({ surface = 'score', retry, lang }: Pick<TurnInput, 'surface' | 'retry' | 'lang'>, latest: Latest): string[] {
   if (surface !== 'score') return [];
   const told = retry?.error === TOLD;
-  const language = lang ? editLanguageReminder(lang) : told ? TOLD_REMINDER : undefined;
+  const language = lang ? editLanguageReminder(lang, latest === 'answer') : told ? TOLD_REMINDER : undefined;
   const lines = [...(told && emptyOf(retry.commands) ? [TOLD_EMPTY] : []), ...(language ? [language] : [])];
   return lines.length ? [block('reminder', lines.join('\n'))] : [];
 }
@@ -640,11 +656,11 @@ export function composeTurn({ surface = 'score', context, history, request, retr
     block(surface, context),
     ...(lines.length ? [block('history', lines.join('\n'))] : []),
     ...(answered ? [block('answered', ANSWER_HINT)] : []),
-    ...(retry ? [block('retry', retryBody(retry, surface))] : []),
+    ...retryBlock(retry, surface, latest),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
     ...(surface === 'score' ? editRulesFor(request, latest, current).map((rule) => block('rule', rule)) : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
-    ...reminderOf({ surface, retry, lang }),
+    ...reminderOf({ surface, retry, lang }, latest),
   ].join('\n');
 }
