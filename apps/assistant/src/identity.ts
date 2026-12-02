@@ -70,14 +70,31 @@ const conversionSchema = z.object({
 });
 export type ConversionDigest = z.infer<typeof conversionSchema>;
 
-export type GuideBlock = { account: GuideAccount | 'unknown'; credits: GuideCredits | 'unknown'; lastConversion: ConversionDigest | null | 'unknown' };
-export const UNKNOWN_GUIDE: GuideBlock = { account: 'unknown', credits: 'unknown', lastConversion: 'unknown' };
+/**
+ * La campagne que la popup montre à ce compte côté transcription (`hub/api` `guidePromotionOf`) : le code public et
+ * les offres d'une remise, rien d'autre pour une carte cadeau. Le code va dans le prompt : lettres, chiffres, `-` et `_`.
+ */
+const promotionSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('discount'), code: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), plans: z.array(z.string().regex(/^[a-z_]{1,20}$/)).max(10) }),
+  z.object({ kind: z.literal('gift') }),
+]);
+export type GuidePromotion = z.infer<typeof promotionSchema>;
+
+export type GuideBlock = {
+  account: GuideAccount | 'unknown';
+  credits: GuideCredits | 'unknown';
+  lastConversion: ConversionDigest | null | 'unknown';
+  promotion: GuidePromotion | null | 'unknown';
+};
+export const UNKNOWN_GUIDE: GuideBlock = { account: 'unknown', credits: 'unknown', lastConversion: 'unknown', promotion: 'unknown' };
 
 /** Chaque morceau se lit seul : un morceau illisible devient `unknown`, jamais un échec du tour. */
 const guideSchema = z.object({
   account: guideAccountSchema.catch('unknown' as never),
   credits: guideCreditsSchema.catch('unknown' as never),
   lastConversion: conversionSchema.nullable().catch('unknown' as never),
+  // Absent d'un HUB d'avant la promotion : `unknown`, jamais « aucune campagne ».
+  promotion: promotionSchema.nullable().catch('unknown' as never),
 });
 
 const identitySchema = z.object({

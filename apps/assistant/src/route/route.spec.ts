@@ -129,7 +129,7 @@ describe('aiguilleur : une question sur le service va au guide', () => {
   });
 
   it('dans l’éditeur : l’identité de base d’abord, le bloc du guide en second appel seulement après product', async () => {
-    const full = withGuide({ account: UNK, credits: { wallet: 5, here: null, refusal: null }, lastConversion: null });
+    const full = withGuide({ account: UNK, credits: { wallet: 5, here: null, refusal: null }, lastConversion: null, promotion: null });
     const identify = vi.fn<(cookie: string | undefined, options?: unknown) => Promise<IdentityResult>>(async (_cookie, options) => (options ? full : USER));
     const made = deps({ identify });
     made.complete.mockResolvedValueOnce(answering('product')).mockResolvedValueOnce(sayReply());

@@ -1,5 +1,6 @@
 import type { Surface } from './catalog/catalog';
 import type { AssistantCommand, ErrorCode } from './contract';
+import { editRulesFor, type Latest } from './edit-rules';
 import { clip, head, isEdit, lastAnswer, liveMemory, MEMORY_MAX, type MemoryEntry, OLD_MAX, recentEdits, summarize } from './memory';
 import { SAY_MAX } from './say';
 
@@ -283,11 +284,13 @@ const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_
  * ciblé R du 2026-11-15 : 40 valeurs hors schéma à la relance ; 0 en D sur tout le banc).
  */
 export const PLAIN_INSTRUCTIONS = guarded(CURRENT_AUDITED, [RHYTHM_BY_ROLE]);
+/** Les catalogues figés dont `simplify_notes` prend déjà les méthodes rythmiques : leur relance garde le rythme par rôle. */
+const PINNED_WITH_RHYTHM: ReadonlySet<string> = new Set(['47f05f2f']);
 /**
  * La relance sans réflexion d'un catalogue figé garde la consigne d'avant le rythme par rôle : son schéma de
  * `simplify_notes` refuse les méthodes rythmiques.
  */
-export const plainInstructionsFor = (catalogVersion: string) => (isPinned(catalogVersion) ? CURRENT_AUDITED : PLAIN_INSTRUCTIONS);
+export const plainInstructionsFor = (catalogVersion: string) => (isPinned(catalogVersion) && !PINNED_WITH_RHYTHM.has(catalogVersion) ? CURRENT_AUDITED : PLAIN_INSTRUCTIONS);
 
 /**
  * Les unités et « tout » d'une transposition (préprod du 2026-11-10 : « Tout un demi-ton plus haut » rendait 2 demi-tons,
@@ -345,6 +348,8 @@ const BY_VERSION: Readonly<Record<string, string>> = {
   '2e3be3ac': LEGACY_INSTRUCTIONS, '31778462': WITHOUT_NOTE_TARGET, '089ae4a7': WITHOUT_BAR_NOTES.join('\n'), e9654071: BEFORE_MEASURES, '85c8d3b3': BEFORE_FINGERING,
   '0199ed58': KEYBOARD_ONLY, '8b3343ec': BEFORE_SIMPLIFY, '31ef51d7': BEFORE_REASONING, '73dd9d34': REASONING_BEFORE_MISSING_PART, b0d9c181: [CURRENT, ...REASONING_BEFORE_SHIFT].join('\n'),
   '5ae9b9e3': INSTRUCTIONS_BEFORE_AUDIT, '9eb808af': INSTRUCTIONS_BEFORE_CHOICES, '00b4b084': INSTRUCTIONS_BEFORE_RHYTHM, '8eadd9f8': INSTRUCTIONS_BEFORE_RHYTHM, '2f67ff4e': INSTRUCTIONS_BEFORE_RHYTHM,
+  // Figé à la livraison de 92483329, qui ne change que des schémas : `pitch` de la cible (règles du jour : `takesCurrentRules`).
+  '47f05f2f': INSTRUCTIONS,
 };
 
 /**
@@ -431,6 +436,8 @@ export interface TurnInput {
   mixed?: true;
   /** La langue de l'interface (`service.ts`, `lang`) : nommée en fin de tour de la partition (`editLanguageReminder`). */
   lang?: string;
+  /** Le catalogue du tour prend les règles du jour (`takesCurrentRules` : `pitch` à la cible) ; absent, celles de sa livraison. */
+  current?: boolean;
 }
 
 const block = (tag: string, body: string) => `<${tag}>\n${body}\n</${tag}>`;
@@ -557,15 +564,25 @@ function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): st
  * rendent comme avant la mémoire commune : le banc de l'Édition ne bouge pas. Une modification annulée n'y est pas : le
  * modèle ne doit pas la recopier.
  */
-function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean } {
+function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean; latest: Latest } {
   const kept = liveMemory(history.slice(-MEMORY_MAX));
   const recent = recentEdits(kept, HISTORY_MAX);
-  const latest = lastAnswer(kept);
+  const answerAt = lastAnswer(kept);
   const lines = kept.map((entry, index) => {
-    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
+    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === answerAt ? SAY_MAX : OLD_MAX)}`;
     return recent.has(index) ? `${asked(entry.request)} => ${JSON.stringify(entry.commands)}` : `${clip(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
   });
-  return { lines, answered: latest >= 0 };
+  return { lines, answered: answerAt >= 0, latest: latestOf(kept.at(-1)) };
+}
+
+/**
+ * La dernière entrée du fil, pour la redite (`editRulesFor`). Après `set_note_names`, « en anglais » demande la notation
+ * en lettres (solfège par défaut en français) : aucune redite, le modèle choisit (revue de la PR 4103).
+ */
+function latestOf(last: MemoryEntry | undefined): Latest {
+  if (!last) return undefined;
+  if (!isEdit(last)) return 'answer';
+  return last.commands.some(({ command }) => command === 'set_note_names') ? undefined : 'edit';
 }
 
 /**
@@ -606,27 +623,44 @@ const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ comm
  * ja, ko, zh, zh-Hant, ru, ar, he, hi ; 2/15 → 0/16 sur les demandes japonaises de prod ; une demande anglaise sur un
  * écran français reste anglaise (1 phrase française sur 12). « La langue de l'écran, sauf si… » en tête en donnait 9/14.
  */
-export const editLanguageReminder = (lang: string): string =>
-  `Write message and tell in the language the words of <request> are written in, even when it differs from the screen language (${lang}); only a request too short to tell its language is answered in ${lang}. Never the language of the score, its title or its lyrics.`;
+export const editLanguageReminder = (lang: string, afterAnswer = false): string =>
+  `Write message and tell in the language the words of <request> are written in, even when it differs from the screen language (${lang}); only ${afterAnswer ? `a short go-ahead or a request too short to tell its language is answered in the language of your latest answer in <history>` : `a request too short to tell its language is answered in ${lang}`}. Never the language of the score, its title or its lyrics.`;
 
-function reminderOf({ surface = 'score', retry, lang }: Pick<TurnInput, 'surface' | 'retry' | 'lang'>): string[] {
+/**
+ * Ajouté à <retry> quand la dernière entrée du fil est une réponse de l'analyste (`latest === 'answer'`), hors phrase
+ * finale : à la relance, la demande « yes » ne dit plus rien de ce qu'elle accepte. Recette préprod du 2026-12-02 :
+ * « yes » après l'offre d'une guitare et de son solo, relance de place refusée (`not_understood`), guitare vide. Banc
+ * front `oui-apres-offre.json` (Haiku 5.5, variante R, écran fr, 3 passages) : 1 « oui » sur 3 laissait la partie vide
+ * (relance réduite à `change_part_type`), sur develop comme avant le chantier.
+ */
+export const GO_AHEAD_RETRY =
+  'When <request> is a short go-ahead (yes, ok, do it), the request is the edit your latest answer in <history> proposed, with every note and bar it named: a part it offered to write gets those notes now, never stays empty: when its bars are not in notes yet, read_notes on them in this same reply, never a type change alone.';
+
+function retryBlock(retry: TurnInput['retry'], surface: Surface, latest: Latest): string[] {
+  if (!retry) return [];
+  const goAhead = surface === 'score' && latest === 'answer' && retry.error !== TOLD;
+  return [block('retry', [retryBody(retry, surface), ...(goAhead ? [GO_AHEAD_RETRY] : [])].join('\n'))];
+}
+
+function reminderOf({ surface = 'score', retry, lang }: Pick<TurnInput, 'surface' | 'retry' | 'lang'>, latest: Latest): string[] {
   if (surface !== 'score') return [];
   const told = retry?.error === TOLD;
-  const language = lang ? editLanguageReminder(lang) : told ? TOLD_REMINDER : undefined;
+  const language = lang ? editLanguageReminder(lang, latest === 'answer') : told ? TOLD_REMINDER : undefined;
   const lines = [...(told && emptyOf(retry.commands) ? [TOLD_EMPTY] : []), ...(language ? [language] : [])];
   return lines.length ? [block('reminder', lines.join('\n'))] : [];
 }
 
-export function composeTurn({ surface = 'score', context, history, request, retry, mixed, lang }: TurnInput): string {
-  const { lines, answered } = historyLines(history);
+export function composeTurn({ surface = 'score', context, history, request, retry, mixed, lang, current = false }: TurnInput): string {
+  const { lines, answered, latest } = historyLines(history);
   return [
     block(surface, context),
     ...(lines.length ? [block('history', lines.join('\n'))] : []),
     ...(answered ? [block('answered', ANSWER_HINT)] : []),
-    ...(retry ? [block('retry', retryBody(retry, surface))] : []),
+    ...retryBlock(retry, surface, latest),
     ...(surface === 'score' && transposeRuleFor(request) ? [block('rule', transposeRuleOf(context))] : []),
+    ...(surface === 'score' ? editRulesFor(request, latest, current).map((rule) => block('rule', rule)) : []),
     ...(mixed ? [block('mixed', MIXED_HINT)] : []),
     block('request', asked(request)),
-    ...reminderOf({ surface, retry, lang }),
+    ...reminderOf({ surface, retry, lang }, latest),
   ].join('\n');
 }

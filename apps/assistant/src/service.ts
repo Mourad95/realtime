@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { addedUsage, costUsd, MIN_ATTEMPT_MS, prefixOf, ProviderError, REASONING_EFFORT, remainingMs, WRITE_DEADLINE_MS, type Completion, type ModelRequest, type Usage } from './anthropic';
-import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, type CatalogExport, type Surface, type Tool } from './catalog/catalog';
+import { CATALOGS, canonicalKinds, catalogFor, surfaceOf, takesCurrentRules, toolsForRequest, type CatalogExport, type Surface, type Tool } from './catalog/catalog';
 import { contextSchema, renderAssistantContext } from './context/context';
 import { renderRollContext, rollContextSchema } from './context/roll-context';
 import { ERROR_CODES, MAX_COMMANDS, type AssistantCommand, type ErrorCode, type RefuseReason, type ScoreEditReply } from './contract';
@@ -440,8 +440,8 @@ function withExtra(extra: Completion[], answered: Alone): Alone {
 
 async function complete(deps: ServiceDeps, { body }: EditAdmitted, start: number): Promise<Completed> {
   const { catalog, context } = surfaced(body);
-  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed, lang: saysOf(body) ? body.lang : undefined });
-  const request = requestOf(body, catalog, turn);
+  const turn = composeTurn({ surface: body.surface, context, history: body.history, request: body.request, retry: body.retry, mixed: body.mixed, lang: saysOf(body) ? body.lang : undefined, current: takesCurrentRules(body.exported) });
+  const request = requestOf(body, { ...catalog, tools: toolsForRequest(catalog.tools, body.request) }, turn);
   const done = { prefix: prefixOf(request), tools: catalog.tools };
   try {
     // La phrase réfléchie finale (`TOLD`) : un seul tour. Ses commandes sont déjà appliquées, seul `tell` compte ; ni la
@@ -495,7 +495,7 @@ function spokenTurn(result: Completion, tools: readonly Tool[], body: EditBody):
   const { completion, said } = unsaid(result);
   const told = toldJudged(body);
   if (!told) {
-    const judged = settled(judge(completion, tools), body);
+    const judged = settled(judge(completion, tools, body.surface === 'roll' ? undefined : body.context.measureCount), body);
     return { judged, spoken: spokenOf(judged.reply, said) };
   }
   // Ni rendu ni appliqué, ce que le modèle a appelé d'autre que `tell` reste au journal pour mesurer la dérive (revue
