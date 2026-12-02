@@ -567,13 +567,13 @@ function retryBody(retry: NonNullable<TurnInput['retry']>, surface: Surface): st
 function historyLines(history: readonly MemoryEntry[]): { lines: string[]; answered: boolean; latest: Latest } {
   const kept = liveMemory(history.slice(-MEMORY_MAX));
   const recent = recentEdits(kept, HISTORY_MAX);
-  const latest = lastAnswer(kept);
+  const answerAt = lastAnswer(kept);
   const lines = kept.map((entry, index) => {
-    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === latest ? SAY_MAX : OLD_MAX)}`;
+    if (!isEdit(entry)) return `${asked(entry.question)} => you answered: ${clip(entry.say, index === answerAt ? SAY_MAX : OLD_MAX)}`;
     return recent.has(index) ? `${asked(entry.request)} => ${JSON.stringify(entry.commands)}` : `${clip(entry.request, OLD_MAX)} => ${summarize(entry.commands)}`;
   });
   const last = kept.at(-1);
-  return { lines, answered: latest >= 0, latest: last && (isEdit(last) ? 'edit' : 'answer') };
+  return { lines, answered: answerAt >= 0, latest: last && (isEdit(last) ? 'edit' : 'answer') };
 }
 
 /**
