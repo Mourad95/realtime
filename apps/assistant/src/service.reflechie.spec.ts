@@ -52,6 +52,8 @@ describe('scoreEdit réfléchi', () => {
       return complete.mock.calls[0]![0].tools.filter(({ input_schema }) => input_schema.properties?.target?.properties?.pitch).map(({ name }) => name);
     };
     expect(await pitched('raise every E by a step')).toEqual(['transpose', 'step_diatonic']);
+    // « tous les do » : refusé en préprod du 2026-12-02, faute de déclencheur sur do, la, si.
+    expect(await pitched('Monte tous les do d’un ton')).toEqual(['transpose', 'step_diatonic']);
     expect(await pitched('monte la mélodie d’un ton')).toEqual([]);
   });
 
