@@ -623,8 +623,8 @@ const emptyOf = (commands: readonly AssistantCommand[]) => commands.some(({ comm
  * ja, ko, zh, zh-Hant, ru, ar, he, hi ; 2/15 → 0/16 sur les demandes japonaises de prod ; une demande anglaise sur un
  * écran français reste anglaise (1 phrase française sur 12). « La langue de l'écran, sauf si… » en tête en donnait 9/14.
  */
-export const editLanguageReminder = (lang: string, answered = false): string =>
-  `Write message and tell in the language the words of <request> are written in, even when it differs from the screen language (${lang}); only ${answered ? `a short go-ahead or a request too short to tell its language is answered in the language of your latest answer in <history>` : `a request too short to tell its language is answered in ${lang}`}. Never the language of the score, its title or its lyrics.`;
+export const editLanguageReminder = (lang: string, afterAnswer = false): string =>
+  `Write message and tell in the language the words of <request> are written in, even when it differs from the screen language (${lang}); only ${afterAnswer ? `a short go-ahead or a request too short to tell its language is answered in the language of your latest answer in <history>` : `a request too short to tell its language is answered in ${lang}`}. Never the language of the score, its title or its lyrics.`;
 
 /**
  * Ajouté à <retry> quand la dernière entrée du fil est une réponse de l'analyste (`latest === 'answer'`), hors phrase
