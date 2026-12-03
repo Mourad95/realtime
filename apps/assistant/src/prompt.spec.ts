@@ -282,6 +282,12 @@ describe('composeTurn', () => {
     expect(INSTRUCTIONS).not.toContain('Rhythm or note values is simplify_rhythm');
     expect(instructionsFor('2f67ff4e')).toContain('Rhythm or note values is simplify_rhythm');
     expect(instructionsFor('2f67ff4e')).not.toContain('the tune never changes');
+    // « Revenir à l'original » (Board 816) : les consignes courantes y renvoient, un catalogue figé et le roll n'en savent rien.
+    expect(INSTRUCTIONS).toContain('except the Undo button and the Back to original button, named as buttons');
+    expect(INSTRUCTIONS).toMatch(/redo the edit the right way\. Going back to the whole original sheet music.+points to the Back to original button at the top of the editor/);
+    expect(INSTRUCTIONS).toContain('back to the original key) is a new edit');
+    expect(instructionsFor('2f67ff4e')).not.toContain('Back to original');
+    expect(ROLL_INSTRUCTIONS).not.toContain('Back to original');
     expect(INSTRUCTIONS).toContain('Fingering for piano, organ or bowed strings (a logical fingering, fingering notes or bars): call auto_fingering, never choose fingers yourself.');
     expect(INSTRUCTIONS).toContain('Only when the user names the fingers: set_fingering');
     expect(INSTRUCTIONS).not.toContain('Piano or organ fingering');
