@@ -114,6 +114,7 @@ describe('faits du guide relevés dans le code', () => {
   it('les questions des anciens chats HelpCrunch : micro PianoGo, impression, langues, conversion bloquée, compte existant, « cancel my account » (banc du 2026-11-20)', () => {
     expect(prompt).toContain('or the microphone, which listens to an acoustic or digital piano');
     expect(prompt).toContain('the score editor has a print button; the score view has none');
+    expect(prompt).toContain('the Back to original button, at the top of the editor, brings back the whole original transcription');
     expect(prompt).toContain('the eye button on an instrument card hides that instrument');
     expect(prompt).toContain('the downloaded files keep every instrument');
     expect(prompt).toContain('No app rewrites a song for another ensemble');
