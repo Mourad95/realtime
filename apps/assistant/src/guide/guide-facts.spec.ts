@@ -120,7 +120,8 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('No app rewrites a song for another ensemble');
     expect(prompt).toContain('the Note names tool shows or hides the note names afterwards');
     expect(prompt).toContain('Polish, Turkish, Hebrew and Vietnamese');
-    expect(prompt).toContain('running it again before that uses another credit');
+    expect(prompt).toContain('Running it again before it is stopped uses another credit');
+    expect(prompt).toContain('BandConvert, FluteConvert, TrumpetConvert and OrganConvert may instead let a transcription that is still running finish, until six hours after it started, then stop it within the next half hour and give its credit back');
     expect(prompt).toContain('if it is still not finished an hour later, it is stopped automatically within the next half hour, even if its progress still moves');
     expect(prompt).toContain('while its file is sent or analysed, has used no credit and is closed after about six hours without activity');
     expect(prompt).not.toMatch(/progress (no longer|stops|does not|doesn't)/i);
