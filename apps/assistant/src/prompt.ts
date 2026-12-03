@@ -277,6 +277,8 @@ const RHYTHM_BY_ROLE = [
  * « Revenir à l'original » dans l'éditeur (front, Board 816) : la partition entière revient à la transcription, toutes
  * les modifications remplacées. Chopy y renvoie au lieu de défaire à la main ; une correction nommée reste une
  * modification. Posé sur les consignes courantes seulement : un catalogue figé sert un front qui n'a pas ce bouton.
+ * Le catalogue courant (`92483329`) ne change pas avec le bouton : rien ne garde un front qui ne l'a pas encore, d'où
+ * l'ordre de livraison, front d'abord puis assistant, sur chaque environnement (le fait du guide aussi).
  * Miroir de front `bench/prompt.ts` (`REASONING`).
  */
 export const BACK_TO_ORIGINAL = [
