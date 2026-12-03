@@ -273,7 +273,23 @@ const RHYTHM_BY_ROLE = [
   'no clarify; level: a little light, unsaid medium, beginner strong; octave doublings alone is only. Erasing notes stays delete, words stay set_lyrics or replace_lyric. Rhythm or note values is simplify_rhythm, a chord size limit_chords.',
   'no clarify; the tune never changes; level: a little light, unsaid medium, beginner strong; one method named (octave doublings, repeated chords, arpeggios to block) is only, no level. Rhythm, no note value named: only ornaments, broken_chords, bass_on_beats, repeated_chords. Erasing notes stays delete, words set_lyrics or replace_lyric. Snapping to a note value (eighths) is simplify_rhythm, a chord size limit_chords.',
 ] as const;
-export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_RHYTHM, [RHYTHM_BY_ROLE]);
+/**
+ * « Revenir à l'original » dans l'éditeur (front, Board 816) : la partition entière revient à la transcription, toutes
+ * les modifications remplacées. Chopy y renvoie au lieu de défaire à la main ; une correction nommée reste une
+ * modification. Posé sur les consignes courantes seulement : un catalogue figé sert un front qui n'a pas ce bouton.
+ * Miroir de front `bench/prompt.ts` (`REASONING`).
+ */
+export const BACK_TO_ORIGINAL = [
+  [
+    'except the Undo button, named as a button, never a keyboard shortcut.',
+    'except the Undo button and the Back to original button, named as buttons, never a keyboard shortcut.',
+  ],
+  [
+    'then offers to redo the edit the right way.',
+    'then offers to redo the edit the right way. Going back to the whole original sheet music, every change dropped (back to the original, start over from the transcription, reset all my changes), is refuse unsupported too: the message points to the Back to original button at the top of the editor, which brings back the transcription.',
+  ],
+] as const;
+export const INSTRUCTIONS = guarded(INSTRUCTIONS_BEFORE_RHYTHM, [RHYTHM_BY_ROLE, ...BACK_TO_ORIGINAL]);
 
 /** Les consignes réfléchies du catalogue `73dd9d34`, sans la portée absente. */
 const REASONING_BEFORE_MISSING_PART = [BEFORE_MISSING_PART, ...REASONING_BEFORE_SHIFT].join('\n');
