@@ -25,10 +25,9 @@ export async function internalUserIds(factsDb: Db, userIds: readonly string[]): 
   return new Set(documents.map((document) => String(document._id).toLowerCase()));
 }
 
-/** Les faits dont le compte n'est pas interne. */
 export async function withoutInternalAccounts(factsDb: Db, documents: Document[]): Promise<Document[]> {
-  const userIds = [...new Set(documents.flatMap((document) => userIdOf(document) ?? []))];
-  const internal = await internalUserIds(factsDb, userIds);
+  const owners = documents.map(userIdOf);
+  const internal = await internalUserIds(factsDb, [...new Set(owners.filter((id): id is string => id !== null))]);
   if (internal.size === 0) return documents;
-  return documents.filter((document) => !internal.has(userIdOf(document) ?? ''));
+  return documents.filter((_, i) => !internal.has(owners[i] ?? ''));
 }

@@ -13,7 +13,7 @@
 import type { PostOutcome, SlackMessage } from '../slack/slack-webhook';
 import { parseFeedFact, SUPERSEDED_REASON, type FeedFact } from './feed-fact';
 import type { FeedCursor, FeedStore, PostEntry, RawFact } from './feed-store';
-import { subjectDecision } from './feed-subject';
+import { isInternalUser, subjectDecision } from './feed-subject';
 import { feedText } from './feed-text';
 import { parseStoreEvent, STORE_EVENT_TYPE, type StoreEventFact } from './store-event-fact';
 import { storeEventMessage } from './store-event-message';
@@ -87,7 +87,7 @@ export async function decideStoreEvent(
   if (isProdEcho(fact, deps.envTag)) return { kind: 'skip', reason: 'prod_echo' };
   const { userId } = fact.payload;
   const user = userId ? await deps.store.findUser(userId) : null;
-  if (user?.isInternal === true) return { kind: 'skip', reason: 'internal_account' };
+  if (isInternalUser(user)) return { kind: 'skip', reason: 'internal_account' };
   const email = typeof user?.email === 'string' && user.email.trim() ? user.email.trim() : null;
   return { kind: 'post', message: storeEventMessage(fact, { email, envTag: deps.envTag, now: deps.now() }) };
 }

@@ -22,10 +22,7 @@ export function readDayFacts(factsDb: Db, day: string): Promise<Document[]> {
     .toArray();
 }
 
-/**
- * `toEur` convertit les prix store (taux BCE, `apps/reporting/src/stores/store-money.ts`).
- * Les comptes internes (équipe, test) n'y comptent pas.
- */
+/** `toEur` convertit les prix store (taux BCE, `apps/reporting/src/stores/store-money.ts`). */
 export async function dayReportEvents(factsDb: Db, day: string, toEur: ToEur): Promise<ReportEvent[]> {
   const documents = await withoutInternalAccounts(factsDb, await readDayFacts(factsDb, day));
   return documents.flatMap((document) => reportEventsOf(document, toEur));

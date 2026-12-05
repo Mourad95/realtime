@@ -17,10 +17,13 @@ export type SubjectDecision = { kind: 'post'; email: string } | { kind: 'skip'; 
 /** Adresses synthétiques des comptes MuseHub, non délivrables. */
 export const SYNTHETIC_USER_EMAIL_SUFFIX = '@users.latouchemusicale.com';
 
+/** Compte de l'équipe ou de test : ni le fil ni les notifications store ne l'annoncent. */
+export const isInternalUser = (user: SubjectUser | null): boolean => user?.isInternal === true;
+
 export function subjectDecision(user: SubjectUser | null): SubjectDecision {
   const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+  if (isInternalUser(user)) return { kind: 'skip', reason: 'internal_account' };
   if (!email) return { kind: 'skip', reason: 'user_not_found' };
-  if (user?.isInternal === true) return { kind: 'skip', reason: 'internal_account' };
   if (user?.marketingExcluded === true || email.endsWith(SYNTHETIC_USER_EMAIL_SUFFIX)) {
     return { kind: 'skip', reason: 'marketing_excluded' };
   }
