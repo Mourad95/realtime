@@ -77,6 +77,7 @@ const isProdEcho = ({ payload }: StoreEventFact, envTag: FeedDeps['envTag']) =>
 /**
  * Une notification store se poste sans garde du sujet : `notifyAppNews` de
  * hub/api les annonçait toutes, y compris celles d'un compte sans adresse (« — »).
+ * Seule exception, le compte interne (`isInternal`) : un achat de test n'est pas une vente.
  */
 export async function decideStoreEvent(
   fact: StoreEventFact,
@@ -86,6 +87,7 @@ export async function decideStoreEvent(
   if (isProdEcho(fact, deps.envTag)) return { kind: 'skip', reason: 'prod_echo' };
   const { userId } = fact.payload;
   const user = userId ? await deps.store.findUser(userId) : null;
+  if (user?.isInternal === true) return { kind: 'skip', reason: 'internal_account' };
   const email = typeof user?.email === 'string' && user.email.trim() ? user.email.trim() : null;
   return { kind: 'post', message: storeEventMessage(fact, { email, envTag: deps.envTag, now: deps.now() }) };
 }

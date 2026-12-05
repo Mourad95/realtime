@@ -105,6 +105,7 @@ describe('runFeedTick', () => {
   it.each([
     ['user_not_found', undefined],
     ['marketing_excluded', { email: 'a@b.fr', marketingExcluded: true }],
+    ['internal_account', { email: 'a@b.fr', isInternal: true }],
   ])('garde du sujet : %s', async (reason, user) => {
     const { store, posted, deps } = setup([signup('a', at(30))]);
     if (user) store.users.set(USER, user);
