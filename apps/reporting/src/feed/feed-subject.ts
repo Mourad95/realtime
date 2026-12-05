@@ -1,10 +1,10 @@
 /**
- * Garde du sujet d'un fait, la même que celle du worker hub/mailing
+ * Garde du sujet d'un fait : celle du worker hub/mailing
  * (`hub/mailing`, `src/mailing/account-event-effects.ts` § `applyAccountEffect`,
  * `marketing-exclusion.ts`) : un compte supprimé
- * (`purgeAccount`) ou exclu n'apparaît pas dans le fil. Un compte interne
- * (`isInternal`, équipe ou test : hub/api `services/identity/internalAccount.ts`)
- * non plus : il ne compte dans aucun chiffre.
+ * (`purgeAccount`) ou exclu n'apparaît pas dans le fil. S'y ajoute, propre au
+ * reporting et absente du worker, l'exclusion du compte interne (`isInternal`,
+ * équipe ou test : hub/api `services/identity/internalAccount.ts`).
  */
 export interface SubjectUser {
   email?: unknown;

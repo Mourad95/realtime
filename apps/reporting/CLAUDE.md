@@ -69,7 +69,10 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   de poster, jamais transporté dans le fait.
 - **Garde du sujet**, la même que le worker : compte absent → rien ; compte
   exclu (`marketingExcluded`, adresse synthétique MuseHub) → rien ; compte
-  interne (`users.isInternal`, équipe ou test) → rien, raison `internal_account`.
+  interne (`users.isInternal`, équipe ou test) → rien, raison `internal_account`
+  (ajout du reporting, le worker ne l'a pas). Lu au moment de poster : un compte
+  marqué après coup (`scripts/internal-accounts.js marquer`) a pu être annoncé,
+  le rapport du lendemain l'exclut, lui.
   Un fait de plus de 24 h n'est plus annoncé.
 
 ### Garanties
@@ -266,7 +269,9 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   confondus** (le fil, lui, ne lit que `queue`). `occurredAt` est l'heure de la
   source : un webhook rejoué le lendemain compte pour son jour. Les faits d'un
   compte interne (`users.isInternal`, `internal-accounts.ts`) sont retirés, une
-  requête `users` pour tout le jour ; les ventes Stripe, argent reçu, restent.
+  requête `users` par tranche de 1000 ids, par `_id` ou `legacyId` (un fait du
+  Stripe legacy peut porter l'id api-legacy) ; les ventes Stripe, argent reçu,
+  restent ; le montant d'un `store.event` interne sort avec le fait.
 - `from-facts.ts` : un fait → ses événements, avec les compteurs de
   `slack-report`. Les faits de compte sont vérifiés contre les règles v57
   rejouées sur le message du fil (`apps/reporting/test/v57-rules.ts`).
