@@ -160,7 +160,7 @@ export class MongoFeedStore implements FeedStore {
   }
 
   findUser(userId: string): Promise<SubjectUser | null> {
-    return this.users.findOne({ _id: new ObjectId(userId) }, { projection: { _id: 0, email: 1, marketingExcluded: 1 } });
+    return this.users.findOne({ _id: new ObjectId(userId) }, { projection: { _id: 0, email: 1, marketingExcluded: 1, isInternal: 1 } });
   }
 
   async processingIds(): Promise<string[]> {
