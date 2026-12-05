@@ -135,7 +135,7 @@ describe('MongoFeedStore', () => {
     const { store, users } = setup({ users: [{ email: 'a@b.fr' }] });
     const id = '0123456789abcdef01234567';
     expect(await store.findUser(id)).toEqual({ email: 'a@b.fr' });
-    expect(users.findOne).toHaveBeenCalledWith({ _id: new ObjectId(id) }, { projection: { _id: 0, email: 1, marketingExcluded: 1 } });
+    expect(users.findOne).toHaveBeenCalledWith({ _id: new ObjectId(id) }, { projection: { _id: 0, email: 1, marketingExcluded: 1, isInternal: 1 } });
   });
 
   it('liste les réservations sans issue', async () => {
