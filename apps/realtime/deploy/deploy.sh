@@ -57,11 +57,12 @@ start_and_check() {
   healthy && redis_connected
 }
 
+# Retire des tags, pas des images par ID : `rmi -f <id>` retirerait aussi `rollback`.
 retain_recent_images() {
   docker images "$REPO" --format '{{.Tag}} {{.ID}}' \
-    | grep -vE '^(latest|rollback) ' \
-    | awk -v keep="$RETAIN_IMAGES" 'NR > keep {print $2}' \
-    | xargs -r docker rmi -f >/dev/null 2>&1 || true
+    | grep -vE '^(latest|rollback|<none>) ' \
+    | awk -v keep="$RETAIN_IMAGES" -v repo="$REPO" 'NR > keep {print repo ":" $1}' \
+    | xargs -r docker rmi >/dev/null 2>&1 || true
 }
 
 rollback() {

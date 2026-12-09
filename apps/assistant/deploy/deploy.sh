@@ -88,11 +88,12 @@ warn_if_nginx_route_missing() {
   [ "$code" = "401" ] || warn "route publique /api/assistant/quota : HTTP $code, 401 attendu. La route nginx /api/assistant/ vers 127.0.0.1:1341 manque sans doute sur cet hôte : poser le bloc nginx du runbook (wiki 06-runbooks/deployer-assistant.md). Le déploiement reste valide."
 }
 
+# Retire des tags, pas des images par ID : `rmi -f <id>` retirerait aussi `rollback`.
 retain_recent_images() {
   docker images "$REPO" --format '{{.Tag}} {{.ID}}' \
-    | grep -vE '^(latest|rollback) ' \
-    | awk -v keep="$RETAIN_IMAGES" 'NR > keep {print $2}' \
-    | xargs -r docker rmi -f >/dev/null 2>&1 || true
+    | grep -vE '^(latest|rollback|<none>) ' \
+    | awk -v keep="$RETAIN_IMAGES" -v repo="$REPO" 'NR > keep {print repo ":" $1}' \
+    | xargs -r docker rmi >/dev/null 2>&1 || true
 }
 
 rollback() {
