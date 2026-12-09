@@ -20,7 +20,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # 25+ n'embarque plus Corepack (nodejs/node#57617). L'étiquette doit suivre
 # `packageManager` : le test échoue le build sinon (lancé hors du projet, pour que
 # pnpm ne bascule pas de lui-même vers la version de `packageManager`).
-COPY --from=ghcr.io/pnpm/pnpm:12.18.0-alpine@sha256:937d5b248145cd59aaf3d78dd0fd45f95e65b942585c370a0a11d53ab937ed98 /opt/pnpm /opt/pnpm
+COPY --from=ghcr.io/pnpm/pnpm:12.28.0-alpine@sha256:ceebfda2c66b380934ae83c2be6a20a9e04df1cace9da4005178d65f60ddb36e /opt/pnpm /opt/pnpm
 RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done && \
     ATTENDU=$(node -p "require('./package.json').packageManager.split('@')[1]") && \
     OBTENU=$(cd / && pnpm -v) && \
