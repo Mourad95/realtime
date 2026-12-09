@@ -19,7 +19,11 @@ COMPOSE_DIR="${COMPOSE_DIR:-/home/LTM-HUB-API}"
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-realtime-image.tar.gz}"
 HEALTH_TRIES="${HEALTH_TRIES:-12}"
-RETAIN_IMAGES="${RETAIN_IMAGES:-5}"
+# Tags <sha> gardes, hors latest et rollback. Regle du 2026-12-09 : l'image en
+# service, :rollback et 2 precedentes. Le tag <sha> de l'image en service et
+# celui de l'image :rollback comptent dans ce nombre : 2 + 2 = 4. Avec 2, il
+# ne resterait aucune image precedente au-dela de :rollback.
+RETAIN_IMAGES="${RETAIN_IMAGES:-4}"
 
 fail() { echo "::error::$1"; exit 1; }
 

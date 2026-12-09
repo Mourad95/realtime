@@ -28,7 +28,11 @@ PORT=1341
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-assistant-image.tar.gz}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-60}"
-RETAIN_IMAGES="${RETAIN_IMAGES:-5}"
+# Tags <sha> gardes, hors latest et rollback. Regle du 2026-12-09 : l'image en
+# service, :rollback et 2 precedentes. Le tag <sha> de l'image en service et
+# celui de l'image :rollback comptent dans ce nombre : 2 + 2 = 4. Avec 2, il
+# ne resterait aucune image precedente au-dela de :rollback.
+RETAIN_IMAGES="${RETAIN_IMAGES:-4}"
 
 # Annotations Azure Pipelines (`##vso[task.logissue]`), comme `azure-pipelines.yml`.
 fail() { echo "##vso[task.logissue type=error]$1"; exit 1; }
