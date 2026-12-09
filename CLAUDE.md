@@ -112,11 +112,15 @@ postes qui coûtent.
   commit ni push direct : refusés par `.githooks/` (armés par `pnpm install`)
   et par la branch policy Azure.
 - **Le merge dans `develop`** : la session pousse sa branche et ouvre la PR ; l'agent
-  la merge seul, sans contourner de politique (branch policy Azure comprise), aux
-  conditions de la règle commune (`AGENTS.md` de ltm-workspace, § Sessions parallèles, « Merge » ; ADR-0051 amendé le 2026-12-09) : revue par agent et `scripts/ci-locale.py`
-  (ltm-workspace) verts sur la tête, sortie citée dans la PR. Le merge est le
-  déploiement préprod. `main` reste au merge humain. Pas de `git merge` local suivi
-  d'un push.
+  la merge seul, sans contourner de politique, aux conditions de la règle commune
+  (`AGENTS.md` de ltm-workspace, § Sessions parallèles, « Merge » ; ADR-0051 amendé le
+  2026-12-09) : revue par agent et `scripts/ci-locale.py` (ltm-workspace) verts sur la
+  tête, sortie citée dans la PR. Le dépôt n'a ni build de PR ni relecteur requis : la
+  seule policy est « Work item linking » (PR liée à une Task), et `ci-locale` ne passe ni
+  l'image Docker ni Trivy, que le pipeline de `develop` rejoue au merge. Un merge qui
+  touche `apps/realtime` ou les chemins du trigger déploie la préprod ; `main` reste au
+  merge humain, comme une PR qui touche `.claude/` ou un garde (`.githooks/`). Pas de
+  `git merge` local suivi d'un push.
 - **Une branche par chantier**, `type/sujet-en-kebab-case` ; **commit**
   `type(scope): sujet`, refusé sinon par `.githooks/commit-msg`.
 - **Correctif de production** : `hotfix/*` depuis `main`, mergé dans `main` et
