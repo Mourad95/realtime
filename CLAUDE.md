@@ -111,8 +111,12 @@ postes qui coûtent.
 - **`develop` = préprod, `main` = prod** ; le merge est le déploiement. Ni
   commit ni push direct : refusés par `.githooks/` (armés par `pnpm install`)
   et par la branch policy Azure.
-- **Le merge dans `develop` n'appartient pas à la session** : elle pousse sa
-  branche et ouvre la PR ; l'équipe merge.
+- **Le merge dans `develop`** : la session pousse sa branche et ouvre la PR ; l'agent
+  la merge seul, sans contourner de politique (branch policy Azure comprise), aux
+  conditions de la règle commune (`AGENTS.md` de ltm-workspace, § Sessions parallèles, « Merge » ; ADR-0051 amendé le 2026-12-09) : revue par agent et `scripts/ci-locale.py`
+  (ltm-workspace) verts sur la tête, sortie citée dans la PR. Le merge est le
+  déploiement préprod. `main` reste au merge humain. Pas de `git merge` local suivi
+  d'un push.
 - **Une branche par chantier**, `type/sujet-en-kebab-case` ; **commit**
   `type(scope): sujet`, refusé sinon par `.githooks/commit-msg`.
 - **Correctif de production** : `hotfix/*` depuis `main`, mergé dans `main` et
