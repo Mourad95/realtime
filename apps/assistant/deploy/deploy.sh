@@ -28,10 +28,7 @@ PORT=1341
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-assistant-image.tar.gz}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-60}"
-# Tags <sha> gardes, hors latest et rollback. Regle du 2026-12-09 : l'image en
-# service, :rollback et 2 precedentes. Le tag <sha> de l'image en service et
-# celui de l'image :rollback comptent dans ce nombre : 2 + 2 = 4. Avec 2, il
-# ne resterait aucune image precedente au-dela de :rollback.
+# service + rollback + 2 précédentes = 4 tags <sha> (hors latest et rollback).
 RETAIN_IMAGES="${RETAIN_IMAGES:-4}"
 
 # Annotations Azure Pipelines (`##vso[task.logissue]`), comme `azure-pipelines.yml`.
@@ -101,6 +98,9 @@ retain_recent_images() {
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
+  # Le tag <sha> du déploiement raté ne doit pas prendre une place de la rétention.
+  [ "$(docker image inspect -f '{{.Id}}' "$REPO:$IMAGE_TAG" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$REPO:rollback")" ] \
+    || docker rmi "$REPO:$IMAGE_TAG" >/dev/null 2>&1 || true
   start_and_check && fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
   holds || fail "le retour arrière ne tient pas non plus : l'image précédente s'arrête"
   [ "$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$REPO:rollback")" ] \

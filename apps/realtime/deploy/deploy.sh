@@ -19,10 +19,7 @@ COMPOSE_DIR="${COMPOSE_DIR:-/home/LTM-HUB-API}"
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-realtime-image.tar.gz}"
 HEALTH_TRIES="${HEALTH_TRIES:-12}"
-# Tags <sha> gardes, hors latest et rollback. Regle du 2026-12-09 : l'image en
-# service, :rollback et 2 precedentes. Le tag <sha> de l'image en service et
-# celui de l'image :rollback comptent dans ce nombre : 2 + 2 = 4. Avec 2, il
-# ne resterait aucune image precedente au-dela de :rollback.
+# service + rollback + 2 précédentes = 4 tags <sha> (hors latest et rollback).
 RETAIN_IMAGES="${RETAIN_IMAGES:-4}"
 
 fail() { echo "::error::$1"; exit 1; }
@@ -70,6 +67,9 @@ retain_recent_images() {
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
+  # Le tag <sha> du déploiement raté ne doit pas prendre une place de la rétention.
+  [ "$(docker image inspect -f '{{.Id}}' "$REPO:$IMAGE_TAG" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$REPO:rollback")" ] \
+    || docker rmi "$REPO:$IMAGE_TAG" >/dev/null 2>&1 || true
   start_and_check || fail "le retour arrière ne tient pas non plus"
   fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
 }
