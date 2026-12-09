@@ -21,6 +21,11 @@ describe('subjectDecision', () => {
     expect(subjectDecision(user)).toEqual({ kind: 'skip', reason: 'marketing_excluded' });
   });
 
+  it('compte interne (équipe, test) → internal_account', () => {
+    expect(subjectDecision({ email: 'a@b.fr', isInternal: true })).toEqual({ kind: 'skip', reason: 'internal_account' });
+    expect(subjectDecision({ email: 'a@b.fr', isInternal: 'true' })).toEqual({ kind: 'post', email: 'a@b.fr' });
+  });
+
   it('un drapeau autre que true n’exclut pas', () => {
     expect(subjectDecision({ email: 'a@b.fr', marketingExcluded: 'true' })).toEqual({ kind: 'post', email: 'a@b.fr' });
   });

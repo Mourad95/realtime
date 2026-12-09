@@ -6,6 +6,7 @@
 import type { Db, Document } from 'mongodb';
 import type { ToEur } from '../stores/store-money';
 import { reportEventsOf } from './from-facts';
+import { withoutInternalAccounts } from './internal-accounts';
 import { parisDayRange } from './paris-day';
 import type { ReportEvent } from './report-event';
 import { REPORT_FACT_TYPES } from './report-fact';
@@ -23,5 +24,6 @@ export function readDayFacts(factsDb: Db, day: string): Promise<Document[]> {
 
 /** `toEur` convertit les prix store (taux BCE, `apps/reporting/src/stores/store-money.ts`). */
 export async function dayReportEvents(factsDb: Db, day: string, toEur: ToEur): Promise<ReportEvent[]> {
-  return (await readDayFacts(factsDb, day)).flatMap((document) => reportEventsOf(document, toEur));
+  const documents = await withoutInternalAccounts(factsDb, await readDayFacts(factsDb, day));
+  return documents.flatMap((document) => reportEventsOf(document, toEur));
 }

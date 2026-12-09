@@ -8,6 +8,7 @@ import { readConfig, type AssistantConfig } from './config';
 import { appendMessages, type ConversationDeps, listConversations, readConversation, removeConversation } from './conversation-routes';
 import { AssistantConversations } from './conversations';
 import { eraseAccount } from './erase';
+import { messageOf } from './errors';
 import { withFallbackKey } from './fallback';
 import { type FeedJournal, withFeed } from './feed';
 import { feedback } from './feedback';
@@ -18,6 +19,7 @@ import { scoreRoute } from './route/route';
 import { applied, readQuota, scoreEdit, undone } from './service';
 import { postToSlack, type SlackMessage } from './slack/slack-webhook';
 import { AssistantStore } from './store';
+import { scheduleVolumeWatch, VolumeWatch } from './volume-watch';
 
 export const CONFIG = Symbol('CONFIG');
 
@@ -48,6 +50,38 @@ export class ArchiveLifecycle implements OnApplicationBootstrap, OnModuleDestroy
   async onModuleDestroy(): Promise<void> {
     await this.stop?.();
   }
+}
+
+/**
+ * La surveillance du volume (`src/volume-watch.ts`), seulement quand le webhook de #chopy-messages est posé : un
+ * passage au démarrage puis toutes les six heures. À l'arrêt, comme l'archive, le passage en cours se termine avant
+ * la fermeture du client.
+ */
+@Injectable()
+export class VolumeLifecycle implements OnApplicationBootstrap, OnModuleDestroy {
+  private stop?: () => Promise<void>;
+
+  constructor(
+    @Inject(CONFIG) private readonly config: AssistantConfig,
+    @Inject(MongoClient) private readonly client: MongoClient,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    const watch = createVolumeWatch(this.config, this.client);
+    if (watch) this.stop = scheduleVolumeWatch(watch, new Logger('volume'));
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.stop?.();
+  }
+}
+
+/** Le message part sur #chopy-messages, préfixé hors production comme les alertes. */
+export function createVolumeWatch(config: AssistantConfig, client: MongoClient): VolumeWatch | undefined {
+  const webhook = config.feedWebhook;
+  if (!webhook) return undefined;
+  const prefix = config.envTag === 'PROD' ? '' : `[${config.envTag}] `;
+  return new VolumeWatch(client.db(config.db), (text) => postToSlack(webhook, `${prefix}${text}`));
 }
 
 export async function createArchive(config: AssistantConfig, client: MongoClient): Promise<JournalArchive> {
@@ -88,7 +122,7 @@ export function feedJournal(config: AssistantConfig, journal: AssistantJournal):
 
 /** Une écriture de compteur ou de journal en échec : le log seul, sans alerte, une panne Mongo en produirait une par tour. */
 export function createFailureLog(logger: Logger) {
-  return (what: string, error: unknown): void => logger.error(`${what} : ${error instanceof Error ? error.message : String(error)}`);
+  return (what: string, error: unknown): void => logger.error(`${what} : ${messageOf(error)}`);
 }
 
 /**
@@ -161,6 +195,7 @@ export async function createAssistant(config: AssistantConfig, client: MongoClie
     MongoLifecycle,
     { provide: JournalArchive, useFactory: createArchive, inject: [CONFIG, MongoClient] },
     ArchiveLifecycle,
+    VolumeLifecycle,
     { provide: ASSISTANT, useFactory: createAssistant, inject: [CONFIG, MongoClient] },
   ],
 })
