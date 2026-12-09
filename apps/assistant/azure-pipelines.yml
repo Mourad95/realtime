@@ -174,6 +174,7 @@ stages:
           - script: |
               docker build --pull --platform linux/amd64 \
                 --build-arg BUILD_SHA=$(Build.SourceVersion) \
+                --build-arg GIT_SHA=$(Build.SourceVersion) \
                 -f apps/assistant/Dockerfile \
                 -t ltm-assistant:$(Build.SourceVersion) .
             displayName: "Build image (linux/amd64)"
