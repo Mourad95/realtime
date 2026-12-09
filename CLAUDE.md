@@ -116,11 +116,14 @@ postes qui coûtent.
   (`AGENTS.md` de ltm-workspace, § Sessions parallèles, « Merge » ; ADR-0051 amendé le
   2026-12-09) : revue par agent et `scripts/ci-locale.py` (ltm-workspace) verts sur la
   tête, sortie citée dans la PR. Le dépôt n'a ni build de PR ni relecteur requis : la
-  seule policy est « Work item linking » (PR liée à une Task), et `ci-locale` ne passe ni
-  l'image Docker ni Trivy, que le pipeline de `develop` rejoue au merge. Un merge qui
-  touche `apps/realtime` ou les chemins du trigger déploie la préprod ; `main` reste au
-  merge humain, comme une PR qui touche `.claude/` ou un garde (`.githooks/`). Pas de
-  `git merge` local suivi d'un push.
+  seule policy est « Work item linking » (PR liée à une Task ; `az repos policy list`,
+  relevé du 2026-12-09), et `ci-locale` ne passe ni l'image Docker ni Trivy, que le
+  pipeline de `develop` rejoue au merge : relever ce run (CI, Package, DeployPreprod) et
+  ne pas déclarer la PR livrée tant qu'il n'est pas vert. Un merge qui touche le code ou
+  l'image d'une app (hors `*.md` et `docs/`) déploie la préprod de cette app, selon le
+  `trigger.paths` de son `azure-pipelines.yml` ; `main` reste au merge humain, comme tout
+  cas que la règle commune réserve à l'humain (`.claude/`, gardes dont `.githooks/`, ADR).
+  Pas de `git merge` local suivi d'un push.
 - **Une branche par chantier**, `type/sujet-en-kebab-case` ; **commit**
   `type(scope): sujet`, refusé sinon par `.githooks/commit-msg`.
 - **Correctif de production** : `hotfix/*` depuis `main`, mergé dans `main` et
