@@ -52,3 +52,8 @@ EXPOSE 1341
 # Sans HEALTHCHECK Docker : `deploy/deploy.sh` sonde /health et le HUB lui-même.
 # Le service s'arrête (code 1) si sa configuration ou Mongo manque au démarrage.
 CMD ["node", "dist/main.js"]
+
+# Traçabilité du commit : en dernier, pour que le SHA (qui change à chaque commit)
+# n'invalide aucune couche en amont. Passé par `--build-arg` du build CI.
+ARG GIT_SHA=""
+LABEL org.opencontainers.image.revision="$GIT_SHA"
