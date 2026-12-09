@@ -25,12 +25,13 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('the whole piece is a new conversion');
   });
 
-  it('une partition se supprime depuis Mes partitions (menu « … », corbeille en Liste sur ordinateur, plusieurs à la fois), sans retour ni crédit rendu (Mes partitions v2, 2026-11-25)', () => {
+  it('une partition se supprime depuis Mes partitions (menu « … », corbeille en Liste sur ordinateur, plusieurs à la fois), sans retour ni crédit rendu, copies de secours effacées après 15 jours (versions non courantes S3, relevé 2026-12-09 ; Mes partitions v2, 2026-11-25)', () => {
     expect(prompt).toContain('A score can be deleted from My scores: its "..." menu offers Delete (on a computer, in the List view, the bin button of its row does the same)');
     expect(prompt).toContain('several scores are deleted at once by ticking their boxes, then Delete in the bar at the bottom');
     expect(prompt).toContain('it cannot be undone and gives no credit back. A score whose transcription is still running is refused');
     expect(prompt).toContain('when several are deleted at once, the others are still deleted and a message tells how many could not be');
-    expect(prompt).toContain('removes the scores from the lists at once and erases their files from our servers (our backup copies are erased in turn after a week);');
+    expect(prompt).toContain('removes the scores from the lists at once and erases their files from our servers (our backup copies are erased in turn after 15 days);');
+    expect(prompt).not.toMatch(/erased in turn after (?!15 days)/);
     expect(prompt).not.toContain('There is no button to delete or rename a score');
   });
 
