@@ -31,6 +31,7 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('it cannot be undone and gives no credit back. A score whose transcription is still running is refused');
     expect(prompt).toContain('when several are deleted at once, the others are still deleted and a message tells how many could not be');
     expect(prompt).toContain('removes the scores from the lists at once and erases their files from our servers (our backup copies are erased in turn after 15 days);');
+    expect(prompt).not.toContain('erased in turn after a week');
     expect(prompt).not.toContain('There is no button to delete or rename a score');
   });
 
