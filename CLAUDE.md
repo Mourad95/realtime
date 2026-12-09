@@ -116,13 +116,15 @@ postes qui coûtent.
   (`AGENTS.md` de ltm-workspace, § Sessions parallèles, « Merge » ; ADR-0051 amendé le
   2026-12-09) : revue par agent et `scripts/ci-locale.py` (ltm-workspace) verts sur la
   tête, sortie citée dans la PR. Le dépôt n'a ni build de PR ni relecteur requis : la
-  seule policy est « Work item linking » (PR liée à une Task ; `az repos policy list`,
+  seule policy est « Work item linking » (PR liée à un work item, une Task selon le Board ; `az repos policy list`,
   relevé du 2026-12-09), et `ci-locale` ne passe ni l'image Docker ni Trivy, que le
-  pipeline de `develop` rejoue au merge : relever ce run (CI, Package, DeployPreprod) et
-  ne pas déclarer la PR livrée tant qu'il n'est pas vert. Un merge qui touche le code ou
-  l'image d'une app (hors `*.md` et `docs/`) déploie la préprod de cette app, selon le
-  `trigger.paths` de son `azure-pipelines.yml` ; `main` reste au merge humain, comme tout
-  cas que la règle commune réserve à l'humain (`.claude/`, gardes dont `.githooks/`, ADR).
+  pipeline de `develop` rejoue au merge. Le merge déclenche chaque pipeline dont le
+  `trigger.paths` (`azure-pipelines.yml` de `apps/realtime`, `apps/reporting`,
+  `apps/assistant`) correspond aux fichiers de la PR : une, plusieurs ou aucune ; sans
+  run, rien n'est déployé. Relever chaque run (CI, Package, DeployPreprod) et ne pas
+  déclarer la PR livrée tant qu'ils ne sont pas tous verts. `main` reste au merge humain,
+  comme tout cas que la règle commune réserve à l'humain (`.claude/`, gardes dont
+  `.githooks/`, ADR).
   Pas de `git merge` local suivi d'un push.
 - **Une branche par chantier**, `type/sujet-en-kebab-case` ; **commit**
   `type(scope): sujet`, refusé sinon par `.githooks/commit-msg`.
