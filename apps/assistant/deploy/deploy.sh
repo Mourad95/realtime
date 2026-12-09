@@ -28,7 +28,8 @@ PORT=1341
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-assistant-image.tar.gz}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-60}"
-# 4 tags <sha> hors latest et rollback : le service et rollback y comptent (2 + 2) ; avec 2, rien ne resterait au-delà de rollback.
+# 4 tags <sha> (hors latest et rollback) = l'image en service + rollback + 2 précédentes : les deux premières
+# portent chacune un tag <sha> compté ici, d'où 4 et non 2.
 RETAIN_IMAGES="${RETAIN_IMAGES:-4}"
 
 # Annotations Azure Pipelines (`##vso[task.logissue]`), comme `azure-pipelines.yml`.
@@ -94,7 +95,6 @@ retain_recent_images() {
     | grep -vE '^(latest|rollback|<none>) ' \
     | awk -v keep="$RETAIN_IMAGES" -v repo="$REPO" 'NR > keep {print repo ":" $1}' \
     | xargs -r docker rmi >/dev/null 2>&1 || true
-  docker image prune -f >/dev/null 2>&1 || true
 }
 
 # Le tag <sha> d'un déploiement raté ne doit pas prendre une place de la rétention. À appeler une fois
