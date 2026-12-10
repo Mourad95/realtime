@@ -9,12 +9,15 @@
  * seulement ceux écrits après la première lecture : les précédents ont été
  * annoncés par `notifyAppNews` de hub/api, muet en `queue` (wiki
  * `03-bounded-contexts/notifications/README.md`, « Fil #ltm-app-news »).
+ * Les `giftcard.sold` (`relay: journal`) se lisent tous : aucun n'existait avant
+ * le fil, le Zap Gift Up → Slack les annonçait sans passer par le journal.
  */
 import type { PostOutcome, SlackMessage } from '../slack/slack-webhook';
 import { parseFeedFact, SUPERSEDED_REASON, type FeedFact } from './feed-fact';
 import type { FeedCursor, FeedStore, PostEntry, RawFact } from './feed-store';
 import { isInternalUser, subjectDecision } from './feed-subject';
 import { feedText } from './feed-text';
+import { giftCardSoldText, GIFT_CARD_SOLD_TYPE, parseGiftCardSold, type GiftCardSoldFact } from './giftcard-sold';
 import { parseStoreEvent, STORE_EVENT_TYPE, type StoreEventFact } from './store-event-fact';
 import { storeEventMessage } from './store-event-message';
 
@@ -92,6 +95,12 @@ export async function decideStoreEvent(
   return { kind: 'post', message: storeEventMessage(fact, { email, envTag: deps.envTag, now: deps.now() }) };
 }
 
+/** Une carte cadeau n'a pas de compte : aucune garde du sujet, seulement l'âge. */
+export function decideGiftCardSold(fact: GiftCardSoldFact, deps: Pick<FeedDeps, 'prefix' | 'now'>): Decision {
+  if (deps.now().getTime() - fact.occurredAt.getTime() > FEED_MAX_AGE_MS) return { kind: 'skip', reason: 'stale' };
+  return { kind: 'post', message: deps.prefix + giftCardSoldText(fact) };
+}
+
 async function settleOutcome(entry: PostEntry, outcome: PostOutcome, deps: FeedDeps): Promise<FactResult> {
   switch (outcome.kind) {
     case 'sent':
@@ -120,6 +129,10 @@ async function decideRaw(raw: RawFact, deps: FeedDeps): Promise<Decision | null>
   if (raw.type === STORE_EVENT_TYPE) {
     const event = parseStoreEvent(raw);
     return event && decideStoreEvent(event, deps);
+  }
+  if (raw.type === GIFT_CARD_SOLD_TYPE) {
+    const sale = parseGiftCardSold(raw);
+    return sale && decideGiftCardSold(sale, deps);
   }
   const fact = parseFeedFact(raw);
   return fact && decide(fact, deps);

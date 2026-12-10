@@ -10,6 +10,7 @@
  */
 import { ObjectId, type Collection, type Db } from 'mongodb';
 import { FEED_FACT_TYPES } from './feed-fact';
+import { GIFT_CARD_SOLD_TYPE } from './giftcard-sold';
 import { STORE_EVENT_TYPE } from './store-event-fact';
 import type { SubjectUser } from './feed-subject';
 
@@ -38,7 +39,7 @@ export interface FeedStore {
   /**
    * Les faits du fil strictement après `after`, dans l'ordre du journal. Les
    * `store.event` n'en font partie que s'ils sont écrits à `storeEventsSince`
-   * ou après ; `null` : aucun.
+   * ou après ; `null` : aucun. Les `giftcard.sold` en font tous partie.
    */
   readFacts(after: FeedCursor, limit: number, storeEventsSince: Date | null): Promise<RawFact[]>;
   /** Parmi `ids`, ceux qui ont déjà un document dans `feed_posts`, quel que soit son statut. */
@@ -106,7 +107,7 @@ export class MongoFeedStore implements FeedStore {
       .find({
         $and: [
           { $or: [{ recordedAt: { $gt: after.recordedAt } }, { recordedAt: after.recordedAt, _id: { $gt: after.id } }] },
-          { $or: [accountFacts, ...storeEvents] },
+          { $or: [accountFacts, { type: GIFT_CARD_SOLD_TYPE }, ...storeEvents] },
         ],
       })
       .sort({ recordedAt: 1, _id: 1 })
