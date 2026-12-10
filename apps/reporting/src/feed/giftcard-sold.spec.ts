@@ -46,12 +46,22 @@ describe('giftCardSoldText', () => {
 
   it('sans titre, ni titre ni app ; une devise sans décimale garde son unité', () => {
     expect(textOf(sale('g1', { title: undefined, currency: 'jpy', amount: 3000, giftUpOrderId: undefined }))).toBe(
-      '🎁 Carte cadeau vendue · 3000,00 ¥ 🎁',
+      '🎁 Carte cadeau vendue · 3000 ¥ 🎁',
     );
   });
 
-  it('une devise à trois décimales compte en millièmes', () => {
-    expect(textOf(sale('g1', { title: undefined, currency: 'kwd', amount: 12500, giftUpOrderId: undefined }))).toContain('12,50');
+  it('une devise à trois décimales compte en millièmes et les affiche', () => {
+    expect(textOf(sale('g1', { title: undefined, currency: 'kwd', amount: 12345, giftUpOrderId: undefined }))).toContain('12,345 KWD');
+  });
+
+  it("un panier qui mêle les deux familles ne nomme pas d'app", () => {
+    const text = textOf(sale('g1', { title: 'Carte Pianiste - 3 mois, Carte SOLO - 12 mois', quantity: 2, giftUpOrderId: undefined }));
+    expect(text).toContain('*Carte Pianiste - 3 mois, Carte SOLO - 12 mois* · ');
+    expect(text).not.toContain(' sur *');
+  });
+
+  it("un panier d'une seule famille nomme son app", () => {
+    expect(textOf(sale('g1', { title: 'Carte SOLO - 12 mois, Carte GALAXY - 3 mois', quantity: 2 }))).toContain(' sur *GalaxyConvert*');
   });
 
   it('échappe le titre et la commande pour Slack', () => {
