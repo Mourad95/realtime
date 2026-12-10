@@ -53,7 +53,7 @@ describe('MongoFeedStore', () => {
     expect(facts.find).toHaveBeenCalledWith({
       $and: [
         { $or: [{ recordedAt: { $gt: NOW } }, { recordedAt: NOW, _id: { $gt: 'e0' } }] },
-        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }] },
+        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }, { type: 'giftcard.sold' }] },
       ],
     });
     expect(facts.cursor.sort).toHaveBeenCalledWith({ recordedAt: 1, _id: 1 });
@@ -67,7 +67,13 @@ describe('MongoFeedStore', () => {
     expect(facts.find).toHaveBeenCalledWith({
       $and: [
         { $or: [{ recordedAt: { $gt: NOW } }, { recordedAt: NOW, _id: { $gt: '' } }] },
-        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }, { type: 'store.event', recordedAt: { $gte: since } }] },
+        {
+          $or: [
+            { type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' },
+            { type: 'giftcard.sold' },
+            { type: 'store.event', recordedAt: { $gte: since } },
+          ],
+        },
       ],
     });
   });
