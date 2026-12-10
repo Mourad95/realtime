@@ -39,9 +39,9 @@ export function parseGiftCardSold(document: unknown): GiftCardSoldFact | null {
 
 const FAMILY_APPS = { learning: 'PianoGo', transcription: 'GalaxyConvert' } as const;
 
-/** Devises sans décimale chez Stripe (docs.stripe.com, « Zero-decimal currencies ») : le montant est l'unité. */
-const ZERO_DECIMAL = new Set(['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf']);
-const millisPerMinorUnit = (currency: string) => (ZERO_DECIMAL.has(currency) ? 1000 : 10);
+/** Millièmes par unité mineure, d'après l'exposant ISO 4217 que donne `Intl` (0 pour le yen, 3 pour le dinar koweïtien). */
+const millisPerMinorUnit = (currency: string) =>
+  10 ** (3 - (new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2));
 
 /** `🎁 Carte cadeau vendue *Carte Virtuose - 6 mois* sur *PianoGo* · 52,79 € 🎁`, puis la commande Gift Up. */
 export function giftCardSoldText({ payload }: GiftCardSoldFact): string {

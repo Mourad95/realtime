@@ -50,6 +50,10 @@ describe('giftCardSoldText', () => {
     );
   });
 
+  it('une devise à trois décimales compte en millièmes', () => {
+    expect(textOf(sale('g1', { title: undefined, currency: 'kwd', amount: 12500, giftUpOrderId: undefined }))).toContain('12,50');
+  });
+
   it('échappe le titre et la commande pour Slack', () => {
     expect(textOf(sale('g1', { title: 'Carte <Duo> & co', giftUpOrderId: 'A<B' }))).toContain('*Carte &lt;Duo&gt; &amp; co*');
     expect(textOf(sale('g1', { giftUpOrderId: 'A<B' }))).toContain('Commande Gift Up A&lt;B');
