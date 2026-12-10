@@ -142,6 +142,8 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).toContain('a format that none of the ticked scores unlocks (a subscription covering its app, or a conversion paid with credits) is locked, and the PDF stays free');
     expect(prompt).toContain('the choice is remembered in this browser');
     expect(prompt).not.toContain('without a subscription, a format that none of the ticked scores unlocks');
+    expect(prompt).not.toContain('formats locked for subscribers and the video');
+    expect(prompt).not.toContain('audio not ready yet, reserved for subscribers');
   });
 
   /**
