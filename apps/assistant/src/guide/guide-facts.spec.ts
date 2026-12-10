@@ -133,6 +133,18 @@ describe('faits du guide relevés dans le code', () => {
     expect(prompt).not.toContain('To print, download the PDF');
   });
 
+  it('« Download all » du centre et téléchargement groupé de Mes partitions : 20 partitions au plus, réglages par défaut, cadenas levé par un abonnement ou des crédits, choix gardé dans ce navigateur (téléchargement groupé, 2026-12-10)', () => {
+    expect(prompt).toContain('Download all, in the download center (at the bottom of the formats column; on a phone, the All pill at the top)');
+    expect(prompt).toContain('then Download in the bar at the bottom (on a phone, the download icon)');
+    expect(prompt).toContain('Download (n), n being the number of files in the .zip');
+    expect(prompt).toContain('20 scores at most at a time, each format with its default settings');
+    expect(prompt).toContain('a format that none of the ticked scores unlocks (a subscription covering its app, or a conversion paid with credits) is locked, and the PDF stays free');
+    expect(prompt).toContain('the choice is remembered in this browser');
+    expect(prompt).not.toContain('without a subscription, a format that none of the ticked scores unlocks');
+    expect(prompt).not.toContain('formats locked for subscribers and the video');
+    expect(prompt).not.toContain('audio not ready yet, reserved for subscribers');
+  });
+
   /**
    * Chaque fait de `FACTS` cite ses sources en commentaire machine (`// aide: slugs`, `// source: chemins ltm/`), lues par le
    * contrôle miroir centre d'aide ↔ guide de ltm-workspace. Les commentaires restent hors des chaînes : le prompt et
