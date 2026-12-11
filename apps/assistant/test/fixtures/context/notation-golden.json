@@ -117,25 +117,83 @@
         "measure": 1,
         "part": 1,
         "staff": 1,
-        "text": "r@1/q. 1@4:D#4/q 2@6:D#3,F#4/e"
+        "text": "r@1/q. 1@4:D#4s2/q 2@6:D#3s5,F#4s1/e"
       },
       {
         "measure": 2,
         "part": 1,
         "staff": 1,
-        "text": "1@1:E2,G#4/e 2@2:B3,G#4/e 3@3:E4/e 4@4:G#4/e 5@5:E4/e 6@6:B3/e"
+        "text": "1@1:E2s6,G#4s1/e 2@2:B3s3,G#4s1/e 3@3:E4s2/e 4@4:G#4s1/e 5@5:E4s1/e 6@6:B3s2/e"
       },
       {
         "measure": 3,
         "part": 1,
         "staff": 1,
-        "text": "1@1:E2/e 2@2:B3/e 3@3:E4/e 4@4:G#4/e 5@5:E4/e 6@6:F#4/e"
+        "text": "1@1:E2s6/e 2@2:B3s2/e 3@3:E4s1/e 4@4:G#4s1/e 5@5:E4s2/e 6@6:F#4s1/e"
       },
       {
         "measure": 4,
         "part": 1,
         "staff": 1,
-        "text": "1@1:G#2,D#4/e 2@2:B3,D#4/q 3@4:F#4/e 4@5:D#4/e 5@6:B3/e"
+        "text": "1@1:G#2s6,D#4s2/e 2@2:B3s3,D#4s2/q 3@4:F#4s1/e 4@5:D#4s2/e 5@6:B3s3/e"
+      }
+    ]
+  },
+  {
+    "case": "drums.musicxml",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "rest"
+      },
+      {
+        "measure": 2,
+        "part": 1,
+        "staff": 1,
+        "text": "r@1/e r@1.5/s 1@1.75:snare/s 2@2:snare/s 3@2.25:snare/s 4@2.5:snare/s 5@2.75:kick/s 6@3:tom/s 7@3.25:tom/s 8@3.5:tom/s 9@3.75:tom/s 10@4:kick/q 11@4.25:tom/s 12@4.5:tom/s 13@4.75:tom/s"
+      },
+      {
+        "measure": 3,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:tom/s 2@1.25:tom/s 3@1.5:kick/e 4@1.75:tom/s 5@2:tom/s 6@2.25:tom/s 7@2.5:tom/s 8@2.75:tom/s 9@3:kick/q 10@3.25:tom/s 11@3.5:tom/s 12@3.75:tom/s 13@4:tom/s 14@4.25:tom/s 15@4.5:kick/e 16@4.75:tom/s"
+      },
+      {
+        "measure": 4,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:tom/s 2@1.25:tom/s 3@1.5:tom/s 4@1.75:tom/s 5@2:kick/s 6@2.25:kick/e 7@2.5:tom/s 8@2.75:tom/s 9@3:tom/s 10@3.25:tom/s 11@3.5:kick/e 12@3.75:snare,crash/q 13@4.75:crash/s+kick/s"
+      }
+    ]
+  },
+  {
+    "case": "dance-monkey-guitare.musicxml",
+    "entries": [
+      {
+        "measure": 1,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:F#3s5,F#4s2,C#5s1/e 2@1.5:F#4s2/e 3@2:F#4s2,C#5s1/e 4@2.5:F#4s2,C#5s1/e 5@3:F#4s2,C#5s1/e 6@3.5:F#4s2,C#5s1/e 7@4:F#4s2,C#5s1/e 8@4.5:F#3s5/s 9@4.75:F#4s2,C#5s1/s"
+      },
+      {
+        "measure": 2,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:D4s2,A4s1/e 2@1.5:D4s2,A4s1/e 3@2:D4s2,A4s1/e 4@2.5:D4s2,A4s1/e 5@3:D4s2,A4s1/e 6@3.5:D4s2,A4s1/e 7@4:D4s2,A4s1/s 8@4.25:D3s5/s 9@4.5:D4s3,A4s1/e"
+      },
+      {
+        "measure": 3,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:E3s5,E4s2,B4s1/e 2@1.5:E4s2,B4s1/e 3@2:E4s2,B4s1/e 4@2.5:E4s2,B4s1/e 5@3:E4s2,B4s1/e 6@3.5:E4s2,B4s1/e 7@4:E4s2,B4s1/s 8@4.25:E3s5/s 9@4.5:E4s2,B4s1/s 10@4.75:C#4~s2,G#4~s1/s"
+      },
+      {
+        "measure": 4,
+        "part": 1,
+        "staff": 1,
+        "text": "1@1:C#4s2,G#4s1/e 2@1.5:C#4s2,G#4s1/e 3@2:C#4s2,G#4s1/e 4@2.5:C#4s2,G#4s1/e 5@3:C#4s2,G#4s1/e 6@3.5:C#4s2,G#4s1/e 7@4:F#4s1/e 8@4.5:E4s2/e"
       }
     ]
   },

@@ -5,7 +5,9 @@
  * `ioredis` dans `vitest.config.mts`, jamais dans le build de prod). Couvre
  * juste ce que `@nestjs/microservices` (ServerRedis) exerce au démarrage :
  * construction avec des options, connect()/quit() en Promise, l'API d'un
- * EventEmitter pour 'ready'/'error'/'end', et subscribe/psubscribe.
+ * EventEmitter pour 'ready'/'error'/'end', et subscribe/psubscribe. Plus
+ * get/disconnect pour le lecteur des marqueurs de session
+ * (src/session/marker-reader.ts) : `values` tient les clés lues.
  *
  * `vi.mock('ioredis', ...)` ne suffit pas ici : @nestjs/microservices charge
  * `ioredis` via un `require('ioredis')` CJS littéral (voir
@@ -21,6 +23,7 @@ class FakeIoRedis extends EventEmitter {
   constructor(options) {
     super();
     this.options = options;
+    this.values = new Map();
     FakeIoRedis.instances.push(this);
   }
 
@@ -35,6 +38,14 @@ class FakeIoRedis extends EventEmitter {
 
   psubscribe(...patterns) {
     return Promise.resolve(patterns.length);
+  }
+
+  get(key) {
+    return Promise.resolve(this.values.has(key) ? this.values.get(key) : null);
+  }
+
+  disconnect() {
+    this.emit('end');
   }
 
   quit() {

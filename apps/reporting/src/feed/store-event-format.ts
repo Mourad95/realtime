@@ -4,6 +4,7 @@
  * reproduire au caractère près : les fichiers dorés en sont générés
  * (`test/fixtures/store-event/generate.cjs`).
  */
+import { own } from '../own';
 
 export const escapeMrkdwn = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -25,10 +26,16 @@ const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = {
   MXN: 'MX$',
 };
 
-function formatCurrency(amount: number, currency: string | undefined): string {
-  const fixed = amount.toFixed(2).replace('.', ',');
+function formatCurrency(amount: number, currency: string | undefined, fractionDigits = 2): string {
+  const fixed = amount.toFixed(fractionDigits).replace('.', ',');
   const code = (currency || 'EUR').toUpperCase();
-  return `${fixed} ${CURRENCY_SYMBOLS[code] ?? code}`;
+  return `${fixed} ${own(CURRENCY_SYMBOLS, code) ?? code}`;
+}
+
+/** Un montant Stripe en unité mineure, avec les décimales de sa devise (ISO 4217 lu par `Intl` : 0 pour le yen, 3 pour le dinar koweïtien). */
+export function formatMinorAmount(amount: number, currency: string): string {
+  const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  return formatCurrency(amount / 10 ** digits, currency, digits);
 }
 
 /** Le montant du store tel quel ; le tarif de repli en euros, précédé de « ~ ». */

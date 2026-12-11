@@ -7,10 +7,10 @@ import { renderRollContext, type RollContextData } from './context/roll-context'
 import { MIXED_HINT, ROLL_INSTRUCTIONS, ROLL_RETRY_HINTS } from './prompt';
 import { scoreEdit } from './service';
 
-/** Le piano roll (spec 2026-11-09-chopy-piano-roll §7) : même route, catalogue `27867157`, cible et contexte propres. */
+/** Le piano roll (spec 2026-11-09-chopy-piano-roll §7) : même route, catalogue `ee46c82a`, cible et contexte propres. */
 const golden = JSON.parse(readFileSync(path.join(__dirname, '../test/fixtures/context/roll-golden.json'), 'utf8')) as { data: RollContextData }[];
 const context = golden.find(({ data }) => data.tracks.length > 1)!.data;
-const roll = (over: Record<string, unknown> = {}) => body({ catalogVersion: '27867157', partKinds: [], context, request: 'baisse la piste 2', ...over });
+const roll = (over: Record<string, unknown> = {}) => body({ catalogVersion: 'ee46c82a', partKinds: [], context, request: 'baisse la piste 2', ...over });
 
 describe('scoreEdit sur le piano roll', () => {
   it('un tour : consignes et bloc <roll> du roll, catalogue entier, cible du roll rendue telle quelle', async () => {
@@ -21,9 +21,9 @@ describe('scoreEdit sur le piano roll', () => {
     expect(request.instructions).toBe(ROLL_INSTRUCTIONS);
     expect(request.turn.startsWith(`<roll>\n${renderRollContext(context)}\n</roll>\n`)).toBe(true);
     expect(request.turn).not.toContain('<score>');
-    expect(request.tools.map(({ name }) => name)).toEqual(CATALOGS.get('27867157')!.commands.map(({ name }) => name));
+    expect(request.tools.map(({ name }) => name)).toEqual([...CATALOGS.get('ee46c82a')!.commands.map(({ name }) => name), 'tell']);
     expect(journal.record.mock.calls[0]![0]).toMatchObject({
-      catalogVersion: '27867157',
+      catalogVersion: 'ee46c82a',
       shape: { measures: context.bars, parts: context.tracks.map(({ instrument }) => instrument), notesSent: context.notes?.length ?? 0 },
     });
   });
@@ -35,16 +35,31 @@ describe('scoreEdit sur le piano roll', () => {
     expect(journal.record.mock.calls[0]![0]).toMatchObject({ mixed: true });
   });
 
-  it('une relance d’écriture du roll impose write_notes, piste créée ou non, et porte sa consigne dans <retry>', async () => {
-    const { all, complete } = deps();
+  const retries = (write: unknown[]) => {
     const read = [{ command: 'read_notes', params: { fromBar: 1, toBar: 2 } }];
     const withTrack = [{ command: 'add_track', params: { instrument: 'gm-73' } }, ...read];
-    const write = [{ command: 'write_notes', params: { track: 1, bars: [{ bar: 5, notes: '@1:E5/1~83' }] } }];
-    for (const [commands, error] of [[read, 'notes_added_to_score_now_write_them'], [read, 'write_refused_write_real_notes_that_fit_each_bar'], [withTrack, 'notes_added_to_score_now_write_them'], [write, 'copied_score_write_different_notes']] as const) {
+    return [[read, 'notes_added_to_score_now_write_them'], [read, 'write_refused_write_real_notes_that_fit_each_bar'], [withTrack, 'notes_added_to_score_now_write_them'], [write, 'copied_score_write_different_notes']] as const;
+  };
+  const written = [{ command: 'write_notes', params: { track: 1, bars: [{ bar: 5, notes: '@1:E5/1~83' }] } }];
+
+  it('une relance d’écriture du roll réfléchi (ee46c82a) part sans outil forcé, la consigne dans <retry> (variante R du banc)', async () => {
+    const { all, complete } = deps();
+    for (const [commands, error] of retries(written)) {
       await scoreEdit(all, roll({ retry: { commands, error } }), 'c');
       const request = complete.mock.calls.at(-1)![0];
-      expect(request.forcedTool).toBe('write_notes');
+      expect(request.reasoning).toBe(true);
+      expect(request.forcedTool).toBeUndefined();
       expect(request.turn).toContain(`=> ${error}\n${ROLL_RETRY_HINTS[error]}\n</retry>`);
+    }
+  });
+
+  it('une relance d’écriture du roll figé (27867157) impose encore write_notes, sans réflexion', async () => {
+    const { all, complete } = deps();
+    for (const [commands, error] of retries(written)) {
+      await scoreEdit(all, roll({ catalogVersion: '27867157', retry: { commands, error } }), 'c');
+      const request = complete.mock.calls.at(-1)![0];
+      expect(request.reasoning).toBeUndefined();
+      expect(request.forcedTool).toBe('write_notes');
     }
   });
 

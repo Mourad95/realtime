@@ -7,6 +7,7 @@ import { SnapshotClient } from './snapshot/snapshot.client';
 import { SnapshotStats } from './snapshot/snapshot-stats.service';
 import { SseStreamStats } from './events/sse-stream-stats.service';
 import { RedisHealthService } from './redis/redis-health.service';
+import { WebSessionGate } from './session/web-session-gate';
 
 // Structural, pas `import type { FastifyReply } from 'fastify'` : même
 // convention que RequestWithCookieHeader (events.controller.ts) — `fastify`
@@ -98,6 +99,7 @@ export class ShutdownLogger implements OnApplicationShutdown {
     SnapshotStats,
     SseStreamStats,
     RedisHealthService,
+    WebSessionGate,
   ],
 })
 export class AppModule {}

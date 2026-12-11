@@ -81,7 +81,8 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   });
 
   // Contrefactuel vérifié manuellement : en retirant le garde `if
-  // (!decoded.userId) throw ...` de resolveUserId, ce test échoue avec :
+  // (!decoded.userId) throw ...` de verifySessionCookie
+  // (src/session/session-cookie.ts), ce test échoue avec :
   //   AssertionError: expected function to throw an error, but it didn't
   // (un token valide sans champ userId ne lève plus).
   it('rejette avec UnauthorizedException si le JWT valide ne porte pas de champ userId', () => {
@@ -114,6 +115,6 @@ describe('EventsController.stream (résolution du userId depuis le cookie)', () 
   // COOKIE_NAME est lu à l'import du module (constante de niveau module),
   // donc non re-testable dynamiquement via process.env dans CE fichier une
   // fois le module chargé — voir la justification du nom "token" dans le
-  // commentaire au-dessus de COOKIE_NAME (events.controller.ts), aligné sur
+  // commentaire au-dessus de COOKIE_NAME (src/session/session-cookie.ts), aligné sur
   // hub/api, `config/env.js` § `config.cookie.name`.
 });

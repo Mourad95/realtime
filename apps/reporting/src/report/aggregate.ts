@@ -2,17 +2,24 @@
  * Agrège les événements du jour en trois blocs (hub, transcription,
  * apprentissage) et calcule les trois taux de conversion. Portage fidèle de
  * `slack-report/aggregate.gs`, vérifié par `golden.spec.ts` : mêmes compteurs,
- * mêmes arrondis, même ordre des clés (le Block Kit en dépend).
+ * mêmes arrondis, même ordre des clés (le Block Kit en dépend), à un écart voulu près : les
+ * cartes cadeaux entrent dans le CA (`addGiftCard`).
  *
  * Les intentions de désabonnement (Stripe `cancel_scheduled` /
  * `cancel_withdrawn`, store `intention`) ont leurs propres compteurs, à part
  * des signaux et des risques (décision du 18/09).
  */
 import type { Cohort, Family, OrphanStore, ReportEvent, ReportEventType, Risk } from './report-event';
+import { own, setOwn } from '../own';
 
 export interface AmountCounter {
   count: number;
   amount: number;
+}
+
+/** `refunds` n'apparaît qu'avec un remboursement : le solde se lit alors net. */
+export interface UnconvertedCounter extends AmountCounter {
+  refunds?: number;
 }
 
 export interface TrialCounter {
@@ -72,14 +79,54 @@ export interface Aggregate {
   hub: HubAggregate;
   transcription: TranscriptionAggregate;
   learning: LearningAggregate;
-  unconverted: Record<string, AmountCounter>;
+  unconverted: Record<string, UnconvertedCounter>;
   unrecognized: UnrecognizedEntry[];
   /** Notifications store sans compte rattaché, déjà comptées dans l'apprentissage. */
   orphans: Record<OrphanStore, number>;
+  /**
+   * Inscrits du jour qui ont aussi utilisé une app ce jour-là, en personnes
+   * distinctes : par famille, et au Hub (une app ou plus). Absent des jours
+   * enregistrés avant son ajout (2026-12).
+   */
+  sameDayActive: SameDayActive;
+  /**
+   * Remboursements du jour en nombre, par famille et au Hub (cartes sans
+   * famille comprises) : un seul remboursement annuel peut faire bondir le
+   * montant. Un échec de remboursement en déduit le montant sans se compter.
+   * Absent des jours enregistrés avant son ajout (2026-12).
+   */
+  refundCount: FamilyCounts;
 }
 
-/** Pendant l'agrégation, chaque non reconnu garde sa clé de regroupement. */
-type Working = Omit<Aggregate, 'unrecognized'> & { unrecognized: (UnrecognizedEntry & { key: string })[] };
+export interface FamilyCounts {
+  transcription: number;
+  learning: number;
+  hub: number;
+}
+
+export type SameDayActive = FamilyCounts;
+
+type AddedInDecember = 'sameDayActive' | 'refundCount';
+
+/** Un agrégat relu de `daily_reports` : un jour enregistré avant décembre 2026 n'a ni `sameDayActive` ni `refundCount`. */
+export type PastAggregate = Omit<Aggregate, AddedInDecember> & Partial<Pick<Aggregate, AddedInDecember>>;
+
+/** Un jour relu de `daily_reports`. */
+export interface PastDay {
+  day: string;
+  aggregate: PastAggregate;
+}
+
+type ActiveFamily = keyof Omit<SameDayActive, 'hub'>;
+
+/**
+ * Pendant l'agrégation, chaque non reconnu garde sa clé de regroupement, et
+ * les comptes vus servent au calcul des actifs du jour.
+ */
+type Working = Omit<Aggregate, 'unrecognized' | 'sameDayActive'> & {
+  unrecognized: (UnrecognizedEntry & { key: string })[];
+  users: { signedUp: Set<string>; firstUsed: Record<ActiveFamily, Set<string>> };
+};
 type EventOf<T extends ReportEventType> = Extract<ReportEvent, { type: T }>;
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
@@ -120,6 +167,8 @@ function emptyAggregate(): Working {
     unconverted: {},
     unrecognized: [],
     orphans: { apple: 0, google: 0 },
+    refundCount: { transcription: 0, learning: 0, hub: 0 },
+    users: { signedUp: new Set(), firstUsed: { transcription: new Set(), learning: new Set() } },
   };
 }
 
@@ -128,7 +177,7 @@ const familyOf = (agg: Working, family: Family): FamilyCommon =>
   family === 'learning' ? agg.learning : agg.transcription;
 
 const increment = (counts: Record<string, number>, key: string) => {
-  counts[key] = (counts[key] ?? 0) + 1;
+  setOwn(counts, key, (own(counts, key) ?? 0) + 1);
 };
 
 function addAmount(counter: AmountCounter, amount: number | undefined) {
@@ -136,20 +185,34 @@ function addAmount(counter: AmountCounter, amount: number | undefined) {
   counter.amount = round2(counter.amount + (amount || 0));
 }
 
+/**
+ * `count` = ventes du jour, `amount` = net. Une reprise (`payment_failure_refund`,
+ * `payment_reversal`, montant négatif) n'est pas une vente : elle se déduit du montant sans
+ * toucher au compte, même quand sa vente date d'un autre jour (le rendu montre alors un montant
+ * à 0 vente). `unconverted` garde `addAmount` : il compte ses remboursements à part (`refunds`).
+ */
+function addSale(counter: AmountCounter, amount: number) {
+  if (amount >= 0) counter.count += 1;
+  counter.amount = round2(counter.amount + amount);
+}
+
 // `CH` : code historique du chinois émis par hub/api jusqu'au 25/09.
 const LANG_ALIASES: Readonly<Record<string, string>> = { CH: 'ZH' };
 
 function addSignup(agg: Working, event: EventOf<'signup'>) {
   agg.hub.signups += 1;
-  increment(agg.hub.signupsByLang, LANG_ALIASES[event.lang] ?? event.lang);
+  if (event.userId) agg.users.signedUp.add(event.userId);
+  increment(agg.hub.signupsByLang, own(LANG_ALIASES, event.lang) ?? event.lang);
 }
 
 function addFirstUse(agg: Working, event: EventOf<'first_use'>) {
   if (event.family === 'learning') {
+    if (event.userId) agg.users.firstUsed.learning.add(event.userId);
     agg.learning.firstUses[event.surface || 'unknown'] += 1;
     agg.learning.firstUses.total += 1;
     return;
   }
+  if (event.userId) agg.users.firstUsed.transcription.add(event.userId);
   agg.transcription.firstUses += 1;
   if (event.app) increment(agg.transcription.firstUsesByApp, event.app);
 }
@@ -168,22 +231,33 @@ function addSubscription(agg: Working, event: EventOf<'subscription'>) {
 function addRevenue(agg: Working, event: EventOf<'revenue'>) {
   const family = familyOf(agg, event.family);
   family.revenue = round2(family.revenue + event.amount);
-  if (event.kind === 'one_shot') {
-    agg.hub.oneShot.count += 1;
-    agg.hub.oneShot.amount = round2(agg.hub.oneShot.amount + event.amount);
-  }
+  if (event.kind === 'one_shot') addSale(agg.hub.oneShot, event.amount);
 }
 
+/** Le remboursement d'une carte sans famille reste au Hub, comme sa vente (`addGiftCard`). */
 function addRefund(agg: Working, event: EventOf<'refund'>) {
+  if (event.amount > 0) agg.refundCount[event.family] += 1;
+  if (event.family === 'hub') {
+    agg.hub.refunds = round2(agg.hub.refunds + event.amount);
+    return;
+  }
   const family = familyOf(agg, event.family);
   family.refunds = round2(family.refunds + event.amount);
 }
 
+/**
+ * Une carte vendue est un encaissement : elle entre dans le CA (écart voulu avec l'Apps Script,
+ * qui la tenait à part). Le Hub garde le total ; la famille du produit en garde sa part.
+ */
 function addGiftCard(agg: Working, event: EventOf<'gift_card'>) {
-  addAmount(agg.hub.giftCards, event.amount);
-  increment(agg.hub.giftCards.byProduct, event.product);
-  // Le Hub garde le total ; la famille du produit en garde sa part.
-  if (event.family !== 'hub') addAmount(agg[event.family].giftCards, event.amount);
+  // Montant absent : la carte compte à 0 €, comme avec addAmount.
+  const amount = event.amount || 0;
+  addSale(agg.hub.giftCards, amount);
+  if (amount >= 0) increment(agg.hub.giftCards.byProduct, event.product);
+  if (event.family === 'hub') return;
+  const family = agg[event.family];
+  addSale(family.giftCards, amount);
+  family.revenue = round2(family.revenue + amount);
 }
 
 function addSignal(agg: Working, event: EventOf<'signal'>) {
@@ -202,10 +276,11 @@ function addRisk(agg: Working, event: EventOf<'risk'>) {
   else agg.learning.risks[event.risk] += 1;
 }
 
-/** Montants hors CA faute de taux, cumulés par devise (montant d'origine). */
+/** Montants hors CA faute de taux, cumulés par devise (montant d'origine, remboursements déduits). */
 function addUnconverted(agg: Working, event: EventOf<'unconverted'>) {
-  agg.unconverted[event.currency] ??= amountCounter();
-  addAmount(agg.unconverted[event.currency], event.amount);
+  const counter: UnconvertedCounter = own(agg.unconverted, event.currency) ?? setOwn<UnconvertedCounter>(agg.unconverted, event.currency, amountCounter());
+  addAmount(counter, event.amount);
+  if (event.amount < 0) counter.refunds = (counter.refunds ?? 0) + 1;
 }
 
 /** Regroupe les non reconnus par (bot, extrait). */
@@ -247,24 +322,44 @@ const HANDLERS: { [T in ReportEventType]?: (agg: Working, event: EventOf<T>) => 
   },
 };
 
-/** Totaux dérivés (Hub = somme des familles) et les trois taux de conversion. */
+/** Inscrits du jour parmi les comptes d'une première utilisation du même jour. */
+function sameDayActive({ signedUp, firstUsed }: Working['users']): SameDayActive {
+  const counts: SameDayActive = { transcription: 0, learning: 0, hub: 0 };
+  for (const user of signedUp) {
+    const transcription = firstUsed.transcription.has(user);
+    const learning = firstUsed.learning.has(user);
+    counts.transcription += Number(transcription);
+    counts.learning += Number(learning);
+    counts.hub += Number(transcription || learning);
+  }
+  return counts;
+}
+
+/** Totaux dérivés (Hub = familles + cartes cadeaux sans famille, ventes et remboursements) et les trois taux de conversion. */
 function finalize(agg: Working): Aggregate {
   const { hub, transcription, learning } = agg;
-  hub.revenue = round2(transcription.revenue + learning.revenue);
-  hub.refunds = round2(transcription.refunds + learning.refunds);
+  const unassignedGiftCards = hub.giftCards.amount - transcription.giftCards.amount - learning.giftCards.amount;
+  hub.revenue = round2(transcription.revenue + learning.revenue + unassignedGiftCards);
+  hub.refunds = round2(hub.refunds + transcription.refunds + learning.refunds);
   hub.net = round2(hub.revenue - hub.refunds);
+  agg.refundCount.hub += agg.refundCount.transcription + agg.refundCount.learning;
   hub.subscriptions = transcription.subscriptions + learning.subscriptions.total;
   hub.rate = rateOf(hub.subscriptions, hub.signups);
   transcription.rate = rateOf(transcription.subscriptions, transcription.firstUses);
   learning.rate = rateOf(learning.subscriptions.total, learning.firstUses.total);
-  return { ...agg, unrecognized: agg.unrecognized.map(({ bot, excerpt, count }) => ({ bot, excerpt, count })) };
+  const { users, ...counters } = agg;
+  return {
+    ...counters,
+    unrecognized: agg.unrecognized.map(({ bot, excerpt, count }) => ({ bot, excerpt, count })),
+    sameDayActive: sameDayActive(users),
+  };
 }
 
 /** Un type d'événement inconnu est ignoré, comme dans l'Apps Script. */
 export function aggregate(events: readonly ReportEvent[]): Aggregate {
   const agg = emptyAggregate();
   for (const event of events) {
-    const handler = HANDLERS[event.type] as ((agg: Working, event: ReportEvent) => void) | undefined;
+    const handler = own(HANDLERS as Readonly<Record<string, (agg: Working, event: ReportEvent) => void>>, event.type);
     handler?.(agg, event);
   }
   return finalize(agg);

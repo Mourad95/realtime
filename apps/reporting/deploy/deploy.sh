@@ -22,7 +22,9 @@ IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-reporting-image.tar.gz}"
 SMOKE_DELAY="${SMOKE_DELAY:-45}"
 HEALTH_TRIES="${HEALTH_TRIES:-18}"
-RETAIN_IMAGES="${RETAIN_IMAGES:-5}"
+# 4 tags <sha> (hors latest et rollback) = l'image en service + rollback + 2 précédentes : les deux premières
+# portent chacune un tag <sha> compté ici, d'où 4 et non 2.
+RETAIN_IMAGES="${RETAIN_IMAGES:-4}"
 
 fail() { echo "::error::$1"; exit 1; }
 
@@ -75,17 +77,26 @@ dump_logs() {
   docker logs --tail 50 "$CONTAINER" 2>&1 || true
 }
 
+# Retire des tags, pas des images par ID : `rmi -f <id>` retirerait aussi `rollback`.
 retain_recent_images() {
   docker images "$REPO" --format '{{.Tag}} {{.ID}}' \
-    | grep -vE '^(latest|rollback) ' \
-    | awk -v keep="$RETAIN_IMAGES" 'NR > keep {print $2}' \
-    | xargs -r docker rmi -f >/dev/null 2>&1 || true
+    | grep -vE '^(latest|rollback|<none>) ' \
+    | awk -v keep="$RETAIN_IMAGES" -v repo="$REPO" 'NR > keep {print repo ":" $1}' \
+    | xargs -r docker rmi >/dev/null 2>&1 || true
+}
+
+# Le tag <sha> d'un déploiement raté ne doit pas prendre une place de la rétention. À appeler une fois
+# le conteneur recréé sur l'image précédente : tant que l'image ratée sert, docker refuse de la retirer.
+forget_failed_tag() {
+  [ "$(docker image inspect -f '{{.Id}}' "$REPO:$IMAGE_TAG" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$REPO:rollback")" ] \
+    || docker rmi "$REPO:$IMAGE_TAG" >/dev/null 2>&1 || true
 }
 
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
   start_and_check || { dump_logs rollback; fail "le retour arrière ne tient pas non plus"; }
+  forget_failed_tag
   fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
 }
 

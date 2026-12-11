@@ -15,8 +15,9 @@ export type OrphanStore = 'apple' | 'google';
 type Of<T extends string, F extends Family = Family> = { type: T; family: F };
 
 export type ReportEvent =
-  | (Of<'signup', 'hub'> & { lang: string })
-  | (Of<'first_use'> & { app?: string; surface?: Surface })
+  /** `userId` : pour compter les inscrits actifs le jour même (absent des jours de l'Apps Script). */
+  | (Of<'signup', 'hub'> & { lang: string; userId?: string })
+  | (Of<'first_use'> & { app?: string; surface?: Surface; userId?: string })
   | (Of<'subscription'> & { store: SubscriptionStore; offer?: string; app?: string })
   | Of<'unsubscribe'>
   | (Of<'revenue'> & { amount: number; kind?: string })
@@ -30,6 +31,7 @@ export type ReportEvent =
   | (Of<'gift_card'> & { product: string; amount?: number })
   | (Of<'signal'> & { signal: string })
   | (Of<'risk'> & { risk: Risk | 'intention' })
+  /** Montant dans sa devise, négatif pour un remboursement. */
   | (Of<'unconverted'> & { currency: string; amount: number })
   | (Of<'orphan', 'learning'> & { store: OrphanStore })
   | (Of<'unrecognized'> & { bot: string; excerpt: string })
@@ -37,5 +39,20 @@ export type ReportEvent =
 
 export type ReportEventType = ReportEvent['type'];
 
+/**
+ * Un extrait, par définition : le texte vient parfois d'une donnée externe non bornée (type d'un
+ * fait lu dans Mongo). Coupé par points de code avec « … » : un caractère n'est jamais scindé.
+ */
+export const UNRECOGNIZED_EXCERPT_MAX = 120;
+const clip = (text: string) => {
+  const chars = Array.from(text);
+  return chars.length > UNRECOGNIZED_EXCERPT_MAX ? `${chars.slice(0, UNRECOGNIZED_EXCERPT_MAX - 1).join('')}…` : text;
+};
+
 /** Ce que le rapport n'a pas su compter, affiché sous la source (`bot`) qui l'a produit. */
-export const unrecognized = (bot: string, excerpt: string): ReportEvent => ({ type: 'unrecognized', family: 'hub', bot, excerpt });
+export const unrecognized = (bot: string, excerpt: string): ReportEvent => ({
+  type: 'unrecognized',
+  family: 'hub',
+  bot,
+  excerpt: clip(excerpt),
+});

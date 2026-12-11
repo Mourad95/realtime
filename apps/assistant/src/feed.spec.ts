@@ -142,7 +142,7 @@ describe('turnMessage', () => {
     expect(textOf(turnMessage(entry({ result: 'refuse', code: 'unsupported', commands: undefined, answer: undefined }), 'PROD'))).toContain('pas encore possible');
     expect(textOf(turnMessage(entry({ result: 'invalid', commands: undefined, answer: undefined }), 'PROD'))).toContain('⚠️');
     expect(textOf(turnMessage(entry({ result: 'refusal', code: 'cyber', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🛑.*`cyber`/s);
-    expect(textOf(turnMessage(entry({ result: 'provider_error', code: 'HTTP 529', usage: null, costUsd: 0, commands: undefined, answer: undefined }), 'PROD'))).toMatch(/🔥.*HTTP 529/s);
+    expect(['HTTP 529', 'deadline'].map((code) => textOf(turnMessage(entry({ result: 'provider_error', code, usage: null, costUsd: 0, commands: undefined, answer: undefined }), 'PROD')))).toEqual([expect.stringMatching(/🔥.*HTTP 529/s), expect.stringMatching(/^(?![\s\S]*🔥)[\s\S]*⏱️ Tour hors délai/)]);
   });
 
   it('un nouvel essai le dit, un tour sans contexte facultatif reste lisible', () => {
@@ -186,6 +186,14 @@ describe('turnMessage', () => {
     expect(text).not.toContain('12 34 56');
   });
 
+  it('une réponse du guide a son titre et nomme l’offre proposée et l’app conseillée', () => {
+    const text = textOf(turnMessage(entry({ capability: 'score.guide', result: 'say', code: 'galaxy', commands: undefined, answer: 'Le PDF est gratuit.' }), 'PROD'));
+    expect(text).toContain('🧭 Chopy guide sur le service');
+    expect(text).toContain('Chopy : « Le PDF est gratuit. »\\nOffre proposée : galaxy');
+    expect(textOf(turnMessage(entry({ result: 'say', code: 'galaxy', commands: undefined, answer: 'Sol majeur.' }), 'PROD'))).not.toContain('Offre proposée');
+    expect(textOf(turnMessage(entry({ capability: 'score.guide', result: 'say', code: 'none+bandconvert', commands: undefined, answer: 'Prenez BandConvert.' }), 'PROD'))).toContain('Offre proposée : none\\nApp conseillée : bandconvert');
+  });
+
   it('une réponse say de 1 200 caractères tient dans son bloc', () => {
     const message = turnMessage(entry({ result: 'say', commands: undefined, answer: '&'.repeat(1200) }), 'PROD');
     for (const block of message.blocks as { text?: { text: string } }[]) expect(block.text?.text.length ?? 0).toBeLessThanOrEqual(3000);
@@ -212,6 +220,30 @@ describe('turnMessage', () => {
     expect(textOf(guarded)).toMatch(/⚠️.*contrôle du texte.*nom du fournisseur \(`guard_vendor`\)/s);
     expect(textOf(turnMessage(entry({ result: 'reroute', code: 'edit', commands: undefined, answer: undefined }), 'PROD'))).toMatch(/↪️ Chopy renvoie vers Modifier.*passe à Modifier/s);
     expect(textOf(turnMessage(entry({ result: 'refuse', code: 'not_understood', commands: undefined, answer: undefined }), 'PROD'))).toContain('question non comprise');
+  });
+
+  it('la phrase de l’Édition remplace la question du code ; sur un refus, elle suit la raison (spec 2026-11-15)', () => {
+    const outcome = (over: Partial<JournalEntry>) => (turnMessage(entry({ commands: undefined, answer: undefined, ...over }), 'PROD').blocks as { text?: { text: string } }[])[1]?.text?.text ?? '';
+    const asked = outcome({ result: 'clarify', code: 'which_notes', answer: 'Quelles mesures veux-tu passer en bémols ?' });
+    expect(asked).toBe('Chopy : « Quelles mesures veux-tu passer en bémols ? »');
+    const refused = outcome({ result: 'refuse', code: 'unsupported', answer: 'Le bouton Annuler défait la dernière modification.' });
+    expect(refused).toMatch(/^Raison : .+\nChopy : « Le bouton Annuler défait la dernière modification\. »$/);
+    expect(outcome({ result: 'refuse', code: 'unsupported' })).not.toContain('Chopy :');
+  });
+
+  it('une phrase de l’Édition rejetée montre son motif et son texte, sous la question ou la raison lue à l’écran', () => {
+    const outcome = (over: Partial<JournalEntry>) => (turnMessage(entry({ commands: undefined, ...over }), 'PROD').blocks as { text?: { text: string } }[])[1]?.text?.text ?? '';
+    const asked = outcome({ result: 'clarify', code: 'which_notes', sayRejected: 'say_code', answer: 'clarify which_notes' });
+    expect(asked).toMatch(/^Chopy : « .+ »\nPhrase rejetée : .+\(`say_code`\) · `clarify which_notes`$/);
+    const refused = outcome({ result: 'refuse', code: 'unsupported', sayRejected: 'say_futur', answer: 'x' });
+    expect(refused).toContain('Phrase rejetée : `say_futur` · `x`');
+  });
+
+  it('la phrase d’une modification suit les commandes ; rejetée, son motif et son texte (§2.2 bis)', () => {
+    const outcome = (over: Partial<JournalEntry>) => (turnMessage(entry({ result: 'commands', commands: ['set_tempo'], answer: JSON.stringify([{ command: 'set_tempo', params: { bpm: 90 } }]), ...over }), 'PROD').blocks as { text?: { text: string } }[])[1]?.text?.text ?? '';
+    expect(outcome({ say: 'Tempo passé à 90.' })).toMatch(/^• .+\nChopy : « Tempo passé à 90\. »$/);
+    expect(outcome({ say: 'J’ai appelé set_tempo.', sayRejected: 'say_code' })).toMatch(/\nPhrase rejetée : .+\(`say_code`\) · `J’ai appelé set_tempo\.`$/);
+    expect(outcome({})).not.toContain('Chopy :');
   });
 
   it('un aiguillage se titre et nomme son profil', () => {

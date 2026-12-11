@@ -28,7 +28,9 @@ PORT=1341
 IMAGE_TAG="${IMAGE_TAG:?IMAGE_TAG (SHA git) requis}"
 TARBALL="${TARBALL:-assistant-image.tar.gz}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-60}"
-RETAIN_IMAGES="${RETAIN_IMAGES:-5}"
+# 4 tags <sha> (hors latest et rollback) = l'image en service + rollback + 2 précédentes : les deux premières
+# portent chacune un tag <sha> compté ici, d'où 4 et non 2.
+RETAIN_IMAGES="${RETAIN_IMAGES:-4}"
 
 # Annotations Azure Pipelines (`##vso[task.logissue]`), comme `azure-pipelines.yml`.
 fail() { echo "##vso[task.logissue type=error]$1"; exit 1; }
@@ -87,17 +89,25 @@ warn_if_nginx_route_missing() {
   [ "$code" = "401" ] || warn "route publique /api/assistant/quota : HTTP $code, 401 attendu. La route nginx /api/assistant/ vers 127.0.0.1:1341 manque sans doute sur cet hôte : poser le bloc nginx du runbook (wiki 06-runbooks/deployer-assistant.md). Le déploiement reste valide."
 }
 
+# Retire des tags, pas des images par ID : `rmi -f <id>` retirerait aussi `rollback`.
 retain_recent_images() {
   docker images "$REPO" --format '{{.Tag}} {{.ID}}' \
-    | grep -vE '^(latest|rollback) ' \
-    | awk -v keep="$RETAIN_IMAGES" 'NR > keep {print $2}' \
-    | xargs -r docker rmi -f >/dev/null 2>&1 || true
+    | grep -vE '^(latest|rollback|<none>) ' \
+    | awk -v keep="$RETAIN_IMAGES" -v repo="$REPO" 'NR > keep {print repo ":" $1}' \
+    | xargs -r docker rmi >/dev/null 2>&1 || true
+}
+
+# Le tag <sha> d'un déploiement raté ne doit pas prendre une place de la rétention. À appeler une fois
+# le conteneur recréé sur l'image précédente : tant que l'image ratée sert, docker refuse de la retirer.
+forget_failed_tag() {
+  [ "$(docker image inspect -f '{{.Id}}' "$REPO:$IMAGE_TAG" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$REPO:rollback")" ] \
+    || docker rmi "$REPO:$IMAGE_TAG" >/dev/null 2>&1 || true
 }
 
 rollback() {
   docker image inspect "$REPO:rollback" >/dev/null 2>&1 || fail "aucune image précédente : pas de retour arrière"
   docker tag "$REPO:rollback" "$REPO:latest"
-  start_and_check && fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"
+  start_and_check && { forget_failed_tag; fail "déploiement de $IMAGE_TAG en échec ; image précédente rétablie"; }
   holds || fail "le retour arrière ne tient pas non plus : l'image précédente s'arrête"
   [ "$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null)" = "$(docker image inspect -f '{{.Id}}' "$REPO:rollback")" ] \
     || fail "retour arrière impossible : $CONTAINER tourne encore sur l'image en échec"

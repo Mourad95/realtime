@@ -65,6 +65,15 @@ describe('le fil et les store.event', () => {
     expect(store.checkpoint).toEqual(after(30));
   });
 
+  it('écarte la notification d’un compte interne : un achat de test n’est pas une vente', async () => {
+    const { store, posted, tick, primed } = setup([]);
+    store.users.set(USER, { email: 'a@b.fr', isInternal: true });
+    await primed(storeEvent('s1', after(30)));
+    await tick();
+    expect(posted).toHaveLength(0);
+    expect(store.posts.get('s1')).toMatchObject({ status: 'skipped', reason: 'internal_account' });
+  });
+
   describe('en préprod, sur le topic Google partagé avec la prod', () => {
     const orphan = { store: 'google', orphan: true, userId: undefined };
 

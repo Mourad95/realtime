@@ -6,7 +6,7 @@ import { type EditEntry, isEdit, MEMORY_MAX, OLD_MAX, SUMMARY_MAX, summarize, TE
 import { fingerprint } from '../pipeline';
 import { REQUEST_MAX } from '../prompt';
 import { SAY_MAX } from '../say';
-import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, EDITED_HINT, UNDONE_HINT, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, ANALYSIS_HISTORY_MAX, CANARY, LANGUAGE_REMINDER, VERSION_BOUNDS_TURN, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
+import { AFTER_EDIT, ANALYSIS_PROMPT_VERSIONS, EDIT_OFFER, EDITED_HINT, UNDONE_HINT, ANALYSIS_SCHEMA, ANALYSIS_SCHEMA_AFTER_EDIT, ANALYSIS_HISTORY_MAX, CANARY, LANGUAGE_REMINDER, VERSION_BOUNDS_TURN, analysisCatalog, analysisVersionSource, languageReminder, analysisInstructions, analysisTurn } from './prompt';
 
 const fixture = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '../../test/fixtures/context', name), 'utf8')) as { data: unknown }[];
 
@@ -75,6 +75,17 @@ describe('analysisInstructions', () => {
     expect(analysisInstructions('score')).toContain('sounding pitches');
     expect(analysisInstructions('roll')).toContain('no key signature');
     expect(analysisInstructions('roll')).not.toContain('<score>');
+    for (const surface of ['score', 'roll'] as const) expect(analysisInstructions(surface)).toContain('In every answer, speak of yourself in the first person');
+  });
+
+  it('tient la partition pour une lecture de l enregistrement, jamais pour l original (prod du 25/11)', () => {
+    for (const surface of ['score', 'roll'] as const) {
+      const text = analysisInstructions(surface);
+      expect(text).toContain('they heard it and you only see our software\'s reading of it');
+      expect(text).toContain('Never contradict them, never say they are mistaken, never ask them to check their file');
+      expect(text).toContain('never against the key signature alone');
+      expect(text).toContain('a score converted for one instrument also leaves the others out on purpose');
+    }
   });
 
   it('renvoie toute modification vers l Édition et cadre le périmètre (D9)', () => {
@@ -87,7 +98,7 @@ describe('analysisInstructions', () => {
     const text = analysisInstructions(surface);
     expect(text).toContain('rewrite notes): nothing is edited here.');
     expect(text).not.toContain('you edited');
-    expect(text).not.toContain('first person');
+    expect(text).not.toContain('speak of them in the first person');
   });
 });
 
@@ -112,7 +123,7 @@ describe('analysisTurn', () => {
   it('garde les échanges, la langue de repli, puis la question', () => {
     const history = [1, 2, 3].map((n) => ({ question: `q${n}`, say: `r${n}` }));
     const turn = analysisTurn({ question: 'Et la main gauche ?', history, lang: 'fr' });
-    expect(turn).toBe('<history>\nq1 => r1\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>\n' + languageReminder('fr'));
+    expect(turn).toBe('<history>\nq1 => r1\nq2 => r2\nq3 => r3\n</history>\n<lang>\nfr\n</lang>\n<question>\nEt la main gauche ?\n</question>\n' + EDIT_OFFER + '\n' + languageReminder('fr'));
     expect(languageReminder('fr')).toContain('which is fr unless');
   });
 
@@ -152,6 +163,7 @@ describe('analysisTurn', () => {
     expect(turn).toContain(`<edited>\n${EDITED_HINT} ${UNDONE_HINT}\n</edited>`);
     expect(UNDONE_HINT).toContain('never take them back');
     expect(UNDONE_HINT).toContain('never in other software');
+    expect(UNDONE_HINT).not.toContain('Chopy');
     // Sans annulation dans le fil, <edited> reste celui d'avant à l'octet près.
     expect(analysisTurn({ question: 'q', history: [proposed, tempo] })).toContain(`<edited>\n${EDITED_HINT}\n</edited>`);
     // Une modification annulée seule pose aussi <edited> : c'est elle qui fait dire « je l'ai faite, puis annulée ».
@@ -169,16 +181,28 @@ describe('analysisTurn', () => {
 
   it('coupe la question à 300 points de code, sans casser un emoji', () => {
     const turn = analysisTurn({ question: '🎹'.repeat(400) });
-    expect(Array.from(turn.replace(LANGUAGE_REMINDER, '').replace(/<\/?question>|\n/g, ''))).toHaveLength(300);
+    expect(Array.from(turn.replace(LANGUAGE_REMINDER, '').replace(EDIT_OFFER, '').replace(/<\/?question>|\n/g, ''))).toHaveLength(300);
   });
 
   it('après une modification : la consigne suit la question, avant le rappel de la langue', () => {
     expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).toBe(`<question>\nMonte-la et dis-moi l accord\n</question>\n${AFTER_EDIT}\n${LANGUAGE_REMINDER}`);
     expect(AFTER_EDIT).toContain('say nothing about the change');
+    expect(AFTER_EDIT).not.toContain('Chopy');
+    expect(AFTER_EDIT).toContain('never speak of yourself in the third person');
+  });
+
+  it('une réponse qui trouve des notes à changer propose de les changer dans le fil, sauf modification déjà faite (prod du 12 au 21/11)', () => {
+    expect(analysisTurn({ question: 'Monte-la et dis-moi l accord', afterEdit: true })).not.toContain(EDIT_OFFER);
+    expect(EDIT_OFFER).toContain('never say that you cannot change them or that it is done elsewhere');
+    expect(EDIT_OFFER).toContain('end by offering, in the first person, to make that change yourself in this conversation');
+    expect(EDIT_OFFER).toContain('never speak of yourself in the third person');
+    expect(EDIT_OFFER).not.toContain('ask you, Chopy');
+    expect(EDIT_OFFER).toContain('a passage to transpose or move by an octave so it fits a voice or an instrument');
+    expect(EDIT_OFFER).toContain('never say that you cannot change them or that it is done elsewhere or by someone else');
   });
 
   it('sans historique ni langue : la question seule', () => {
-    expect(analysisTurn({ question: 'Quelle tonalité ?' })).toBe('<question>\nQuelle tonalité ?\n</question>\n' + LANGUAGE_REMINDER);
+    expect(analysisTurn({ question: 'Quelle tonalité ?' })).toBe('<question>\nQuelle tonalité ?\n</question>\n' + EDIT_OFFER + '\n' + LANGUAGE_REMINDER);
   });
 });
 

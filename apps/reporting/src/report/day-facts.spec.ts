@@ -1,13 +1,15 @@
-import type { Db } from 'mongodb';
+import { type Db, ObjectId } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import { eurOnly } from '../stores/store-money';
 import { dayReportEvents, readDayFacts } from './day-facts';
 import { REPORT_FACT_TYPES } from './report-fact';
 
-function fakeFactsDb(rows: unknown[]) {
+/** `facts` rend `rows` ; `users` rend les comptes internes parmi `internal`. */
+function fakeFactsDb(rows: unknown[], internal: string[] = []) {
   const toArray = vi.fn<() => Promise<unknown[]>>(async () => rows);
   const find = vi.fn<(filter: unknown, options?: unknown) => { toArray: typeof toArray }>(() => ({ toArray }));
-  const collection = vi.fn<(name: string) => { find: typeof find }>(() => ({ find }));
+  const users = { find: () => ({ toArray: async () => internal.map((id) => ({ _id: new ObjectId(id) })) }) };
+  const collection = vi.fn<(name: string) => unknown>((name) => (name === 'users' ? users : { find }));
   return { db: { collection } as unknown as Db, collection, find };
 }
 
@@ -39,8 +41,22 @@ describe('dayReportEvents', () => {
     };
     const { db } = fakeFactsDb([signup, { _id: 'y', type: 'store.event' }]);
     expect(await dayReportEvents(db, '2026-10-19', eurOnly)).toEqual([
-      { type: 'signup', family: 'hub', lang: 'FR' },
+      { type: 'signup', family: 'hub', lang: 'FR', userId: '0123456789abcdef01234567' },
       { type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: 'store.event hors contrat' },
+    ]);
+  });
+
+  it('un fait d’un compte interne ne compte pas', async () => {
+    const signup = (userId: string) => ({
+      _id: `account.signed_up:${userId}`,
+      type: 'account.signed_up',
+      occurredAt: AT,
+      recordedAt: AT,
+      payload: { userId, language: 'FR' },
+    });
+    const { db } = fakeFactsDb([signup('0123456789abcdef01234567'), signup('aaaaaaaaaaaaaaaaaaaaaaaa')], ['aaaaaaaaaaaaaaaaaaaaaaaa']);
+    expect(await dayReportEvents(db, '2026-10-19', eurOnly)).toEqual([
+      { type: 'signup', family: 'hub', lang: 'FR', userId: '0123456789abcdef01234567' },
     ]);
   });
 });

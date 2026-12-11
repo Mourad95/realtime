@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_TIMEOUT_MS } from './identity';
-import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
+import { anthropicClient, API_VERSION, countBody, DEADLINE_MS, WRITE_DEADLINE_MS, costUsd, LONG_PROMPT_TOKENS, MAX_TOKENS, MESSAGES_URL, MIN_ATTEMPT_MS, prefixOf, ProviderError, type FetchLike, type ModelRequest } from './anthropic';
 
 const request: ModelRequest = {
   instructions: 'consignes',
@@ -46,6 +46,23 @@ describe('anthropicClient', () => {
     await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, forcedTool: 'write_notes' });
     const { init } = http.sent[0]!;
     expect(JSON.parse(init.body as string)).toMatchObject({ tool_choice: { type: 'tool', name: 'write_notes' }, tools: request.tools });
+  });
+
+  it('sous réflexion : outil libre et réflexion adaptative, un outil imposé ignoré (variante R du banc)', async () => {
+    const http = fake(reply(200, ok));
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, effort: 'low', forcedTool: 'write_notes' });
+    const sent = JSON.parse(http.sent[0]!.init.body as string);
+    expect(sent).toMatchObject({ tool_choice: { type: 'auto' }, thinking: { type: 'adaptive' }, output_config: { effort: 'low' } });
+  });
+
+  it('sous réflexion, le tour de suite reste forcé en any et renvoie les blocs de réflexion tels quels', async () => {
+    const thought = { content: [{ type: 'thinking', thinking: 'la demande…', signature: 'sig' }, ...ok.content] };
+    const http = fake(reply(200, ok));
+    const results = [{ type: 'tool_result' as const, tool_use_id: 't1', is_error: true as const, content: 'Not applied' }];
+    await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...request, reasoning: true, followUp: { content: thought.content, results } });
+    const sent = JSON.parse(http.sent[0]!.init.body as string);
+    expect(sent).toMatchObject({ tool_choice: { type: 'any' }, thinking: { type: 'adaptive' } });
+    expect(sent.messages[1]).toEqual({ role: 'assistant', content: thought.content });
   });
 
   it('envoie le corps mesuré au banc et rend appels et usage', async () => {
@@ -281,6 +298,10 @@ describe('costUsd', () => {
     expect(IDENTITY_TIMEOUT_MS + DEADLINE_MS).toBeLessThanOrEqual(33_000);
   });
 
+  it('une relance d’écriture laisse 5 s aux écritures Mongo sous les 60 s du navigateur, identité comprise', () => {
+    expect(IDENTITY_TIMEOUT_MS + WRITE_DEADLINE_MS).toBeLessThanOrEqual(55_000);
+  });
+
   const atThreshold = { input: 40_000, cacheRead: 30_000, cacheWrite: 30_000, output: 1_000 };
 
   it('somme les quatre postes au prix Haiku, prompt de 100 000 jetons compris', () => {
@@ -349,6 +370,15 @@ describe('mode texte (profil Analyse, aiguilleur)', () => {
     const http = fake(reply(200, written));
     await anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep }).complete({ ...analysis, catalog: '' });
     expect(JSON.parse(http.sent[0]!.init.body as string).messages).toEqual([{ role: 'user', content: [{ type: 'text', text: '<question>tonalité ?</question>' }] }]);
+  });
+
+  it('consignes constantes (guide) : un point de cache sur le système, seulement sur demande', async () => {
+    const http = fake(reply(200, written), reply(200, written));
+    const client = anthropicClient({ key: 'k', model: 'm', fetch: http.fetchImpl, sleep: http.sleep });
+    await client.complete({ ...analysis, catalog: '', text: { ...text, cacheInstructions: true } });
+    await client.complete({ ...analysis, catalog: '' });
+    expect(JSON.parse(http.sent[0]!.init.body as string).system).toEqual([{ type: 'text', text: 'consignes', cache_control: { type: 'ephemeral' } }]);
+    expect(JSON.parse(http.sent[1]!.init.body as string).system).toEqual([{ type: 'text', text: 'consignes' }]);
   });
 
   it('count_tokens compte le même corps, sans max_tokens ni tool_choice', () => {

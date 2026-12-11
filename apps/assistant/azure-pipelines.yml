@@ -21,24 +21,17 @@ trigger:
       - main
   # Ce qui change l'image : l'app et ce qu'elle partage avec la racine ; et le
   # scan partagé avec realtime, pour qu'une montée de Trivy passe par les deux
-  # pipelines. Même liste dans la garde « Run à jour » du template de
-  # déploiement.
+  # pipelines. Mêmes listes (`chemins`, `exclusions`) dans l'appel du garde « Run
+  # périmé » du template de déploiement ; azure-templates/garde-run-perime.test.mjs
+  # les compare.
   paths:
-    include:
-      - apps/assistant/**
-      - package.json
-      - .nvmrc
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .dockerignore
-      - azure-templates/trivy-scan.yml
-      - azure-templates/setup-pnpm.yml
-    exclude:
-      - "**/*.md"
+    include: ["apps/assistant/**", "package.json", ".nvmrc", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".dockerignore", "azure-templates/trivy-scan.yml", "azure-templates/setup-pnpm.yml"]
+    exclude: ["**/*.md"]
 
 # Le stage Package part sur le Mac de qui a déclenché le run : la demande
 # `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
-# amendement du 2026-10-07 ; même forme que hub/mcp). `n-importe-lequel`
+# amendement du 2026-10-07 ; même forme que hub/mcp). Docker Desktop arrêté,
+# l'étape « Docker disponible » le lance (2 min 21 s au plus) ; `n-importe-lequel`
 # (lancement manuel) débloque un run quand ce Mac est éteint.
 parameters:
   - name: agent
@@ -48,8 +41,14 @@ parameters:
     values:
       - lanceur
       - n-importe-lequel
+  # Retour arrière sans revert (runbook wiki 06-runbooks/retour-arriere-hub-api-front.md) :
+  # le garde « Run périmé » laisse alors passer un commit dépassé, tag `retour-arriere`.
+  - name: retourArriere
+    displayName: "Retour arrière : déployer ce commit malgré du code plus récent"
+    type: boolean
+    default: false
 
-# Template de la file des suites lourdes, partagé par les pipelines du pool ltm-ci :
+# Templates partagés du pool ltm-ci (file des suites lourdes, « Docker disponible ») :
 # raisons et couplage avec `main` de ltm-workspace dans `azure-pipelines.yml` à la
 # racine du dépôt. Ce pipeline doit être autorisé sur le dépôt ltm-workspace.
 resources:
@@ -57,6 +56,12 @@ resources:
     - repository: ltm-workspace
       type: git
       name: LTM-HUB/ltm-workspace
+    # Garde « Run périmé » du déploiement (azure-templates/garde-run-perime.yml), épinglé par
+    # tag : un changement du garde n'atteint la prod qu'après la préprod de ce dépôt.
+    - repository: garde
+      type: git
+      name: LTM-HUB/ltm-workspace
+      ref: refs/tags/garde-run-perime-v2
 
 variables:
   - group: ltm-hub-common
@@ -117,6 +122,10 @@ stages:
           # avertissement ailleurs casserait aussi le pipeline de realtime.
           - script: pnpm run lint
             displayName: "Lint + types (oxlint)"
+          # Sans cette étape, une dérive entre trigger.paths et l'appel du garde de ce
+          # pipeline ne casserait aucune CI : seule celle de realtime lance test:tooling.
+          - script: node --test azure-templates/garde-run-perime.test.mjs
+            displayName: "Branchement du garde « Run périmé »"
           - script: pnpm --filter @ltm/assistant run build
             displayName: "Build (tsc)"
           - script: pnpm --filter @ltm/assistant run test:coverage
@@ -143,18 +152,17 @@ stages:
             - ${{ variables.demandeAgent }}
         workspace:
           clean: all
-        # 15 min de build et de scan, plus les 10 min d'attente de la file au plus.
-        timeoutInMinutes: 25
+        # 15 min de build et de scan, 10 min d'attente de la file au plus, et 3 min
+        # de démarrage de Docker Desktop (azure-templates/docker-disponible.yml).
+        timeoutInMinutes: 28
         steps:
           - checkout: self
             fetchDepth: 1
 
-          - script: |
-              docker info > /dev/null 2>&1 || {
-                echo "##vso[task.logissue type=error]Docker ne répond pas sur l'agent $(Agent.Name) : lancer Docker Desktop, puis relancer le run."
-                exit 1
-              }
-            displayName: "Docker disponible"
+          # Docker Desktop arrêté : l'étape le lance et attend qu'il réponde (ltm-workspace).
+          - template: azure-templates/docker-disponible.yml@ltm-workspace
+            parameters:
+              delaiSecondes: 120   # compté dans timeoutInMinutes ci-dessus : les changer ensemble
 
           # Build et scan Trivy chargent le poste comme une suite : même file que le job ci.
           - template: azure-templates/file-lourde.yml@ltm-workspace
@@ -166,6 +174,7 @@ stages:
           - script: |
               docker build --pull --platform linux/amd64 \
                 --build-arg BUILD_SHA=$(Build.SourceVersion) \
+                --build-arg GIT_SHA=$(Build.SourceVersion) \
                 -f apps/assistant/Dockerfile \
                 -t ltm-assistant:$(Build.SourceVersion) .
             displayName: "Build image (linux/amd64)"
@@ -218,6 +227,7 @@ stages:
                   parameters:
                     sshEndpoint: scw-ssh-dev
                     branch: develop
+                    retourArriere: ${{ parameters.retourArriere }}
                     displayName: "PRE-PROD Deploy assistant"
 
   - stage: DeployProd
@@ -241,4 +251,5 @@ stages:
                   parameters:
                     sshEndpoint: scw-ssh-prod
                     branch: main
+                    retourArriere: ${{ parameters.retourArriere }}
                     displayName: "PROD Deploy assistant"

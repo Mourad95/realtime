@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { ModelClient } from './anthropic';
-import type { Identity, IdentityResult } from './identity';
+import type { Identity, IdentityOptions, IdentityResult } from './identity';
 import { ANSWER_MAX, type AssistantJournal, type JournalEntry } from './journal';
+import type { AssistantNotes } from './notes';
 import { SAY_CODE, sayCode, sayFault } from './say';
-import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './store';
+import { OFFENSE_MAX, type AssistantStore, type Questions, type Quota, type Throttled } from './store';
 
 /**
  * Le parcours commun à toutes les capacités de Chopy (spec 2026-11-10-chopy-analyse-musicale lot 0a, base de la spec
@@ -18,19 +19,24 @@ import { OFFENSE_MAX, type AssistantStore, type Quota, type Throttled } from './
  */
 
 /** ADR-0045 point 7 : la capacité de chaque tour, au journal. `score.route` est l'aiguillage (spec §5). */
-export type Capability = 'score.edit' | 'score.analyze' | 'score.route';
+export type Capability = 'score.edit' | 'score.analyze' | 'score.route' | 'score.guide';
 
-export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'assistant_paused' | 'assistant_unavailable';
+export type ErrorName = 'invalid_body' | 'unauthenticated' | 'support_session' | 'catalog_outdated' | 'retries_exhausted' | 'assistant_paused' | 'assistant_unavailable';
 export type Failure =
   | { status: 400 | 401 | 403 | 409 | 503; body: { error: ErrorName } }
   | { status: 402; body: { error: 'quota_exceeded'; quota: Quota } }
+  | { status: 402; body: { error: 'questions_exceeded'; questions: Questions } }
   | { status: 429; body: { error: 'rate_limited'; reason: Throttled['reason']; resetsAt: string } };
 export type Outcome<Reply> = { status: 200; body: Reply & { quota: Quota } } | Failure;
 
 export interface ServiceDeps {
-  identify: (cookie: string | undefined) => Promise<IdentityResult>;
-  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn'>;
+  identify: (cookie: string | undefined, options?: IdentityOptions) => Promise<IdentityResult>;
+  /** Le raisonnement du guide (`ASSISTANT_GUIDE_THINKING`) : coupé par défaut. */
+  guideThinking?: 'off' | 'low';
+  store: Pick<AssistantStore, 'spent' | 'quota' | 'blocked' | 'offend' | 'throttle' | 'reserve' | 'releaseSlot' | 'claimRetry' | 'retained' | 'releaseRetry' | 'remember' | 'settle' | 'spend' | 'passTurn' | 'forgive' | 'routeTurn' | 'questions' | 'askQuestion' | 'releaseQuestion'>;
   journal: Pick<AssistantJournal, 'record' | 'recordBlocked' | 'mark'>;
+  /** Le carnet du guide (`notes.ts`) : lu et écrit par le guide seul. */
+  notes: Pick<AssistantNotes, 'read' | 'record'>;
   model: ModelClient;
   modelName: string;
   monthlyBudgetUsd: number;
@@ -111,8 +117,8 @@ export const fingerprint = (text: string): string => createHash('sha256').update
 export const fail = (status: 400 | 401 | 403 | 409 | 503, error: ErrorName): Failure => ({ status, body: { error } });
 export const limited = ({ reason, resetsAt }: Throttled): Failure => ({ status: 429, body: { error: 'rate_limited', reason, resetsAt: resetsAt.toISOString() } });
 
-export async function identify(deps: ServiceDeps, cookie: string | undefined): Promise<Failure | Identity> {
-  const who = await deps.identify(cookie);
+export async function identify(deps: ServiceDeps, cookie: string | undefined, options?: IdentityOptions): Promise<Failure | Identity> {
+  const who = await (options ? deps.identify(cookie, options) : deps.identify(cookie));
   if (who.kind === 'anonymous') return fail(401, 'unauthenticated');
   if (who.kind === 'unavailable') return fail(503, 'assistant_unavailable');
   if (who.identity.support) return fail(403, 'support_session');
@@ -135,12 +141,16 @@ function stampOf<Body>(profile: Common<Body>, body: Body): Pick<JournalEntry, 'c
 /**
  * Le nouvel essai d'une demande retenue ne reprend pas de place : le forfait épuisé ne le bloque pas. Seul un profil
  * qui se règle à l'application retient ses demandes (`remember`) : une question n'a pas de nouvel essai, même sous
- * l'identifiant et le texte d'une modification retenue, sinon elle passerait gratuite.
+ * l'identifiant et le texte d'une modification retenue, sinon elle passerait gratuite. Deux politiques se suivent ici :
+ * les relances (`claimRetry`, `RETRIES_MAX`, seul compteur, pris atomiquement), puis le forfait (`reserve`). La relance
+ * de trop d'une demande retenue s'arrête à la première : `409 retries_exhausted`, ni place, ni modèle, ni débit.
  */
 async function hold<Body>(deps: ServiceDeps, profile: Common<Body>, { identity, body, now }: Turn<Body>): Promise<Failure | Hold> {
   const { userId, plan, renewsAt } = identity;
-  if (profile.settleOn === 'applied' && profile.retries(body) && (await deps.store.claimRetry(userId, profile.counted(body)))) {
-    return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+  if (profile.settleOn === 'applied' && profile.retries(body)) {
+    const counted = profile.counted(body);
+    if (await deps.store.claimRetry(userId, counted)) return { hold: 'retry', quota: await deps.store.quota(userId, plan, renewsAt, now) };
+    if (await deps.store.retained(userId, counted)) return fail(409, 'retries_exhausted');
   }
   const quota = await deps.store.reserve(userId, plan, renewsAt, now);
   if (quota) return { hold: 'slot', quota };

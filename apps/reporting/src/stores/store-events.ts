@@ -10,6 +10,7 @@
  * l'Apps Script, qui ne les voyait pas).
  */
 import type { FactOf } from '../report/report-fact';
+import { own } from '../own';
 import { unrecognized, type ReportEvent } from '../report/report-event';
 import { storeMoney, type StoreMoney, type ToEur } from './store-money';
 
@@ -19,8 +20,10 @@ type Rule = (payload: StorePayload, money: StoreMoney) => ReportEvent[];
 const eurOf = (money: StoreMoney) => (money && 'eur' in money ? money.eur : undefined);
 
 /** Sans taux, le montant sort du CA mais reste affiché, dans sa devise. */
-const unconvertedOf = (money: StoreMoney): ReportEvent[] =>
-  money && 'unconverted' in money ? [{ type: 'unconverted', family: 'learning', ...money.unconverted }] : [];
+const unconvertedOf = (money: StoreMoney, sign = 1): ReportEvent[] =>
+  money && 'unconverted' in money
+    ? [{ type: 'unconverted', family: 'learning', ...money.unconverted, amount: sign * money.unconverted.amount }]
+    : [];
 
 /** Un compteur qui porte son montant quand il est converti. */
 const counted =
@@ -35,11 +38,11 @@ const counted =
  * ressort en « non reconnu » au lieu de disparaître.
  */
 const amountOnly =
-  (kind: string, toEvent: (eur: number) => ReportEvent): Rule =>
+  (kind: string, toEvent: (eur: number) => ReportEvent, sign = 1): Rule =>
   (_payload, money) => {
     if (!money) return [unrecognized('facts', `store.event ${kind} sans prix`)];
     const eur = eurOf(money);
-    return eur === undefined ? unconvertedOf(money) : [toEvent(eur)];
+    return eur === undefined ? unconvertedOf(money, sign) : [toEvent(eur)];
   };
 
 function subscribed({ b2b, store }: StorePayload, money: StoreMoney): ReportEvent[] {
@@ -68,7 +71,8 @@ const STORE_RULES: Readonly<Record<string, Rule>> = {
   RECOVERED: counted('recovered'),
   REFUND_REVERSED: counted('refund_reversed'),
   DID_RENEW: amountOnly('DID_RENEW', (eur) => ({ type: 'revenue', family: 'learning', kind: 'renewal', amount: eur })),
-  REFUND: amountOnly('REFUND', (eur) => ({ type: 'refund', family: 'learning', amount: eur })),
+  // Non converti, un remboursement se déduit des ventes de sa devise.
+  REFUND: amountOnly('REFUND', (eur) => ({ type: 'refund', family: 'learning', amount: eur }), -1),
   // Une demande n'est pas un remboursement : REFUND, s'il vient, portera le montant.
   REFUND_REQUESTED: none,
   // Apple a refusé la demande : rien n'est rendu, l'abonnement continue.
@@ -88,7 +92,7 @@ const STORE_RULES: Readonly<Record<string, Rule>> = {
 export function storeEvents({ payload, occurredAt }: FactOf<'store.event'>, toEur: ToEur): ReportEvent[] {
   // Le message d'un bac à sable portait « [PREPROD] », que le rapport ignorait.
   if (payload.sandbox) return [];
-  const rule = STORE_RULES[payload.kind];
+  const rule = own(STORE_RULES, payload.kind);
   if (!rule) return [unrecognized('facts', `store.event ${payload.kind}`)];
   const events = rule(payload, storeMoney(payload, occurredAt, toEur));
   return payload.orphan ? [...events, { type: 'orphan', family: 'learning', store: payload.store }] : events;

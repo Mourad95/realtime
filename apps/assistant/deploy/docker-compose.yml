@@ -15,9 +15,10 @@ services:
       - .env
     ports:
       - "127.0.0.1:1341:1341"
-    # Un appel au modèle en cours se borne à 20 s (`DEADLINE_MS`) ; `docker stop`
-    # n'attend que 10 s par défaut avant son SIGKILL.
-    stop_grace_period: 30s
+    # Un appel au modèle en cours se borne à 30 s (`DEADLINE_MS`), 52 s pour une
+    # relance d'écriture (`WRITE_DEADLINE_MS`) ; `docker stop` n'attend que 10 s
+    # par défaut avant son SIGKILL.
+    stop_grace_period: 60s
     logging:
       driver: json-file
       options:

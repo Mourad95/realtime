@@ -191,4 +191,75 @@ describe('aloneErrors', () => {
     expect(errors([clarify, refuse])).toBeNull();
     expect(errors([refuse, clarify, { ...tempo, id: 't' }])).toBeNull();
   });
+
+  it('tell ne compte pas : un refus et sa phrase passent sans rejeu ; joint à une édition, tell reçoit lui aussi son erreur', () => {
+    const tell = { name: 'tell', input: { message: 'Fait.' }, id: 'w' };
+    expect(errors([refuse, tell])).toBeNull();
+    expect(errors([{ ...tempo, id: 't' }, refuse, tell])!.map(({ tool_use_id }) => tool_use_id)).toEqual(['t', 'r', 'w']);
+  });
+});
+
+describe('judge, graphie des figures (banc multi-tours R du 2026-11-15)', () => {
+  const drums = catalogFor(CATALOGS.get('73dd9d34')!, new Set(['drums', 'piano'])).tools;
+  const strike = (figure: unknown) => judge({ calls: [{ name: 'insert_drum', input: { params: { part: 2, measure: 1, beat: 1, piece: 'hh', figure } } }], usage }, drums);
+  const figureOf = (judged: ReturnType<typeof judge>) => (judged.reply as { commands?: { params: { figure?: unknown } }[] }).commands?.[0]?.params.figure;
+
+  it('eighth, sixteenth et thirty-second prennent la graphie du schéma : 8th, 16th, 32nd', () => {
+    expect(figureOf(strike('eighth'))).toBe('8th');
+    expect(figureOf(strike('Sixteenth'))).toBe('16th');
+    expect(figureOf(strike('thirty-second'))).toBe('32nd');
+    expect(figureOf(strike('quarter'))).toBe('quarter');
+  });
+
+  it('un autre texte reste tel quel et le schéma le refuse ; un outil sans figure n’en reçoit pas', () => {
+    expect(strike('croche')).toEqual({ reply: { refuse: 'not_understood' }, result: 'invalid' });
+    expect(strike(8)).toEqual({ reply: { refuse: 'not_understood' }, result: 'invalid' });
+    expect(run(tempo)).toEqual({ reply: { commands: [{ command: 'set_tempo', params: { bpm: 90 } }] }, result: 'commands' });
+  });
+});
+
+describe('judge, catalogue courant 47f05f2f (faux invalid de la prod du 2026-12-01)', () => {
+  const current = catalogFor(CATALOGS.get('47f05f2f')!, new Set(['piano'])).tools;
+  const now = (calls: Completion['calls'], measures?: number) => judge({ calls, usage }, current, measures);
+  const invalid = { reply: { refuse: 'not_understood' }, result: 'invalid' };
+
+  it('une commande dont params est exigé sans clé obligatoire passe sans params, ou avec params vide', () => {
+    for (const input of [{}, { params: {} }]) {
+      expect(now([{ name: 'read_notes', input }])).toEqual({ reply: { commands: [{ command: 'read_notes', params: {} }] }, result: 'commands' });
+      expect(now([{ name: 'clean_short_notes', input }])).toEqual({ reply: { commands: [{ command: 'clean_short_notes', params: {} }] }, result: 'commands' });
+    }
+    const target = { scope: 'measures', fromMeasure: 2, toMeasure: 3 };
+    expect(now([{ name: 'merge_rests', input: { target } }])).toEqual({ reply: { commands: [{ command: 'merge_rests', target, params: {} }] }, result: 'commands' });
+    expect(now([{ name: 'delete', input: { target, params: {} } }])).toEqual({ reply: { commands: [{ command: 'delete', target, params: {} }] }, result: 'commands' });
+  });
+
+  it('params vide reste invalide quand une clé est exigée', () => {
+    expect(now([{ name: 'set_tempo', input: { params: {} } }])).toEqual(invalid);
+    expect(now([{ name: 'set_tempo', input: {} }])).toEqual(invalid);
+  });
+
+  it('read_notes garde ses bornes', () => {
+    expect(now([{ name: 'read_notes', input: { params: { fromMeasure: 2, toMeasure: 4 } } }])).toEqual({ reply: { commands: [{ command: 'read_notes', params: { fromMeasure: 2, toMeasure: 4 } }] }, result: 'commands' });
+  });
+
+  it('une partie entière, scope part sur un outil qui ne le liste pas, devient toutes ses mesures, le nombre connu', () => {
+    const part = { scope: 'part', part: 2 };
+    expect(now([{ name: 'merge_rests', input: { target: part } }], 24)).toEqual({
+      reply: { commands: [{ command: 'merge_rests', target: { scope: 'measures', fromMeasure: 1, toMeasure: 24, part: 2 }, params: {} }] },
+      result: 'commands',
+    });
+    const bars = { scope: 'part', part: 2, fromMeasure: 3, toMeasure: 5 };
+    expect(now([{ name: 'merge_rests', input: { target: bars } }], 24)).toEqual({
+      reply: { commands: [{ command: 'merge_rests', target: { scope: 'measures', fromMeasure: 3, toMeasure: 5, part: 2 }, params: {} }] },
+      result: 'commands',
+    });
+  });
+
+  it('scope part reste invalide sans nombre de mesures, sans partie, ou avec une seule borne ; un outil qui liste part le garde', () => {
+    expect(now([{ name: 'merge_rests', input: { target: { scope: 'part', part: 2 } } }])).toEqual(invalid);
+    expect(now([{ name: 'merge_rests', input: { target: { scope: 'part' } } }], 24)).toEqual(invalid);
+    expect(now([{ name: 'merge_rests', input: { target: { scope: 'part', part: 2, fromMeasure: 3 } } }], 24)).toEqual(invalid);
+    const target = { scope: 'part', part: 1 };
+    expect(now([{ name: 'transpose', input: { target, params: { semitones: 2 } } }], 24)).toEqual({ reply: { commands: [{ command: 'transpose', target, params: { semitones: 2 } }] }, result: 'commands' });
+  });
 });

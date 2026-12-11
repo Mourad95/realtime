@@ -65,4 +65,15 @@ describe('MongoReportStore', () => {
       [{ _id: '2026-10-18', 'slack.status': 'processing' }, { $unset: { slack: '' } }],
     ]);
   });
+
+  it('relit les agrégats des jours demandés, triés par jour', async () => {
+    const agg = aggregate([]);
+    const toArray = vi.fn<() => Promise<{ _id: string; aggregate: typeof agg }[]>>(async () => [{ _id: '2026-10-11', aggregate: agg }]);
+    const sort = vi.fn<(order: unknown) => { toArray: typeof toArray }>(() => ({ toArray }));
+    const find = vi.fn<(filter: unknown, options?: unknown) => { sort: typeof sort }>(() => ({ sort }));
+    const store = new MongoReportStore({ collection: () => ({ find }) } as unknown as Db, () => NOW);
+    expect(await store.history(['2026-10-11', '2026-10-12'])).toEqual([{ day: '2026-10-11', aggregate: agg }]);
+    expect(find).toHaveBeenCalledWith({ _id: { $in: ['2026-10-11', '2026-10-12'] } }, { projection: { aggregate: 1 } });
+    expect(sort).toHaveBeenCalledWith({ _id: 1 });
+  });
 });

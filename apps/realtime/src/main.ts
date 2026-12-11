@@ -6,6 +6,8 @@ import { AppModule } from './app.module';
 import { RedisHealthService, RedisConnectionStatus } from './redis/redis-health.service';
 import { redisTlsOptions } from './redis/redis-tls';
 import { SafeServerRedis } from './redis/safe-server-redis';
+import { createMarkerReader } from './session/marker-reader';
+import { WebSessionGate } from './session/web-session-gate';
 
 // Sans ces deux réglages, `ServerRedis` (NestJS, voir
 // node_modules/@nestjs/microservices/server/server-redis.js,
@@ -66,6 +68,20 @@ export function registerSseHeaders(app: { getHttpAdapter(): { getInstance(): Fas
   });
 }
 
+// Une seule définition pour le transport et le lecteur des marqueurs de
+// session : même utilisateur ACL, même TLS.
+function redisConnection(redisTls: ReturnType<typeof redisTlsOptions>) {
+  return {
+    host: process.env.REDIS_HOST,
+    port: Number(process.env.REDIS_PORT ?? 6379),
+    // Utilisateur ACL dédié (hub/api scripts/redis-acl). Vide ou absent :
+    // `AUTH <pass>` au nom de `default`.
+    username: process.env.REDIS_USERNAME || undefined,
+    password: process.env.REDIS_PWD,
+    ...redisTls,
+  };
+}
+
 export interface BuildAppOptions {
   /**
    * Active la connexion au microservice Redis (stratégie `SafeServerRedis`) au
@@ -95,11 +111,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
 
   // Contrairement à REDIS_HOST (requis seulement si connectRedis), ce garde
   // est INCONDITIONNEL : GET /api/events est câblé dans AppModule quel que
-  // soit connectRedis, et resolveUserId() lit process.env.JWT_SECRET sans
+  // soit connectRedis, et verifySessionCookie() (src/session/session-cookie.ts)
+  // lit process.env.JWT_SECRET sans
   // aucune autre protection. Sans ce garde, un déploiement où JWT_SECRET est
   // absent démarrerait silencieusement avec /health à 200 tout en renvoyant
   // 401 sur CHAQUE connexion à /api/events (jwt.verify(token, undefined, ...)
-  // lève, rattrapé par le catch générique de resolveUserId) — indétectable
+  // lève, rattrapé par le catch générique de verifySessionCookie) — indétectable
   // sans lire les logs applicatifs, alors qu'aucun ne les distingue d'un
   // cookie légitimement absent. Même raisonnement que REDIS_HOST ci-dessus :
   // un service qui répond 200 sur /health tout en étant cassé sur son unique
@@ -193,17 +210,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
     // REDIS_HOST est garanti présent ici (garde remonté plus haut, avant
     // toute allocation de ressource).
     const redisHealth = app.get(RedisHealthService);
+    const connection = redisConnection(redisTls);
     // SafeServerRedis : un SUBSCRIBE refusé par l'ACL (NOPERM) est journalisé,
     // retenté et lisible sur /health au lieu de tuer le processus (voir safe-server-redis.ts).
     const microservice = app.connectMicroservice({
       strategy: new SafeServerRedis({
-        host: process.env.REDIS_HOST,
-        port: Number(process.env.REDIS_PORT ?? 6379),
-        // Utilisateur ACL dédié (hub/api scripts/redis-acl). Vide ou absent :
-        // `AUTH <pass>` au nom de `default`.
-        username: process.env.REDIS_USERNAME || undefined,
-        password: process.env.REDIS_PWD,
-        ...redisTls,
+        ...connection,
         retryAttempts: REDIS_RETRY_ATTEMPTS,
         retryDelay: REDIS_RETRY_DELAY_MS,
       }, { onRefusedChange: (channels) => redisHealth.setRefusedChannels(channels) }),
@@ -225,6 +237,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<NestFasti
     microservice.status.subscribe((status: string) => redisHealth.setStatus(status as RedisConnectionStatus));
 
     await app.startAllMicroservices();
+
+    // Après le microservice : ses clients restent les premiers créés, ce que
+    // lisent les specs du transport (`FakeIoRedis.instances[0]`).
+    app.get(WebSessionGate).attach(createMarkerReader(connection, REDIS_RETRY_DELAY_MS));
   }
 
   await app.init();

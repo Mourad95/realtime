@@ -41,7 +41,18 @@ describe('faits de compte : mêmes compteurs que slack-report sur le message du 
 
   it("compte une première utilisation PianoGo sans plateforme en surface inconnue", () => {
     const firstUse = fact('app.first_used', { language: 'FR', app: 'pianogo' });
-    expect(reportEventsOf(firstUse)).toEqual([{ type: 'first_use', family: 'learning', app: 'PianoGo', surface: 'unknown' }]);
+    expect(reportEventsOf(firstUse)).toEqual([
+      { type: 'first_use', family: 'learning', app: 'PianoGo', surface: 'unknown', userId: firstUse.payload.userId },
+    ]);
+  });
+
+  it("garde le compte de l'inscription et de la première utilisation, pour les actifs du jour", () => {
+    const events = [
+      fact('account.signed_up', { language: 'FR' }),
+      fact('app.first_used', { language: 'FR', app: 'pianogo', platform: 'mobile' }),
+      fact('app.first_used', { language: 'FR', app: 'GuitarConvert' }),
+    ].flatMap((f) => reportEventsOf(f));
+    expect(aggregate(events).sameDayActive).toEqual({ transcription: 1, learning: 1, hub: 1 });
   });
 });
 
@@ -138,6 +149,7 @@ describe('faits store', () => {
     ['DID_RENEW', priced, [{ type: 'revenue', family: 'learning', kind: 'renewal', amount: 9.99 }]],
     ['DID_RENEW', usd, [{ type: 'unconverted', family: 'learning', currency: 'USD', amount: 9.99 }]],
     ['REFUND', priced, [{ type: 'refund', family: 'learning', amount: 9.99 }]],
+    ['REFUND', usd, [{ type: 'unconverted', family: 'learning', currency: 'USD', amount: -9.99 }]],
     // Le prix d'une demande n'est pas de l'argent rendu : seul REFUND le compte.
     ['REFUND_REQUESTED', priced, []],
     // Un refus ne rend rien : le prix n'est pas compté.
@@ -184,6 +196,12 @@ describe('faits store', () => {
     expect(reportEventsOf(store(kind, priced))).not.toContainEqual(
       expect.objectContaining({ type: 'unrecognized' }),
     );
+  });
+
+  it.each(['constructor', 'toString', '__proto__'])('montre un type store hérité du prototype (%s) en non reconnu', (kind) => {
+    expect(reportEventsOf(store(kind))).toEqual([
+      { type: 'unrecognized', family: 'hub', bot: 'facts', excerpt: `store.event ${kind}` },
+    ]);
   });
 
   it('montre un type store inconnu en non reconnu', () => {

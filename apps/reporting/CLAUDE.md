@@ -13,7 +13,14 @@ Tout ce que l'équipe voit passer dans Slack sort d'ici, lu dans la collection
 - **alertes** d'exploitation (`apps/reporting/src/slack/alerter.ts`) ;
 - **rapport du matin** — chaque jour à 7 h de Paris, celui de la veille
   (`apps/reporting/src/report/`, montants dans `apps/reporting/src/stripe/` et
-  `apps/reporting/src/stores/`). Il remplacera l'Apps Script `slack-report`.
+  `apps/reporting/src/stores/`). Il remplace l'Apps Script `slack-report` depuis T3 (2026-10-20).
+
+Une table indexée par une chaîne libre (typée `string`) venue d'un fait, de
+Stripe ou d'un store se lit par `own()` et s'écrit par `setOwn()`
+(`apps/reporting/src/own.ts`) : lue directement, une clé `constructor`,
+`toString` ou `__proto__` rend une valeur d'`Object.prototype` au lieu de
+`undefined`. Une clé d'enum zod ou d'union typée s'indexe directement ; élargir
+son type à `string` fait passer la table à `own()`.
 
 `hub/api` émet des faits sans connaître leurs lecteurs ; ce service ne leur
 écrit jamais. Raisons de ces choix : ADR-0037 du wiki
@@ -39,7 +46,8 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
   `03-bounded-contexts/notifications/README.md`, « Fil #ltm-app-news »). Format
   repris de `hub/api/services/slackAppNews.js` (golden :
   `test/fixtures/store-event/golden.json`, régénéré par `generate.cjs`). Pas de
-  garde du sujet (comme `notifyAppNews`) ; l'e-mail vient de `users` (« — » si
+  garde du sujet (comme `notifyAppNews`), sauf le compte interne (`isInternal`,
+  raison `internal_account`) ; l'e-mail vient de `users` (« — » si
   le compte n'est pas résolu). Un `store.event` sandbox reste étiqueté `PREPROD`.
 - **Écho de la prod en préprod** : le topic RTDN Google alimente `hub-rtdn` et
   `hub-rtdn-preprod`. La préprod ne trouve pas le compte d'un achat réel et
@@ -50,16 +58,22 @@ les 5 s au-delà d'un point de reprise, et poste chaque fait affichable.
 - **Pas de rafale d'historique** : le premier passage avec le drapeau ouvert
   pose `feed_store_events_since` (`feed_checkpoint`, une seule fois) ; seuls les
   `store.event` dont `recordedAt >=` cette date sont lus, plus la garde 24 h.
-- **Format v57 jusqu'à la bascule du rapport (T3)** : `slack-report` lit ces
-  messages par regex. `apps/reporting/src/feed/feed-text.spec.ts` rejoue ses
-  règles sur chaque texte produit ; un changement de libellé qui casse le
-  rapport y échoue. Le webhook doit être celui de l'app Slack que le rapport
-  filtre (bot `galaxyApp`).
+- **Format v57** : la contrainte documentée (wiki O21) venait de
+  `slack-report`, qui lisait ces messages par regex ; son déclencheur est
+  supprimé depuis T3, le 2026-10-20, et O21 tombe avec lui.
+  `feed-text.spec.ts` rejoue les règles v57 (`test/v57-rules.ts`) sur chaque
+  cas `GOLDEN`, pas sur un texte qui n'y a pas de cas. Un changement de libellé
+  adapte le cas concerné, que `from-facts.spec.ts` lit aussi : le retirer ôte
+  aussi la vérification des compteurs du rapport.
 - **E-mail en dernière ligne** : décision assumée. Lu dans `users` au moment
   de poster, jamais transporté dans le fait.
 - **Garde du sujet**, la même que le worker : compte absent → rien ; compte
-  exclu (`marketingExcluded`, adresse synthétique MuseHub) → rien. Un fait de
-  plus de 24 h n'est plus annoncé.
+  exclu (`marketingExcluded`, adresse synthétique MuseHub) → rien ; compte
+  interne (`users.isInternal`, équipe ou test) → rien, raison `internal_account`
+  (ajout du reporting, le worker ne l'a pas). Lu au moment de poster : un compte
+  marqué après coup (`scripts/internal-accounts.js marquer`) a pu être annoncé,
+  le rapport du lendemain l'exclut, lui.
+  Un fait de plus de 24 h n'est plus annoncé.
 
 ### Garanties
 
@@ -104,15 +118,51 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
   (`slack-report/rules.gs`). Seule leur source change : les faits au lieu des
   messages Slack.
 - `aggregate.ts` : compteurs, montants, les trois taux.
-- `render.ts`, `render-format.ts` : le message Slack, au caractère près.
+- `render.ts` (assemblage), `render-tables.ts`, `render-details.ts`,
+  `render-format.ts` : le message Slack.
 
-**Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : tant que
-l'Apps Script tourne (jusqu'à la bascule T3), il est la référence. Ses sorties
-sont enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
+**Mise en forme** (Task 601, retenue par Dimitri le 2026-12-01, conception du
+quotidien **figée**) : contenu, essais, définitions, seuils et rendu mobile
+dans le wiki, `03-bounded-contexts/reporting/README.md` § « La mise en forme
+en tableaux (Task 601) ». Un changement de rendu passe par l'accord de
+Dimitri ; un changement voulu adapte la fixture `test/fixtures/golden/render/`
+concernée dans le même commit. Invariants du code :
+
+- **Une seule référence de comparaison**, la moyenne des 7 jours précédents
+  (`MEAN_LABEL`), partout : grille, alertes, tableaux. S'il manque un des 7
+  jours dans `daily_reports`, ni moyenne ni alerte, et le message le dit
+  (`render.ts` § `missingDayNote`) ; jamais un filet qui tombe en silence.
+- **Vocabulaire** : on compte des événements, pas des personnes ; seule
+  l'activation J0 compte des personnes distinctes. Le message dit
+  « encaissé », jamais « CA » : ni frais Stripe ni commission des stores
+  déduits.
+- **Lever plutôt que couper** : `collapsed`, `header` et `context`
+  (`render-format.ts`) lèvent au-delà des limites de Slack (fils 30305 et
+  30353) ; l'erreur fait échouer le jour, retenté avec `report:failed`.
+  `section` et `fields` coupent encore.
+- **Contraintes de Slack** : une cellule vide de `table` est refusée
+  (`invalid_blocks`), `table` y met « — » ; 8 lignes de tableau au plus,
+  en-tête compris ; `data_visualization` jamais dans un `container`.
+- **Sous-titres des sections repliées** (`render-tables.ts` § `journeySummary`,
+  `moneySummary`) : vers 34 caractères au plus (troncature de Slack sur
+  Android), abrégés, jamais coupés ; libellés choisis par Dimitri.
+- **Seuils d'alerte** (`render-alerts.ts`, `MIN_MEAN`, `watch` des lignes de
+  `render-tables.ts`) : choisis par Dimitri ; ne pas les changer sans lui.
+- **Jour enregistré avant l'ajout d'un champ** (activation J0, nombre de
+  remboursements) : la moyenne qui en dépend affiche « — », jamais 0.
+
+**Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : l'Apps Script,
+référence jusqu'à la bascule T3 (2026-10-20), a fourni les sorties
+enregistrées dans `apps/reporting/test/fixtures/golden/` — trois jours
 réels de `#ltm-app-news` (sans e-mail ni identifiant), un cas synthétique qui
 passe par chaque branche, un jour vide, un jour à un signal de chaque sorte.
-Le portage doit les reproduire à l'identique. Après une modification de
-`slack-report`, régénérer depuis la racine du dépôt :
+L'agrégat doit les reproduire à l'identique. Le Block Kit de chaque cas est
+enregistré dans `test/fixtures/golden/render/` (`toMatchFileSnapshot`) ; le
+`payload` de l'Apps Script n'est plus comparé depuis la mise en forme du
+2026-12-01. Elles sont figées depuis T3 :
+`slack-report` n'est plus la référence, et un changement voulu du rapport
+adapte la fixture concernée dans le même commit. Commande qui les a produites
+depuis `slack-report`, gardée pour l'historique :
 
 ```bash
 node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
@@ -125,49 +175,39 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
 - `day-facts.ts` : lit dans `facts` les types du rapport (`REPORT_FACT_TYPES`,
   `report-fact.ts`) dont `occurredAt` tombe ce jour-là, **tous relais
   confondus** (le fil, lui, ne lit que `queue`). `occurredAt` est l'heure de la
-  source : un webhook rejoué le lendemain compte pour son jour.
+  source : un webhook rejoué le lendemain compte pour son jour. Les faits d'un
+  compte interne (`users.isInternal`, `internal-accounts.ts`) sont retirés, une
+  requête `users` par tranche de 1000 ids, par `_id` ou `legacyId` (un fait du
+  Stripe legacy peut porter l'id api-legacy) ; les ventes Stripe, argent reçu,
+  restent ; le montant d'un `store.event` interne sort avec le fait.
 - `from-facts.ts` : un fait → ses événements, avec les compteurs de
   `slack-report`. Les faits de compte sont vérifiés contre les règles v57
   rejouées sur le message du fil (`apps/reporting/test/v57-rules.ts`).
 
-**Écarts voulus avec l'Apps Script**, chacun testé dans
-`apps/reporting/src/report/from-facts.spec.ts` :
+**Écarts voulus avec l'Apps Script** : liste et raisons dans le wiki, même
+page, § « Écarts voulus avec l'Apps Script ». Chacun est testé dans
+`apps/reporting/src/report/from-facts.spec.ts` (carte cadeau :
+`aggregate.spec.ts`) ; un nouvel écart y ajoute son test et sa ligne au wiki.
+Ceux de l'agrégat s'appliquent aux sorties de l'Apps Script dans
+`golden.spec.ts` (`withGiftCardsInRevenue`) ; `orphans`, inconnu de l'Apps
+Script, y est exigé à zéro. Règles du code :
 
-- conversion d'essai legacy : compte l'abonné **et** l'essai converti
-  (l'Apps Script ne comptait que l'abonné) ;
-- signaux Stripe legacy (annulation programmée ou retirée, pause, reprise) :
-  comptés en apprentissage ; l'Apps Script n'en lisait aucun (ses règles
-  exigent « · HUB ») ;
-- `DID_RENEW` ou `REFUND` sans prix : « non reconnu » (`store.event X sans
-  prix`) plutôt qu'un montant disparu en silence ;
-- `REVOKE`, `PRICE_INCREASE_CONFIRMED`, `OFFER_REDEEMED`, `RENEWAL_EXTENDED`,
-  `DID_CHANGE_RENEWAL_PREF` : connus, non comptés ; ils ressortaient en « non
-  reconnus » ;
-- `REFUND_REQUESTED` (demande de remboursement Apple, `CONSUMPTION_REQUEST`,
-  depuis le 2026-11-03) : connu, sans montant ni compteur propre, prix ignoré ;
-  seul `REFUND` rend de l'argent. Sans compte rattaché, il compte parmi les
-  orphelines, comme tout kind. Sans équivalent dans l'Apps Script ;
-- `REFUND_DECLINED` (refus de remboursement Apple, ajouté le 2026-11-03) : connu,
-  sans montant ni compteur, comme `REFUND_REQUESTED`. Sans compte rattaché, il
-  compte parmi les orphelines. Sans équivalent dans l'Apps Script ;
 - un fait hors contrat ou un type store inconnu ressort en « non reconnu »,
-  bot `facts`, sous son type ;
-- un abonnement PianoGo web (`service: pianogo` sur une offre universe ou
-  galaxy, posé par hub/api depuis le 22/10) compte en apprentissage ; avant,
-  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription ;
-- une notification store **orpheline** (`orphan: true`, aucun compte ne porte
-  l'achat) compte comme les autres et ajoute un événement `orphan` : le Résumé
-  dit « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
-  l'apprentissage ». L'Apps Script ne les voyait pas (`notifyAppNews` ne les
-  annonçait pas) : `golden.spec.ts` compare l'agrégat sans `orphans`, qu'il
-  exige à zéro. Dans le fil, l'en-tête porte « · 🔗 sans compte rattaché ».
+  sous son type ; un montant n'y disparaît jamais en silence ;
+- Universe et Galaxy comptent dans la famille de l'app d'où ils sont pris
+  (`service`, ou `app` du fait de paiement), en Transcription par défaut ; le
+  Hub est le total des deux familles et des cartes cadeaux sans famille
+  (`aggregate.ts` § `finalize`) ;
+- une carte cadeau vendue entre dans l'encaissé de sa famille, son
+  remboursement suit sa vente (`aggregate.ts` § `addGiftCard`, `addRefund`).
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).
 
 **Index** : la lecture filtre sur `type` et `occurredAt`, servie par
 `report_by_type_day` (`hub/api` `FACT_INDEXES`, `services/facts/factJournal.ts`,
-PR 1178, à déployer avant la mise en service du rapport).
+PR 1178, mergée ; posé au démarrage de `hub/api` par `ensureFactIndexesAtBoot`,
+`config/bootstrap.js`).
 
 ### Les montants
 
@@ -179,38 +219,81 @@ définitions, écart assumé.
 
 - `balance-line.ts` (pur) classe chaque transaction d'après les types de
   Stripe (`docs.stripe.com/reports/balance-transaction-types`) : `charge`,
-  `payment` → CA ; `payment_failure_refund` (prélèvement différé échoué) → CA
-  négatif ; `refund`, `payment_refund` → remboursement ; `refund_failure` →
+  `payment` → CA ; `payment_failure_refund` (prélèvement différé échoué) et
+  `payment_reversal` (fonds d'un paiement repris par un partenaire bancaire) →
+  CA négatif ; `refund`, `payment_refund` → remboursement ; `refund_failure` →
   remboursement négatif. Frais, virements, ajustements de litige : ignorés.
+  Une reprise (CA négatif) d'un achat à l'unité ou d'une carte cadeau en déduit
+  le montant sans compter une vente de plus (`addSale`, `report/aggregate.ts`).
+  Une reprise seule du jour s'affiche à 0 vente dans le détail, avec un CA
+  négatif dans le tableau (`render-details.ts` § `amount`, `render-tables.ts`).
+  `payment_reversal` : 0 sur les deux comptes au 2026-11-24
+  (`stripe_list balance_transactions type=payment_reversal`, `hasMore: false`) ;
+  forme de sa source non documentée (« This transaction relates to the Stripe
+  object », `docs.stripe.com/api/balance_transactions/object`, lu le 2026-11-24).
+  HUB : déduite du CA de la famille de son fait de vente, cherché par
+  `order_reference` (`stripe/attribute.spec.ts`, forme supposée) puis par la
+  session Checkout de sa PaymentIntent (`withSessionFallback`, `stripe/stripe-day.ts`) ;
+  sans fait, non déduite, alerte « paiement HUB non rattaché »
+  (`stripe/stripe-day.spec.ts`). Legacy : déduite de l'apprentissage.
   **PayPal** est réglé sur le solde PayPal : Stripe écrit la balance
   transaction à 0 (`docs.stripe.com/payments/paypal/choose-settlement-preference`).
   La vente est alors lue sur sa source, charge `py_…` (`payment`) ou
-  remboursement `pyr_…` (`payment_refund`), dans la devise du client : hors
-  euro, elle ressort en « non converti ». Sans cette lecture, le 19/10, 31,99 €
-  sur 4 ventes manquaient (relevé sur 90 jours : 266 paiements PayPal HUB, dont
-  6 hors euro, et 3 legacy).
+  remboursement `pyr_…` (`payment_refund`, et `refund_failure` au signe
+  inverse), dans la devise du client. `payment_failure_refund` et `payment_reversal`
+  PayPal (charge `py_…`, au signe négatif) ne sont que des gardes, pour des cas jamais observés :
+  sources et relevé dans le commentaire de `PAYPAL_SOURCES` ; celle de `payment_reversal`
+  suppose une reprise totale (une reprise partielle serait déduite en entier). Hors
+  euro, la balance transaction porte quand même son `exchange_rate` : la vente
+  est convertie à ce taux Stripe (unités mineures × taux, devises sans
+  décimales comprises), comme `hub/api` (`services/stripeSettlement.ts`,
+  `montantEurDuReglement`). Une seule source de taux pour Stripe ; la BCE ne
+  sert qu'aux stores (`stores/store-money.ts`). Sans taux, elle reste « non
+  convertie ». Sans cette lecture, le 19/10, 31,99 € sur 4 ventes manquaient
+  (relevé sur 90 jours : 266 paiements PayPal HUB, dont 6 hors euro, et 3
+  legacy) ; du 19/10 au 18/11, 6 ventes PayPal hors euro (173,81 € au taux
+  Stripe) étaient sorties du CA en « non converti ».
 - `attribute.ts` (pur) donne la famille :
   - carte **GiftUp** (métadonnée `Gift Up Order Id`, titre lu dans
     « Gift Up: N x <titre> ») : compte legacy → apprentissage ; compte HUB →
-    `giftCardFamily(titre)`, portage de `slack-report/rules.gs`. Les titres
-    réels (« Carte Pianiste - 3 mois »…) y tombent en `hub` ;
+    `giftCardFamily(titre)` : transcription si le titre nomme l'offre (SOLO,
+    GALAXY, UNIVERSE, en majuscules), apprentissage sinon (décision du
+    2026-11-23) ; titre illisible → `hub`, vente comme remboursement, au Hub
+    seul (voir les écarts voulus). Le titre est celui de l'article Gift Up,
+    jamais le nom de l'app : l'ancienne règle de `slack-report/rules.gs`,
+    faite pour le libellé Zapier, mettait toutes les cartes HUB en `hub`. La
+    vente compte dans le CA (voir les écarts voulus) ;
   - compte **legacy** : apprentissage, sans lire les faits (comme `familyOf`,
     `hub/api` `services/facts/stripeBillingFacts.ts`) ;
   - compte **HUB** : famille et `kind` du fait `payment.succeeded` dont
     `orderReference` égale l'`order_reference` de la PaymentIntent. Une
     référence `cs_…` sans fait se résout par la facture de sa session
-    (`stripe-day.ts`).
+    (`stripe-day.ts`). Une ligne restée sans fait, avec ou sans référence,
+    repasse par la session Checkout de sa PaymentIntent
+    (`checkout.sessions.list({ payment_intent })`) : l'identifiant de la
+    session, puis sa facture. Du 19/10 au 18/11, 6 ventes HUB (82,07 €)
+    restaient « non rattachées » faute de ce repli, chacune rattachée ainsi à
+    un fait du même jour et du même montant ; une 7ᵉ (19 €, 13/11) n'a pas de
+    fait, son webhook Stripe (`evt_1UbGM5DF7AdmiGB5232phuBP`) étant resté en
+    `processing` dans `hub/api`. Une erreur Stripe de ces lectures, 403 et 400
+    compris, fait échouer le jour, retenté toutes les 10 min avec
+    `report:failed` : un rapport parti n'est plus renvoyé (`claimSend`). Le
+    journal du conteneur nomme la session ou la PaymentIntent, le type et le
+    statut ; les lectures partent par lots de `STRIPE_CONCURRENCY` (5).
 - **Non rattaché** : une ligne HUB sans fait sort du CA, ressort en « non
   reconnu » (bot `stripe`) et dans `unattributed`, destiné à l'alerte. Le
   journal ne contient des `payment.succeeded` que depuis le 16/10 15:21 UTC :
   le remboursement d'un paiement antérieur n'a pas de fait.
-- Une devise de solde autre que l'euro ressort en « non converti ».
+- Une devise de solde autre que l'euro ressort en « non converti ». Un
+  remboursement non converti (Stripe ou store) s'y déduit des ventes de sa
+  devise, montant négatif ; la ligne le signale (« dont 1 remboursement
+  déduit »), solde nul ou négatif compris.
 
 Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
 ressort en « non rattaché ».
 
 **Stores** (`apps/reporting/src/stores/`) : `priceMillis` / 1000 dans la devise
-du fait, converti au taux de la BCE du jour UTC d'`occurredAt`
+du fait, converti au taux de la BCE du jour de Paris d'`occurredAt`
 (`ecb-rates.ts`, portage de `hub/api` `services/reporting/stores/ecbRates.ts` :
 dernier jour publié, au plus 7 jours en arrière). Sans taux, le montant sort du
 CA et s'affiche « non converti ». Fichier BCE injoignable : `eurOnly`, seul
@@ -236,7 +319,7 @@ journalise depuis Stripe, pour que leurs remboursements se rattachent.
   `computedAt`, et `slack.status`. Un rejeu recalcule le document.
 - **Au plus un envoi par jour** : `slack` est réservé (`processing`) avant
   l'envoi. Rien de parti (`not_sent`) rend la réservation ; refusé
-  (`failed`) ou peut-être posté (`uncertain`) ne se renvoie jamais et part en
+  (`failed`, dont `invalid_blocks` : un bloc que Slack n'accepte pas) ou peut-être posté (`uncertain`) ne se renvoie jamais et part en
   alerte. Une réservation trouvée en `processing` au démarrage (arrêt pendant
   l'envoi) passe `uncertain`, avec alerte.
 - **Alertes** : lignes Stripe HUB non rattachées (20 ids au plus), taux BCE
@@ -290,8 +373,11 @@ CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
    (capability `LTM_OWNER`) ; ce Mac éteint, relancer à la main avec
    `agent: n-importe-lequel`.
 3. **Deploy** (`azure-templates/deploy-ssh-reporting.yml`) :
-   - un run devenu périmé (la branche porte depuis une version plus récente de
-     l'app) échoue sans rien déployer ;
+   - un run devenu périmé (la branche porte depuis un changement des
+     `trigger.paths`) finit orange sans rien déployer : garde partagé de
+     `ltm-workspace`, épinglé sur le tag `garde-run-perime-v2` ; retour arrière
+     par le paramètre `retourArriere` (runbook wiki
+     `06-runbooks/retour-arriere-hub-api-front.md`) ;
    - le `.env` est généré à partir du groupe Library `ltm-reporting-{preprod,prod}` ;
      une variable obligatoire absente fait échouer le run, nommée, sans
      valeur ; une variable du rapport absente n'est pas écrite ;
@@ -306,7 +392,7 @@ CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
 Arrêt : `stop_grace_period: 30s`, pour que l'envoi Slack en cours (10 s au
 plus) se termine au lieu de passer `uncertain`.
 
-**À faire une fois, par un humain, avant le premier run** : utilisateur Atlas
+**Accès à créer à la main pour un environnement neuf** : utilisateur Atlas
 `ltm-reporting` ; groupes Library `ltm-reporting-{preprod,prod}` (les six
 variables, `MONGO_URI` et les deux webhooks en secret) ; enregistrement du
 pipeline dans Azure DevOps (fichier `apps/reporting/azure-pipelines.yml`).
@@ -314,7 +400,7 @@ Pour le rapport, ensuite : `STRIPE_KEY_HUB` et `STRIPE_KEY_LEGACY` en secret
 dans les deux groupes ; il poste sur `SLACK_WEBHOOK_URL_APP_NEWS`, comme le fil,
 en prod seulement, sauf `REPORT_SLACK` explicite.
 
-## Pas encore là
+## Mise en service
 
-- La mise en service du rapport : clés Stripe restreintes (Library), index de la PR 1178 en prod.
-- La semaine fantôme (T2) puis la bascule (T3) depuis l'Apps Script.
+Rapport en prod depuis le 2026-10-20, T3 faite le même jour : wiki
+`03-bounded-contexts/reporting/README.md`, « État au 2026-10-20 ».

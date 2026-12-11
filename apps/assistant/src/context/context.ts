@@ -26,7 +26,8 @@ const STAVES_MAX = 4;
 /** La notation de `renderBar`, seule admise : ces lignes partent au modèle, un client forgé n'y glisse pas de texte libre. */
 const NUMBER = String.raw`\d+(?:\.\d+)?`;
 const DURATION = `(?:[whqest]\\.?|${NUMBER})`;
-const PITCH = String.raw`[A-G](?:bb|b|##|#)?-?\d{1,2}~?(?:f\d)?`;
+/** Une hauteur, ou sur une batterie l'élément du kit et ses marques (`snare_accent`, `gm57`), comme `analysis/read-bar.ts`. */
+const PITCH = String.raw`(?:[A-G](?:bb|b|##|#)?-?\d{1,2}~?(?:f\d)?(?:s\d{1,2})?|[a-z][a-z0-9]{0,7}~?(?:_(?:accent|ghost|flam|roll))*)`;
 const VOICE = `${PITCH}(?:,${PITCH})*/${DURATION}`;
 const TOKEN = `(?:\\d+@${NUMBER}:${VOICE}(?:\\+${VOICE})*|r@${NUMBER}/${DURATION})`;
 const BAR = new RegExp(`^(?:rest|${TOKEN}(?: ${TOKEN})*(?: …)?)$`);
@@ -67,6 +68,8 @@ export const contextSchema = z.object({
     .max(NOTES_ENTRIES)
     .refine((notes) => notes.reduce((total, { text }) => total + text.length, 0) <= NOTES_MAX)
     .optional(),
+  /** Les noms des notes que l'éditeur écrit au-dessus de la portée (front `noteNames.ts`) ; absents s'il n'en écrit pas. */
+  noteNames: z.enum(['letters', 'solfege']).optional(),
 });
 
 export type AssistantContextData = z.infer<typeof contextSchema>;
@@ -134,7 +137,7 @@ export function renderAssistantContext(data: AssistantContextData): string {
   const head = [
     `title: ${quoted(data.title)}`,
     `composer: ${quoted(data.composer)}`,
-    `time ${time.beats}/${time.beatType}; tempo ${tempo.bpm} ${tempo.beatUnit}${tempo.dotted ? ' dotted' : ''}; key ${data.keyFifths}; measures ${data.measureCount}`,
+    `time ${time.beats}/${time.beatType}; tempo ${tempo.bpm} ${tempo.beatUnit}${tempo.dotted ? ' dotted' : ''}; key ${data.keyFifths}; measures ${data.measureCount}${data.noteNames ? `; note names ${data.noteNames}` : ''}`,
     'parts:',
   ];
   const tail = [selectionLine(data)];

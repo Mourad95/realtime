@@ -27,6 +27,8 @@ describe('rateFor', () => {
     ['USD', '2026-10-23', 1.165],
     ['USD', '2026-10-24', null],
     ['GBP', '2026-10-16', null],
+    ['constructor', '2026-10-16', null],
+    ['__proto__', '2026-10-16', null],
   ])('%s le %s → %s', (currency, day, expected) => {
     expect(rateFor(rates, currency, day)).toBe(expected);
   });

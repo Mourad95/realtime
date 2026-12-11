@@ -4,8 +4,8 @@
  * Famille d'une ligne :
  *  - carte GiftUp : compte legacy → apprentissage (ses cartes sont celles de
  *    PianoGo, hub/api `services/reporting/revenueMetricsV2.ts` § achat hors
- *    facture) ; compte HUB → d'après le titre, comme `slack-report`
- *    (`rules.gs` § `giftCardFamily`) ;
+ *    facture) ; compte HUB → d'après l'offre nommée dans le titre
+ *    (`giftCardFamily`), au Hub seul si le titre est illisible ;
  *  - compte legacy : tout entier d'apprentissage (hub/api
  *    `services/facts/stripeBillingFacts.ts` § `familyOf`) ;
  *  - compte HUB : celle du fait `payment.succeeded` de la vente, retrouvé par
@@ -27,19 +27,23 @@ export interface StripeDay {
   unattributed: BalanceLine[];
 }
 
-/** Portage de `slack-report/rules.gs` § `giftCardFamily`. */
-export function giftCardFamily(product: string): Family {
-  const name = product.trim();
-  if (/^(PianoGo|La Touche Musicale)$/i.test(name)) return 'learning';
-  if (/Convert$/i.test(name) && !/^GalaxyConvert$/i.test(name)) return 'transcription';
-  return 'hub';
+/**
+ * Une carte de transcription nomme son offre (SOLO, GALAXY, UNIVERSE), jamais traduite ; toute autre
+ * carte est PianoGo. Le titre Stripe est celui de l'article Gift Up (« Carta Pianista - 3 mesi ») :
+ * la règle rend son groupe Gift Up (« XX - PianoGo » ou « XX ») pour les 42 articles du compte
+ * Galaxy (relevé `GET /items` du 2026-11-23). Majuscules exigées : « solo » est un mot courant.
+ */
+export function giftCardFamily(title: string): 'learning' | 'transcription' {
+  return /\b(SOLO|GALAXY|UNIVERSE)\b/.test(title) ? 'transcription' : 'learning';
 }
 
 type Attribution = { family: Family; kind?: string };
 
 function attributionOf(line: BalanceLine, references: ReadonlyMap<string, SaleFact>): Attribution | null {
   if (line.giftCard !== undefined) {
-    return { family: line.account === 'legacy' ? 'learning' : giftCardFamily(line.giftCard) };
+    if (line.account === 'legacy') return { family: 'learning' };
+    // Titre illisible : l'offre ne se lit pas, la carte reste au Hub seul plutôt qu'en apprentissage.
+    return { family: line.giftCardUnreadable ? 'hub' : giftCardFamily(line.giftCard) };
   }
   if (line.account === 'legacy') return { family: 'learning' };
   return (line.orderReference && references.get(line.orderReference)) || null;
@@ -47,8 +51,13 @@ function attributionOf(line: BalanceLine, references: ReadonlyMap<string, SaleFa
 
 function eventOf(line: BalanceLine, { family, kind }: Attribution): ReportEvent {
   const { amount } = line;
-  // Le solde Stripe est en euros (relevé du 19/10) ; une autre devise ne s'invente pas de taux.
-  if (line.currency !== 'eur') return { type: 'unconverted', family, currency: line.currency.toUpperCase(), amount };
+  // Le solde Stripe est en euros (relevé du 19/10). Une ligne restée dans une autre devise (PayPal
+  // sans taux Stripe, `balance-line.ts`) n'est pas convertie ici : aucun taux ne s'invente.
+  if (line.currency !== 'eur') {
+    // Un remboursement se déduit des ventes de sa devise, comme du CA.
+    const signed = line.side === 'refund' ? -amount : amount;
+    return { type: 'unconverted', family, currency: line.currency.toUpperCase(), amount: signed };
+  }
   if (line.side === 'refund') return { type: 'refund', family, amount };
   if (line.giftCard !== undefined) return { type: 'gift_card', family, product: line.giftCard, amount };
   return kind ? { type: 'revenue', family, amount, kind } : { type: 'revenue', family, amount };

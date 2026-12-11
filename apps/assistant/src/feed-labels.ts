@@ -27,6 +27,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   auto_fingering: 'Doigté automatique',
   set_technique: 'Poser une indication de jeu',
   move_notes: 'Déplacer des notes',
+  shift_time: 'Décaler dans le temps',
   insert_note: 'Insérer une note',
   write_notes: 'Écrire des notes',
   set_string: 'Changer de corde',
@@ -42,6 +43,8 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_tempo: 'Changer le tempo',
   set_time_signature: 'Changer la mesure',
   limit_chords: 'Alléger les accords',
+  simplify_notes: 'Simplifier les notes',
+  respell: 'Réécrire les altérations',
   add_measures: 'Ajouter des mesures',
   remove_measures: 'Retirer des mesures',
   set_clef: 'Changer la clé',
@@ -54,6 +57,8 @@ export const COMMAND_LABELS: Record<string, string> = {
   set_part_visible: 'Afficher ou masquer une partie',
   change_part_type: 'Changer d’instrument',
   set_tab_mode: 'Changer l’affichage tablature',
+  scale_durations: 'Doubler ou réduire de moitié les durées',
+  set_note_names: 'Afficher ou masquer les noms des notes',
   set_tuning: 'Changer l’accordage',
   set_sax_transposition: 'Changer la transposition du saxophone',
   split_hands: 'Répartir entre les deux mains',
@@ -119,11 +124,15 @@ export const RETRY_REASONS: Record<ErrorCode, string> = {
   added_already_in_score_never_add_again_do_the_rest_or_refuse: 'la place était déjà créée',
   new_part_needs_pitched_notes_in_every_bar_not_rests: 'la nouvelle partie restait vide',
   notes_added_to_score_now_write_them: 'notes lues, reste à écrire',
+  notes_added_for_these_bars_only_write_them: 'notes lues par tranche, reste à écrire',
+  all_bars_written_now_tell_what_was_done: 'toutes les tranches écrites, reste la phrase',
   write_refused_write_real_notes_that_fit_each_bar: 'écriture refusée',
   new_bars_need_notes_on_every_staff_except_drums: 'nouvelles mesures sans notes',
   drum_part_takes_repeat_measure_or_insert_drum_never_write_notes: 'batterie écrite en notes',
   drum_part_can_be_added_or_answer_again: 'refus sans les outils de batterie',
   drum_bars_added_last_turn_still_silent_insert_drum_on_them: 'batterie muette sur les mesures ajoutées',
+  drum_part_hit_in_one_bar_only_repeat_it_on_the_bars_asked: 'batterie frappée sur une seule mesure',
+  drum_part_added_silent_insert_drum_on_bars_asked: 'batterie ajoutée sans coup',
   new_track_not_added_send_add_track_then_write_notes: 'piste neuve jamais créée',
 };
 
@@ -137,6 +146,8 @@ const REFUSE_LABELS: Record<RefuseReason, string> = {
 /** Le blocage avant le modèle (`JournalEntry.code` d'un tour `blocked`, `journal.ts`). */
 const BLOCKED_LABELS: Record<string, string> = {
   quota_exceeded: 'forfait du mois épuisé',
+  retries_exhausted: 'relances gratuites de la demande épuisées',
+  questions_exceeded: 'questions du mois au guide épuisées',
   quota_hour: 'trop de demandes dans l’heure',
   quota_day: 'trop de demandes dans la journée',
   assistant_paused: 'plafond de dépense mensuel atteint',
@@ -165,6 +176,7 @@ export const SAY_FAULTS: Record<SayFault, string> = {
   html: 'balise HTML',
   email: 'adresse mail',
   domain: 'domaine nu',
+  code: 'nom de commande ou de code',
 };
 
 /** Le motif d'une réponse de l'Analyse arrêtée par sa garde de sortie (`analysis/guard.ts`, D9), journalisé en `guard_<motif>`. */

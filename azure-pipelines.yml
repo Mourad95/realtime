@@ -45,23 +45,8 @@ trigger:
   # pipeline. Un commit de documentation ne change ni ce qui est buildé ni ce
   # qui est déployé. Modèle repris de hub/mcp.
   paths:
-    include:
-      - apps/realtime/**
-      - package.json
-      - .nvmrc
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - .oxlintrc.json
-      - Dockerfile
-      - .dockerignore
-      - azure-pipelines.yml
-      - azure-templates/**
-      - .githooks/**
-      - .claude/hooks/**
-    exclude:
-      - "**/*.md"
-      - docs/**
-      - .gitignore
+    include: ["apps/realtime/**", "package.json", ".nvmrc", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".oxlintrc.json", "Dockerfile", ".dockerignore", "azure-pipelines.yml", "azure-templates/**", ".githooks/**", ".claude/hooks/**"]
+    exclude: ["**/*.md", "docs/**", ".gitignore"]
 
 # Aucun pool par défaut : chaque job déclare le sien selon sa NATURE, pas selon
 # son repo (ADR-0028).
@@ -86,7 +71,8 @@ trigger:
 
 # Le stage Package part sur le Mac de qui a déclenché le run : la demande
 # `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
-# amendement du 2026-10-07 ; même forme que hub/mcp). `n-importe-lequel`
+# amendement du 2026-10-07 ; même forme que hub/mcp). Docker Desktop arrêté,
+# l'étape « Docker disponible » le lance (2 min 21 s au plus) ; `n-importe-lequel`
 # (lancement manuel) débloque un run quand ce Mac est éteint.
 parameters:
   - name: agent
@@ -96,17 +82,32 @@ parameters:
     values:
       - lanceur
       - n-importe-lequel
+  # Retour arrière sans revert (runbook wiki 06-runbooks/retour-arriere-hub-api-front.md) :
+  # le garde « Run périmé » laisse alors passer un commit dépassé, tag `retour-arriere`.
+  - name: retourArriere
+    displayName: "Retour arrière : déployer ce commit malgré du code plus récent"
+    type: boolean
+    default: false
 
-# Template de la file des suites lourdes, partagé par les pipelines du pool ltm-ci
-# (ltm-workspace : azure-templates/file-lourde.yml). Compilé avec le pipeline depuis
-# `main` de ltm-workspace (sans `ref`, « defaults to 'refs/heads/main' ») : un
-# changement du template vaut dès le run suivant. Jamais extrait sur l'agent ; ce
-# pipeline doit être autorisé sur le dépôt.
+# Templates partagés par les pipelines du pool ltm-ci (ltm-workspace) : la file des
+# suites lourdes (azure-templates/file-lourde.yml), qui ne fait jamais échouer un job, et
+# « Docker disponible » (azure-templates/docker-disponible.yml), qui le fait échouer
+# quand Docker ne répond pas. Compilés avec le pipeline depuis `main` de ltm-workspace
+# (sans `ref`, « defaults to 'refs/heads/main' ») : un changement vaut dès le run
+# suivant, préprod et prod ensemble. Le banc de ltm-workspace ne joue que le script du
+# template ; son branchement ici (délai, ordre, budget) : azure-templates/docker-disponible.test.mjs.
+# Choix voulu : seul le garde « Run périmé », qui décide du déploiement, est épinglé par tag. Jamais extraits sur l'agent ; ce pipeline doit être autorisé sur le dépôt.
 resources:
   repositories:
     - repository: ltm-workspace
       type: git
       name: LTM-HUB/ltm-workspace
+    # Garde « Run périmé » du déploiement (azure-templates/garde-run-perime.yml), épinglé par
+    # tag : un changement du garde n'atteint la prod qu'après la préprod de ce dépôt.
+    - repository: garde
+      type: git
+      name: LTM-HUB/ltm-workspace
+      ref: refs/tags/garde-run-perime-v2
 
 variables:
   - group: ltm-hub-common
@@ -228,18 +229,17 @@ stages:
             - ${{ variables.demandeAgent }}
         workspace:
           clean: all
-        # 15 min de build et de scan, plus les 10 min d'attente de la file au plus.
-        timeoutInMinutes: 25
+        # 15 min de build et de scan, 10 min d'attente de la file au plus, et 3 min
+        # de démarrage de Docker Desktop (azure-templates/docker-disponible.yml).
+        timeoutInMinutes: 28
         steps:
           - checkout: self
             fetchDepth: 1
 
-          - script: |
-              docker info > /dev/null 2>&1 || {
-                echo "##vso[task.logissue type=error]Docker ne répond pas sur l'agent $(Agent.Name) : lancer Docker Desktop, puis relancer le run."
-                exit 1
-              }
-            displayName: "Docker disponible"
+          # Docker Desktop arrêté : l'étape le lance et attend qu'il réponde (ltm-workspace).
+          - template: azure-templates/docker-disponible.yml@ltm-workspace
+            parameters:
+              delaiSecondes: 120   # compté dans timeoutInMinutes ci-dessus : les changer ensemble
 
           # Build et scan Trivy chargent le poste comme une suite : même file que le job ci.
           - template: azure-templates/file-lourde.yml@ltm-workspace
@@ -319,6 +319,7 @@ stages:
                   parameters:
                     sshEndpoint: scw-ssh-dev
                     branch: develop
+                    retourArriere: ${{ parameters.retourArriere }}
                     displayName: "PRE-PROD Deploy realtime"
 
   # ─────────────────────────────────────────────────────────────────────────
@@ -364,4 +365,5 @@ stages:
                   parameters:
                     sshEndpoint: scw-ssh-prod
                     branch: main
+                    retourArriere: ${{ parameters.retourArriere }}
                     displayName: "PROD Deploy realtime"

@@ -53,7 +53,7 @@ describe('MongoFeedStore', () => {
     expect(facts.find).toHaveBeenCalledWith({
       $and: [
         { $or: [{ recordedAt: { $gt: NOW } }, { recordedAt: NOW, _id: { $gt: 'e0' } }] },
-        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }] },
+        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }, { type: 'giftcard.sold' }] },
       ],
     });
     expect(facts.cursor.sort).toHaveBeenCalledWith({ recordedAt: 1, _id: 1 });
@@ -67,7 +67,13 @@ describe('MongoFeedStore', () => {
     expect(facts.find).toHaveBeenCalledWith({
       $and: [
         { $or: [{ recordedAt: { $gt: NOW } }, { recordedAt: NOW, _id: { $gt: '' } }] },
-        { $or: [{ type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' }, { type: 'store.event', recordedAt: { $gte: since } }] },
+        {
+          $or: [
+            { type: { $in: [...FEED_FACT_TYPES] }, relay: 'queue' },
+            { type: 'giftcard.sold' },
+            { type: 'store.event', recordedAt: { $gte: since } },
+          ],
+        },
       ],
     });
   });
@@ -135,7 +141,7 @@ describe('MongoFeedStore', () => {
     const { store, users } = setup({ users: [{ email: 'a@b.fr' }] });
     const id = '0123456789abcdef01234567';
     expect(await store.findUser(id)).toEqual({ email: 'a@b.fr' });
-    expect(users.findOne).toHaveBeenCalledWith({ _id: new ObjectId(id) }, { projection: { _id: 0, email: 1, marketingExcluded: 1 } });
+    expect(users.findOne).toHaveBeenCalledWith({ _id: new ObjectId(id) }, { projection: { _id: 0, email: 1, marketingExcluded: 1, isInternal: 1 } });
   });
 
   it('liste les réservations sans issue', async () => {

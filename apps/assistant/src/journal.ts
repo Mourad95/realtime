@@ -2,6 +2,7 @@ import type { Collection, Db, UpdateFilter } from 'mongodb';
 import type { AssistantContextData } from './context/context';
 import type { RollContextData } from './context/roll-context';
 import type { Capability } from './pipeline';
+import { isDuplicateKey } from './errors';
 import type { Plan } from './store';
 import { ensureTtlIndex } from './ttl-index';
 
@@ -23,7 +24,7 @@ export type Vote = 'up' | 'down';
  * `say` : une phrase rendue (l'Analyse), son texte dans `answer`. `invalid` : la sortie rejetée, par le juge (`calls`)
  * ou par le validateur de `say` (`code` : `say_domain`…, le texte dans `answer`). `refusal` : le modèle a refusé
  * (`stop_reason: refusal`), `code` porte sa catégorie. `blocked` : refusée avant le modèle, `code` en dit la raison
- * (`assistant_paused`, `quota_exceeded`, `quota_hour`, `quota_day`, `abuse`). `reroute` : l'Analyse renvoie vers
+ * (`assistant_paused`, `quota_exceeded`, `retries_exhausted`, `quota_hour`, `quota_day`, `abuse`). `reroute` : l'Analyse renvoie vers
  * Modifier (`code` : `edit`), sans compter au forfait ni comme refus. `route` : l'aiguilleur a choisi un profil (`code` :
  * `edit`, `analyze` ou `both`) ; son refus hors sujet s'écrit `refuse`.
  */
@@ -94,6 +95,17 @@ export interface JournalEntry {
   commands?: string[];
   /** Les commandes rendues, ou la phrase `say` (rendue ou rejetée), bornées à `ANSWER_MAX`. */
   answer?: string;
+  /**
+   * Édition seulement : la phrase rejetée par `editSayFault` (`say_code`…), son texte dans `answer` pour un `clarify` ou
+   * un `refuse`, dans `say` pour des commandes. Le tour garde son `result` et part sans phrase : le texte tout fait du
+   * front la remplace.
+   */
+  sayRejected?: string;
+  /**
+   * Édition seulement : la phrase d'une modification (`tell`, spec 2026-11-15-chopy-edition-reflechie §2.2 bis), rendue
+   * ou, avec `sayRejected`, rejetée ; `answer` garde les commandes.
+   */
+  say?: string;
   request: string;
   /** Analyse seulement : la question suit une modification déjà faite (puce « Et ma question », `AFTER_EDIT`). */
   afterEdit?: true;
@@ -168,7 +180,7 @@ export class AssistantJournal {
       await this.entries.updateOne(key, { $setOnInsert: rest, $inc: { repeats: 1 } }, { upsert: true });
     } catch (error) {
       // Deux refus simultanés : l'upsert perdant bute sur l'index unique ; le document existe, il ne reste qu'à compter.
-      if ((error as { code?: unknown } | null)?.code !== 11000) throw error;
+      if (!isDuplicateKey(error)) throw error;
       await this.entries.updateOne(key, { $inc: { repeats: 1 } });
     }
   }

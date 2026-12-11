@@ -63,8 +63,19 @@ const HEADLINES: Record<JournalResult, string> = {
 };
 /** Un tour qui n'a rendu que `read_notes` : il lit la partition, n'y touche pas. */
 const READ_HEADLINE = '👀 Chopy relit des notes avant d’écrire';
+/** Une réponse du guide (route `product` de l'aiguilleur) : une question sur le service, pas sur la partition. */
+const GUIDE_HEADLINE = '🧭 Chopy guide sur le service';
+/** Les autres formes du guide (`guide.ts` `codeOf`), reconnues à leur code de journal. */
+const GUIDE_FORM_HEADLINES: Record<string, string> = {
+  ask: '🧭 Chopy guide : question à choix',
+  route: '🧭 Chopy guide : route vers une app',
+  cancel: '🧭 Chopy guide : résiliation (code fixe)',
+  human: '🧭 Chopy guide : escalade vers l’équipe (code fixe)',
+};
 /** Une réponse `say` rejetée par le validateur commun (`say.ts`), et non par le juge des commandes. */
 const SAY_REJECTED_HEADLINE = '⚠️ Réponse de Chopy rejetée par le contrôle du texte';
+/** Un appel non tenté faute de temps (`guide.ts` `inTime`, code `deadline`) : le fournisseur n'a pas été appelé. */
+const DEADLINE_HEADLINE = '⏱️ Tour hors délai : Chopy n’a pas été appelé';
 
 /** Les trois caractères que Slack demande d'échapper dans un texte (docs.slack.dev, « Formatting text for app surfaces »). */
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -206,8 +217,11 @@ function paramsOf(command: string, params: unknown): string {
   return fit(pairs, PAIRS_MAX, PAIRS_BUDGET, (left) => `… et ${plural(left, 'autre', 'autres')}`).join(', ');
 }
 
-/** La réponse rendue, une commande par ligne ; tronquée au journal, elle se résume aux noms des commandes. */
-function commandLines({ answer, commands = [] }: JournalEntry): string {
+/**
+ * La réponse rendue, une commande par ligne ; tronquée au journal, elle se résume aux noms des commandes. `room` : la
+ * place laissée à la phrase qui suit (`toldOf`).
+ */
+function commandLines({ answer, commands = [] }: JournalEntry, room = 100): string {
   let parsed: Command[];
   try {
     parsed = JSON.parse(answer ?? '') as Command[];
@@ -221,7 +235,7 @@ function commandLines({ answer, commands = [] }: JournalEntry): string {
     const shown = paramsOf(name, params);
     return `• ${name ? labelOf(name) : valueOf(command)}${targetOf(target)}${shown ? ` · ${shown}` : ''}`;
   });
-  return fit(lines, COMMANDS_MAX, SECTION_MAX - 100, (left) => `… et ${plural(left, 'autre commande', 'autres commandes')}`).join('\n');
+  return fit(lines, COMMANDS_MAX, SECTION_MAX - room, (left) => `… et ${plural(left, 'autre commande', 'autres commandes')}`).join('\n');
 }
 
 /** La question lue par l'utilisateur : texte libre de l'ancien catalogue, sinon celle du code, générique par défaut. */
@@ -249,11 +263,66 @@ function rejectedOf(entry: JournalEntry): string {
   return `Texte rejeté : ${label ? `${label} (${code(reason)})` : code(reason)} · ${literal(entry.answer ?? '', CALLS_MAX)}`;
 }
 
+/**
+ * La phrase de l'Édition (spec 2026-11-15-chopy-edition-reflechie §2.2) : sur un `clarify` ou un `refuse`, dans
+ * `answer`, elle remplace la question du code ; sur des commandes (§2.2 bis), dans `say`. Rejetée (`sayRejected`), le
+ * fil montre son motif et son texte, l'utilisateur ayant lu le texte tout fait du front.
+ */
+function editSaidOf(entry: JournalEntry, said = entry.answer): string | null {
+  if (entry.sayRejected) {
+    const label = labelIn(SAY_FAULTS, entry.sayRejected.slice(SAY_CODE.length));
+    return `Phrase rejetée : ${label ? `${label} (${code(entry.sayRejected)})` : code(entry.sayRejected)} · ${literal(said ?? '', CALLS_MAX)}`;
+  }
+  return said ? `Chopy : « ${clean(said, SECTION_MAX - 100)} »` : null;
+}
+
+/** Les commandes rendues, puis la phrase de `tell` qui les accompagne, bornée à `TOLD_MAX` (la phrase en fait 300 au plus). */
+const TOLD_MAX = 500;
+const toldOf = (entry: JournalEntry): string => {
+  if (entry.say === undefined) return commandLines(entry);
+  return [commandLines(entry, 100 + TOLD_MAX), editSaidOf(entry, clean(entry.say, TOLD_MAX))].filter(Boolean).join('\n');
+};
+
+const clarifyOf = (entry: JournalEntry): string => {
+  const said = editSaidOf(entry);
+  return said && !entry.sayRejected ? said : [`Chopy : « ${questionOf(entry)} »`, said].filter(Boolean).join('\n');
+};
+
+/** La forme d'une réponse du guide, lue dans le préfixe de son code : `ask:mode@pianoconvert/youtube/mixed`, `route:app/mode/source`, `cancel`, `human:no_account`. */
+const guideFormOf = (code = 'none'): string | undefined => {
+  const form = code.split(/[:=]/)[0] ?? '';
+  return Object.hasOwn(GUIDE_FORM_HEADLINES, form) ? form : undefined;
+};
+
+/** L'offre et l'app conseillée du guide, lues dans son code (`galaxy+bandconvert`, `guide.ts` `guideCode`). */
+function guidedOf(code = 'none'): string[] {
+  const [offer = 'none', app] = code.split('+');
+  return [`Offre proposée : ${clean(offer, TEXT_MAX)}`, ...(app ? [`App conseillée : ${clean(app, TEXT_MAX)}`] : [])];
+}
+
+/** Ce que le guide a rendu hors réponse simple : la question du questionnaire, la route, ou le code fixe (aucune phrase du modèle). */
+function guideFormOutcome(form: string, entry: JournalEntry): string {
+  const detail = clean((entry.code ?? '').slice(form.length + 1), TEXT_MAX);
+  if (form === 'ask') {
+    const [question, known] = detail.split('@');
+    return `Question posée : ${question}${known ? ` (déjà connu : ${known})` : ''}`;
+  }
+  if (form === 'route') return `Route : ${detail}`;
+  return form === 'cancel' ? 'Le service répond depuis le compte : fin de période, pause, payeur.' : `Mail à l’équipe${detail ? ` (${detail})` : ''}.`;
+}
+
+function sayOutcome(entry: JournalEntry): string {
+  const form = entry.capability === 'score.guide' ? guideFormOf(entry.code) : undefined;
+  if (form) return guideFormOutcome(form, entry);
+  return [`Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`, ...(entry.capability === 'score.guide' ? guidedOf(entry.code) : [])].join('\n');
+}
+
 /** Ce que Chopy a rendu, selon l'issue du tour ; une issue absente de la table montre sa raison. */
 const OUTCOMES: Partial<Record<JournalEntry['result'], (entry: JournalEntry) => string>> = {
-  commands: commandLines,
-  say: (entry) => `Chopy : « ${clean(entry.answer ?? '', SECTION_MAX - 100)} »`,
-  clarify: (entry) => `Chopy : « ${questionOf(entry)} »`,
+  commands: toldOf,
+  say: sayOutcome,
+  clarify: clarifyOf,
+  refuse: (entry) => [`Raison : ${reasonOf(entry.code)}`, editSaidOf(entry)].filter(Boolean).join('\n'),
   reroute: () => 'La question demande une modification : le front la passe à Modifier.',
   route: (entry) => `Profil : ${clean(entry.code ?? 'inconnu', TEXT_MAX)}`,
   invalid: rejectedOf,
@@ -265,10 +334,13 @@ const outcomeOf = (entry: JournalEntry): string => (OUTCOMES[entry.result] ?? ((
 
 const retryOf = (retry: string): string => `2e essai : ${labelIn(RETRY_REASONS, retry) ?? code(retry)}`;
 
+const resultHeadlineOf = ({ result, code }: JournalEntry): string => (result === 'provider_error' && code === 'deadline' ? DEADLINE_HEADLINE : HEADLINES[result]);
+
 function headlineOf(entry: JournalEntry): string {
   const { result, commands } = entry;
   if (result === 'commands' && commands?.length && commands.every((name) => name === 'read_notes')) return READ_HEADLINE;
-  return sayRejected(entry) ? SAY_REJECTED_HEADLINE : HEADLINES[result];
+  if (result === 'say' && entry.capability === 'score.guide') return GUIDE_FORM_HEADLINES[guideFormOf(entry.code) ?? ''] ?? GUIDE_HEADLINE;
+  return sayRejected(entry) ? SAY_REJECTED_HEADLINE : resultHeadlineOf(entry);
 }
 
 /**

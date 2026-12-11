@@ -28,14 +28,15 @@ export class MemoryFeedStore implements FeedStore {
   storeEventsSince: Date | null = null;
   readonly storeEventsReads: (Date | null)[] = [];
 
-  /** Mêmes règles que `MongoFeedStore.readFacts` : faits de compte en `queue`, `store.event` dès `storeEventsSince`. */
+  /** Mêmes règles que `MongoFeedStore.readFacts` : faits de compte en `queue`, `store.event` dès `storeEventsSince`, tous les `giftcard.sold`. */
   async readFacts(cursor: FeedCursor, limit: number, storeEventsSince: Date | null): Promise<RawFact[]> {
     this.reads.push(cursor);
     this.storeEventsReads.push(storeEventsSince);
     const listed = (fact: RawFact) =>
-      fact.type === 'store.event'
+      fact.type === 'giftcard.sold' ||
+      (fact.type === 'store.event'
         ? storeEventsSince !== null && fact.recordedAt >= storeEventsSince
-        : fact.relay === 'queue' && ACCOUNT_TYPES.includes(String(fact.type));
+        : fact.relay === 'queue' && ACCOUNT_TYPES.includes(String(fact.type)));
     return this.facts.filter((fact) => after(fact, cursor) && listed(fact)).sort(byJournalOrder).slice(0, limit);
   }
 
