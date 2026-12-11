@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { aggregate, type PastDay } from './aggregate';
 import { renderReport } from './render';
-import { DASH, NBSP, NNBSP, collapsed, context, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, signalsList, topEntries } from './render-format';
-import type { ReportEvent } from './report-event';
+import { DASH, NBSP, NNBSP, collapsed, context, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, header, signalsList, topEntries } from './render-format';
+import { unrecognized, type ReportEvent } from './report-event';
 
 const DAY = '2026-10-22';
 const render = (events: ReportEvent[], history: PastDay[] = []) => renderReport(aggregate(events), { day: DAY, history });
@@ -80,6 +80,13 @@ describe('rendu du rapport', () => {
       },
     ]);
     expect(sections.map((block) => block.type === 'container' && block.child_blocks[0].type)).toEqual(['table', 'table']);
+  });
+
+  it('sous-titre du parcours sans deux chiffres collés à 0 ou 1 première utilisation (fil 30354)', () => {
+    const parcours = (events: ReportEvent[]) =>
+      render(events).blocks.find((block) => block.type === 'container' && block.title.text === 'Parcours');
+    expect(parcours([])).toMatchObject({ subtitle: { text: `J0${NBSP}${DASH} · aucune${NBSP}1re utilisation` } });
+    expect(parcours([signup('a'), firstUse('a')])).toMatchObject({ subtitle: { text: `J0${NBSP}100,0${NBSP}% · une${NBSP}1re utilisation` } });
   });
 
   it('activation J0 : inscrits qui utilisent une app le jour même, en personnes, en part des inscriptions', () => {
@@ -316,6 +323,13 @@ describe('formats', () => {
     expect(() => collapsed('T'.repeat(151), 'résumé', [])).toThrow('texte de 151 caractères');
   });
 
+  it('en-tête et contexte : lèvent au-delà des limites de Slack plutôt que de couper en silence (fil 30353)', () => {
+    expect(header('H'.repeat(150))).toMatchObject({ text: { text: 'H'.repeat(150) } });
+    expect(() => header('H'.repeat(151))).toThrow('En-tête : texte de 151 caractères, 150 au plus');
+    expect(context('C'.repeat(2950))).toMatchObject({ elements: [{ text: 'C'.repeat(2950) }] });
+    expect(() => context('C'.repeat(2951))).toThrow('Contexte : texte de 2951 caractères, 2950 au plus');
+  });
+
   it('montants, nombres et taux à la française', () => {
     expect(fmtEur(1068.12)).toBe(`1${NNBSP}068,12${NBSP}€`);
     expect(fmtEur(-0.001)).toBe(`0,00${NBSP}€`);
@@ -337,5 +351,16 @@ describe('formats', () => {
 
   it('un signal homonyme du prototype garde sa clé', () => {
     expect(signalsList({ constructor: 2, toString: 1 })).toBe(`2${NBSP}constructor · 1${NBSP}toString`);
+  });
+});
+
+describe('non reconnus à extraits chargés', () => {
+  it('rend le rapport sans lever, la ligne bornée, le reste passant dans « et N autres »', () => {
+    const events = Array.from({ length: 10 }, (_, i) => unrecognized('facts', `${i}${'&<'.repeat(60)}`.slice(0, 120)));
+    const rendered = render(events);
+    const text = contexts(rendered).join('\n');
+    expect(text).toContain('message');
+    expect(text).toMatch(/… et \d+ autres/);
+    expect(JSON.stringify(rendered.blocks)).not.toContain('&&');
   });
 });

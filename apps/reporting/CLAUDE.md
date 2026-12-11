@@ -121,127 +121,35 @@ restent en l'état, gelées. L'historique du rapport vivra dans `daily_reports`.
 - `render.ts` (assemblage), `render-tables.ts`, `render-details.ts`,
   `render-format.ts` : le message Slack.
 
-**Mise en forme** (choisie le 2026-12-01 sur essais dans un canal privé, Task
-601, variante F, essais I à M1) : en-tête au jour de la semaine ; grille des
-chiffres clés (inscriptions, nouveaux abonnements, solde d'abonnements,
-encaissé net), une case chacun en champs de `section` : valeur et écart à la
-moyenne 7 j (`render-headline.ts`) ; bloc **À surveiller**
-(`render-alerts.ts`) ; deux sections repliées (`container`), chacune titre,
-résumé et tableau : **Parcours** (inscriptions, premières
-utilisations, activation J0, essais, paiements abandonnés, nouveaux
-abonnements, abonnements / 100 premières utilisations) et tableau
-**Encaissements et départs** (encaissé brut, remboursements (€ / nb),
-encaissé net, impayés en relance, intentions de résiliation,
-désabonnements, solde d'abonnements), colonnes Hub, moyenne du Hub sur les 7
-jours précédents, puis Transcr. et Appr. ; sous
-chaque tableau, un `context` du détail (langues, apps, offres, stores, signaux
-hors tableau, litiges, part du Hub hors familles quand la colonne Hub
-n'est pas la somme des deux autres…), 3 entrées par liste au plus, plateformes
-en mots (les emojis 📱 💻 🍏 🤖 se lisaient mal sans légende) ; graphique
-`data_visualization` de l'encaissé brut par famille sur 14 jours ; contrôles
-(non convertis, orphelines, non reconnus).
+**Mise en forme** (Task 601, retenue par Dimitri le 2026-12-01, conception du
+quotidien **figée**) : contenu, essais, définitions, seuils et rendu mobile
+dans le wiki, `03-bounded-contexts/reporting/README.md` § « La mise en forme
+en tableaux (Task 601) ». Un changement de rendu passe par l'accord de
+Dimitri ; un changement voulu adapte la fixture `test/fixtures/golden/render/`
+concernée dans le même commit. Invariants du code :
 
-- **Une seule référence** : la moyenne des 7 jours précédents, partout (grille,
-  alertes, tableaux). L'essai I comparait aussi au même jour J-7 et aux 7 jours
-  glissants face aux 7 précédents : trois références pour un message,
-  « fourre-tout » (Dimitri, 2026-12-01). La tendance de la semaine va au
-  rapport hebdomadaire ; une moyenne 28 j, s'il en faut une, aussi.
-- **Encaissé, pas CA** (2026-12-01) : ce que le rapport additionne n'est pas un
-  chiffre d'affaires comptable. Stripe : montant débité au client (balance
-  transaction `amount`), frais Stripe non déduits (`balance-line.ts`). Stores :
-  prix client de la notification (`priceMillis`), commission Apple / Google non
-  déduite ; TVA incluse ou non côté stores : non vérifié (Task 645).
-- **Vocabulaire** (essai L, 2026-12-01) : on compte des événements, pas des
-  personnes. « Nouveaux abonnements » et « Inscriptions » le disent ; seule
-  l'activation J0 compte des personnes distinctes. « Paiements abandonnés » :
-  session Stripe Checkout expirée sans paiement (« paniers expirés » se
-  confondait avec les relances panier du détail). « Encaissements et départs »
-  plutôt que « Revenus et rétention » : le tableau ne mesure ni revenu
-  comptable ni rétention.
-- **Sections repliées** (essai M1, retenu par Dimitri le 2026-12-01) : bloc
-  `container`, replié par défaut, pleine largeur ; titre et sous-titre visibles
-  sans clic, tableau et détail au clic. Le sous-titre donne deux chiffres du
-  Hub que la grille ne montre pas, abrégés plutôt que coupés : « J0 59,4 % ·
-  307 1res utilisations », « 15 impayés · 14 intent. de résil. »
-  (`render-tables.ts` § `journeySummary`, `moneySummary`) ; Slack sur Android
-  tronque le sous-titre vers 34 caractères (libellés choisis par Dimitri le
-  2026-12-01). Impayés et intentions sont aussi surveillés : un jour d'alerte,
-  ils figurent dans les deux. `collapsed` lève au-delà de 10 blocs ou de 150
-  caractères au lieu de couper (fil 30305). Ouvertes (essai M2), elles prenaient toute la largeur du
-  canal pour des tableaux étroits. Le graphique reste hors section : Slack
-  n'admet pas `data_visualization` dans un `container` (docs.slack.dev, bloc
-  container, lu le 2026-12-01). Webhook entrant : accepté (essai du code,
-  réponse 200). Android, vérifié par Dimitri le 2026-12-01 (essai O) :
-  sections, sous-titres, graphique, chiffres clés et alertes lisibles. Un
-  tableau déplié reste mal lu : la colonne des libellés prend presque toute la
-  largeur, même le Hub demande un défilement, et les libellés disparaissent en
-  défilant ; `table` n'a ni largeur de colonne ni colonne figée
-  (`column_settings` : `align` et `is_wrapped` seuls). Limite acceptée pour le
-  quotidien, conception figée ; un rendu sans tableau s'essaiera pour les trois
-  rapports (Task 650). Hub et Moy. 7 j adjacents, en-têtes courts : validés.
-  iOS : non vérifié.
-- **Graphique** : barres juxtaposées par famille. Pas d'empilement : le bloc
-  `data_visualization` n'en propose pas (« For multiple series, bars are
-  grouped by label », docs.slack.dev, lu le 2026-12-01).
-- **Remboursements** : montant et nombre (« 133,81 € (2) », nombre annoncé par
-  le libellé « (€ / nb) » : en toutes lettres, la cellule élargissait le tableau),
-  pour qu'un seul remboursement annuel ne passe pas pour une vague ; un échec
-  de remboursement déduit son montant sans se compter (`aggregate.ts` §
-  `refundCount`).
-
-- **Blocs `table` et `data_visualization`** : acceptés par le webhook entrant
-  (essais du 2026-12-01, réponse 200). Une cellule vide est refusée
-  (`invalid_blocks`) : `table` y met « — ». Au-delà d'environ 8 lignes, Slack sur
-  ordinateur coupe le tableau d'un fondu : 8 lignes au plus, en-tête compris.
-- **Abonnements / 100 premières utilisations** : abonnements du jour pour 100
-  premières utilisations du jour, Hub compris (Hub : sur les premières
-  utilisations des deux familles, décision du 2026-12-01). Deux flux du même
-  jour, pas une cohorte : les abonnés ne sont pas forcément ceux des premières
-  utilisations, d'où l'absence de « % », qui le ferait lire comme un taux de
-  conversion. La conversion par cohorte (J0, J7, J30) : Task 646. `hub.rate` de
-  l'agrégat (abonnés / inscrits) reste enregistré, sans affichage.
-- **Activation J0** (`aggregate.ts` § `sameDayActive`) : comptes
-  inscrits ce jour-là qui ont aussi une première utilisation ce jour-là, en
-  personnes distinctes, par famille et au Hub (une app ou plus) ; en part des
-  inscrits. Lu sur les `userId` des faits `account.signed_up` et
-  `app.first_used`. Un jour enregistré avant l'ajout n'a pas le champ : la
-  moyenne de la ligne affiche « — » tant qu'un des 7 jours ne l'a pas (rejeu
-  par la CLI, écriture en prod, ou 7 jours après la livraison).
-- **Solde d'abonnements** : abonnements du jour moins désabonnements, toutes origines
-  (web, stores, legacy). Un flux, pas l'évolution du parc : le parc n'est pas lu.
-- **Moyenne 7 j** : moyenne du Hub sur les 7 jours qui précèdent le rapport,
-  au dixième pour un compteur ; un rapport de flux rapporte les sommes, pas la
-  moyenne des rapports. Absente s'il manque un des 7 jours : une ligne le dit
-  sous les chiffres clés (« Moyenne 7 j indisponible : aucun rapport enregistré
-  pour le 03/12 »), sinon le filet tombait en silence. Elle remplace la
-  colonne du même jour J-7 (essai H), trop bruitée pour un seul jour. Un jour
-  enregistré sous une ancienne règle (cartes cadeaux hors encaissé avant le
-  2026-11-23) entre tel quel dans la moyenne.
-- **À surveiller** : une ligne par indicateur du Hub qui va mal, « 🔴
-  Désabonnements : *24* contre 11,1 en moyenne (+115 %) » : à au moins 50 % de
-  sa moyenne 7 j, dans le sens défavorable de la ligne (`watch.worse`,
-  `render-tables.ts`), sur une moyenne d'au moins `MIN_MEAN` (5) ; la plus
-  forte d'abord, 3 au plus, le reste compté. Seuils choisis par Dimitri le
-  2026-12-01. Le plancher vaut aussi pour la grille : en dessous, la case
-  montre la moyenne, pas un écart en % (0,14 abonnement de moyenne donnait
-  « +2043 % »). Il vaut aussi pour les euros : pas de seuil propre aux montants
-  avant d'avoir regardé leur historique.
-  - Remboursements : alerte à partir de **2** remboursements dans la journée,
-    nombre affiché (« 133,81 € (2) ») ; un remboursement isolé, souvent un
-    geste du SAV, reste dans le tableau. Une alerte pour un remboursement isolé
-    exceptionnel, et des seuils par fournisseur (stores, que l'équipe ne
-    pilote pas), sont à étudier sur l'historique.
-  - Encaissé : le **brut** est surveillé à la baisse, pas le net : un gros
-    remboursement prenait sinon deux lignes d'alerte pour une seule cause. Le
-    brut compte aussi les renouvellements, pas seulement les nouvelles ventes.
-  - Non surveillés : encaissé net, rapport pour 100, activation J0, solde. Une
-    hausse de l'encaissé n'alerte plus : sous ⚠️, elle se lisait comme un
-    problème (essai I).
-  - Décisions du 2026-12-01, revue de la PR 4000 (fils 30250 à 30255).
-- **Historique** (`report-store.ts` § `history`) : le rapport relit dans
-  `daily_reports` les 13 jours qui précèdent ; un jour absent est omis (pas de
-  moyenne ni d'alerte sans les 7 jours précédents, pas de graphique sous deux
-  jours).
+- **Une seule référence de comparaison**, la moyenne des 7 jours précédents
+  (`MEAN_LABEL`), partout : grille, alertes, tableaux. S'il manque un des 7
+  jours dans `daily_reports`, ni moyenne ni alerte, et le message le dit
+  (`render.ts` § `missingDayNote`) ; jamais un filet qui tombe en silence.
+- **Vocabulaire** : on compte des événements, pas des personnes ; seule
+  l'activation J0 compte des personnes distinctes. Le message dit
+  « encaissé », jamais « CA » : ni frais Stripe ni commission des stores
+  déduits.
+- **Lever plutôt que couper** : `collapsed`, `header` et `context`
+  (`render-format.ts`) lèvent au-delà des limites de Slack (fils 30305 et
+  30353) ; l'erreur fait échouer le jour, retenté avec `report:failed`.
+  `section` et `fields` coupent encore.
+- **Contraintes de Slack** : une cellule vide de `table` est refusée
+  (`invalid_blocks`), `table` y met « — » ; 8 lignes de tableau au plus,
+  en-tête compris ; `data_visualization` jamais dans un `container`.
+- **Sous-titres des sections repliées** (`render-tables.ts` § `journeySummary`,
+  `moneySummary`) : vers 34 caractères au plus (troncature de Slack sur
+  Android), abrégés, jamais coupés ; libellés choisis par Dimitri.
+- **Seuils d'alerte** (`render-alerts.ts`, `MIN_MEAN`, `watch` des lignes de
+  `render-tables.ts`) : choisis par Dimitri ; ne pas les changer sans lui.
+- **Jour enregistré avant l'ajout d'un champ** (activation J0, nombre de
+  remboursements) : la moyenne qui en dépend affiche « — », jamais 0.
 
 **Tests dorés** (`apps/reporting/src/report/golden.spec.ts`) : l'Apps Script,
 référence jusqu'à la bascule T3 (2026-10-20), a fourni les sorties
@@ -276,58 +184,22 @@ node apps/reporting/test/fixtures/golden/generate.cjs <chemin de slack-report>
   `slack-report`. Les faits de compte sont vérifiés contre les règles v57
   rejouées sur le message du fil (`apps/reporting/test/v57-rules.ts`).
 
-**Écarts voulus avec l'Apps Script**, chacun testé dans
-`apps/reporting/src/report/from-facts.spec.ts` :
+**Écarts voulus avec l'Apps Script** : liste et raisons dans le wiki, même
+page, § « Écarts voulus avec l'Apps Script ». Chacun est testé dans
+`apps/reporting/src/report/from-facts.spec.ts` (carte cadeau :
+`aggregate.spec.ts`) ; un nouvel écart y ajoute son test et sa ligne au wiki.
+Ceux de l'agrégat s'appliquent aux sorties de l'Apps Script dans
+`golden.spec.ts` (`withGiftCardsInRevenue`) ; `orphans`, inconnu de l'Apps
+Script, y est exigé à zéro. Règles du code :
 
-- conversion d'essai legacy : compte l'abonné **et** l'essai converti
-  (l'Apps Script ne comptait que l'abonné) ;
-- signaux Stripe legacy (annulation programmée ou retirée, pause, reprise) :
-  comptés en apprentissage ; l'Apps Script n'en lisait aucun (ses règles
-  exigent « · HUB ») ;
-- `DID_RENEW` ou `REFUND` sans prix : « non reconnu » (`store.event X sans
-  prix`) plutôt qu'un montant disparu en silence ;
-- `REVOKE`, `PRICE_INCREASE_CONFIRMED`, `OFFER_REDEEMED`, `RENEWAL_EXTENDED`,
-  `DID_CHANGE_RENEWAL_PREF` : connus, non comptés ; ils ressortaient en « non
-  reconnus » ;
-- `REFUND_REQUESTED` (demande de remboursement Apple, `CONSUMPTION_REQUEST`,
-  depuis le 2026-11-03) : connu, sans montant ni compteur propre, prix ignoré ;
-  seul `REFUND` rend de l'argent. Sans compte rattaché, il compte parmi les
-  orphelines, comme tout kind. Sans équivalent dans l'Apps Script ;
-- `REFUND_DECLINED` (refus de remboursement Apple, ajouté le 2026-11-03) : connu,
-  sans montant ni compteur, comme `REFUND_REQUESTED`. Sans compte rattaché, il
-  compte parmi les orphelines. Sans équivalent dans l'Apps Script ;
 - un fait hors contrat ou un type store inconnu ressort en « non reconnu »,
-  bot `facts`, sous son type ;
-- un abonnement PianoGo web (`service: pianogo` sur une offre universe ou
-  galaxy, posé par hub/api depuis le 22/10) compte en apprentissage ; avant,
-  `service` n'était posé qu'en solo et ces abonnés tombaient en Transcription.
-  Règle générale : Universe et Galaxy comptent dans la famille de l'app d'où ils
-  sont pris (`service`, ou `app` du fait de paiement), en Transcription par
-  défaut ; le bloc Hub est le total des deux familles et des cartes cadeaux
-  sans famille (`aggregate.ts` § `finalize`). Pas de
-  famille propre aux offres multi-apps : relevé du 19/11, Universe = 14 des 674
-  paiements HUB et 10 des 315 débuts depuis le 20/10. Début, paiement et fin
-  lisent la même app (fin : hub/api `webhook.js` § `noteSubscriptionEnded`,
-  l'app de l'abonnement avant celle du tarif) ;
-- une notification store **orpheline** (`orphan: true`, aucun compte ne porte
-  l'achat) compte comme les autres et ajoute un événement `orphan` : les
-  contrôles de fin de message disent « 🔗 N notifications store sans compte rattaché (🍏 · 🤖), comptées dans
-  l'apprentissage ». L'Apps Script ne les voyait pas (`notifyAppNews` ne les
-  annonçait pas) : `golden.spec.ts` compare l'agrégat sans `orphans`, qu'il
-  exige à zéro. Dans le fil, l'en-tête porte « · 🔗 sans compte rattaché ».
-- une carte cadeau vendue entre dans le CA (décision du 2026-11-23 : tout ce
-  qui est encaissé compte) : dans celui de sa famille, le Hub restant le total
-  (`aggregate.ts` § `addGiftCard`, `finalize`) ; son remboursement suit sa
-  vente (`addRefund`). L'Apps Script tenait les cartes cadeaux hors du CA.
-  Une carte sans famille (`hub`) compte au Hub seul : celles des jours de
-  l'Apps Script, et sur le compte HUB celle dont le titre ne se lit pas
-  (`giftCardUnreadable`, libellé `UNREADABLE_GIFT_CARD` ; une carte titrée « GiftUp »
-  reste lisible). Pas de double compte : à la vente, Gift Up crée un coupon
-  Stripe portant la valeur faciale, et la carte utilisée est déduite de la
-  facture par ce coupon (`wiki/04-integrations/giftup.md:28-52`, relevé
-  « 48,00 € redeemed - Coupon used in Stripe Invoice »). Écart de
-  l'agrégat : `golden.spec.ts` l'applique aux sorties de l'Apps Script
-  (`withGiftCardsInRevenue`).
+  sous son type ; un montant n'y disparaît jamais en silence ;
+- Universe et Galaxy comptent dans la famille de l'app d'où ils sont pris
+  (`service`, ou `app` du fait de paiement), en Transcription par défaut ; le
+  Hub est le total des deux familles et des cartes cadeaux sans famille
+  (`aggregate.ts` § `finalize`) ;
+- une carte cadeau vendue entre dans l'encaissé de sa famille, son
+  remboursement suit sa vente (`aggregate.ts` § `addGiftCard`, `addRefund`).
 
 **Restent à 0** faute d'émetteur : Pass Culture, B2B hors stores, inscrits
 Freemium (`FREEMIUM_SIGNUP` déclaré dans hub/api, jamais émis).

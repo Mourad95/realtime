@@ -220,6 +220,9 @@ export const moneyTable = (agg: PastAggregate, previous: readonly PastAggregate[
 
 const hubSignal = (agg: PastAggregate, key: string) => (own(agg.transcription.signals, key) ?? 0) + (own(agg.learning.signals, key) ?? 0);
 const counted = (n: number, singular: string, pluralForm: string) => `${fmtCount(n)}${NBSP}${plural(n, singular, pluralForm)}`;
+// En lettres à 0 et 1 : « 1 1re utilisation » collait deux chiffres (fil 30354).
+const firstUsesCount = (n: number) =>
+  n < 2 ? `${['aucune', 'une'][n]}${NBSP}1re utilisation` : counted(n, '1re utilisation', '1res utilisations');
 
 /*
  * Sous-titres des tableaux repliés : deux chiffres du Hub que la grille ne
@@ -231,9 +234,7 @@ const counted = (n: number, singular: string, pluralForm: string) => `${fmtCount
  * figurent dans les deux.
  */
 export const journeySummary = (agg: Aggregate) =>
-  [`J0${NBSP}${fmtPct(agg.sameDayActive.hub, agg.hub.signups, 1)}`, counted(firstUses(agg), '1re utilisation', '1res utilisations')].join(
-    ' · ',
-  );
+  [`J0${NBSP}${fmtPct(agg.sameDayActive.hub, agg.hub.signups, 1)}`, firstUsesCount(firstUses(agg))].join(' · ');
 
 export const moneySummary = (agg: Aggregate) =>
   [

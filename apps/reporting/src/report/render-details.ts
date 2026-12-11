@@ -105,16 +105,24 @@ export function moneyDetails(agg: Aggregate): string[] {
 }
 
 const UNRECOGNIZED_MAX = 10;
+/** La ligne partage le bloc `context` (2 950 caractères) avec les autres contrôles : elle en garde la moitié. */
+const UNRECOGNIZED_LINE_MAX = 1500;
 
-/** Non reconnus avec leur extrait, pour lire le message sans ouvrir Slack ; 10 au plus. */
+/**
+ * Non reconnus avec leur extrait, pour lire le message sans ouvrir Slack ; 10 au plus, et le tout sous
+ * `UNRECOGNIZED_LINE_MAX` après échappement : les entrées en trop passent dans « … et N autres »,
+ * plutôt que de faire lever `context()` et tomber le rapport du jour.
+ */
 function unrecognizedLine(unrecognized: readonly UnrecognizedEntry[]): string | null {
   if (!unrecognized.length) return null;
   const total = unrecognized.reduce((sum, u) => sum + u.count, 0);
-  const shown = unrecognized.slice(0, UNRECOGNIZED_MAX);
-  const rest = unrecognized.length - shown.length;
-  const detail = shown.map((u) => `${u.bot} « ${escapeMrkdwn(u.excerpt)} » ×${u.count}`).join(', ');
-  const suffix = rest > 0 ? `, … et ${rest} autres` : '';
-  return `⚠️ ${total} ${plural(total, 'message non reconnu', 'messages non reconnus')} : ${detail}${suffix}`;
+  const head = `⚠️ ${total} ${plural(total, 'message non reconnu', 'messages non reconnus')} : `;
+  const details = unrecognized.slice(0, UNRECOGNIZED_MAX).map((u) => `${u.bot} « ${escapeMrkdwn(u.excerpt)} » ×${u.count}`);
+  const suffixOf = (rest: number) => (rest > 0 ? `, … et ${rest} autres` : '');
+  let kept = details.length;
+  const fits = () => (head + details.slice(0, kept).join(', ') + suffixOf(unrecognized.length - kept)).length <= UNRECOGNIZED_LINE_MAX;
+  while (kept > 1 && !fits()) kept -= 1;
+  return head + details.slice(0, kept).join(', ') + suffixOf(unrecognized.length - kept);
 }
 
 /** « 839,00 DKK » : devises sans taux, hors encaissé ; le montant reste dans sa devise, net des remboursements. */

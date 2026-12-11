@@ -44,9 +44,19 @@ export const DASH = '—';
 /** La référence de comparaison du rapport : moyenne des 7 jours précédents. */
 export const MEAN_LABEL = `moy.${NBSP}7${NBSP}j`;
 
+/**
+ * Lever plutôt que couper : un texte tronqué en silence serait une ligne du rapport
+ * perdue (revue de la PR 4000, fils 30305 et 30353). L'erreur fait échouer le jour,
+ * retenté avec l'alerte `report:failed` (`report.service.ts`).
+ */
+function withinLimit(owner: string, text: string, max: number): string {
+  if (text.length > max) throw new Error(`${owner} : texte de ${text.length} caractères, ${max} au plus`);
+  return text;
+}
+
 export const header = (text: string): Block => ({
   type: 'header',
-  text: { type: 'plain_text', text: text.slice(0, SLACK_MAX_HEADER_TEXT_CHARS), emoji: true },
+  text: { type: 'plain_text', text: withinLimit('En-tête', text, SLACK_MAX_HEADER_TEXT_CHARS), emoji: true },
 });
 
 // Titre, sous-titre et enfants d'un `container` (docs.slack.dev, bloc container, lu le 2026-12-01).
@@ -59,13 +69,12 @@ const SLACK_MAX_CONTAINER_CHILDREN = 10;
  * admet pas `data_visualization`.
  */
 export function collapsed(title: string, subtitle: string, children: readonly Block[]): Block {
-  // Lever plutôt que couper : un bloc retiré en silence serait une ligne du rapport perdue
-  // (revue de la PR 4000, fil 30305). Les sections du quotidien en ont 2 au plus.
-  const over = (what: string) => new Error(`Section « ${title} » : ${what}`);
-  if (children.length > SLACK_MAX_CONTAINER_CHILDREN) throw over(`${children.length} blocs, ${SLACK_MAX_CONTAINER_CHILDREN} au plus`);
-  for (const { length } of [title, subtitle]) {
-    if (length > SLACK_MAX_CONTAINER_TEXT_CHARS) throw over(`texte de ${length} caractères, ${SLACK_MAX_CONTAINER_TEXT_CHARS} au plus`);
+  // Les sections du quotidien ont 2 blocs au plus.
+  const owner = `Section « ${title} »`;
+  if (children.length > SLACK_MAX_CONTAINER_CHILDREN) {
+    throw new Error(`${owner} : ${children.length} blocs, ${SLACK_MAX_CONTAINER_CHILDREN} au plus`);
   }
+  for (const text of [title, subtitle]) withinLimit(owner, text, SLACK_MAX_CONTAINER_TEXT_CHARS);
   return {
     type: 'container',
     title: { type: 'plain_text', text: title },
@@ -93,7 +102,7 @@ export const fields = (texts: readonly string[]): Block => ({
 
 export const context = (text: string): Block => ({
   type: 'context',
-  elements: [{ type: 'mrkdwn', text: text.slice(0, SLACK_SAFE_SECTION_CHARS) }],
+  elements: [{ type: 'mrkdwn', text: withinLimit('Contexte', text, SLACK_SAFE_SECTION_CHARS) }],
 });
 
 /** Première colonne (libellés) à la ligne, les autres alignées à droite. */
