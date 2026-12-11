@@ -421,7 +421,7 @@ Un achat ponctuel dont `hub/api` a refusé le fait (référence `cs_live_`)
 ressort en « non rattaché ».
 
 **Stores** (`apps/reporting/src/stores/`) : `priceMillis` / 1000 dans la devise
-du fait, converti au taux de la BCE du jour UTC d'`occurredAt`
+du fait, converti au taux de la BCE du jour de Paris d'`occurredAt`
 (`ecb-rates.ts`, portage de `hub/api` `services/reporting/stores/ecbRates.ts` :
 dernier jour publié, au plus 7 jours en arrière). Sans taux, le montant sort du
 CA et s'affiche « non converti ». Fichier BCE injoignable : `eurOnly`, seul
