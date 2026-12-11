@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { aggregate, type PastDay } from './aggregate';
 import { renderReport } from './render';
 import { DASH, NBSP, NNBSP, collapsed, context, fmtAverage, fmtCount, fmtEur, fmtPct, fmtPer100, header, signalsList, topEntries } from './render-format';
-import type { ReportEvent } from './report-event';
+import { unrecognized, type ReportEvent } from './report-event';
 
 const DAY = '2026-10-22';
 const render = (events: ReportEvent[], history: PastDay[] = []) => renderReport(aggregate(events), { day: DAY, history });
@@ -351,5 +351,16 @@ describe('formats', () => {
 
   it('un signal homonyme du prototype garde sa clé', () => {
     expect(signalsList({ constructor: 2, toString: 1 })).toBe(`2${NBSP}constructor · 1${NBSP}toString`);
+  });
+});
+
+describe('non reconnus à extraits chargés', () => {
+  it('rend le rapport sans lever, la ligne bornée, le reste passant dans « et N autres »', () => {
+    const events = Array.from({ length: 10 }, (_, i) => unrecognized('facts', `${i}${'&<'.repeat(60)}`.slice(0, 120)));
+    const rendered = render(events);
+    const text = contexts(rendered).join('\n');
+    expect(text).toContain('message');
+    expect(text).toMatch(/… et \d+ autres/);
+    expect(JSON.stringify(rendered.blocks)).not.toContain('&&');
   });
 });

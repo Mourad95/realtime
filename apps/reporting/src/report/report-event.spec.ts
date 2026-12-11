@@ -17,4 +17,11 @@ describe('unrecognized', () => {
     expect(event.excerpt).toHaveLength(UNRECOGNIZED_EXCERPT_MAX);
     expect(event.excerpt.endsWith('…')).toBe(true);
   });
+
+  it('ne scinde pas un caractère hors plan de base à la coupure', () => {
+    const event = unrecognized('facts', `${'a'.repeat(UNRECOGNIZED_EXCERPT_MAX - 2)}😀😀😀`);
+    if (event.type !== 'unrecognized') throw new Error('type inattendu');
+    expect(event.excerpt).toBe(`${'a'.repeat(UNRECOGNIZED_EXCERPT_MAX - 2)}😀…`);
+    expect(Array.from(event.excerpt)).toHaveLength(UNRECOGNIZED_EXCERPT_MAX);
+  });
 });

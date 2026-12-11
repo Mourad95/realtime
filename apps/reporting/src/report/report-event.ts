@@ -39,15 +39,17 @@ export type ReportEvent =
 
 export type ReportEventType = ReportEvent['type'];
 
-/** Ce que le rapport n'a pas su compter, affiché sous la source (`bot`) qui l'a produit. */
 /**
  * Un extrait, par définition : le texte vient parfois d'une donnée externe non bornée (type d'un
- * fait lu dans Mongo). Le couper ici, avec « … », évite que `context()` lève sur une ligne trop
- * longue et fasse tomber tout le rapport du jour (revue de la PR 4007, fil 30414).
+ * fait lu dans Mongo). Coupé par points de code avec « … » : un caractère n'est jamais scindé.
  */
 export const UNRECOGNIZED_EXCERPT_MAX = 120;
-const clip = (text: string) => (text.length > UNRECOGNIZED_EXCERPT_MAX ? `${text.slice(0, UNRECOGNIZED_EXCERPT_MAX - 1)}…` : text);
+const clip = (text: string) => {
+  const chars = Array.from(text);
+  return chars.length > UNRECOGNIZED_EXCERPT_MAX ? `${chars.slice(0, UNRECOGNIZED_EXCERPT_MAX - 1).join('')}…` : text;
+};
 
+/** Ce que le rapport n'a pas su compter, affiché sous la source (`bot`) qui l'a produit. */
 export const unrecognized = (bot: string, excerpt: string): ReportEvent => ({
   type: 'unrecognized',
   family: 'hub',
