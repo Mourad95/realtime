@@ -28,19 +28,22 @@ trigger:
     include: ["apps/assistant/**", "package.json", ".nvmrc", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".dockerignore", "azure-templates/trivy-scan.yml", "azure-templates/setup-pnpm.yml"]
     exclude: ["**/*.md"]
 
-# Le stage Package part sur le Mac de qui a déclenché le run : la demande
-# `docker` ne vérifie que le binaire, pas que Docker Desktop tourne (ADR-0028,
-# amendement du 2026-10-07 ; même forme que hub/mcp). Docker Desktop arrêté,
-# l'étape « Docker disponible » le lance (2 min 21 s au plus) ; `n-importe-lequel`
-# (lancement manuel) débloque un run quand ce Mac est éteint.
+# Le stage Package prend le premier Mac libre du pool qui a la capability `docker`
+# (ADR-0028, amendement du 2026-12-12 ; même forme que hub/mcp). Il partait sur le Mac
+# du lanceur (`LTM_OWNER`) parce que la demande `docker` ne vérifie que le binaire ;
+# l'étape « Docker disponible » lance Docker Desktop s'il est arrêté (2 min 21 s au plus),
+# et le routage faisait attendre Package derrière le Mac du lanceur alors qu'un autre
+# Mac Docker était libre (Board 1289). Une capability ne suit pas l'état du démon : Azure
+# lit les variables d'environnement au démarrage de l'agent et ne les relit pas. Le
+# démon se vérifie donc dans le job. `lanceur` (lancement manuel) remet l'ancien routage.
 parameters:
   - name: agent
     displayName: "Mac qui construit l'image"
     type: string
-    default: lanceur
+    default: n-importe-lequel
     values:
-      - lanceur
       - n-importe-lequel
+      - lanceur
   # Retour arrière sans revert (runbook wiki 06-runbooks/retour-arriere-hub-api-front.md) :
   # le garde « Run périmé » laisse alors passer un commit dépassé, tag `retour-arriere`.
   - name: retourArriere

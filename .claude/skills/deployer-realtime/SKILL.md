@@ -45,10 +45,11 @@ le navigateur ne reçoit rien avant la fin. Configuration dans
   traite par une montée de version (override pnpm en plage si une dépendance
   épingle, voir `docs/securite.md`) ou par le `apk upgrade` du runtime. Le
   stage ne bloque pas les CVE sans correctif publié (`--ignore-unfixed`).
-- ⚠️ **Package en attente : le Mac du lanceur est éteint.** Le stage part sur
-  le Mac de qui a déclenché le run (capability `LTM_OWNER`) ; un Mac sans
-  `LTM_OWNER` ni Docker n'est jamais retenu. Relancer à la main avec le
-  paramètre `agent: n-importe-lequel`.
+- ⚠️ **Package en attente : le Mac du lanceur est éteint.** Seulement avec
+  `agent: lanceur` (lancement manuel). Par défaut le stage prend le premier Mac
+  du pool qui a la capability `docker` (ADR-0028, amendement du 2026-12-12) ;
+  Docker Desktop arrêté, l'étape « Docker disponible » le lance. Si elle échoue
+  sur un Mac, relancer avec `agent: lanceur`.
 - ⚠️ **`--no-build` n'est pas décoratif.** Le compose de LTM-HUB-API garde un
   `build:` vers le clone `/home/realtime`, que plus rien ne met à jour : un
   `--build` reconstruirait une version périmée.
