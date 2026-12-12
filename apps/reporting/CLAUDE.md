@@ -497,9 +497,10 @@ CI, puis chargée telle quelle sur l'hôte. Rien n'est buildé en production.
 1. **CI** : lint du workspace, build, tests avec couverture.
 2. **Package** : `apps/reporting/Dockerfile`, construit depuis la racine en
    `linux/amd64` ; Trivy (HIGH/CRITICAL corrigeables) bloque ; `docker save` →
-   artefact `reporting-image`. Le job part sur le Mac de qui a lancé le run
-   (capability `LTM_OWNER`) ; ce Mac éteint, relancer à la main avec
-   `agent: n-importe-lequel`.
+   artefact `reporting-image`. Le job prend le premier Mac du pool
+   qui a la capability `docker` ; si « Docker disponible » échoue sur un Mac,
+   relancer à la main avec `agent: lanceur` (Mac de qui lance, capability
+   `LTM_OWNER`).
 3. **Deploy** (`azure-templates/deploy-ssh-reporting.yml`) :
    - un run devenu périmé (la branche porte depuis un changement des
      `trigger.paths`) finit orange sans rien déployer : garde partagé de
