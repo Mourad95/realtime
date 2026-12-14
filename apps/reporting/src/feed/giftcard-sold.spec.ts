@@ -75,6 +75,18 @@ describe('giftCardSoldText', () => {
     );
   });
 
+  it('nombre de cartes inconnu (webhook Gift Up) : annoncée comme une commande', () => {
+    expect(textOf(sale('g1', { quantity: undefined, orderNumber: '10210' }))).toBe(
+      '🎁 Commande de cartes cadeaux *Carte Virtuose - 6 mois* sur *PianoGo* · 52,79 € 🎁\nCommande Gift Up 10210',
+    );
+  });
+
+  it("numéro de commande hors forme : l'annonce reste, avec l'id de la commande", () => {
+    const fact = parseGiftCardSold(sale('g1', { orderNumber: 10210 }));
+    expect(fact?.payload.orderNumber).toBeUndefined();
+    expect(fact && giftCardSoldText(fact)).toMatch(/\nCommande Gift Up QZ7K4M$/);
+  });
+
   it('écarte un fait hors contrat', () => {
     expect(parseGiftCardSold(sale('g1', { amount: 0 }))).toBeNull();
     expect(parseGiftCardSold(sale('g1', { currency: 'EUR' }))).toBeNull();

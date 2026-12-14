@@ -24,13 +24,18 @@ const giftCardSoldSchema = z.object({
   recordedAt: z.date(),
   payload: z.object({
     title: z.string().min(1).max(200).optional(),
-    quantity: z.number().int().positive(),
+    /** Absent quand la source ne le dit pas : le webhook Gift Up ne porte pas le nombre de cartes de sa commande. */
+    quantity: z.number().int().positive().optional(),
     /** Unité mineure de la devise (centimes), comme Stripe. */
     amount: z.number().int().positive(),
     currency: z.string().regex(/^[a-z]{3}$/),
     giftUpOrderId: z.string().min(1).max(200).optional(),
-    /** Le numéro lisible (« 10210 »), porté par le seul webhook Gift Up. */
-    orderNumber: z.string().min(1).max(64).optional(),
+    /**
+     * Le numéro lisible (« 10210 »), du webhook Gift Up ou du lien de carte de la
+     * PaymentIntent. Un numéro hors forme ne coûte pas l'annonce : la ligne cite
+     * alors l'id de la commande.
+     */
+    orderNumber: z.string().min(1).max(64).optional().catch(undefined),
   }),
 });
 
@@ -50,9 +55,15 @@ function appOf(title: string): string | undefined {
   return families.size === 1 ? FAMILY_APPS[[...families][0]] : undefined;
 }
 
+/** Le nombre de cartes s'annonce s'il est connu ; sinon la vente est celle d'une commande. */
+function cardsSold(quantity: number | undefined): string {
+  if (quantity === undefined) return 'Commande de cartes cadeaux';
+  return quantity > 1 ? `${quantity} cartes cadeaux vendues` : 'Carte cadeau vendue';
+}
+
 /** `🎁 Carte cadeau vendue *Carte Virtuose - 6 mois* sur *PianoGo* · 52,79 € 🎁`, puis la commande Gift Up. */
 export function giftCardSoldText({ payload }: GiftCardSoldFact): string {
-  const what = payload.quantity > 1 ? `${payload.quantity} cartes cadeaux vendues` : 'Carte cadeau vendue';
+  const what = cardsSold(payload.quantity);
   const app = payload.title && appOf(payload.title);
   const title = payload.title ? ` *${escapeMrkdwn(payload.title)}*${app ? ` sur *${app}*` : ''}` : '';
   const orderRef = payload.orderNumber ?? payload.giftUpOrderId;
