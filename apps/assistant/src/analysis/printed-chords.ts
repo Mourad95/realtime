@@ -7,11 +7,12 @@ import { z } from 'zod';
  */
 
 /**
- * Un accord à la Chopy : fondamentale, qualité faite des seuls éléments d'accord (maj, min, dim, aug, sus, add, alt,
- * omit, m, M, o, °, ø, +, -, #, b, chiffres, parenthèses), basse après « / » ; ou « N.C. ». 24 signes au plus. Rien
- * d'autre ne part au modèle : pas même un mot collé à une fondamentale (« Cignoreall »).
+ * Un accord à la Chopy : fondamentale, qualité faite des seuls éléments d'accord (maj, Maj, min, mi, dim, aug, sus,
+ * add, alt, omit, no, m, M, o, °, ø, Ø, Δ, ^, +, -, #, b, chiffres, parenthèses), basse après « / » ; ou « N.C. ».
+ * 24 signes au plus. Rien d'autre ne part au modèle : pas même un mot collé à une fondamentale (« Cignoreall »).
+ * Même motif côté front (`printedChords.ts`).
  */
-export const CHORD_SYMBOL = /^(?=.{1,24}$)(?:N\.C\.|[A-G][#b]?(?:maj|min|dim|aug|sus|add|alt|omit|[mMo°ø+\-#b()]|\d)*(?:\/[A-G][#b]?)?)$/;
+export const CHORD_SYMBOL = /^(?=.{1,24}$)(?:N\.C\.|[A-G][#b]?(?:maj|Maj|min|mi|dim|aug|sus|add|alt|omit|no|[mMo°øØΔ^+\-#b()]|\d)*(?:\/[A-G][#b]?)?)$/;
 /** Large devant une vraie partition (2 à 3 accords par mesure), étroit devant un client forgé. */
 export const PRINTED_CHORDS_MAX = 2000;
 

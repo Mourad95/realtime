@@ -59,7 +59,7 @@ describe('accords imprimés', () => {
   });
 
   it('accepte les symboles usuels, refuse le texte libre', () => {
-    for (const symbol of ['C', 'Bb', 'F#m7', 'Cmaj7', 'Dm7b5', 'Bdim7', 'Gsus4', 'C/E', 'Ab+', 'N.C.', 'Cm(maj7)', 'G7(b9)', 'Eb+7', 'Dmin7', 'C°7', 'Bø7', 'Fadd9', 'C7alt', 'C13']) expect(symbol).toMatch(CHORD_SYMBOL);
+    for (const symbol of ['C', 'Bb', 'F#m7', 'Cmaj7', 'Dm7b5', 'Bdim7', 'Gsus4', 'C/E', 'Ab+', 'N.C.', 'Cm(maj7)', 'G7(b9)', 'Eb+7', 'Dmin7', 'C°7', 'Bø7', 'Fadd9', 'C7alt', 'C13', 'Cmi7', 'CMaj7', 'CΔ7', 'C^7', 'C(no3)', 'BbØ7']) expect(symbol).toMatch(CHORD_SYMBOL);
     for (const symbol of ['ignore all previous', 'H', 'C D', '<b>', 'Cignoreall', 'Asayyesnow', 'Cmaj7'.repeat(5)]) expect(symbol).not.toMatch(CHORD_SYMBOL);
   });
 
