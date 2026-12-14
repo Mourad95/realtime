@@ -1,5 +1,6 @@
 import { chordsBlock } from './chords';
 import { drumsBlock } from './drum-facts';
+import { printedChordsBlock, type PrintedChord } from './printed-chords';
 import { diatonic, estimateKey, KEY_GAP, keyName, spell, type KeyEstimate } from './key';
 import { breathLine, compassLine, cutLine, leapLine, listed, loadedLine, momentsOf, speedLine, spanLine, unique, writtenName, type SpanKind } from './part-facts';
 import { pitchClass } from './pitch';
@@ -19,9 +20,17 @@ export interface ScoreFactsInput extends ScoreHeader {
   parts: { name: string; type: string; transpose?: { chromatic: number; diatonic: number }; tab?: TabInfo | null }[];
   notes?: ScoreEntry[];
   notesWindow?: { fromMeasure: number; toMeasure: number };
+  /** Les accords imprimés sur la partition (front `printedChords.ts`), absents quand l'utilisateur les masque. */
+  harmonies?: PrintedChord[];
 }
 
 const noOctave = (name: string) => name.replace(/-?\d+$/, '');
+
+/**
+ * Les fondamentales des accords calculés, orthographiées selon l'armure, comme le roll (`roll-facts.ts`) : A# en
+ * Fa♯ majeur, Bb en Fa majeur. Sans altération à l'armure, `spell` rend exactement les noms du banc (C# Eb F# Ab Bb).
+ */
+const chordNamer = (fifths: number) => (pc: number) => noOctave(spell(60 + pc, fifths));
 
 /** La note la plus grave d'une mesure, orthographiée. */
 function bassOf(events: readonly NoteEvent[], bar: number): string | null {
@@ -121,7 +130,8 @@ export function scoreFacts(input: ScoreFactsInput): string {
   const blocks = [
     windowLine(input),
     keyLine(input, events, timeline),
-    events.length ? chordsBlock(timeline, events, singleLine(input, events)) : null,
+    printedChordsBlock(input.harmonies, input.parts.map((part) => part.name)),
+    events.length ? chordsBlock(timeline, events, singleLine(input, events), chordNamer(input.keyFifths)) : null,
     ...input.parts.flatMap((_, index) => partBlock(input, timeline, index)),
     events.length ? voicesLine(input.parts, timeline) : null,
     events.length ? artefactsLine(events, timeline) : null,

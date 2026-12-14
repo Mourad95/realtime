@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { contextSchema, renderAssistantContext } from '../context/context';
 import { renderRollContext, rollContextSchema } from '../context/roll-context';
+import { printedChordsSchema } from './printed-chords';
 
 /**
  * Le contexte de l'Analyse (spec 2026-11-10-chopy-analyse-musicale §4.2, §4.2 bis) : celui de l'Édition, étendu sans
@@ -50,6 +51,8 @@ export const analysisContextSchema = contextSchema.extend({
     .object({ fromMeasure: at(), toMeasure: end() })
     .refine((window) => window.toMeasure >= window.fromMeasure - 1)
     .optional(),
+  /** Les accords imprimés : ils vont aux faits (`printedChordsBlock`), pas au contexte rendu. */
+  harmonies: printedChordsSchema,
 });
 export type AnalysisContext = z.infer<typeof analysisContextSchema>;
 
@@ -84,7 +87,7 @@ function noteLines<E>(notes: readonly E[], window: Span | undefined, { unit, cou
 
 /** L'en-tête de l'Édition, rendu par son propre code (sans notes), puis la transposition et les notes de l'Analyse. */
 export function renderAnalysisContext(data: AnalysisContext): string {
-  const { notes = [], notesWindow, parts, ...rest } = data;
+  const { notes = [], notesWindow, parts, harmonies: _harmonies, ...rest } = data;
   const head = renderAssistantContext({ ...rest, parts: parts.map(({ transpose: _transpose, ...part }) => part) });
   const window = notesWindow && { from: notesWindow.fromMeasure, to: notesWindow.toMeasure };
   const lines = noteLines(notes, window, { unit: 'measures', count: data.measureCount, line: ({ measure, part, staff, text }) => `m${measure} p${part} s${staff}: ${text}` });
