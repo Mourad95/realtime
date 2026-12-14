@@ -6,8 +6,12 @@ import { z } from 'zod';
  * les notes, et pouvait contredire la partition (« Bb » dit, « A# » imprimé : retour client du 2026-11-20).
  */
 
-/** Un accord à la Chopy : fondamentale, qualité courte, basse après « / » ; ou « N.C. ». Rien d'autre ne part au modèle. */
-export const CHORD_SYMBOL = /^(?:N\.C\.|[A-G](?:#|b)?[A-Za-z0-9#+°ø()-]{0,12}(?:\/[A-G](?:#|b)?)?)$/;
+/**
+ * Un accord à la Chopy : fondamentale, qualité faite des seuls éléments d'accord (maj, min, dim, aug, sus, add, alt,
+ * omit, m, M, o, °, ø, +, -, #, b, chiffres, parenthèses), basse après « / » ; ou « N.C. ». 24 signes au plus. Rien
+ * d'autre ne part au modèle : pas même un mot collé à une fondamentale (« Cignoreall »).
+ */
+export const CHORD_SYMBOL = /^(?=.{1,24}$)(?:N\.C\.|[A-G][#b]?(?:maj|min|dim|aug|sus|add|alt|omit|[mMo°ø+\-#b()]|\d)*(?:\/[A-G][#b]?)?)$/;
 /** Large devant une vraie partition (2 à 3 accords par mesure), étroit devant un client forgé. */
 export const PRINTED_CHORDS_MAX = 2000;
 

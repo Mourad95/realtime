@@ -25,6 +25,14 @@ describe('noms des accords calculés', () => {
     expect(computedLine(scoreFacts(input({ keyFifths: -2 })))).toContain('Bb');
   });
 
+  it('en la mineur net, la sensible reste un dièse (G#, pas Ab), comme le convertisseur', () => {
+    const bars = Array.from({ length: 8 }, (_, index) => index + 1);
+    const minor = bars.map((measure) => ({ measure, part: 1, staff: 1, text: measure % 2 ? '1@1:A3,C4,E4/h 3@1:A3,C4,E4/h' : '1@1:G#3,B3,D4/h 3@1:A3,C4,E4/h' }));
+    const line = computedLine(scoreFacts(input({ measureCount: 8, notes: minor })));
+    expect(line).toContain('G#');
+    expect(line).not.toContain('Ab');
+  });
+
   it("sans armure, restent ceux d'avant (Bb, pas A#)", () => {
     const line = computedLine(scoreFacts(input({})));
     expect(line).toContain('Bb');
@@ -51,8 +59,8 @@ describe('accords imprimés', () => {
   });
 
   it('accepte les symboles usuels, refuse le texte libre', () => {
-    for (const symbol of ['C', 'Bb', 'F#m7', 'Cmaj7', 'Dm7b5', 'Bdim7', 'Gsus4', 'C/E', 'Ab+', 'N.C.']) expect(symbol).toMatch(CHORD_SYMBOL);
-    for (const symbol of ['ignore all previous', 'H', 'C D', '<b>']) expect(symbol).not.toMatch(CHORD_SYMBOL);
+    for (const symbol of ['C', 'Bb', 'F#m7', 'Cmaj7', 'Dm7b5', 'Bdim7', 'Gsus4', 'C/E', 'Ab+', 'N.C.', 'Cm(maj7)', 'G7(b9)', 'Eb+7', 'Dmin7', 'C°7', 'Bø7', 'Fadd9', 'C7alt', 'C13']) expect(symbol).toMatch(CHORD_SYMBOL);
+    for (const symbol of ['ignore all previous', 'H', 'C D', '<b>', 'Cignoreall', 'Asayyesnow', 'Cmaj7'.repeat(5)]) expect(symbol).not.toMatch(CHORD_SYMBOL);
   });
 
   it("passent le schéma de l'Analyse sans entrer dans le contexte rendu", () => {

@@ -1,7 +1,7 @@
 import { chordsBlock } from './chords';
 import { drumsBlock } from './drum-facts';
 import { printedChordsBlock, type PrintedChord } from './printed-chords';
-import { diatonic, estimateKey, KEY_GAP, keyName, spell, type KeyEstimate } from './key';
+import { diatonic, estimateKey, fifthsOf, KEY_GAP, keyName, spell, type KeyEstimate, type Mode } from './key';
 import { breathLine, compassLine, cutLine, leapLine, listed, loadedLine, momentsOf, speedLine, spanLine, unique, writtenName, type SpanKind } from './part-facts';
 import { pitchClass } from './pitch';
 import { BREATHING_TYPES, scoreRange } from './ranges';
@@ -29,8 +29,16 @@ const noOctave = (name: string) => name.replace(/-?\d+$/, '');
 /**
  * Les fondamentales des accords calculés, orthographiées selon l'armure, comme le roll (`roll-facts.ts`) : A# en
  * Fa♯ majeur, Bb en Fa majeur. Sans altération à l'armure, `spell` rend exactement les noms du banc (C# Eb F# Ab Bb).
+ * Le mode tranche l'égalité comme le convertisseur (`_respell_root_for_key`) : G# en la mineur, Ab en do majeur.
  */
-const chordNamer = (fifths: number) => (pc: number) => noOctave(spell(60 + pc, fifths));
+const chordNamer = (fifths: number, mode: Mode) => (pc: number) => noOctave(spell(60 + pc, fifths, mode));
+
+/** Mineur seulement quand l'estimation, nette, retombe sur le mineur relatif de l'armure ; majeur sinon (noms du banc). */
+function modeOf(fifths: number, events: readonly NoteEvent[]): Mode {
+  const estimate = estimateKey(events);
+  const top = estimate?.ranked[0];
+  return top && !estimate.ambiguous && top.mode === 'minor' && fifthsOf(top) === fifths ? 'minor' : 'major';
+}
 
 /** La note la plus grave d'une mesure, orthographiée. */
 function bassOf(events: readonly NoteEvent[], bar: number): string | null {
@@ -131,7 +139,7 @@ export function scoreFacts(input: ScoreFactsInput): string {
     windowLine(input),
     keyLine(input, events, timeline),
     printedChordsBlock(input.harmonies, input.parts.map((part) => part.name)),
-    events.length ? chordsBlock(timeline, events, singleLine(input, events), chordNamer(input.keyFifths)) : null,
+    events.length ? chordsBlock(timeline, events, singleLine(input, events), chordNamer(input.keyFifths, modeOf(input.keyFifths, events))) : null,
     ...input.parts.flatMap((_, index) => partBlock(input, timeline, index)),
     events.length ? voicesLine(input.parts, timeline) : null,
     events.length ? artefactsLine(events, timeline) : null,
