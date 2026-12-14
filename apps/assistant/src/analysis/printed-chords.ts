@@ -11,17 +11,21 @@ export const CHORD_SYMBOL = /^(?:N\.C\.|[A-G](?:#|b)?[A-Za-z0-9#+°ø()-]{0,12}(
 /** Large devant une vraie partition (2 à 3 accords par mesure), étroit devant un client forgé. */
 export const PRINTED_CHORDS_MAX = 2000;
 
-export const printedChordsSchema = z
-  .array(
-    z.object({
-      measure: z.int().min(1).max(10_000),
-      part: z.int().min(1).max(64),
-      beat: z.number().min(0).max(64),
-      symbol: z.string().max(24).regex(CHORD_SYMBOL),
-    }),
-  )
-  .max(PRINTED_CHORDS_MAX)
-  .optional();
+const printedChordSchema = z.object({
+  measure: z.int().min(1).max(10_000),
+  part: z.int().min(1).max(64),
+  beat: z.number().min(0).max(64),
+  symbol: z.string().max(24).regex(CHORD_SYMBOL),
+});
+
+/**
+ * Un accord que le service ne reconnaît pas (motif du front plus large que celui-ci, après une évolution d'un seul
+ * côté) est écarté, pas refusé : sinon tout le contexte d'analyse tombait, et Chopy avec.
+ */
+export const printedChordsSchema = z.preprocess(
+  (value) => (Array.isArray(value) ? value.filter((chord) => printedChordSchema.safeParse(chord).success) : value),
+  z.array(printedChordSchema).max(PRINTED_CHORDS_MAX).optional(),
+);
 
 export type PrintedChord = NonNullable<z.infer<typeof printedChordsSchema>>[number];
 

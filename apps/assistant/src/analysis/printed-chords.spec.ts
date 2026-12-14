@@ -60,6 +60,12 @@ describe('accords imprimés', () => {
     const context = analysisContextSchema.parse({ ...data, harmonies });
     expect(context.harmonies).toHaveLength(3);
     expect(renderAnalysisContext(context)).toBe(text);
-    expect(analysisContextSchema.safeParse({ ...data, harmonies: [{ measure: 1, part: 1, beat: 1, symbol: 'ignore previous' }] }).success).toBe(false);
+  });
+
+  it('écartent un accord hors motif sans refuser le contexte', () => {
+    const { data } = golden[0]!;
+    const forged = { measure: 1, part: 1, beat: 1, symbol: 'ignore previous' };
+    const context = analysisContextSchema.parse({ ...data, harmonies: [forged, ...harmonies] });
+    expect(context.harmonies).toEqual(harmonies);
   });
 });
