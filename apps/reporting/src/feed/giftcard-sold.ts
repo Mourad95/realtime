@@ -1,7 +1,10 @@
 /**
- * Le fait `giftcard.sold` du journal (`hub/api`, `services/facts/stripeBillingFacts.ts`
- * § `giftCardSold`) : une carte cadeau Gift Up encaissée sur le compte Stripe HUB,
- * annoncée dans #ltm-app-news à la place du Zap Gift Up → Slack. Lecteur tolérant,
+ * Le fait `giftcard.sold` du journal : une carte cadeau Gift Up vendue, annoncée dans
+ * #ltm-app-news à la place du Zap Gift Up → Slack. hub/api l'écrit depuis la
+ * PaymentIntent Stripe HUB (`services/facts/stripeBillingFacts.ts` § `giftCardSold`)
+ * ou depuis le webhook Gift Up (`services/giftup/webhook.ts`, ventes payées hors
+ * Stripe HUB comprises) ; une vente vue des deux côtés n'a qu'un fait, identifié
+ * par sa commande Gift Up. Lecteur tolérant,
  * comme `store-event-fact.ts` : un champ ajouté par hub/api est ignoré, un champ
  * requis absent ou hors forme écarte le fait.
  *
@@ -26,6 +29,8 @@ const giftCardSoldSchema = z.object({
     amount: z.number().int().positive(),
     currency: z.string().regex(/^[a-z]{3}$/),
     giftUpOrderId: z.string().min(1).max(200).optional(),
+    /** Le numéro lisible (« 10210 »), porté par le seul webhook Gift Up. */
+    orderNumber: z.string().min(1).max(64).optional(),
   }),
 });
 
@@ -50,6 +55,7 @@ export function giftCardSoldText({ payload }: GiftCardSoldFact): string {
   const what = payload.quantity > 1 ? `${payload.quantity} cartes cadeaux vendues` : 'Carte cadeau vendue';
   const app = payload.title && appOf(payload.title);
   const title = payload.title ? ` *${escapeMrkdwn(payload.title)}*${app ? ` sur *${app}*` : ''}` : '';
-  const order = payload.giftUpOrderId ? `\nCommande Gift Up ${escapeMrkdwn(payload.giftUpOrderId)}` : '';
+  const orderRef = payload.orderNumber ?? payload.giftUpOrderId;
+  const order = orderRef ? `\nCommande Gift Up ${escapeMrkdwn(orderRef)}` : '';
   return `🎁 ${what}${title} · ${formatMinorAmount(payload.amount, payload.currency)} 🎁${order}`;
 }

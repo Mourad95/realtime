@@ -69,6 +69,12 @@ describe('giftCardSoldText', () => {
     expect(textOf(sale('g1', { giftUpOrderId: 'A<B' }))).toContain('Commande Gift Up A&lt;B');
   });
 
+  it('vente vue par le webhook Gift Up : le numéro lisible de la commande plutôt que son id', () => {
+    expect(textOf(sale('g1', { giftUpOrderId: '715c47da-4b77-4fe2-4091-08df58508cdf', orderNumber: '10210' }))).toMatch(
+      /\nCommande Gift Up 10210$/,
+    );
+  });
+
   it('écarte un fait hors contrat', () => {
     expect(parseGiftCardSold(sale('g1', { amount: 0 }))).toBeNull();
     expect(parseGiftCardSold(sale('g1', { currency: 'EUR' }))).toBeNull();
